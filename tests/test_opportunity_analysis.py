@@ -341,6 +341,9 @@ def test_each_cron_run_prints_a_one_line_summary_without_secrets(capsys):
     assert lines, "每次排程都要印一行摘要"
     summaries = [json.loads(line.removeprefix("cron-summary ")) for line in lines]
     assert all("consensus" in s and "elapsed_seconds" in s for s in summaries)
+    first = summaries[0]["consensus"]
+    assert first["succeeded"] is not None and first["failed"] is not None
+    assert first["succeeded"] + first["failed"] == first["processed"]
     analysed = [p for s in summaries for p in s.get("option_analysis", {}).get("processed", [])]
     assert {p["symbol"] for p in analysed} >= {"AAA", "EEE"}
     for p in analysed:
