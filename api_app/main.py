@@ -41,7 +41,7 @@ from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
 from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
-from . import opportunity_analysis, watchlist
+from . import leaderboard, opportunity_analysis, watchlist
 from . import opportunity_search, search_universe
 from .analyst_source import AnalystSource
 from . import (anonymous_lifecycle, chain_backoff, diagnostics, metrics,
@@ -4295,6 +4295,97 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
             _db().update_settings(owner, merged)
         return _watchlist_view(owner)
+
+    # ---------- 排行榜（V3-04／#413） ----------
+
+    def _parse_families(raw: str | None, default: Sequence[str]) -> list[str]:
+        if raw is None or not raw.strip():
+            return [f for f in FAMILIES if f in default] or list(FAMILIES)
+        picked = list(dict.fromkeys(p.strip() for p in raw.split(",") if p.strip()))
+        unknown = [p for p in picked if p not in FAMILIES]
+        if unknown or not picked:
+            raise HTTPException(status_code=400,
+                                detail=f"不認得的策略類型：{'、'.join(unknown) or '（空白）'}")
+        return [f for f in FAMILIES if f in picked]
+
+    @app.get("/api/opportunity/leaderboard")
+    def opportunity_leaderboard(families: str | None = None, sort: str | None = None,
+                                offset: int = 0,
+                                limit: int = leaderboard.DEFAULT_PAGE) -> dict:
+        """機會頁排行榜：我的關注與系統推薦兩區，每個勾選的策略類型一張獨立
+        排行榜。只讀背景分析存好的結果與共識快取——**不打上游**。`offset`／
+        `limit` 只作用在系統推薦（「顯示更多」）；我的關注全部回。"""
+        _require_opportunity_role()
+        owner = identity_resolver()
+        db = _db()
+        stored = db.get_settings(owner=owner)
+        opportunity = opportunity_settings.effective(
+            stored.opportunity_search if stored else None)
+        picked = _parse_families(families, opportunity["strategies"])
+        sort_key = sort or opportunity["sort"]
+        if sort_key not in opportunity_settings.SORTS:
+            raise HTTPException(status_code=400, detail=f"不認得的排序：{sort_key}")
+        offset = max(0, offset)
+        limit = max(1, min(limit, leaderboard.MAX_PAGE))
+        base = {"families": picked, "sort": sort_key,
+                "sort_options": opportunity_settings.sort_options(),
+                "scope_note": "每檔股票只列該策略類型的最佳策略；展開可看引擎已分析的其他合格策略"}
+        if analyst_source is None:
+            return {**base, "source": {"configured": False, "name": None, "is_fixture": False},
+                    "message": consensus_cache.NOT_CONFIGURED_MESSAGE,
+                    "watch": {"boards": {}, "symbols": []},
+                    "picks": {"boards": {}, "symbols": []}}
+        today = ny_today()
+        td = consensus_cache.trading_day(today).isoformat()
+        watch_symbols = watchlist.symbols(stored.opportunity_watch if stored else None)
+        pick_symbols = [i["symbol"] for i in consensus_cache.selected_items(
+            db, analyst_source, opportunity, today,
+            target_month_rule=_effective_target_month_rule)]
+        items = {i["symbol"]: i for i in consensus_cache.watch_items(
+            db, analyst_source, list(dict.fromkeys([*watch_symbols, *pick_symbols])),
+            opportunity, today, target_month_rule=_effective_target_month_rule)}
+        records = db.opportunity_analyses()
+        common = dict(records=records, items=items, trading_day=td, now_iso=now_utc_iso(),
+                      sort=sort_key, names=watchlist.NAMES)
+        picks_full = leaderboard.boards(pick_symbols, picked, **common,
+                                        other={s: {"watched": True} for s in watch_symbols})
+        pick_ranks = leaderboard.ranks(picks_full)
+        watch_boards = leaderboard.boards(
+            watch_symbols, picked, **common,
+            other={s: {"picks_rank": pick_ranks.get(s, {})} for s in pick_symbols})
+        picks_page = {f: {**b, "entries": b["entries"][offset:offset + limit],
+                          "offset": offset, "limit": limit}
+                      for f, b in picks_full.items()}
+        return {**base,
+                "source": {"configured": True, "name": analyst_source.name,
+                           "is_fixture": bool(analyst_source.is_fixture)},
+                "trading_day": td,
+                "thresholds": {"percentile_max": opportunity["percentile_max"],
+                               "dispersion_max": opportunity["dispersion_max"]},
+                "watch": {"boards": watch_boards, "symbols": watch_symbols},
+                "picks": {"boards": picks_page, "symbols": pick_symbols}}
+
+    @app.get("/api/opportunity/leaderboard/{symbol}")
+    def opportunity_leaderboard_detail(symbol: str, family: str) -> dict:
+        """展開一檔：該策略類型引擎保留的其他合格策略（`kept`／`shown`）與
+        共識明細。只讀、不打上游。"""
+        _require_opportunity_role()
+        if family not in FAMILIES:
+            raise HTTPException(status_code=400, detail=f"不認得的策略類型：{family}")
+        canonical = canonical_symbol(symbol)
+        if analyst_source is None:
+            raise HTTPException(status_code=409, detail=consensus_cache.NOT_CONFIGURED_MESSAGE)
+        stored = _db().get_settings(owner=identity_resolver())
+        opportunity = opportunity_settings.effective(
+            stored.opportunity_search if stored else None)
+        today = ny_today()
+        items = consensus_cache.watch_items(_db(), analyst_source, [canonical], opportunity,
+                                            today, target_month_rule=_effective_target_month_rule)
+        return leaderboard.detail(
+            canonical, family, rec=_db().opportunity_analyses().get(canonical),
+            item=items[0] if items else None,
+            trading_day=consensus_cache.trading_day(today).isoformat(),
+            now_iso=now_utc_iso(), names=watchlist.NAMES)
 
     # ---------- 機會搜尋：更新分析師資料（LIVE-T3／#398） ----------
 
