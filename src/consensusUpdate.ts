@@ -157,7 +157,7 @@ export function capReached(status: ConsensusRefreshStatusResponse | null): boole
  * - `building`：母體裡還有沒建立過的股票（`universe.not_built`，後端已扣掉
  *   超出每日更新範圍、永遠不會建立的 `out_of_scope`）——「繼續更新」。
  * - `failed`：都試過了，但有股票更新失敗——列出原因，依冷卻／次數重試。
- * - `ready`：可以直接搜尋選擇權。
+ * - `ready`：資料已就緒（排行榜的選擇權策略由背景分析自動計算）。
  *
  * `status` 是 `GET /api/opportunity/consensus/status`，還沒讀到時只看共識清單。
  */

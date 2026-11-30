@@ -16,6 +16,7 @@ import App from "./App";
 import sampleRow from "../contracts/scenario_row_sample.json";
 import consensusSample from "../contracts/opportunity_consensus_sample.json";
 import searchSample from "../contracts/opportunity_search_sample.json";
+import leaderboardSample from "../contracts/opportunity_leaderboard_sample.json";
 import { fakeMediaQueryList } from "./test-setup";
 
 /**
@@ -2353,6 +2354,17 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
       if (url === "/api/auth/status") return ok({ role });
       if (url === "/api/opportunity/consensus") return ok(consensus);
       if (url === "/api/opportunity/search") return ok(search);
+      // V3-05（#414）：新版機會頁讀排行榜、設定與我的關注。
+      if (url.startsWith("/api/opportunity/leaderboard")) return ok(leaderboardSample);
+      if (url.startsWith("/api/opportunity/watchlist")) {
+        return ok({ items: [], limit: 30, source: leaderboardSample.source });
+      }
+      if (url === "/api/settings") {
+        return ok({ market_data: { mode: "default", provider: null },
+                    historical_iv: { mode: "default", provider: null },
+                    opportunity_search: { strategies: ["single-leg", "vertical-spread", "butterfly"],
+                                          sort: "return" } });
+      }
       if (url === "/api/scenarios" && init?.method === "POST") return ok(created);
       if (url === "/api/scenarios") return ok([]);
       if (url === "/api/scenarios/opp-new/refresh") return ok(created);
@@ -2373,28 +2385,33 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
   });
 
   it("手機 SU：底部導覽多一格「機會」且為目前頁；存成劇本送出該列 scenario、" +
-     "接著刷新那個新劇本並導到詳細頁", async () => {
+     "接著刷新那個新劇本，原地顯示「看劇本」連結", async () => {
     window.location.hash = "#/opportunity";
     const spy = opportunityBackend("superuser");
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "機會搜尋" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "機會" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "主要導覽" });
     const tab = await within(nav).findByRole("link", { name: /機會/ });
     expect(tab).toHaveAttribute("href", "#/opportunity");
     expect(tab).toHaveAttribute("aria-current", "page");
 
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    const row = await within(results).findByRole("row", { name: /^AAA Long Call/ });
-    await userEvent.click(within(row).getByRole("button", { name: "存成劇本" }));
+    const board = await screen.findByRole("region", { name: "系統推薦：Butterfly" });
+    await userEvent.click(within(board).getAllByRole("button", { name: /存成劇本$/ })[0]);
 
-    await waitFor(() => expect(window.location.hash).toBe("#/s/opp-new"));
     const posts = spy.mock.calls.filter(
       ([u, init]) => u === "/api/scenarios" && init?.method === "POST");
-    expect(posts).toHaveLength(1);
-    expect(JSON.parse(String(posts[0][1]?.body)))
-      .toEqual((searchSample as { rows: { scenario: unknown }[] }).rows[1].scenario);
+    await waitFor(() => expect(posts.length + spy.mock.calls.filter(
+      ([u, init]) => u === "/api/scenarios" && init?.method === "POST").length).toBeGreaterThan(0));
+    const sent = spy.mock.calls.filter(
+      ([u, init]) => u === "/api/scenarios" && init?.method === "POST");
+    expect(sent).toHaveLength(1);
+    const expected = (leaderboardSample as { picks: { boards: Record<string, {
+      entries: { best: { scenario: unknown } | null }[] }> } })
+      .picks.boards.butterfly.entries[0].best!.scenario;
+    expect(JSON.parse(String(sent[0][1]?.body))).toEqual(expected);
+    expect(await within(board).findByRole("link", { name: "看劇本" }))
+      .toHaveAttribute("href", "#/s/opp-new");
     await waitFor(() => expect(spy.mock.calls.some(
       ([u, init]) => u === "/api/scenarios/refresh-run"
         && JSON.parse(String(init?.body)).scenario_ids?.includes("opp-new"))).toBe(true));
@@ -2412,14 +2429,14 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
       .toEqual([]);
   });
 
-  it("桌面 SA：頂欄有「機會搜尋」且為目前頁", async () => {
+  it("桌面 SA：頂欄有「機會」且為目前頁", async () => {
     stubDesktopViewport();
     window.location.hash = "#/opportunity";
     opportunityBackend("superadmin");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "機會搜尋" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "機會" })).toBeInTheDocument();
     const top = screen.getByRole("navigation", { name: "主導覽" });
-    const link = await within(top).findByRole("link", { name: "機會搜尋" });
+    const link = await within(top).findByRole("link", { name: "機會" });
     expect(link).toHaveAttribute("href", "#/opportunity");
     expect(link).toHaveAttribute("aria-current", "page");
   });
@@ -2430,6 +2447,6 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
     render(<App />);
     const top = await screen.findByRole("navigation", { name: "主導覽" });
     await screen.findByRole("button", { name: "重新整理" });
-    expect(within(top).queryByRole("link", { name: "機會搜尋" })).not.toBeInTheDocument();
+    expect(within(top).queryByRole("link", { name: /機會/ })).not.toBeInTheDocument();
   });
 });

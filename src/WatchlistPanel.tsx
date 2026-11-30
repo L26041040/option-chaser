@@ -45,11 +45,17 @@ function messageOf(e: unknown): string {
 }
 
 export default function WatchlistPanel({
-  onChange,
+  onChange, compact = false, version = 0,
 }: {
   /** 清單改變後通知上層（之後的排行榜要重抓）。 */
   onChange?: (data: WatchlistResponse) => void;
+  /** 機會頁（V3-05／#414）：每檔的策略與狀態由排行榜顯示，這裡只留新增表單
+   *  （按「＋ 新增股票」才展開）與代號標籤（可移除）。 */
+  compact?: boolean;
+  /** 外部改了清單（例如在系統推薦按星號）時加一，重讀清單。 */
+  version?: number;
 } = {}) {
+  const [adding, setAdding] = useState(!compact);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<WatchSuggestion[]>([]);
@@ -67,7 +73,7 @@ export default function WatchlistPanel({
         if (!controller.signal.aborted) setLoad({ state: "error", message: messageOf(e) });
       });
     return () => controller.abort();
-  }, []);
+  }, [version]);
 
   useEffect(() => {
     const q = query.trim();
@@ -125,7 +131,8 @@ export default function WatchlistPanel({
   const full = data ? data.items.length >= data.limit : false;
 
   return (
-    <section className="card watch-panel" aria-label="我的關注">
+    <section className={compact ? "watch-panel" : "card watch-panel"}
+             aria-label={compact ? "管理我的關注" : "我的關注"}>
       <div className="watch-head">
         <h2 className="section-title">我的關注</h2>
         {data && (
@@ -133,9 +140,15 @@ export default function WatchlistPanel({
             {data.items.length}／{data.limit} 檔 · 你自己加的，不受推薦條件限制
           </span>
         )}
+        {compact && (
+          <button type="button" className="pbtn sm line watch-toggle" aria-expanded={adding}
+                  onClick={() => setAdding((v) => !v)}>
+            {adding ? "收合" : "＋ 新增股票"}
+          </button>
+        )}
       </div>
 
-      <form
+      {adding && <form
         className="watch-add"
         onSubmit={(e) => {
           e.preventDefault();
@@ -170,16 +183,30 @@ export default function WatchlistPanel({
             ))}
           </ul>
         )}
-        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入後會自動更新資料，不用再按任何按鈕。</p>
-      </form>
+        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入後會自動算好策略，不用再按任何按鈕。</p>
+      </form>}
 
       {error && <div className="notice error" role="alert">{error}</div>}
       {load.state === "loading" && <p className="caption">載入中……</p>}
       {load.state === "error" && <div className="notice error" role="alert">{load.message}</div>}
       {data && data.items.length === 0 && (
-        <p className="caption">加入你想追的股票，系統會自動更新它們的資料。</p>
+        <p className="caption">加入你想追的股票，系統會自動算好它們的選擇權策略。</p>
       )}
-      {data && data.items.length > 0 && (
+      {compact && data && data.items.length > 0 && (
+        <ul className="watch-chips" aria-label="關注的股票">
+          {data.items.map((item) => (
+            <li key={item.symbol}>
+              <button type="button" className="watch-chip"
+                      aria-label={`把 ${item.symbol} 移出我的關注`}
+                      onClick={() => void remove(item.symbol)}
+                      disabled={busy === item.symbol}>
+                {item.symbol} <span aria-hidden="true">×</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!compact && data && data.items.length > 0 && (
         <ul className="watch-list">
           {data.items.map((item) => {
             const status = watchStatus(item, data.source.configured);

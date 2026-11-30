@@ -5061,3 +5061,238 @@ body {
 .watch-status-ok { color: var(--up-text); }
 .watch-status-pending { color: var(--warn-text); }
 .watch-status-error { color: var(--down); }
+
+/* ---------- 機會頁排行榜（V3-05／#414） ---------- */
+
+.opp-sub { margin: 4px 0 0; }
+.opp-asof { color: var(--mute); }
+
+.lb-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin: 12px 0;
+}
+
+.lb-families {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.lb-legend {
+  font-size: 13px;
+  color: var(--ink-2);
+  margin-right: 4px;
+}
+
+.lb-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.lb-check input { width: 18px; height: 18px; }
+
+.lb-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lb-sort select {
+  min-height: 44px;
+  font: inherit;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  padding: 0 8px;
+  max-width: 100%;
+}
+
+.lb-section { margin-top: 16px; }
+
+.lb-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.lb-boards {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.lb-board-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.lb-row { padding: 10px 12px; }
+.lb-row + .lb-row { border-top: 1px solid var(--line); }
+
+/* 桌面：一列一檔。 */
+.lb-main {
+  display: grid;
+  grid-template-columns: minmax(130px, 1.1fr) minmax(150px, 1.2fr) minmax(180px, 1.6fr)
+                         minmax(90px, 0.8fr) minmax(110px, 0.9fr) minmax(110px, 0.9fr) auto;
+  grid-template-areas: "stock price strategy return cost loss actions"
+                       "meta  meta  meta     meta   meta meta actions";
+  align-items: center;
+  gap: 2px 14px;
+}
+
+.lb-stock { grid-area: stock; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.lb-rank { font-weight: 700; color: var(--acc-text); min-width: 1.4em; }
+.lb-symbol { font-size: 16px; }
+.lb-name {
+  color: var(--mute);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-price { grid-area: price; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.lb-strategy { grid-area: strategy; display: flex; flex-direction: column; min-width: 0; }
+.lb-strategy > span:first-child { font-weight: 600; }
+.lb-expiry { font-size: 12px; color: var(--mute); }
+.lb-return {
+  grid-area: return;
+  text-align: right;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--up-text);
+  font-variant-numeric: tabular-nums;
+}
+.lb-money {
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.lb-main > .lb-money[aria-label="成本"] { grid-area: cost; }
+.lb-main > .lb-money[aria-label="最大損失"] { grid-area: loss; }
+.lb-money-label { font-size: 11px; color: var(--mute); }
+.lb-sub { font-size: 12px; color: var(--mute); }
+.lb-empty { grid-column: 3 / 7; color: var(--ink-2); font-size: 13px; }
+.lb-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 6px; }
+.lb-meta:empty { display: none; }
+.lb-actions { grid-area: actions; display: flex; gap: 6px; justify-content: flex-end; }
+
+.lb-chip {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  padding: 2px 8px;
+  background: var(--soft);
+  color: var(--ink-2);
+}
+.lb-chip-queued { background: var(--soft); color: var(--warn-text); }
+.lb-chip-failed { background: var(--down-soft); color: var(--down); }
+.lb-chip-stale { background: var(--soft); color: var(--warn-text); }
+.lb-chip-no_candidates,
+.lb-chip-unavailable { background: var(--soft); color: var(--ink-2); }
+.lb-chip-best { background: var(--acc-soft); color: var(--acc-text); }
+.lb-cross { font-size: 12px; color: var(--up-text); font-weight: 600; }
+
+.lb-save, .lb-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.lb-saved { color: var(--up-text); font-weight: 600; }
+
+.lb-more { margin-top: 8px; min-height: 44px; width: 100%; }
+
+.lb-detail {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--card-hover);
+}
+.lb-detail-grid { display: flex; flex-wrap: wrap; gap: 16px; }
+.lb-detail-strategies { flex: 999 1 420px; min-width: 0; }
+.lb-detail-title { margin: 0 0 6px; font-size: 14px; }
+.lb-detail-list { list-style: none; margin: 0; padding: 0; }
+.lb-detail-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 0;
+}
+.lb-detail-row + .lb-detail-row { border-top: 1px solid var(--line); }
+.lb-detail-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; flex: 1 1 220px; min-width: 0; }
+.lb-return-sm { font-weight: 700; color: var(--up-text); }
+.lb-consensus { flex: 1 1 240px; margin: 0; display: grid; gap: 4px; }
+.lb-consensus > div { display: flex; justify-content: space-between; gap: 10px; }
+.lb-consensus dt { color: var(--ink-2); display: inline-flex; align-items: center; gap: 4px; }
+.lb-consensus dd { margin: 0; font-variant-numeric: tabular-nums; }
+.lb-note { margin-top: 10px; }
+
+.lb-advanced { margin-top: 16px; }
+.lb-advanced > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+
+.watch-toggle { margin-left: auto; }
+.watch-chips { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.watch-chip {
+  all: unset;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  background: var(--card-hover);
+  font-weight: 600;
+  cursor: pointer;
+}
+.watch-chip:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+/* 手機：同一份標記收成緊湊的幾行（股票＋報酬／股價→目標價／策略與到期日／
+ * 成本、最大損失＋動作），每個值一行內放完，不用大卡片。 */
+@media (max-width: 760px) {
+  .lb-row { padding: 8px 10px; }
+  .lb-main {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: "stock    stock    return"
+                         "price    price    price"
+                         "strategy strategy strategy"
+                         "cost     loss     actions"
+                         "meta     meta     meta";
+    gap: 2px 10px;
+  }
+  .lb-strategy { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 13px; }
+  .lb-return { font-size: 17px; }
+  .lb-price { font-size: 12px; }
+  .lb-money { font-size: 13px; text-align: left; flex-direction: row; flex-wrap: wrap;
+              align-items: baseline; gap: 0 4px; }
+  .lb-sub { font-size: 11px; }
+  .lb-empty { grid-column: 1 / -1; }
+  .lb-actions .pbtn { min-height: 44px; min-width: 44px; }
+}
+.lb-help { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0 0; }
+.lb-help > span { display: inline-flex; align-items: center; gap: 2px; }

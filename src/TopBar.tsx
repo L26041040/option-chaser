@@ -78,7 +78,7 @@ export default function TopBar({
             aria-current={active === "opportunity" ? "page" : undefined}
             href={opportunityHash()}
           >
-            機會搜尋
+            機會
           </a>
         )}
         <a

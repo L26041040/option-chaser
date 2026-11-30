@@ -2,39 +2,37 @@
  * V2-04（#406）：易誤會指標旁的 ⓘ 有掛上，而且打開後的說明卡文字來自
  * `metricHelp.ts`（不是各畫面自己寫一份）。
  */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import consensusSample from "../contracts/opportunity_consensus_sample.json";
-import detailSample from "../contracts/opportunity_detail_sample.json";
-import searchSample from "../contracts/opportunity_search_sample.json";
-import statusSample from "../contracts/opportunity_consensus_status_sample.json";
+import boardSample from "../contracts/opportunity_leaderboard_sample.json";
+import boardDetailSample from "../contracts/opportunity_leaderboard_detail_sample.json";
 import { METRIC_HELP, metricHelpLabel, type MetricHelpKey } from "./metricHelp";
 import OpportunityPage from "./OpportunityPage";
 import OpportunitySearchSettings from "./OpportunitySearchSettings";
-import type { ConsensusItem, OpportunitySearchSettings as Opp, SettingsView } from "./api";
+import type { OpportunitySearchSettings as Opp, SettingsView } from "./api";
 
 function res(status: number, body: unknown): Response {
   return { ok: status < 400, status, headers: new Headers(),
            json: async () => body } as Response;
 }
 
-const ITEMS = consensusSample.items as unknown as ConsensusItem[];
-
-function mockApi() {
+/** V3-05（#414）：機會頁的排行榜、設定、我的關注。 */
+function mockPage() {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const u = String(url);
     if (u.startsWith("/api/auth/status")) return res(200, { role: "superuser" });
-    if (u.startsWith("/api/opportunity/consensus-detail/")) {
-      const symbol = decodeURIComponent(u.split("/").pop() ?? "");
-      const item = ITEMS.find((i) => i.symbol === symbol) ?? detailSample.item;
-      return res(200, { ...detailSample, symbol, item: { ...item, symbol } });
+    if (u.startsWith("/api/settings")) {
+      return res(200, { market_data: { mode: "default", provider: null },
+                        historical_iv: { mode: "default", provider: null },
+                        opportunity_search: { strategies: ["single-leg", "vertical-spread", "butterfly"],
+                                              sort: "return" } });
     }
-    if (u.startsWith("/api/opportunity/consensus/status")) return res(200, statusSample);
-    if (u.startsWith("/api/opportunity/consensus")) return res(200, consensusSample);
-    if (u.startsWith("/api/opportunity/search")) {
-      return res(200, { ...searchSample, remaining: [] });
+    if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, boardDetailSample);
+    if (u.startsWith("/api/opportunity/leaderboard")) return res(200, boardSample);
+    if (u.startsWith("/api/opportunity/watchlist")) {
+      return res(200, { items: [], limit: 30, source: boardSample.source });
     }
     return res(404, { detail: "not mocked" });
   }));
@@ -67,52 +65,20 @@ afterEach(() => {
   window.location.hash = "";
 });
 
-describe("機會搜尋頁的 ⓘ", () => {
-  it("掃描股票範圍、清單指標、資料狀態、共識詳細、結果表都有說明", async () => {
-    mockApi();
+describe("機會頁的 ⓘ（V3-05／#414）", () => {
+  it("系統推薦說明策略報酬、成本與最大損失、目標漲跌幅；展開的共識明細說明三個指標", async () => {
+    mockPage();
     const user = userEvent.setup();
     render(<OpportunityPage onSaveAsScenario={vi.fn()} />);
-
-    const universe = await screen.findByRole("region", { name: "掃描股票範圍" });
-    expectHelp(universe, "scanUniverse");
-
-    const panel = await screen.findByRole("region", { name: "分析師資料" });
-    const status = await within(panel).findByRole("list", { name: "資料狀態" });
-    expectHelp(status, "dataDate");
-    await waitFor(() =>
-      within(status).getByRole("button", { name: metricHelpLabel("dailyCap") }));
-    expectHelp(status, "dailyCap");
-    expectHelp(panel, "rateLimitPause");
-    expectHelp(panel, "rotatingUpdate");
-
-    const selected = screen.getByRole("region", { name: "符合條件的股票" });
-    for (const key of ["meanTarget", "validBrokerCount", "dispersionRate",
-                       "dispersionRank", "dataDate"] as const) {
-      expectHelp(selected, key);
+    const picks = await screen.findByRole("region", { name: "系統推薦" });
+    for (const key of ["scenarioReturn", "costAndMaxLoss", "targetUpside"] as const) {
+      expectHelp(picks, key);
     }
-
-    await user.click(within(selected).getByRole("button", { name: "AAA 詳細資料" }));
-    const facts = await within(selected).findByRole("list", { name: "共識數值" });
-    for (const key of ["meanTarget", "dispersionRate", "dispersionRank",
-                       "validBrokerCount", "dataDate"] as const) {
-      expectHelp(facts, key);
-    }
-    // 圖示不是文字：數值清單的文字跟加圖示之前一樣（標籤緊接數值）。
-    expect(facts).toHaveTextContent("有效券商數7資料日期");
-
-    await user.click(within(selected).getByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    // 結果表的說明：鍵盤與螢幕報讀器用區塊頂端的說明列（桌面、手機都顯示）；
-    // 表頭裡的 ⓘ 只給滑鼠（aria-hidden），欄位的無障礙名稱不會混進「…說明」。
-    const thead = results.querySelector("thead") as HTMLElement;
-    const helpRow = results.querySelector(".opp-help-results") as HTMLElement;
-    for (const key of ["currentPrice", "targetUpside", "costAndMaxLoss", "scenarioReturn"] as const) {
-      expectHelp(helpRow, key);
-    }
-    expect(within(thead).queryAllByRole("button")).toHaveLength(0);
-    expect(within(thead).getAllByRole("button", { hidden: true })).toHaveLength(4);
-    for (const header of within(thead).getAllByRole("columnheader")) {
-      expect(header).not.toHaveAccessibleName(/說明/);
+    const board = within(picks).getByRole("region", { name: "系統推薦：Butterfly" });
+    await user.click(within(board).getByRole("button", { name: /展開 AAA/ }));
+    await within(board).findByText(/顯示 \d+／保留 \d+/);
+    for (const key of ["dispersionRank", "dispersionRate", "validBrokerCount"] as const) {
+      expectHelp(board, key);
     }
   });
 });

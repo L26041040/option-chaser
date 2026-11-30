@@ -2227,3 +2227,99 @@ export function suggestWatchSymbols(
   return request<{ items: WatchSuggestion[] }>(
     `/api/opportunity/watchlist/suggest?q=${encodeURIComponent(q)}`, { signal });
 }
+
+// ---------- 機會頁排行榜（V3-04／#413） ----------
+// 形狀以 `contracts/opportunity_leaderboard_sample.json` 為準。
+
+/** 背景分析的六種狀態：已完成、計算中、失敗、過期、無合格策略、無法計算。 */
+export type AnalysisStatus =
+  "done" | "queued" | "failed" | "stale" | "no_candidates" | "unavailable";
+
+export interface LeaderboardEntry {
+  symbol: string;
+  name: string | null;
+  status: AnalysisStatus;
+  /** 顯示的是舊結果（過期或這次失敗）。 */
+  stale: boolean;
+  /** 該策略類型的最佳策略；沒有結果時 `null`。 */
+  best: OpportunityRow | null;
+  /** 引擎在基準到期日保留的合格候選數。 */
+  kept: number;
+  computed_at: string | null;
+  chain_as_of: string | null;
+  chain_source: string | null;
+  error: string | null;
+  consensus: (OpportunityRow["consensus"]) | null;
+  /** 我的關注：`{picks_rank: {family: 名次}}`；系統推薦：`{watched: true}`。 */
+  other_section: { picks_rank?: Record<string, number>; watched?: boolean } | null;
+}
+
+export interface LeaderboardBoard {
+  entries: LeaderboardEntry[];
+  total: number;
+  offset: number;
+  limit: number | null;
+}
+
+export interface LeaderboardSection {
+  boards: Record<string, LeaderboardBoard>;
+  symbols: string[];
+}
+
+export interface LeaderboardResponse {
+  families: string[];
+  sort: string;
+  sort_options: { id: string; label: string }[];
+  scope_note: string;
+  source: { configured: boolean; name: string | null; is_fixture: boolean };
+  message?: string;
+  trading_day?: string;
+  thresholds?: { percentile_max: number; dispersion_max: number };
+  watch: LeaderboardSection;
+  picks: LeaderboardSection;
+}
+
+export interface LeaderboardDetail {
+  symbol: string;
+  name: string | null;
+  family: string;
+  status: AnalysisStatus;
+  rows: OpportunityRow[];
+  shown: number;
+  kept: number;
+  scope_note: string;
+  computed_at: string | null;
+  chain_as_of: string | null;
+  chain_source: string | null;
+  error: string | null;
+  no_candidates: { message?: string } | null;
+  consensus: {
+    status: string; as_of: string | null; n_analysts: number; mean: number | null;
+    dispersion: number | null; percentile: number | null; coverage: string | null;
+    reasons: string[]; gate: ConsensusItem["gate"];
+    price?: number | null; price_date?: string | null;
+    target_upside_pct?: number | null; target_upside_reason?: string | null;
+  } | null;
+}
+
+export function getLeaderboard(
+  params: { families?: string[]; sort?: string; offset?: number; limit?: number },
+  signal?: AbortSignal,
+): Promise<LeaderboardResponse> {
+  const q = new URLSearchParams();
+  if (params.families) q.set("families", params.families.join(","));
+  if (params.sort) q.set("sort", params.sort);
+  if (params.offset !== undefined) q.set("offset", String(params.offset));
+  if (params.limit !== undefined) q.set("limit", String(params.limit));
+  const qs = q.toString();
+  return request<LeaderboardResponse>(`/api/opportunity/leaderboard${qs ? `?${qs}` : ""}`,
+                                      { signal });
+}
+
+export function getLeaderboardDetail(
+  symbol: string, family: string, signal?: AbortSignal,
+): Promise<LeaderboardDetail> {
+  return request<LeaderboardDetail>(
+    `/api/opportunity/leaderboard/${encodeURIComponent(symbol)}?family=${encodeURIComponent(family)}`,
+    { signal });
+}

@@ -15,7 +15,7 @@
  *   已建立／掃描範圍檔數、符合條件檔數——與目前的狀態（`dataPhase()`：就緒／建立中／
  *   更新失敗／已達今日上限）。每個狀態一句話說下一步，主按鈕跟著狀態換字：
  *   建立中是「開始建立」或「繼續更新」，已達今日上限時停用並說明何時自動更新；
- *   就緒時主要動作是下方符合條件的股票的「搜尋選擇權」，這裡的更新鈕退為次要樣式。
+ *   V3-05（#414）起收在機會頁頁尾的「分析師資料（進階）」裡；排行榜的選擇權策略由背景分析自動計算，這裡的更新鈕是次要樣式。
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -287,18 +287,18 @@ function phaseText(
   switch (phase.kind) {
     case "ready":
       return selected > 0
-        ? "資料已就緒，可以直接用下方的「搜尋選擇權」搜尋符合條件的股票。"
+        ? "資料已就緒，排行榜的選擇權策略會自動計算。"
         : "資料已就緒，但目前沒有股票同時通過兩道門檻，可以調整門檻後再看。";
     case "building":
       return built === 0
         ? `資料建立中：掃描股票範圍內 ${total} 檔都還沒建立。按「開始建立」抓取分析師資料，建好後才知道哪些股票符合條件。`
-        : `資料建立中：已建立 ${built}／${total} 檔。按「繼續更新」接著建立；已建立且符合條件的股票現在就可以搜尋。`;
+        : `資料建立中：已建立 ${built}／${total} 檔。按「繼續更新」接著建立；已建立的股票會自動排入選擇權計算。`;
     case "failed":
-      return `${phase.failed} 檔更新失敗：原因與重試方式列在下方。其餘股票照常可以搜尋。`;
+      return `${phase.failed} 檔更新失敗：原因與重試方式列在下方。其餘股票照常計算。`;
     case "rate_limited":
-      return `資料來源限流（429），所有更新暫停，還要約 ${formatWait(secondsUntil(phase.until, now))}才會再更新或重試。已建立的資料照常可以搜尋。`;
+      return `資料來源限流（429），所有更新暫停，還要約 ${formatWait(secondsUntil(phase.until, now))}才會再更新或重試。已建立的資料照常可以用。`;
     case "capped":
-      return `今日上游呼叫已達每日上限（${phase.calls}／${phase.cap} 次），今天不能再更新或重試，${nextAutoUpdate(today, cron)}。已建立的資料照常可以搜尋。`;
+      return `今日上游呼叫已達每日上限（${phase.calls}／${phase.cap} 次），今天不能再更新或重試，${nextAutoUpdate(today, cron)}。已建立的資料照常可以用。`;
   }
 }
 
