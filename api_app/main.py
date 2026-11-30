@@ -2303,7 +2303,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             computed_at=now_utc_iso(), trading_day=td,
             target_price=float(scenario["target_price"]), target_month=month,
             consensus_as_of=item.get("as_of"), chain_source=meta.get("source"),
-            chain_as_of=meta.get("as_of"), elapsed_seconds=elapsed, cpu_seconds=cpu,
+            chain_as_of=meta.get("fetched_at"), elapsed_seconds=elapsed, cpu_seconds=cpu,
             result=result))
         return {"status": status, "elapsed_seconds": elapsed, "cpu_seconds": cpu,
                 "families": {f: v["kept"] for f, v in families.items()}}

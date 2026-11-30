@@ -183,6 +183,9 @@ def test_the_cron_analyzes_after_the_analyst_pass_and_stores_per_family_rows():
         assert returns == sorted(returns, reverse=True)      # 報酬由高到低
         assert fam["kept"] >= len(fam["rows"]) >= 1
     assert rec.elapsed_seconds is not None and rec.cpu_seconds is not None
+    # 報價日期＝這份報價抓取的時間（展開明細的「報價日期」；本機真實資料實測時
+    # 曾因讀錯欄位而一律空白）。
+    assert rec.chain_as_of == fetch.snap.fetched_at and rec.chain_source
 
 
 def test_stored_representatives_equal_the_manual_search_field_by_field():

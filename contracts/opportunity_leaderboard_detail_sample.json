@@ -559,7 +559,7 @@
   "kept": 10,
   "scope_note": "引擎已分析的合格策略（基準到期日），不是全市場無限制窮舉",
   "computed_at": "2026-09-28T16:00:00Z",
-  "chain_as_of": null,
+  "chain_as_of": "2026-07-15T21:30:00-04:00",
   "chain_source": "synthetic-butterfly-fixture",
   "error": null,
   "no_candidates": null,
