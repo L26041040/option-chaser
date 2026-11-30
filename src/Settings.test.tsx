@@ -20,7 +20,7 @@ const PROVIDER = "marketdata-app";
 
 /** OS-02（#391）：機會搜尋設定的預設值（後端沒存過時回的就是這份）。 */
 const OPP_DEFAULTS: SettingsView["opportunity_search"] = {
-  universe_id: "sample-large-cap",
+  universe_id: "sp500",
   custom_symbols: [],
   percentile_max: 20,
   dispersion_max: 10,
@@ -44,12 +44,13 @@ function view(overrides: Partial<SettingsView> = {}): SettingsView {
     opportunity_search: OPP_DEFAULTS,
     opportunity_search_options: {
       universes: [
-        { id: "sample-large-cap", label: "大型股樣本（暫定，清單來源待 #382）",
-          provisional: true, symbol_count: 50 },
-        { id: "custom", label: "自訂清單", provisional: false, symbol_count: null },
+        { id: "sp500", label: "S&P 500 成分股", provisional: false, symbol_count: 503,
+          version_date: "2026-11-08" },
+        { id: "custom", label: "自訂清單", provisional: false, symbol_count: null,
+          version_date: null },
       ],
       strategies: ["single-leg", "vertical-spread", "butterfly"],
-      sorts: [{ id: "return", label: "目標價情境報酬（高→低）" },
+      sorts: [{ id: "return", label: "股價達標時的策略報酬（高→低）" },
               { id: "cost", label: "投入成本（低→高）" },
               { id: "max_loss", label: "最大損失（低→高）" }],
       custom_symbols_max: 50,
@@ -876,7 +877,7 @@ describe("OG-11（#322）：桌面版左側 subnav（手機版單欄堆疊零改
     await userEvent.click(screen.getByRole("tab", { name: "機會搜尋" }));
 
     const block = await screen.findByRole("region", { name: "機會搜尋" });
-    expect(within(block).getByLabelText("分歧度歷史百分位門檻（%）")).toHaveValue(20);
+    expect(within(block).getByLabelText("分歧度歷史排序門檻：PR ≥")).toHaveValue(80);
     expect(screen.queryByText("Data / API")).not.toBeInTheDocument();
   });
 

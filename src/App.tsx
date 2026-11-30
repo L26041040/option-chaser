@@ -23,10 +23,11 @@
  * 點卡片進詳細頁（`ScenarioDetail`，V5／#53）；V1 的一次性分析畫面
  * 隨詳細頁落地一併移除，候選池診斷搬進詳細頁。
  *
- * 刷新時機只有三種（沿用 QA1-07／#34 的既有裁示，2026-08-24 裁示 P4
- * 修改了「建立劇本」這一種的範圍）：開站、頂部刷新鈕（範圍皆為全部未
- * 過期劇本）、建立劇本後（範圍只有新建立的那一個）。三者皆呼叫後端
- * Refresh Run 批次端點（T08／#196，`runBatch()`）。卡片上的「重試」、
+ * 自動／批次刷新時機只有兩種（維護票 #416 取代 QA1-07／#34 的「開站也
+ * 刷新」）：頂部「刷新全部」鈕（範圍為全部未過期劇本）、建立劇本後（範圍
+ * 只有新建立的那一個）。兩者皆呼叫後端 Refresh Run 批次端點（T08／#196，
+ * `runBatch()`）。開站、重新整理、登入、離開再回來、切換頁籤都**只讀已保存
+ * 的清單與結果**（`reload()`），不向上游重抓、不重跑引擎。卡片上的「重試」、
  * 詳細頁的手動刷新、編輯後重新分析都不是第四種時機——它們走既有的
  * 單一劇本刷新端點（`refreshOne()`），重跑的是那一個劇本，不牽動
  * Refresh Run 的批次與 Continuation 機制。
@@ -302,34 +303,32 @@ export default function App() {
     }
   }, [markUpdating, clearUpdating, refreshOne]);
 
-  /** 時機一與時機三共用：先取回最新清單（別台裝置可能加過劇本），
+  /** 頂部「刷新全部」：先取回最新清單（別台裝置可能加過劇本），
    *  再整批刷新。
    *
    * 目標月已過完的劇本（#68）不排進去——後端 Refresh Run 端點本身也會
    * 對顯式帶進去的過期劇本短路處理，這裡先篩掉純粹是不浪費一趟網路
    * 往返，讓送出去的批次從一開始就是對的範圍。
    *
-   * `manual`（PB-08／#300）：時機一（開站）與時機三（頂部刷新鈕）在
-   * 這裡分岔——前者是頁面打開就自動觸發的背景行為，不算 activity；
-   * 後者是真人按下去的，算。兩個呼叫端因此各自明確傳入，不共用預設值。
+   * `manual`（PB-08／#300）：真人按下的頂部刷新鈕，算 activity，因此固定傳
+   * `true`。（#416 之前開站也走這裡並傳 `false`。）
    */
-  const reloadAndRefresh = useCallback(async (manual: boolean) => {
+  const refreshAll = useCallback(async () => {
     const fresh = await reload();
     if (fresh) {
-      await runBatch(fresh.filter((r) => !r.expired).map((r) => r.id), manual);
+      await runBatch(fresh.filter((r) => !r.expired).map((r) => r.id), true);
     }
   }, [reload, runBatch]);
 
-  // 時機一：開站。只跑一次——`StrictMode` 在開發模式下會把 effect 跑
-  // 兩遍，沒有這道閘的話每個劇本開站就被分析兩次（各一趟抓鏈＋一次引擎
-  // 計算），而且畫面會出現兩輪進度。純粹因為頁面打開而觸發，不算
-  // activity（PB-08／#300：`manual=false`）。
+  // 開站（含重新整理、登入後、元件重新掛載）：**只讀**已保存的清單與
+  // 結果，不刷新（維護票 #416：Owner 只要「首次新增」與「刷新全部」兩種
+  // 刷新來源）。只讀一次——`StrictMode` 在開發模式下會把 effect 跑兩遍。
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void reloadAndRefresh(false);
-  }, [reloadAndRefresh]);
+    void reload();
+  }, [reload]);
 
   // 網址 hash ＝ 目前在哪一頁（見 `./route`）。監聽 hashchange 而不是
   // 自己記狀態，返回手勢與返回鍵才會如使用者預期地運作。
@@ -773,7 +772,7 @@ export default function App() {
           count={rows.length}
           busy={refreshBusy}
           runSummary={runSummary}
-          onRefresh={() => void reloadAndRefresh(true)}
+          onRefresh={() => void refreshAll()}
         />
 
         {error && (
@@ -905,7 +904,7 @@ export default function App() {
         busy={refreshBusy}
         runSummary={runSummary}
         // 時機三：頁首刷新鈕
-        onRefresh={() => void reloadAndRefresh(true)}
+        onRefresh={() => void refreshAll()}
         onArchive={archive}
         onEdit={startEdit}
         // 重試不是第四種刷新時機——它重跑的就是那一次失敗的刷新，走

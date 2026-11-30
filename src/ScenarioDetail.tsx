@@ -70,6 +70,7 @@ import {
   hasPriceRange, isRetryDisabledByRateLimit, money, moneyOrDash, rateLimitCountdownText,
   rateLimitHeadline, type DirectionTag,
 } from "./scenarios";
+import { perContract } from "./contractUnits";
 import { useCountdownSeconds } from "./useCountdown";
 import { useIsDesktop } from "./useIsDesktop";
 
@@ -199,6 +200,8 @@ function EntryPanel({ candidate }: { candidate: Candidate | null }) {
         </Row>
       ))}
       <Row label="淨成本 / 股">{money(candidate.natural_cost)}</Row>
+      {/* V2-06（#408）：每口（1 口 = 100 股）也顯示，跟機會搜尋結果列同一組數字。 */}
+      <Row label="淨成本 / 口">{money(perContract(candidate.natural_cost))}</Row>
       <RiskPayoff candidate={candidate} />
       <PositionSensitivity candidate={candidate} />
     </section>
@@ -434,7 +437,7 @@ export default function ScenarioDetail({
 }: {
   id: string;
   /**
-   * 這個劇本在劇本庫那份清單上的資料時間。開站的刷新輪跑完之後它會變，
+   * 這個劇本在劇本庫那份清單上的資料時間。「刷新全部」或建立後那一輪跑完之後它會變，
    * 詳細頁跟著重新取一次——否則直接開 `#/s/{id}` 的人會永遠停在刷新
    * 前的那份快照上：詳細頁沒有功能列、也沒有第四種刷新管道可按。
    */

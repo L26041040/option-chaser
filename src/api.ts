@@ -778,8 +778,10 @@ function stageOf(value: unknown): FailureStage {
  * 的請求（行動網路切換、連線被中途丟掉）會讓整條佇列卡死——按鈕一直
  * disabled、後面的劇本永遠輪不到，而且畫面上什麼都不會說。
  *
- * 90 秒的理由：serverless 函式自己的上限是 60 秒（`vercel.json`），
- * 留一點餘裕給網路來回；比它短的話會把還在正常跑的分析誤判成逾時。
+ * 90 秒的理由：使用者等待回應的路徑（刷新、搜尋、SU 更新）在 server 端
+ * 自己限時 45 秒（`REFRESH_RUN_BUDGET`），留一點餘裕給網路來回；比它短的
+ * 話會把還在正常跑的分析誤判成逾時。函式上限雖然在 V3-01（#410）提高到
+ * 300 秒，那是給排程用的，使用者路徑沒有變長。
  */
 const REQUEST_TIMEOUT_MS = 90_000;
 
@@ -1255,9 +1257,11 @@ export interface OpportunitySearchSettings {
 export interface UniverseOption {
   id: string;
   label: string;
-  /** 清單來源尚未定案（#382）——畫面照實標示，不包裝成正式清單。 */
+  /** 清單來源尚未定案——畫面照實標示，不包裝成正式清單。 */
   provisional: boolean;
   symbol_count: number | null;
+  /** 清單版本日期（S&P 500 成分股，V2-01／#404）；自訂清單為 null。舊後端沒有這欄。 */
+  version_date?: string | null;
 }
 
 /** 排序方式＋顯示文字。唯一來源是後端（`opportunity_settings`）：設定頁讀
@@ -1293,6 +1297,8 @@ export interface OpportunityConsensusResponse {
     id: string;
     label: string;
     provisional: boolean;
+    /** 清單版本日期（S&P 500 成分股，#404）；自訂清單為 null。舊後端沒有這欄。 */
+    version_date?: string | null;
     symbols: number;
     with_data: number;
     insufficient: number;
@@ -1315,7 +1321,24 @@ export type ConsensusStatus =
   | "ok" | "insufficient_analysts" | "insufficient_history" | "stale"
   | "no_data" | "source_error" | "split_unresolved";
 
-export interface ConsensusItem {
+/** V2-05（#407）：目標漲跌幅不能算時的原因代碼（`api_app/price_quote.py`）。 */
+export type UpsideReason = "no_price" | "no_mean" | "split_mismatch" | "price_stale";
+
+/** V2-05（#407）：股票掃描階段（分析師共識更新）存下的目前股價與目標漲跌幅
+ *  ——**不是**選擇權搜尋的 spot。後端只新增欄位，全部可省略：舊後端沒有
+ *  這些欄位時，畫面當成「尚未取得股價」。`target_upside_pct` 是
+ *  (平均目標價 ÷ 目前股價 − 1) × 100，已四捨五入到小數一位；不能算時為
+ *  `null`，`target_upside_reason` 寫原因。 */
+export interface QuoteFields {
+  price?: number | null;
+  price_date?: string | null;
+  price_at?: string | null;
+  price_kind?: "close" | "intraday" | null;
+  target_upside_pct?: number | null;
+  target_upside_reason?: UpsideReason | null;
+}
+
+export interface ConsensusItem extends QuoteFields {
   symbol: string;
   status: ConsensusStatus;
   as_of: string | null;
@@ -1401,6 +1424,22 @@ export interface ConsensusRefreshStatusResponse {
   /** 使用者母體裡超出每日更新範圍的檔數與代號（進度不含它們）。 */
   out_of_scope?: number;
   out_of_scope_symbols?: string[];
+  /** 排程（`GET /api/cron/consensus-refresh`）實際執行的紀錄（V2-02／#403）。
+   *  只有授權成功的執行才會留紀錄：`last_run_day: null`＝排程尚未執行。 */
+  cron?: ConsensusCronStatus;
+}
+
+export interface ConsensusCronStatus {
+  /** 後端能不能確認排程狀態：觀測指標關閉（`enable_metrics=False`）時根本沒有
+   *  執行紀錄，回 `false`、數字為 `null`——畫面說「無法確認」，不說「尚未
+   *  執行」。舊後端沒有這個鍵，視為 `true`。 */
+  known?: boolean;
+  /** 今天（美東）授權成功的執行次數與處理的檔數（`known: false` 時為 `null`）。 */
+  runs_today: number | null;
+  symbols_today: number | null;
+  /** 保留窗（`lookback_days` 天）內最近一次執行的美東日；沒有為 `null`。 */
+  last_run_day: string | null;
+  lookback_days: number;
 }
 
 /** `POST /api/opportunity/consensus/update`。形狀以
@@ -1418,7 +1457,9 @@ export interface ConsensusUpdateResponse {
   remaining: string[];
   skipped: { symbol: string; state: ConsensusRefreshState;
              next_retry_at: string | null; message: string }[];
-  stopped_reason: "daily_cap" | "rate_limited" | null;
+  /** `"another_run_active"`：另一個更新（排程或其他 SU）正在跑，這次什麼都
+   *  沒做（`message` 說明），稍後再按「繼續更新」。 */
+  stopped_reason: "daily_cap" | "rate_limited" | "another_run_active" | null;
   message: string | null;
   /** `stopped_reason: "rate_limited"` 時的全站暫停結束時間（ISO UTC）。 */
   rate_limited_until?: string | null;
@@ -1502,8 +1543,8 @@ export interface OpportunitySearchRequest {
 /** 一個家族的代表候選摘要列。每個數字都是既有引擎的原值：
  *  `target_return`＝代表候選 `baseline_return`（劇本頭條同口徑）、
  *  `entry_cost`＝`natural_cost`（每股，最差成交）、
- *  `max_loss_per_contract`（每口、100 股；結果表顯示 ÷100 的每股值，與既有
- *  詳細頁同口徑，#395）／`breakeven`／`buffer_days` 取同一個候選。
+ *  `max_loss_per_contract`（每口、100 股；結果表與詳細頁都同時顯示每股與每口，
+ *  換算只在 `contractUnits.ts`，V2-06／#408）／`breakeven`／`buffer_days` 取同一個候選。
  *  `scenario` 原封不動送進 `createScenario()` 即為「存成劇本」。 */
 export interface OpportunityRow {
   symbol: string;
@@ -1518,7 +1559,7 @@ export interface OpportunityRow {
   max_loss_per_contract: number;
   target_return: number;
   breakeven: number | null;
-  consensus: {
+  consensus: QuoteFields & {
     mean: number;
     n_analysts: number;
     dispersion: number;
@@ -2137,4 +2178,150 @@ export function getDiagnostics(limit = 50): Promise<DiagnosticEvent[]> {
 /** 清空，回傳清掉的筆數——呼叫端據此更新畫面，不必再打一次 GET。 */
 export function clearDiagnostics(): Promise<{ cleared: number }> {
   return request<{ cleared: number }>("/api/diagnostics", { method: "DELETE" });
+}
+
+// ---------- 機會頁「我的關注」（V3-02／#411） ----------
+
+/** 關注清單的一檔。`consensus` 是共識快取裡的資料（形狀同共識清單項目）；
+ *  分析師資料來源沒設定時是 `null`。關注不受共識門檻限制：`gate` 只是參考。 */
+export interface WatchlistItem {
+  symbol: string;
+  added_at: string | null;
+  /** S&P 500 成分股才有公司名稱。 */
+  name: string | null;
+  in_sp500: boolean;
+  /** 在每日更新範圍裡（加入後一定是；範圍已滿時加不進來）。 */
+  in_refresh_scope: boolean;
+  consensus: ConsensusItem | null;
+}
+
+export interface WatchlistResponse {
+  items: WatchlistItem[];
+  limit: number;
+  source: { configured: boolean; name: string | null; is_fixture: boolean };
+}
+
+export interface WatchSuggestion {
+  symbol: string;
+  name: string;
+  in_sp500: boolean;
+}
+
+export function getWatchlist(signal?: AbortSignal): Promise<WatchlistResponse> {
+  return request<WatchlistResponse>("/api/opportunity/watchlist", { signal });
+}
+
+/** 格式不對、超過每人上限或全站更新範圍已滿時丟 `ApiError`（訊息可直接顯示）。 */
+export function addToWatchlist(symbol: string): Promise<WatchlistResponse> {
+  return request<WatchlistResponse>("/api/opportunity/watchlist", POST_JSON({ symbol }));
+}
+
+export function removeFromWatchlist(symbol: string): Promise<WatchlistResponse> {
+  return request<WatchlistResponse>(
+    `/api/opportunity/watchlist/${encodeURIComponent(symbol)}`, { method: "DELETE" });
+}
+
+export function suggestWatchSymbols(
+  q: string, signal?: AbortSignal,
+): Promise<{ items: WatchSuggestion[] }> {
+  return request<{ items: WatchSuggestion[] }>(
+    `/api/opportunity/watchlist/suggest?q=${encodeURIComponent(q)}`, { signal });
+}
+
+// ---------- 機會頁排行榜（V3-04／#413） ----------
+// 形狀以 `contracts/opportunity_leaderboard_sample.json` 為準。
+
+/** 背景分析的六種狀態：已完成、計算中、失敗、過期、無合格策略、無法計算。 */
+export type AnalysisStatus =
+  "done" | "queued" | "pending" | "failed" | "stale" | "no_candidates" | "unavailable";
+
+export interface LeaderboardEntry {
+  symbol: string;
+  name: string | null;
+  status: AnalysisStatus;
+  /** 顯示的是舊結果（過期或這次失敗）。 */
+  stale: boolean;
+  /** 該策略類型的最佳策略；沒有結果時 `null`。 */
+  best: OpportunityRow | null;
+  /** 引擎在基準到期日保留的合格候選數。 */
+  kept: number;
+  computed_at: string | null;
+  chain_as_of: string | null;
+  chain_source: string | null;
+  error: string | null;
+  consensus: (OpportunityRow["consensus"]) | null;
+  /** 我的關注：`{picks_rank: {family: 名次}}`；系統推薦：`{watched: true}`。 */
+  other_section: { picks_rank?: Record<string, number>; watched?: boolean } | null;
+}
+
+export interface LeaderboardBoard {
+  entries: LeaderboardEntry[];
+  total: number;
+  offset: number;
+  limit: number | null;
+}
+
+export interface LeaderboardSection {
+  boards: Record<string, LeaderboardBoard>;
+  symbols: string[];
+}
+
+export interface LeaderboardResponse {
+  families: string[];
+  sort: string;
+  sort_options: { id: string; label: string }[];
+  scope_note: string;
+  source: { configured: boolean; name: string | null; is_fixture: boolean };
+  message?: string;
+  trading_day?: string;
+  thresholds?: { percentile_max: number; dispersion_max: number };
+  watch: LeaderboardSection;
+  picks: LeaderboardSection;
+}
+
+export interface LeaderboardDetail {
+  symbol: string;
+  name: string | null;
+  family: string;
+  status: AnalysisStatus;
+  rows: OpportunityRow[];
+  shown: number;
+  kept: number;
+  scope_note: string;
+  computed_at: string | null;
+  chain_as_of: string | null;
+  chain_source: string | null;
+  error: string | null;
+  no_candidates: { message?: string } | null;
+  /** 分析師資料來源（與排行榜頁首同一份）。 */
+  analyst_source: { configured: boolean; name: string | null; is_fixture: boolean };
+  consensus: {
+    status: string; as_of: string | null; n_analysts: number; mean: number | null;
+    dispersion: number | null; percentile: number | null; coverage: string | null;
+    reasons: string[]; gate: ConsensusItem["gate"];
+    price?: number | null; price_date?: string | null;
+    target_upside_pct?: number | null; target_upside_reason?: string | null;
+  } | null;
+}
+
+export function getLeaderboard(
+  params: { families?: string[]; sort?: string; offset?: number; limit?: number },
+  signal?: AbortSignal,
+): Promise<LeaderboardResponse> {
+  const q = new URLSearchParams();
+  if (params.families) q.set("families", params.families.join(","));
+  if (params.sort) q.set("sort", params.sort);
+  if (params.offset !== undefined) q.set("offset", String(params.offset));
+  if (params.limit !== undefined) q.set("limit", String(params.limit));
+  const qs = q.toString();
+  return request<LeaderboardResponse>(`/api/opportunity/leaderboard${qs ? `?${qs}` : ""}`,
+                                      { signal });
+}
+
+export function getLeaderboardDetail(
+  symbol: string, family: string, signal?: AbortSignal,
+): Promise<LeaderboardDetail> {
+  return request<LeaderboardDetail>(
+    `/api/opportunity/leaderboard/${encodeURIComponent(symbol)}?family=${encodeURIComponent(family)}`,
+    { signal });
 }

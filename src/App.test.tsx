@@ -16,7 +16,9 @@ import App from "./App";
 import sampleRow from "../contracts/scenario_row_sample.json";
 import consensusSample from "../contracts/opportunity_consensus_sample.json";
 import searchSample from "../contracts/opportunity_search_sample.json";
+import leaderboardSample from "../contracts/opportunity_leaderboard_sample.json";
 import { fakeMediaQueryList } from "./test-setup";
+import { setAuthStatusCache } from "./fetchCache";
 
 /**
  * 建立表單的年月選擇器（#71）不是原生 input，不能再用
@@ -460,6 +462,18 @@ describe("樂觀封存的併發（V3／#51 檢視回饋）", () => {
   });
 });
 
+/**
+ * 維護票 #416：開站只讀、不刷新。測「整輪刷新」行為的案例改成開站後由
+ * 真人按頂部「重新整理」觸發——刷新本身（批次、續跑、失敗隔離、進度）
+ * 的行為與以前開站那輪完全相同，只是來源換成唯一保留的「刷新全部」。
+ */
+async function renderThenRefreshAll() {
+  render(<App />);
+  const button = await screen.findByRole("button", { name: "重新整理" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await userEvent.click(button);
+}
+
 describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
   const base = sampleRow as unknown as Record<string, unknown>;
   const card = (id: string, symbol: string, extra: Record<string, unknown> = {}) => ({
@@ -530,7 +544,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
         best_return: id === "s1" ? 2.5 : 0.5,
       })),
     );
-    render(<App />);
+    await renderThenRefreshAll();
 
     expect(await screen.findByText("250.0%")).toBeInTheDocument();
     expect(await screen.findByText("50.0%")).toBeInTheDocument();
@@ -550,7 +564,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
                                   latest_analyzed_at: "2026-08-04T09:30:00+00:00" }));
       },
     );
-    render(<App />);
+    await renderThenRefreshAll();
 
     expect(await screen.findByRole("status")).toHaveTextContent("更新中");
     await waitFor(() => expect(releasers).toHaveLength(2));
@@ -567,22 +581,27 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
       await new Promise<void>((resolve) => { release = resolve; });
       return ok(card(id, "TLT", { best_return: 1 }));
     });
-    render(<App />);
+    await renderThenRefreshAll();
 
     expect(await screen.findByText("刷新中……")).toBeDisabled();
     release!();
     expect(await screen.findByText("重新整理")).toBeEnabled();
   });
 
-  it("按功能列刷新鈕會重跑一輪", async () => {
+  it("開站不打批次端點；按功能列刷新鈕才跑一輪，每按一次跑一輪（#416）", async () => {
     const spy = mockLibrary([card("s1", "TLT")], async (id) =>
       ok(card(id, "TLT", { best_return: 1 })));
     render(<App />);
+    const button = await screen.findByRole("button", { name: "重新整理" });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(runCallCount(spy)).toBe(0);
+
+    await userEvent.click(button);
     await screen.findByText("100.0%");
     expect(runCallCount(spy)).toBe(1);
 
-    await userEvent.click(screen.getByRole("button", { name: "重新整理" }));
-
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
     await waitFor(() => expect(runCallCount(spy)).toBe(2));
     expect(refreshedIds(spy)).toEqual(["s1", "s1"]);
   });
@@ -595,7 +614,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
         : ok(card(id, "SPY", { best_return: 0.8,
                                latest_analyzed_at: "2026-08-04T09:30:00+00:00" })),
     );
-    render(<App />);
+    await renderThenRefreshAll();
 
     expect(await screen.findByText("80.0%")).toBeInTheDocument();
     expect(refreshedIds(spy).sort()).toEqual(["s1", "s2"]);
@@ -607,7 +626,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
   it("分析失敗與抓不到報價分屬不同訊息", async () => {
     mockLibrary([card("s1", "TLT")], async () =>
       fail("analyze", "分析失敗：boom"));
-    render(<App />);
+    await renderThenRefreshAll();
 
     expect(await screen.findByText(/分析沒跑完/)).toBeInTheDocument();
     expect(screen.queryByText(/抓不到報價/)).not.toBeInTheDocument();
@@ -641,7 +660,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
       throw new Error(`測試沒有為 ${url} 準備回應`);
     });
     vi.stubGlobal("fetch", spy);
-    render(<App />);
+    await renderThenRefreshAll();
     await screen.findByText(/抓不到報價/);
 
     await userEvent.click(
@@ -663,7 +682,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
     mockLibrary([card("s1", "TLT")], async (id) =>
       ok(card(id, "TLT", { best_return: 1,
                            latest_analyzed_at: "2026-08-04T09:30:00+00:00" })));
-    render(<App />);
+    await renderThenRefreshAll();
     await screen.findByText("100.0%");
 
     // TR6（#91）：封存鈕改成圖示，可及名稱（`aria-label`）才是穩定的
@@ -721,7 +740,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
         throw new Error(`測試沒有為 ${url} 準備回應`);
       });
       vi.stubGlobal("fetch", spy);
-      render(<App />);
+      await renderThenRefreshAll();
 
       // s1 已經逐批落地（不必等 s2 的 Continuation 呼叫也回來）；s1 的
       // href 正常保留，s2（還在更新中）反灰＋鎖定。
@@ -784,7 +803,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
         throw new Error(`測試沒有為 ${url} 準備回應`);
       });
       vi.stubGlobal("fetch", spy);
-      render(<App />);
+      await renderThenRefreshAll();
 
       // 第一輪回應到位：A 立刻落地解鎖，B／C 這時都還鎖著、都還沒有
       // 各自的結果——不是「A 完成、B 也順便跟著做了一半」。
@@ -822,7 +841,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
         [card("s1", "TLT")],
         async () => fail("fetch", "抓不到報價"),
       );
-      render(<App />);
+      await renderThenRefreshAll();
 
       // 失敗結束後：不是「更新中」，也不是「已過期」——是既有的刷新
       // 失敗分層指引與重試入口，卡片解鎖、恢復可點。
@@ -864,12 +883,12 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
           return { ok: false, status: 504,
                    json: async () => ({ detail: "Gateway Timeout" }) };
         }
-        if (url === "/api/scenarios/b/refresh") {
+        if (url.startsWith("/api/scenarios/b/refresh")) {  // 手動那輪帶 ?manual=true
           return { ok: false, status: 502,
                    json: async () => ({ detail: { stage: "fetch",
                                                   message: "抓不到 BBB 的報價" } }) };
         }
-        if (url === "/api/scenarios/c/refresh") {
+        if (url.startsWith("/api/scenarios/c/refresh")) {  // 手動那輪帶 ?manual=true
           return { ok: true, status: 200,
                    json: async () => card("c", "CCC", { best_return: 0.25,
                      latest_analyzed_at: "2026-08-31T09:30:00+00:00" }) };
@@ -877,7 +896,7 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
         throw new Error(`測試沒有為 ${url} 準備回應`);
       });
       vi.stubGlobal("fetch", spy);
-      render(<App />);
+      await renderThenRefreshAll();
 
       // A 正常落地；C 雖然身處「整批失敗」的那一輪，最終仍透過逐一
       // fallback 成功；B 才是真正失敗的那一個——不是整批一起倒。
@@ -895,8 +914,8 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
         .not.toHaveClass("locked");
 
       // fallback 真的個別打了 B／C 各自的單一劇本端點——不是巧合綠燈。
-      const bCalls = spy.mock.calls.filter(([u]) => u === "/api/scenarios/b/refresh");
-      const cCalls = spy.mock.calls.filter(([u]) => u === "/api/scenarios/c/refresh");
+      const bCalls = spy.mock.calls.filter(([u]) => String(u).startsWith("/api/scenarios/b/refresh"));
+      const cCalls = spy.mock.calls.filter(([u]) => String(u).startsWith("/api/scenarios/c/refresh"));
       expect(bCalls).toHaveLength(1);
       expect(cCalls).toHaveLength(1);
     });
@@ -956,7 +975,7 @@ describe("過期劇本不再進入批次刷新（#68）", () => {
         target_month: "2028-05", expired: false,
         best_return: 0.5, latest_analyzed_at: new Date().toISOString() })),
     );
-    render(<App />);
+    await renderThenRefreshAll();
 
     expect(await screen.findByText("50.0%")).toBeInTheDocument();
     // 過期的那個從沒被排進去——批次請求只帶 s2
@@ -1023,7 +1042,7 @@ describe("建立與刷新同時發生（V4／#52 檢視回饋）", () => {
   });
 
   it("建立劇本不會把建立期間刷新好的卡片打回未分析", async () => {
-    // 建立的請求飛在半空中時，開站那一輪（Refresh Run 只帶 s1）剛好把
+    // 建立的請求飛在半空中時，「刷新全部」那一輪（Refresh Run 只帶 s1）剛好把
     // s1 刷新完。若建立完成後用「送出前那份 rows」蓋回去，s1 就會退回
     // 未分析的樣子——使用者看到的是一個剛剛才有過的數字憑空消失。P4
     // 之下建立劇本自己的 Refresh Run 只帶新建的 s2，兩個批次請求彼此
@@ -1061,7 +1080,7 @@ describe("建立與刷新同時發生（V4／#52 檢視回饋）", () => {
       throw new Error(`測試沒有為 ${url} 準備回應`);
     });
     vi.stubGlobal("fetch", spy);
-    render(<App />);
+    await renderThenRefreshAll();   // 「刷新全部」那一輪（只帶 s1）卡在半路
 
     await openCreateForm();
     await userEvent.type(screen.getByLabelText("標的代號"), "spy");
@@ -1260,9 +1279,13 @@ describe("詳細頁刷新入口與劇本庫共用同一條佇列（#70）", () =
       throw new Error(`測試沒有為 ${url} 準備回應`);
     });
     vi.stubGlobal("fetch", spy);
-    render(<App />);
+    // #416：開站不刷新——先在劇本庫按「刷新全部」，讓那一輪卡在半路，
+    // 再進詳細頁。
+    window.location.hash = "";
+    await renderThenRefreshAll();
+    window.location.hash = "#/s/s1";
 
-    // 開站那輪刷新正在跑（s1 是清單裡唯一的劇本，Refresh Run 卡在半路）
+    // 「刷新全部」那輪正在跑（s1 是清單裡唯一的劇本，Refresh Run 卡在半路）
     expect(await screen.findByRole("button", { name: "刷新中……" })).toBeDisabled();
 
     releaseRefresh!();
@@ -1275,7 +1298,7 @@ describe("詳細頁刷新入口與劇本庫共用同一條佇列（#70）", () =
  * PB-08（#300）：`manual` 旗標決定這次刷新算不算「真人明確操作」，
  * 直接影響 `last_activity_at` 要不要往前推——票面自己點名這是整張票
  * 最容易做錯的地方（誤把自動觸發的刷新算成活動），因此獨立成一組
- * 測試，涵蓋四個入口：開站自動／頂部按鈕／建立後自動／單卡重試與
+ * 測試，涵蓋入口：開站（#416 起不刷新）／頂部按鈕／建立後自動／單卡重試與
  * 詳細頁按鈕（後兩者已在各自既有的 describe block 裡斷言過
  * `?manual=true`，這裡不重複）。
  */
@@ -1295,7 +1318,7 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
         JSON.parse(String((init as RequestInit).body ?? "{}")).manual as boolean);
   }
 
-  it("開站自動觸發的整輪刷新，manual 為 false", async () => {
+  it("開站不觸發任何整輪刷新（#416：開站只讀已保存的資料）", async () => {
     const spy = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/scenarios") {
         return { ok: true, status: 200, json: async () => [card("s1", "TLT")] };
@@ -1313,8 +1336,10 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
     vi.stubGlobal("fetch", spy);
     render(<App />);
 
-    expect(await screen.findByText("100.0%")).toBeInTheDocument();
-    expect(runManualFlags(spy)).toEqual([false]);
+    const button = await screen.findByRole("button", { name: "重新整理" });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.getByText("TLT")).toBeInTheDocument();
+    expect(runManualFlags(spy)).toEqual([]);
   });
 
   it("點頂部「重新整理」，manual 為 true——這是唯一會把整輪刷新標成" +
@@ -1339,7 +1364,7 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
     await screen.findByRole("button", { name: "重新整理" });
     await userEvent.click(screen.getByRole("button", { name: "重新整理" }));
 
-    await waitFor(() => expect(runManualFlags(spy)).toEqual([false, true]));
+    await waitFor(() => expect(runManualFlags(spy)).toEqual([true]));
   });
 
   it("建立劇本後自動觸發的那一輪刷新，manual 為 false——建立本身已經" +
@@ -2011,7 +2036,7 @@ describe("SW-10（#340）／PB-12（#302）：全站常駐頁尾；首頁 Beta �
      "重設權限後管理中心不再可用", async () => {
     let role = "superadmin";
     const OPP_DEFAULTS = {
-      universe_id: "sample-large-cap", custom_symbols: [], percentile_max: 20,
+      universe_id: "sp500", custom_symbols: [], percentile_max: 20,
       dispersion_max: 10, strategies: ["single-leg"], sort: "return",
     };
     const spy = vi.fn(async (url: string) => {
@@ -2045,7 +2070,7 @@ describe("SW-10（#340）／PB-12（#302）：全站常駐頁尾；首頁 Beta �
           // OS-02（#391）：Super Admin 的設定頁也掛著機會搜尋區塊。
           opportunity_search: OPP_DEFAULTS,
           opportunity_search_options: {
-            universes: [], strategies: [], sorts: [{ id: "return", label: "目標價情境報酬（高→低）" }],
+            universes: [], strategies: [], sorts: [{ id: "return", label: "股價達標時的策略報酬（高→低）" }],
             custom_symbols_max: 50, defaults: OPP_DEFAULTS,
           },
         }) };
@@ -2191,11 +2216,12 @@ describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時�
     return { state, usageCalls };
   }
 
-  /** 等開站那輪（掛載時抓一次＋開站刷新成功後失效重抓一次）完全落地。 */
+  /** 等開站落地：掛載時抓一次摘要。#416 起開站只讀、不刷新，所以不會
+   *  再有「開站刷新成功後失效重抓」那一次。 */
   async function settleStartup(usageCalls: () => number, strip: () => HTMLElement,
                                text: string) {
     await screen.findByRole("button", { name: "重新整理" });
-    await waitFor(() => expect(usageCalls()).toBe(2));
+    await waitFor(() => expect(usageCalls()).toBe(1));
     await waitFor(() => expect(within(strip()).getByText(text)).toBeInTheDocument());
   }
 
@@ -2210,13 +2236,13 @@ describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時�
     return el as HTMLElement;
   });
 
-  it("開站自動刷新成功後，最佳報酬跟上刷新結果（不再停在刷新前的舊值）", async () => {
+  it("開站只讀已保存的最佳報酬，不刷新（#416）", async () => {
     const { state, usageCalls } = fakeBackend({ active: [baseRow] });
-    state.best = null;          // 開站前：還沒分析過
-    state.refreshBest = 1.8;    // 開站那輪刷新算出來的新值
+    state.refreshBest = 1.8;    // 要是開站刷新了，就會變成這個值
     render(<App />);
 
-    await settleStartup(usageCalls, mobileStrip, "180.0%");
+    await settleStartup(usageCalls, mobileStrip, "150.0%");
+    expect(within(mobileStrip()).queryByText("180.0%")).not.toBeInTheDocument();
   });
 
   it("手機：建立成功後「進行中劇本」立即 +1", async () => {
@@ -2254,7 +2280,7 @@ describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時�
     await userEvent.click(screen.getByRole("button", { name: "封存 TLT 2028-05" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("封存失敗");
-    expect(usageCalls()).toBe(2);
+    expect(usageCalls()).toBe(1);
     expect(within(mobileStrip()).getByText("2 / 10")).toBeInTheDocument();
   });
 
@@ -2270,12 +2296,12 @@ describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時�
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "還原 SPY 2028-05" }))
         .not.toBeInTheDocument());
-    expect(usageCalls()).toBe(2);
+    expect(usageCalls()).toBe(1);
 
     window.location.hash = "";
     expect(await within(await mounted(desktopStrip)).findByText("2 / 10"))
       .toBeInTheDocument();
-    expect(usageCalls()).toBe(3);
+    expect(usageCalls()).toBe(2);
   });
 
   it("手機：手動重新整理成功後，最佳報酬更新", async () => {
@@ -2299,7 +2325,7 @@ describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時�
     await userEvent.click(screen.getByRole("button", { name: "重新整理" }));
     expect(await screen.findByText("0 成功／1 失敗")).toBeInTheDocument();
 
-    expect(usageCalls()).toBe(2);
+    expect(usageCalls()).toBe(1);
     expect(within(mobileStrip()).getByText("150.0%")).toBeInTheDocument();
   });
 
@@ -2316,7 +2342,7 @@ describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時�
     expect(await within(await mounted(mobileStrip)).findByText("1 / 10"))
       .toBeInTheDocument();
 
-    expect(usageCalls()).toBe(2);
+    expect(usageCalls()).toBe(1);
   });
 
   it("桌面：切換篩選不新增任何 usage-summary 請求", async () => {
@@ -2334,7 +2360,7 @@ describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時�
       await userEvent.click(button);
     }
 
-    expect(usageCalls()).toBe(2);
+    expect(usageCalls()).toBe(1);
   });
 });
 
@@ -2353,6 +2379,17 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
       if (url === "/api/auth/status") return ok({ role });
       if (url === "/api/opportunity/consensus") return ok(consensus);
       if (url === "/api/opportunity/search") return ok(search);
+      // V3-05（#414）：新版機會頁讀排行榜、設定與我的關注。
+      if (url.startsWith("/api/opportunity/leaderboard")) return ok(leaderboardSample);
+      if (url.startsWith("/api/opportunity/watchlist")) {
+        return ok({ items: [], limit: 30, source: leaderboardSample.source });
+      }
+      if (url === "/api/settings") {
+        return ok({ market_data: { mode: "default", provider: null },
+                    historical_iv: { mode: "default", provider: null },
+                    opportunity_search: { strategies: ["single-leg", "vertical-spread", "butterfly"],
+                                          sort: "return" } });
+      }
       if (url === "/api/scenarios" && init?.method === "POST") return ok(created);
       if (url === "/api/scenarios") return ok([]);
       if (url === "/api/scenarios/opp-new/refresh") return ok(created);
@@ -2373,28 +2410,33 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
   });
 
   it("手機 SU：底部導覽多一格「機會」且為目前頁；存成劇本送出該列 scenario、" +
-     "接著刷新那個新劇本並導到詳細頁", async () => {
+     "接著刷新那個新劇本，原地顯示「看劇本」連結", async () => {
     window.location.hash = "#/opportunity";
     const spy = opportunityBackend("superuser");
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "機會搜尋" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "機會" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "主要導覽" });
     const tab = await within(nav).findByRole("link", { name: /機會/ });
     expect(tab).toHaveAttribute("href", "#/opportunity");
     expect(tab).toHaveAttribute("aria-current", "page");
 
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    const row = await within(results).findByRole("row", { name: /^AAA Long Call/ });
-    await userEvent.click(within(row).getByRole("button", { name: "存成劇本" }));
+    const board = await screen.findByRole("region", { name: "系統推薦：Butterfly" });
+    await userEvent.click(within(board).getAllByRole("button", { name: /存成劇本$/ })[0]);
 
-    await waitFor(() => expect(window.location.hash).toBe("#/s/opp-new"));
     const posts = spy.mock.calls.filter(
       ([u, init]) => u === "/api/scenarios" && init?.method === "POST");
-    expect(posts).toHaveLength(1);
-    expect(JSON.parse(String(posts[0][1]?.body)))
-      .toEqual((searchSample as { rows: { scenario: unknown }[] }).rows[1].scenario);
+    await waitFor(() => expect(posts.length + spy.mock.calls.filter(
+      ([u, init]) => u === "/api/scenarios" && init?.method === "POST").length).toBeGreaterThan(0));
+    const sent = spy.mock.calls.filter(
+      ([u, init]) => u === "/api/scenarios" && init?.method === "POST");
+    expect(sent).toHaveLength(1);
+    const expected = (leaderboardSample as { picks: { boards: Record<string, {
+      entries: { best: { scenario: unknown } | null }[] }> } })
+      .picks.boards.butterfly.entries[0].best!.scenario;
+    expect(JSON.parse(String(sent[0][1]?.body))).toEqual(expected);
+    expect(await within(board).findByRole("link", { name: "看劇本" }))
+      .toHaveAttribute("href", "#/s/opp-new");
     await waitFor(() => expect(spy.mock.calls.some(
       ([u, init]) => u === "/api/scenarios/refresh-run"
         && JSON.parse(String(init?.body)).scenario_ids?.includes("opp-new"))).toBe(true));
@@ -2412,14 +2454,14 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
       .toEqual([]);
   });
 
-  it("桌面 SA：頂欄有「機會搜尋」且為目前頁", async () => {
+  it("桌面 SA：頂欄有「機會」且為目前頁", async () => {
     stubDesktopViewport();
     window.location.hash = "#/opportunity";
     opportunityBackend("superadmin");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "機會搜尋" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "機會" })).toBeInTheDocument();
     const top = screen.getByRole("navigation", { name: "主導覽" });
-    const link = await within(top).findByRole("link", { name: "機會搜尋" });
+    const link = await within(top).findByRole("link", { name: "機會" });
     expect(link).toHaveAttribute("href", "#/opportunity");
     expect(link).toHaveAttribute("aria-current", "page");
   });
@@ -2430,6 +2472,135 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
     render(<App />);
     const top = await screen.findByRole("navigation", { name: "主導覽" });
     await screen.findByRole("button", { name: "重新整理" });
-    expect(within(top).queryByRole("link", { name: "機會搜尋" })).not.toBeInTheDocument();
+    expect(within(top).queryByRole("link", { name: /機會/ })).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * 維護票 #416（舊版選擇權自訂清單：取消登入與進頁自動刷新）。
+ *
+ * 「上游刷新」在前端的唯一出口是兩支端點：批次 `POST /api/scenarios/
+ * refresh-run` 與單一 `/api/scenarios/{id}/refresh`——後端只有這兩支會
+ * 重新抓報價、重跑引擎；`GET /api/scenarios`、`GET /api/scenarios/{id}`
+ * 只讀已保存的資料。這裡逐一計數，證明 Owner 指定的只有兩種刷新來源。
+ */
+describe("#416：只有「首次新增」與「刷新全部」會刷新", () => {
+  const saved = {
+    ...(sampleRow as unknown as Record<string, unknown>),
+    id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
+    latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
+    target_anchor: "2028-05-19", days_to_anchor: 653, expired: false,
+  };
+  const second = { ...saved, id: "s2", symbol: "SPY", best_return: 0.4 };
+  const expired = { ...saved, id: "s0", symbol: "IWM", expired: true, best_return: 0.1 };
+
+  afterEach(() => { window.location.hash = ""; });
+
+  function backend() {
+    const rows: Record<string, unknown>[] = [saved, second, expired];
+    const spy = vi.fn(async (url: string, init?: RequestInit) => {
+      const ok = (json: unknown, status = 200) => ({ ok: true, status, json: async () => json });
+      if (url === "/api/scenarios" && init?.method === "POST") {
+        const created = { ...saved, id: "s9", symbol: "QQQ", latest_analyzed_at: null,
+                          best_return: null };
+        rows.push(created);
+        return ok(created, 201);
+      }
+      if (url === "/api/scenarios/refresh-run" && init?.method === "POST") {
+        const ids = (JSON.parse(String(init.body)) as { scenario_ids: string[] }).scenario_ids;
+        return ok({ results: ids.map((id) => ({ scenario_id: id, ok: true,
+                                                row: rows.find((r) => r.id === id) })),
+                    remaining: [] });
+      }
+      if (url.includes("/refresh")) return ok(saved);
+      if (url === "/api/scenarios") return ok(rows);
+      if (url.startsWith("/api/scenarios/")) return ok({ ...saved, latest_result: null });
+      if (url === "/api/auth/status") return ok({ role: "normal" });
+      return ok({});
+    });
+    vi.stubGlobal("fetch", spy);
+    const upstream = () => spy.mock.calls.filter(([u, i]) =>
+      (u === "/api/scenarios/refresh-run" && (i as RequestInit)?.method === "POST")
+      || String(u).includes("/refresh?") || String(u).endsWith("/refresh"));
+    const runBodies = () => upstream()
+      .filter(([u]) => u === "/api/scenarios/refresh-run")
+      .map(([, i]) => JSON.parse(String((i as RequestInit).body)) as
+        { scenario_ids: string[]; manual: boolean });
+    return { spy, upstream, runBodies };
+  }
+
+  async function settled() {
+    const button = await screen.findByRole("button", { name: "重新整理" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await screen.findByText("150.0%");   // 已保存的結果照常顯示
+    return button;
+  }
+
+  it("開站、重新整理（重新掛載）、離開再返回、切換頁籤、登入：上游刷新 0 次，" +
+     "已保存的結果照常顯示", async () => {
+    const { upstream } = backend();
+    const first = render(<App />);
+    await settled();
+    expect(screen.getByText("40.0%")).toBeInTheDocument();
+    expect(upstream()).toHaveLength(0);
+
+    // 重新整理瀏覽器＝整個 App 重新掛載。
+    first.unmount();
+    render(<App />);
+    await settled();
+    expect(upstream()).toHaveLength(0);
+
+    // 離開再返回：設定頁、詳細頁，再回劇本庫。
+    window.location.hash = "#/settings";
+    await screen.findByRole("link", { name: "‹ 劇本庫" });
+    window.location.hash = "#/s/s1";
+    await screen.findByRole("link", { name: "‹ 劇本庫" });
+    window.location.hash = "";
+    await settled();
+    expect(upstream()).toHaveLength(0);
+
+    // 切換頁籤：分頁隱藏又顯示、視窗失焦又聚焦。
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("blur"));
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    // 登入（升級成 Super User）：角色廣播給常駐元件，但不觸發刷新。
+    act(() => setAuthStatusCache({ role: "superuser" }));
+    await settled();
+    expect(upstream()).toHaveLength(0);
+  });
+
+  it("首次新增：只刷新新的那一筆一次，不順便刷新整份舊清單", async () => {
+    const { upstream, runBodies } = backend();
+    render(<App />);
+    await settled();
+
+    await openCreateForm();
+    await userEvent.type(screen.getByLabelText("標的代號"), "qqq");
+    await userEvent.type(screen.getByLabelText("目標價位"), "700");
+    await pickMonth(2028, 5);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Call / Put" }));
+    await userEvent.click(screen.getByRole("button", { name: "建立" }));
+
+    await waitFor(() => expect(upstream()).toHaveLength(1));
+    expect(runBodies()).toEqual([{ scenario_ids: ["s9"], manual: false }]);
+    // 舊資料完整保留。
+    expect(screen.getByText("150.0%")).toBeInTheDocument();
+    expect(screen.getByText("40.0%")).toBeInTheDocument();
+  });
+
+  it("手動「刷新全部」：照常整批刷新全部未過期劇本，算真人操作", async () => {
+    const { upstream, runBodies } = backend();
+    render(<App />);
+    const button = await settled();
+    expect(upstream()).toHaveLength(0);
+
+    await userEvent.click(button);
+
+    await waitFor(() => expect(runBodies()).toEqual(
+      [{ scenario_ids: ["s1", "s2"], manual: true }]));
+    expect(upstream()).toHaveLength(1);
   });
 });

@@ -24,7 +24,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import (RevokedCredential, identity_token_hash, require_tombstone_reason, LEGACY_SINGLETON_TABLES, RETIRED_TABLES, SCENARIO_CHILD_TABLES,
-               BrowserIdentity, ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState,
+               BrowserIdentity, ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
                ConsensusSnapshotRecord, ContractHistory,
                ResolvedCredential,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
@@ -544,6 +544,28 @@ CREATE TABLE IF NOT EXISTS identity_tombstones (
 ALTER TABLE consensus_refresh_state ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE consensus_refresh_state ADD COLUMN IF NOT EXISTS next_retry_at TEXT;
 ALTER TABLE consensus_refresh_state ADD COLUMN IF NOT EXISTS last_success_at TEXT;
+-- V3-03（#412）：選擇權背景分析，全站共用、每檔一筆（不分 owner，所以
+-- 不在 `_OWNER_SCOPED_TABLES`）。最後一次嘗試與最後一份完成的結果分開存，
+-- 失敗時舊結果原樣保留。
+CREATE TABLE IF NOT EXISTS opportunity_analysis (
+    symbol           TEXT PRIMARY KEY,
+    status           TEXT NOT NULL,
+    attempted_day    TEXT NOT NULL,
+    attempted_at     TEXT NOT NULL,
+    attempts         INTEGER NOT NULL DEFAULT 1,
+    next_retry_at    TEXT,
+    error            TEXT,
+    computed_at      TEXT,
+    trading_day      TEXT,
+    target_price     DOUBLE PRECISION,
+    target_month     TEXT,
+    consensus_as_of  TEXT,
+    chain_source     TEXT,
+    chain_as_of      TEXT,
+    elapsed_seconds  DOUBLE PRECISION,
+    cpu_seconds      DOUBLE PRECISION,
+    result           JSONB
+);
 -- 「處理中」標記：同一 symbol 同一時間只有一次上游呼叫；`expires_at`（epoch
 -- 秒）逾時後別人可以重新取得，函式中途被砍也不會永久卡住。全站共用、不含 owner。
 CREATE TABLE IF NOT EXISTS consensus_refresh_leases (
@@ -630,6 +652,9 @@ def _settings_blob(settings: DataSourceSettings) -> dict:
     # OS-02（#391）：選填鍵——沒存過就不寫這個鍵，舊資料的 JSON 形狀不變。
     if settings.opportunity_search is not None:
         blob["opportunity_search"] = settings.opportunity_search
+    # V3-02（#411）：同一種選填鍵。
+    if settings.opportunity_watch is not None:
+        blob["opportunity_watch"] = settings.opportunity_watch
     return blob
 
 
@@ -639,7 +664,8 @@ def _settings_from_row(row, owner_id: str | None) -> DataSourceSettings:
         market_data=_usage_from_dict(blob.get("market_data")),
         historical_iv=_usage_from_dict(blob.get("historical_iv")),
         updated_at=row[1], owner_id=owner_id,
-        opportunity_search=blob.get("opportunity_search"))
+        opportunity_search=blob.get("opportunity_search"),
+        opportunity_watch=blob.get("opportunity_watch"))
 
 
 def _row_to_scenario(row) -> Scenario:
@@ -1310,6 +1336,58 @@ class PostgresStorage:
                                 "WHERE expires_at > %s", (now,)).fetchall()
         return {r[0]: r[1] for r in rows}
 
+    # 「目前權限為 SU／SA」的 owner。與既有 `opportunity_custom_symbols()` 內嵌的
+    # 判定同一套（那支是既有程式，這次不動），V3 新增的查詢都用這一份。
+    _PRIVILEGED_OWNER_SQL = (
+        "(EXISTS (SELECT 1 FROM owners o WHERE o.owner_id = s.owner_id "
+        "AND o.role IN ('superuser', 'superadmin')) OR "
+        "EXISTS (SELECT 1 FROM browser_identities b "
+        "JOIN owners o2 ON o2.owner_id = b.owner_id "
+        "WHERE b.owner_id = s.owner_id "
+        "AND b.role IN ('superuser', 'superadmin')))")
+
+    _ANALYSIS_COLUMNS = ("symbol, status, attempted_day, attempted_at, attempts, "
+                         "next_retry_at, error, computed_at, trading_day, "
+                         "target_price, target_month, consensus_as_of, chain_source, "
+                         "chain_as_of, elapsed_seconds, cpu_seconds, result")
+
+    def save_opportunity_analysis(self, record: OpportunityAnalysisRecord) -> None:
+        cols = [c.strip() for c in self._ANALYSIS_COLUMNS.split(",")]
+        values = [getattr(record, c) for c in cols]
+        values[-1] = Jsonb(record.result) if record.result is not None else None
+        updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols[1:])
+        with self._connect() as conn:
+            conn.execute(
+                f"INSERT INTO opportunity_analysis ({self._ANALYSIS_COLUMNS}) "
+                f"VALUES ({', '.join(['%s'] * len(cols))}) "
+                f"ON CONFLICT (symbol) DO UPDATE SET {updates}", values)
+
+    def opportunity_analyses(self) -> dict[str, OpportunityAnalysisRecord]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._ANALYSIS_COLUMNS} FROM opportunity_analysis").fetchall()
+        return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
+
+    def privileged_opportunity_settings(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT settings->'opportunity_search' FROM owner_settings s "
+                "WHERE jsonb_typeof(settings->'opportunity_search') = 'object' "
+                f"AND {self._PRIVILEGED_OWNER_SQL} ORDER BY owner_id").fetchall()
+        return [r[0] for r in rows]
+
+    def opportunity_watch_symbols(self) -> dict[str, str]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT w->>'symbol', min(w->>'added_at') "
+                "FROM owner_settings s, "
+                "jsonb_array_elements(CASE WHEN jsonb_typeof("
+                "settings->'opportunity_watch') = 'array' "
+                "THEN settings->'opportunity_watch' ELSE '[]'::jsonb END) w "
+                f"WHERE {self._PRIVILEGED_OWNER_SQL} "
+                "GROUP BY 1").fetchall()
+        return {r[0]: r[1] for r in rows if r[0]}
+
     def opportunity_custom_symbols(self) -> list[str]:
         with self._connect() as conn:
             rows = conn.execute(
@@ -1526,7 +1604,7 @@ class PostgresStorage:
         "rate_cache", "dividend_cache", "treasury_year_cache", "chain_backoff",
         "main_account", "owner_merge_archive", "identity_tombstones",
         "consensus_snapshots", "consensus_refresh_state",
-        "consensus_refresh_leases", "consensus_details")
+        "consensus_refresh_leases", "consensus_details", "opportunity_analysis")
 
     def table_row_counts(self) -> dict[str, dict]:
         out: dict[str, dict] = {}

@@ -180,6 +180,43 @@ def representative_candidates_by_family(view: dict | None) -> dict:
     }
 
 
+def baseline_candidates_by_family(view: dict | None) -> dict:
+    """V3-03（#412）：baseline 期裡**每個 family 引擎保留的合格候選**，依
+    `baseline_return` 由高到低——背景分析存下來給「展開看該策略類型的其他
+    合格策略」用。
+
+    來源是每個策略自己的 `expiry_top10`（各到期日的前十名，詳細頁 Heatmap
+    用的同一份）在 baseline 期那一組：一個 family 的候選＝它底下各 subtype
+    的前十名合起來。第一個固定是 `representative_candidates_by_family()` 的
+    代表候選（同一個候選池、同一個排序鍵；同分時代表排第一）。這是**引擎已
+    分析並保留**的候選，不是全市場無限制窮舉。沒有東西可顯示時回空 dict。"""
+    reps = representative_candidates_by_family(view)
+    if not reps:
+        return {}
+    group = _baseline_group(view)
+    baseline = view.get("baseline_expiry")
+    pool: dict[str, dict[str, dict]] = {}
+    for r in view.get("results") or ():
+        family = STRATEGY_FAMILY.get(r.get("strategy"), r.get("strategy"))
+        if family not in reps:
+            continue
+        for top in r.get("expiry_top10") or ():
+            if top.get("expiry") != baseline:
+                continue
+            for key in top.get("candidate_keys") or ():
+                row = {"candidate_key": key, "strategy": r["strategy"]}
+                if _candidate_of(view, row) is not None:
+                    pool.setdefault(family, {})[key] = _project_representative_row(
+                        view, group, row)
+    out = {}
+    for family, rep in reps.items():
+        others = pool.get(family, {})
+        others.pop(rep["candidate_key"], None)
+        out[family] = [rep, *sorted(others.values(),
+                                    key=lambda c: c["baseline_return"], reverse=True)]
+    return out
+
+
 def best_return(view: dict | None) -> float | None:
     """baseline 期（最接近目標年月的到期日）本身的最高收益率——與 Step 2
     主圖同一口徑（QA1-03／#30：先前誤取全部到期日的全域最大值，較早到期日

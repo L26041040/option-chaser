@@ -111,7 +111,7 @@ const scenarioAnalyzedAt = new Map<string, string | null>();
 /**
  * Scenario 詳細頁的資料——快取鍵是 `id`，不是 `(id, analyzedAt)`：
  * 呼叫端（`ScenarioDetail`）常常在還不知道正確 `analyzedAt` 之前就要
- * 先拿到資料（劇本庫清單還沒回來、開站刷新還沒跑完），這時候
+ * 先拿到資料（劇本庫清單還沒回來、「刷新全部」還沒跑完），這時候
  * `hintAnalyzedAt` 是 `null`——只要**任何**已快取的結果就夠用，不必
  * 為了「還沒對上版本」硬是重抓一次。
  *

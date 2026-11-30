@@ -22,16 +22,19 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
+from api_app import consensus_cache
 from api_app import main as main_module
 from api_app.analyst_source import ProviderResult
 from api_app.consensus_cache import RefreshPolicy
 from api_app.main import create_app
-from api_app.search_universe import resolve_universe
+from api_app.search_universe import REFRESH_PRIORITY
 from api_app.storage.memory import MemoryStorage
 from option_chaser.consensus import AnalystTargetRecord
 from tests._role_session import grant_role
 
-SAMPLE = list(resolve_universe(None).symbols)
+# 每日更新上限固定成 50（`_client` 預設）時，更新母體＝優先更新的 50 檔大型股
+#（V2-01／#404：預設範圍改成 S&P 500 後，這些測試只關心更新機制本身）。
+SAMPLE = list(REFRESH_PRIORITY)
 T0 = 1_790_000_000.0          # 任意固定的 UTC epoch
 UPDATE = "/api/opportunity/consensus/update"
 STATUS = "/api/opportunity/consensus/status"
@@ -89,6 +92,7 @@ def _client(source, *, clock=None, policy=None, role="superuser", storage=None,
     storage = storage or MemoryStorage()
     if role != "normal":
         grant_role(storage, role, owner_id="solo")
+    kw.setdefault("consensus_refresh_symbol_cap", len(SAMPLE))
     app = create_app(identity_resolver=lambda: "solo", storage=storage,
                      analyst_source=source, cron_secret="test-secret",
                      clock=clock or Clock(),
@@ -391,8 +395,9 @@ def test_two_concurrent_triggers_for_the_same_symbol_call_upstream_once():
     assert entered.wait(10)
     source.on_fetch = None
     second = client.post(UPDATE, json={"symbols": ["AAPL"]})   # 另一位 SU 同時按
+    # 全站同時只跑一個更新：第二個呼叫在取單檔標記之前就被擋下。
     assert second.status_code == 409
-    assert second.json()["detail"]["state"] == "in_progress"
+    assert second.json()["detail"]["stage"] == consensus_cache.RUN_ACTIVE_STAGE
     assert _sym(_status(client), "AAPL")["state"] == "in_progress"
     release.set()
     worker.join(10)
@@ -401,6 +406,63 @@ def test_two_concurrent_triggers_for_the_same_symbol_call_upstream_once():
     # 第一位做完之後，第三次也不重打（今天已成功）。
     assert client.post(UPDATE, json={"symbols": ["AAPL"]}).status_code == 409
     assert source.calls == ["AAPL"]
+
+
+def _hold_run_lock(storage, *, now=T0, ttl=75):
+    assert storage.acquire_consensus_refresh_lease(
+        consensus_cache.RUN_LOCK_KEY, "other-run", now=now, ttl_seconds=ttl)
+
+
+def test_overlapping_cron_run_returns_at_once_without_calling_upstream():
+    """Hobby 的 cron 在那一小時內任一時刻觸發，相鄰時段可能重疊：重疊的那次
+    立刻回 `another_run_active`，不打上游（不會讓請求速率加倍）。"""
+    source = ScriptedSource()
+    client, storage = _client(source)
+    _hold_run_lock(storage)
+    r = client.get("/api/cron/consensus-refresh", headers=CRON)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["stopped_reason"] == "another_run_active"
+    assert body["processed"] == 0 and body["message"] == consensus_cache.RUN_ACTIVE_MESSAGE
+    assert source.calls == []
+
+
+def test_su_continuation_respects_the_run_lock_and_says_why():
+    source = ScriptedSource()
+    client, storage = _client(source)
+    _hold_run_lock(storage)
+    body = _update(client)
+    assert body["stopped_reason"] == "another_run_active"
+    assert body["message"] == consensus_cache.RUN_ACTIVE_MESSAGE
+    assert body["processed"] == 0 and source.calls == []
+    r = client.post(UPDATE, json={"symbols": ["AAPL"]})
+    assert r.status_code == 409
+    assert r.json()["detail"] == {"stage": consensus_cache.RUN_ACTIVE_STAGE,
+                                  "message": consensus_cache.RUN_ACTIVE_MESSAGE}
+    assert source.calls == []
+
+
+def test_run_lock_outlives_the_function_limit_and_is_released():
+    """鎖的期限＝函式上限＋餘裕（V3-01／#410；不論這次的預算多短）：正常
+    執行中不會過期；函式被砍時最晚在這個期限後自動失效。做完就釋放。"""
+    from datetime import timedelta
+
+    seen = []
+    clock = Clock()
+    holder = {}
+
+    def peek(symbol):
+        seen.append(holder["storage"].consensus_refresh_leases(now=clock())
+                    .get(consensus_cache.RUN_LOCK_KEY))
+
+    source = ScriptedSource(on_fetch=peek)
+    client, storage = _client(source, clock=clock, refresh_run_budget=timedelta(seconds=45))
+    holder["storage"] = storage
+    _update(client, ["AAPL"])
+    from api_app.main import FUNCTION_MAX_DURATION_SECONDS
+    assert seen == [T0 + FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS]
+    assert FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS > 300
+    assert consensus_cache.RUN_LOCK_KEY not in storage.consensus_refresh_leases(now=T0)
 
 
 def test_an_abandoned_in_progress_marker_can_be_taken_after_it_expires():
@@ -424,8 +486,8 @@ def test_policy_defaults_are_reported():
     client, _ = _client(ScriptedSource(), policy=RefreshPolicy())
     assert _status(client)["policy"] == {
         "max_retries": 3, "retry_cooldown_seconds": 900,
-        "rate_limit_cooldown_seconds": 1800, "daily_upstream_cap": 400,
-        "lease_seconds": 120, "call_spacing_seconds": 1.0, "batch_size": 10}
+        "rate_limit_cooldown_seconds": 1800, "daily_upstream_cap": 900,
+        "lease_seconds": 330, "call_spacing_seconds": 1.0, "batch_size": 10}
 
 
 def test_policy_overrides_change_behaviour():
@@ -456,7 +518,7 @@ def test_policy_comes_from_environment_when_not_injected(monkeypatch):
     assert _status(client)["policy"] == {
         "max_retries": 1, "retry_cooldown_seconds": 60,
         "rate_limit_cooldown_seconds": 120, "daily_upstream_cap": 70,
-        "lease_seconds": 120, "call_spacing_seconds": 0.0, "batch_size": 10}
+        "lease_seconds": 330, "call_spacing_seconds": 0.0, "batch_size": 10}
 
 
 def test_calls_are_spaced_by_the_configured_interval():

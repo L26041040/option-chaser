@@ -1,0 +1,245 @@
+"""機會頁排行榜（V3-04／#413）。
+
+釘住（#413 票面＋規格修訂）：
+- 只讀背景分析存好的結果：上游 0 次。
+- 我的關注與系統推薦兩區；每個勾選的策略類型一張獨立排行榜，不混排。
+- 同一張排行榜同一檔只出現一次（最佳策略）；名次與既有搜尋對該類型的排序相同。
+- 次要排序（成本最低、最大損失最小）保留。
+- 展開回傳引擎保留的其他合格候選（`kept`／`shown`），不稱為「全部策略」。
+- 狀態區分；兩位使用者的關注互不可見；存成劇本的參數只含該列的類型。
+"""
+from __future__ import annotations
+
+import dataclasses
+
+from fastapi.testclient import TestClient
+
+from api_app import opportunity_analysis as oa
+from api_app.analyst_source import FixtureAnalystSource
+from api_app.main import create_app
+from api_app.storage.memory import MemoryStorage
+from option_chaser.data.snapshot import load_snapshot
+from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
+from tests._role_session import grant_role
+
+ANALYST_FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
+CHAIN_FIXTURE = "tests/fixtures/xyz_v7_butterfly_moderate.json"
+FIXTURE_SYMBOLS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"]
+ALL = ["single-leg", "vertical-spread", "butterfly"]
+CRON = {"Authorization": "Bearer test-secret"}
+BOARD = "/api/opportunity/leaderboard"
+_DEFAULT = {"mode": "default", "provider": None}
+
+
+class Who:
+    def __init__(self):
+        self.current = "solo"
+
+    def __call__(self):
+        return self.current
+
+
+class CountingFetch:
+    def __init__(self):
+        self.snap = load_snapshot(CHAIN_FIXTURE)
+        self.calls: list[str] = []
+
+    def __call__(self, symbol):
+        self.calls.append(symbol)
+        return self.snap
+
+
+def _app(owners=("solo", "bob"), policy=None):
+    storage = MemoryStorage()
+    for o in owners:
+        grant_role(storage, "superuser", owner_id=o)
+    who = Who()
+    fetch = CountingFetch()
+    client = TestClient(create_app(
+        identity_resolver=who, storage=storage,
+        analyst_source=FixtureAnalystSource(ANALYST_FIXTURE), cron_secret="test-secret",
+        fetch=fetch, rate_loader=_sample_rate_loader,
+        dividend_loader=_sample_dividend_loader,
+        **({"opportunity_analysis_policy": policy} if policy else {})))
+    return client, storage, fetch, who
+
+
+def _ready(client, watch=("DDD",)):
+    r = client.put("/api/settings", json={
+        "market_data": _DEFAULT, "historical_iv": _DEFAULT,
+        "opportunity_search": {"universe_id": "custom", "custom_symbols": FIXTURE_SYMBOLS}})
+    assert r.status_code == 200, r.text
+    for s in watch:
+        assert client.post("/api/opportunity/watchlist", json={"symbol": s}).status_code == 201
+    for _ in range(10):
+        body = client.get("/api/cron/consensus-refresh", headers=CRON).json()
+        if "option_analysis" in body and body["option_analysis"]["processed"] == []:
+            break
+
+
+def _board(client, **params):
+    r = client.get(BOARD, params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_reading_the_leaderboard_never_hits_upstream():
+    client, _, fetch, _ = _app()
+    _ready(client)
+    before = len(fetch.calls)
+    _board(client)
+    client.get(f"{BOARD}/AAA", params={"family": "butterfly"})
+    assert len(fetch.calls) == before
+
+
+def test_two_sections_and_one_board_per_selected_family():
+    client, _, _, _ = _app()
+    _ready(client)
+    body = _board(client, families="single-leg,vertical-spread")
+    assert body["families"] == ["single-leg", "vertical-spread"]
+    assert set(body["watch"]["boards"]) == {"single-leg", "vertical-spread"}
+    assert set(body["picks"]["boards"]) == {"single-leg", "vertical-spread"}
+    assert body["watch"]["symbols"] == ["DDD"]                 # 不受門檻限制
+    assert "DDD" not in body["picks"]["symbols"]               # 推薦只看門檻
+    for section in ("watch", "picks"):
+        for family, board in body[section]["boards"].items():
+            for e in board["entries"]:
+                assert e["best"] is None or e["best"]["family"] == family   # 不混排
+            symbols = [e["symbol"] for e in board["entries"]]
+            assert len(symbols) == len(set(symbols))                         # 一檔一列
+
+
+def _search_all(client, sort):
+    """手動搜尋一次一檔、依 `remaining` 續跑到完，再用同一個排序鍵排。"""
+    from api_app.opportunity_search import sort_rows
+    rows, body = [], client.post("/api/opportunity/search", json={"sort": sort}).json()
+    rows.extend(body["rows"])
+    while body["remaining"]:
+        body = client.post("/api/opportunity/search",
+                           json={"sort": sort, "symbols": body["remaining"]}).json()
+        rows.extend(body["rows"])
+    return sort_rows(rows, sort)
+
+
+def test_board_order_equals_the_existing_search_order_per_family():
+    client, _, _, _ = _app()
+    _ready(client, watch=())
+    for sort in ("return", "cost", "max_loss"):
+        body = _board(client, families=",".join(ALL), sort=sort)
+        searched = _search_all(client, sort)
+        assert len({r["symbol"] for r in searched}) == 2
+        for family in ALL:
+            board = [e["best"]["symbol"] for e in body["picks"]["boards"][family]["entries"]
+                     if e["best"] is not None]
+            expected = [r["symbol"] for r in searched if r["family"] == family]
+            assert board == expected, (sort, family)
+
+
+def test_watch_and_picks_cross_mark_each_other_and_owners_are_isolated():
+    client, _, _, who = _app()
+    _ready(client, watch=("AAA",))
+    body = _board(client)
+    watch_entry = body["watch"]["boards"]["butterfly"]["entries"][0]
+    assert watch_entry["symbol"] == "AAA"
+    assert watch_entry["other_section"]["picks_rank"]["butterfly"] >= 1
+    pick = next(e for e in body["picks"]["boards"]["butterfly"]["entries"]
+                if e["symbol"] == "AAA")
+    assert pick["other_section"] == {"watched": True}
+    who.current = "bob"
+    assert _board(client)["watch"]["symbols"] == []
+
+
+def test_detail_lists_the_engine_kept_candidates_and_says_so():
+    client, _, _, _ = _app()
+    _ready(client)
+    r = client.get(f"{BOARD}/AAA", params={"family": "butterfly"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["kept"] >= d["shown"] == len(d["rows"]) >= 1
+    assert "引擎已分析" in d["scope_note"] and "全部" not in d["scope_note"]
+    returns = [row["target_return"] for row in d["rows"]]
+    assert returns == sorted(returns, reverse=True)
+    assert d["consensus"]["n_analysts"] >= 1
+    assert client.get(f"{BOARD}/AAA", params={"family": "nope"}).status_code == 400
+
+
+def test_save_params_carry_only_that_row_s_family():
+    client, _, _, _ = _app()
+    _ready(client)
+    for family, board in _board(client)["picks"]["boards"].items():
+        for e in board["entries"]:
+            if e["best"]:
+                assert e["best"]["scenario"]["strategies"] == [family]
+
+
+def test_statuses_are_reported_and_stale_results_are_flagged():
+    client, storage, _, _ = _app()
+    _ready(client)
+    rec = storage.opportunity_analyses()["AAA"]
+    storage.save_opportunity_analysis(dataclasses.replace(rec, trading_day="2026-01-02"))
+    body = _board(client)
+    aaa = next(e for e in body["picks"]["boards"]["butterfly"]["entries"]
+               if e["symbol"] == "AAA")
+    assert aaa["status"] == oa.STATUS_STALE and aaa["stale"] is True and aaa["best"]
+    # 推薦裡還沒算過的股票排在有結果的後面，狀態是計算中。
+    statuses = {e["status"] for b in body["picks"]["boards"].values() for e in b["entries"]}
+    assert statuses <= {oa.STATUS_DONE, oa.STATUS_STALE, oa.STATUS_QUEUED,
+                        oa.STATUS_NO_CANDIDATES, oa.STATUS_FAILED, oa.STATUS_UNAVAILABLE}
+
+
+def test_pagination_applies_to_picks_only_and_bad_inputs_are_400():
+    client, _, _, _ = _app()
+    _ready(client)
+    body = _board(client, limit=1)
+    for board in body["picks"]["boards"].values():
+        assert len(board["entries"]) <= 1 and board["limit"] == 1
+    assert client.get(BOARD, params={"families": "single_leg"}).status_code == 400
+    assert client.get(BOARD, params={"sort": "probability"}).status_code == 400
+
+
+def test_normal_users_are_refused():
+    client, _, _, _ = _app(owners=())
+    assert client.get(BOARD).status_code == 403
+    assert client.get(f"{BOARD}/AAA", params={"family": "butterfly"}).status_code == 403
+
+
+def test_leaderboard_samples_match_the_live_responses():
+    """`contracts/opportunity_leaderboard*_sample.json` 是前端 mock 的唯一來源；
+    後端改了回應沒重產樣本，這條先紅。"""
+    import json
+    from pathlib import Path
+
+    from scripts.gen_opportunity_leaderboard_sample import build_samples
+    board, detail = build_samples()
+    assert board == json.loads(Path("contracts/opportunity_leaderboard_sample.json")
+                               .read_text(encoding="utf-8")), \
+        "請跑 scripts/gen_opportunity_leaderboard_sample.py 重產樣本"
+    assert detail == json.loads(Path("contracts/opportunity_leaderboard_detail_sample.json")
+                                .read_text(encoding="utf-8"))
+
+
+def test_personal_scope_waits_as_pending_and_detail_names_the_analyst_source():
+    """系統排程本來就會算的是「系統推薦」（S&P 500＋預設門檻）與大家的「我的
+    關注」；只因個人掃描範圍／門檻才入選的股票走有每日額度的待計算流程。測試
+    資料的股票不在 S&P 500，所以這位使用者自訂範圍入選的 AAA、EEE 都屬於個人
+    範圍：個人額度一天 1 檔 → 一檔算好、另一檔顯示「待計算」（不是「計算中」，
+    也不是沒有機會）。把它加進我的關注，就變成排程會算的「計算中」。"""
+    client, _, _, _ = _app(policy=oa.AnalysisPolicy(personal_daily_cap=1))
+    _ready(client, watch=("BBB",))
+    body = _board(client)
+    assert body["picks"]["symbols"] == ["AAA", "EEE"]
+    for family, board in body["picks"]["boards"].items():
+        statuses = sorted(e["status"] for e in board["entries"])
+        assert statuses.count(oa.STATUS_PENDING) == 1, (family, statuses)
+    waiting = next(e["symbol"] for e in body["picks"]["boards"]["butterfly"]["entries"]
+                   if e["status"] == oa.STATUS_PENDING)
+    for board in body["watch"]["boards"].values():
+        assert all(e["status"] != oa.STATUS_PENDING for e in board["entries"])
+
+    assert client.post("/api/opportunity/watchlist", json={"symbol": waiting}).status_code == 201
+    entry = next(e for e in _board(client)["picks"]["boards"]["butterfly"]["entries"]
+                 if e["symbol"] == waiting)
+    assert entry["status"] == oa.STATUS_QUEUED
+
+    d = client.get(f"{BOARD}/AAA", params={"family": "butterfly"}).json()
+    assert d["analyst_source"] == {"configured": True, "name": "fixture", "is_fixture": True}

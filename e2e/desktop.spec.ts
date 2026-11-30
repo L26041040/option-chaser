@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -83,6 +83,16 @@ async function routeTwoScenarios(page: import("@playwright/test").Page,
  *  的「‹ 劇本庫」返回連結撞名。 */
 function topbarNav(page: import("@playwright/test").Page) {
   return page.locator(".topbar").locator("nav");
+}
+
+
+/** 維護票 #416：開站只讀、不刷新。測「整輪刷新」行為的案例改成進頁後由
+ *  真人按頂部「重新整理」觸發（唯一保留的「刷新全部」來源）。 */
+async function gotoThenRefreshAll(page: Page, url = "/") {
+  await page.goto(url);
+  const button = page.getByRole("button", { name: "重新整理" });
+  await expect(button).toBeEnabled();
+  await button.click();
 }
 
 test("OG-02（#318）：點劇本進全寬詳細頁，劇本庫清單不再同時顯示——" +
@@ -504,15 +514,18 @@ test("Crossover Boundary（#116；SW-12／#342 起主畫面精簡）：桌面 vi
   // SW-12（#342）：comparator 身分／成本／兩側各自較優的完整說明收進
   // ⓘ——預設不可見，focus 到 `InfoTooltip` 按鈕才看得到。
   const infoButton = mainChart.getByRole("button", { name: "分界怎麼算" });
-  await expect(mainChart.getByText(/報酬相等的分界/)).not.toBeVisible();
+  await expect(page.getByText(/報酬相等的分界/)).not.toBeVisible();
   await infoButton.focus();
-  await expect(mainChart.getByText(/格子是 Spread 報酬率/)).toBeVisible();
-  await expect(mainChart.getByText(/報酬相等的分界/)).toBeVisible();
-  await expect(mainChart.getByText(/Long Call|Long Put/).first()).toBeVisible();
+  // V2-04（#406）：說明卡 portal 到 body（不被捲動容器裁切），用
+  // `aria-describedby` 找到它。
+  const tip = page.locator(`[id="${await infoButton.getAttribute("aria-describedby")}"]`);
+  await expect(tip.getByText(/格子是 Spread 報酬率/)).toBeVisible();
+  await expect(tip.getByText(/報酬相等的分界/)).toBeVisible();
+  await expect(tip.getByText(/Long Call|Long Put/).first()).toBeVisible();
   // QA 修正：兩側各是誰較高必須明講，而且方向由實際矩陣算出來
   // ——所以只鎖「X 較高，Y 較高」這個句型，不寫死是哪一端。
-  await expect(mainChart.locator(".crossover-sides")).toBeVisible();
-  await expect(mainChart.locator(".crossover-sides"))
+  await expect(tip.locator(".crossover-sides")).toBeVisible();
+  await expect(tip.locator(".crossover-sides"))
     .toHaveText(/Spread 較高，.*(Long Call|Long Put) 較高/);
 
   // #109／QA-FIX-1 的 ±% 欄仍在、仍是每列最右邊——overlay 沒有蓋掉它。
@@ -622,7 +635,7 @@ test("PC-05（#202）：鎖定卡片點下去路由不變——桌面版", async
     } });
   });
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const abcLink = page.getByRole("link", { name: /ABC/ });
   await expect(abcLink).toBeVisible();
@@ -681,7 +694,7 @@ test("2026-08-26 真機驗收：Refresh Run 逐張完成、逐張立即可用—
     } });
   });
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const aCard = page.locator(".compact-card").filter({ hasText: "AAA" });
   const bCard = page.locator(".compact-card").filter({ hasText: "BBB" });
@@ -727,14 +740,14 @@ test("REPAIR-04／#241：批次呼叫本身整個失敗（504）時只有真的�
     }
     return route.fulfill({ status: 504, json: { detail: "Gateway Timeout" } });
   });
-  await page.route("**/api/scenarios/b/refresh", (route) =>
+  await page.route("**/api/scenarios/b/refresh*", (route) =>
     route.fulfill({ status: 502, json: { detail: {
       stage: "fetch", message: "抓不到 BBB 的報價" } } }));
-  await page.route("**/api/scenarios/c/refresh", (route) =>
+  await page.route("**/api/scenarios/c/refresh*", (route) =>
     route.fulfill({ json: { ...rows[2], best_return: 0.25,
       latest_analyzed_at: new Date().toISOString() } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const aCard = page.locator(".compact-card").filter({ hasText: "AAA" });
   const bCard = page.locator(".compact-card").filter({ hasText: "BBB" });
@@ -760,7 +773,7 @@ test("REPAIR-05／#242 A：曾成功過的劇本刷新失敗——卡片反灰�
       stage: "fetch", message: "抓不到 XYZ 的報價：來源無回應" }],
       remaining: [] } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const card = page.locator(".compact-card").filter({ hasText: "XYZ" });
   await expect(card).toHaveClass(/failed/);
@@ -787,7 +800,7 @@ test("REPAIR-05／#242 B：從未成功過的劇本刷新失敗——卡片反�
       stage: "fetch", message: "抓不到 XYZ 的報價：來源無回應" }],
       remaining: [] } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const card = page.locator(".compact-card").filter({ hasText: "XYZ" });
   await expect(card).toHaveClass(/failed/);
@@ -817,7 +830,7 @@ test("限流失敗顯示結構化倒數與 Cboe 專屬文案，視窗內重試�
       remaining_seconds: 120, last_success_at: null, incident: false }],
       remaining: [] } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const card = page.locator(".compact-card").filter({ hasText: "XYZ" });
   await expect(card).toHaveClass(/failed/);
@@ -1296,7 +1309,7 @@ test("桌面主劇本庫：批次選取後動作列同樣吸底（QA-FIX-4／QA-
 /* ---------- 設定頁（Settings／#124） ---------- */
 
 const OPPORTUNITY_SEARCH_DEFAULTS = {
-  universe_id: "sample-large-cap",
+  universe_id: "sp500",
   custom_symbols: [] as string[],
   percentile_max: 20,
   dispersion_max: 10,
@@ -1320,12 +1333,13 @@ const settingsView = {
   opportunity_search: OPPORTUNITY_SEARCH_DEFAULTS,
   opportunity_search_options: {
     universes: [
-      { id: "sample-large-cap", label: "大型股樣本（暫定，清單來源待 #382）",
-        provisional: true, symbol_count: 50 },
-      { id: "custom", label: "自訂清單", provisional: false, symbol_count: null },
+      { id: "sp500", label: "S&P 500 成分股", provisional: false, symbol_count: 503,
+        version_date: "2026-11-08" },
+      { id: "custom", label: "自訂清單", provisional: false, symbol_count: null,
+        version_date: null },
     ],
     strategies: ["single-leg", "vertical-spread", "butterfly"],
-    sorts: [{ id: "return", label: "目標價情境報酬（高→低）" },
+    sorts: [{ id: "return", label: "股價達標時的策略報酬（高→低）" },
               { id: "cost", label: "投入成本（低→高）" },
               { id: "max_loss", label: "最大損失（低→高）" }],
     custom_symbols_max: 50,

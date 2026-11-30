@@ -23,10 +23,10 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Literal, Sequence
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from option_chaser import __version__, ivpipeline, service, store
 from option_chaser.consensus import TARGET_MONTH_RULES, ConsensusRules
@@ -36,10 +36,12 @@ from option_chaser.models import (AnalysisParams, ChainSnapshot, FAMILIES,
                                   FetchError, ParamError, RateLimitedError,
                                   STRATEGIES, normalize_families, subtypes_of)
 from option_chaser.service import DividendLoader, RateCurveLoader
+from option_chaser.symbols import canonical_symbol
 from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
 from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
+from . import leaderboard, opportunity_analysis, watchlist
 from . import opportunity_search, search_universe
 from .analyst_source import AnalystSource
 from . import (anonymous_lifecycle, chain_backoff, diagnostics, metrics,
@@ -57,7 +59,7 @@ from .storage import (RevokedCredential, BrowserIdentity, ContractHistory, DataS
                       Feedback, IvBackfillRun, IvObservation, OWNER_RATE_LIMIT_SCOPE,
                       Owner, ProviderCredential, ProviderVerification,
                       RateCacheEntry, RateLimitBucket, ResultRecord,
-                      ResultSummary, Scenario, ScenarioExists, Storage,
+                      OpportunityAnalysisRecord, ResultSummary, Scenario, ScenarioExists, Storage,
                       SuperUserAuditEvent, UsageSetting)
 from .storage.factory import database_url, database_url_candidates, storage_from_env
 from .treasury_cache import cached_rate_curve_rows
@@ -144,6 +146,11 @@ _OWNER_EXEMPT_PREFIXES = ("/api/cron/",)
 # 下游讀取。request 之外（測試直接呼叫內部 seam）為 `None`＝當作
 # Normal、沒有來源資訊。
 _current_request: ContextVar[Request | None] = ContextVar("current_request", default=None)
+# V3-03（#412）：背景系統工作（選擇權背景分析）正在打上游。沒有使用者身分，
+# 所以不扣「每位使用者」與「新使用者」額度、也不看請求來源（那是 Vercel
+# 排程的機器）；全站供應商保護（global vendor fuse）照樣先檢查，另有背景
+# 分析自己的每日上限（`opportunity_analysis.AnalysisPolicy.daily_cap`）。
+_system_job: ContextVar[bool] = ContextVar("system_job", default=False)
 
 # OPTION-CHASER-CROSS-DEVICE-ACCOUNT-001：這次請求的憑證狀態——middleware 建立
 # 的那個 dict 本身（`_resolve_owner_for_request()` 的 `credential`）。登入／
@@ -216,6 +223,19 @@ def _the_protected_owner_id(candidates: list[Owner]) -> str | None:
 # 續跑」，靠調小這個值或注入一個處理較久的 `fetch`／分析路徑，不是
 # 假裝時間流逝。
 REFRESH_RUN_BUDGET = timedelta(seconds=45)
+
+# V3-01（#410）：Vercel 函式上限（`vercel.json` 的 `maxDuration`，Fluid
+# Compute 下 Hobby 最多 300 秒）。全站單一執行鎖的期限以它為準（加
+# `consensus_cache.RUN_LOCK_MARGIN_SECONDS`），不論哪條路徑持鎖：函式被砍
+# 之前鎖不會先過期，被砍之後最晚過了期限自動失效。`vercel.json` 改了這裡要
+# 跟著改（測試比對兩者）。
+FUNCTION_MAX_DURATION_SECONDS = 300
+
+# V3-01（#410）：分析師資料**排程**每次的時間預算。只給 cron 用——使用者
+# 等待回應的路徑（劇本 Refresh Run、SU「繼續更新」、機會搜尋）維持
+# `REFRESH_RUN_BUDGET`，不會因此讓人多等。240 秒＋最後一檔的抓取與寫回，
+# 仍在 `FUNCTION_MAX_DURATION_SECONDS` 之內。
+CRON_RUN_BUDGET = timedelta(seconds=240)
 
 # 2026-08-26 真機驗收反饋：恢復「逐張 Scenario 完成、逐張立即可用」的
 # 產品語意（P1-b／PC-05 之前的舊行為），但不退回 N 個獨立 serverless
@@ -348,6 +368,13 @@ class ConsensusUpdateRequest(BaseModel):
     symbols: list[str] | None = Field(
         default=None, min_length=1,
         max_length=consensus_cache.DEFAULT_REFRESH_SYMBOL_CAP)
+
+
+class WatchlistAddRequest(BaseModel):
+    """`POST /api/opportunity/watchlist`（V3-02／#411）。代號格式在
+    `watchlist.normalize()` 檢查，錯了回 400 並說明（不是 422）。"""
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=1, max_length=20)
 
 
 class CreateScenarioRequest(BaseModel):
@@ -854,6 +881,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                rate_curve_rows: RateCurveRowsFetch =
                    treasury_data.fetch_curve_range,
                refresh_run_budget: timedelta = REFRESH_RUN_BUDGET,
+               cron_run_budget: timedelta = CRON_RUN_BUDGET,
+               opportunity_analysis_policy: opportunity_analysis.AnalysisPolicy =
+                   opportunity_analysis.DEFAULT_POLICY,
                refresh_run_group_limit: int = REFRESH_RUN_GROUP_LIMIT,
                analysis_deadline_seconds: float | None = ANALYSIS_DEADLINE_SECONDS,
                cboe_fetch: FetchChain | None = None,
@@ -998,10 +1028,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
     更新、共識清單（`rules` 區塊照實回報）與搜尋；不認得的月份規則在
     建 app 時就拒絕（`ValueError`），不留到第一次請求才炸。
 
-    `consensus_refresh_symbol_cap`：每日共識更新母體的總上限（樣本優先，
+    `consensus_refresh_symbol_cap`：每日共識更新母體的總上限（超出時的截斷順序
     見 `consensus_cache.refresh_universe()`）。`None` 讀環境變數
     `CONSENSUS_REFRESH_SYMBOL_CAP`，再落回
-    `consensus_cache.DEFAULT_REFRESH_SYMBOL_CAP`（200，數值待 #386）。
+    `consensus_cache.DEFAULT_REFRESH_SYMBOL_CAP`（600：S&P 500＋自訂清單，V2-02／#403）。
 
     `consensus_refresh_policy`（LIVE-T3／#398）：分析師資料更新的重試次數、
     冷卻、429 冷卻、每日上游呼叫上限、處理中標記逾時、呼叫間隔與 SU 端點
@@ -1805,8 +1835,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
         Super User／Super Admin 豁免 owner 層（per-owner quota、new-owner
         tier），source burst 與 global fuse（已在呼叫端先擋）照樣適用。
+
+        背景系統工作（V3-03／#412 選擇權背景分析，`_system_job`）不是任何人的
+        請求：沒有 owner、來源是排程呼叫端，三層都不適用；只受 global fuse
+        （呼叫端先擋）與它自己的每日上限（`AnalysisPolicy.daily_cap`）約束。
         被擋時丟出 `FetchError` 子類，交給既有 `_classify_fetch_failure()`
         分類。"""
+        if _system_job.get():
+            return
         request = _current_request.get()
         role = superuser.current_role()
         now = _clock()
@@ -2084,33 +2120,193 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     @app.get("/api/cron/consensus-refresh")
     def cron_consensus_refresh(request: Request) -> dict:
-        """每日一次（`vercel.json` crons）。來源未設定時什麼都不做。
+        """平日每天數個時段各觸發一次（`vercel.json` crons，時段數由實測容量
+        決定，見 docs/spec/options-scanner/daily-rotation.md；V3-01／#410
+        起每次預算 `cron_run_budget`）。Hobby 方案的 cron 在指定的那一小時內
+        任一時刻觸發。來源未設定時什麼都不做。
 
-        母體 = 大型股樣本 ∪ SU／SA 的自訂清單（總數有上限）；與 SU 的「更新分析師
+        母體 = S&P 500 成分股 ∪ SU／SA 的自訂清單（總數有上限，#404）；與 SU 的「更新分析師
         資料」同一套核心（`_refresh_consensus()`）：成功的同一交易日不再抓、
-        失敗的依重試規則、每日上游上限、處理中標記。一次呼叫受
-        `refresh_run_budget` 約束，跑不完的由下一次觸發接續（游標＝每檔的
-        attempted_day，見 `api_app/consensus_cache.py`）。授權失敗先驗證再
-        動作，比照其他 cron。"""
+        失敗的依重試規則、每日上游上限、處理中標記，以及全站同時只跑一個
+        更新（重疊的那次立刻回 `stopped_reason: "another_run_active"`，不打
+        上游）。一次呼叫受 `cron_run_budget` 約束，跑不完的由下一次觸發
+        接續：進度游標是每檔的嘗試紀錄，依公平輪替 `rotation_key()`（從沒
+        嘗試過 → 最久沒嘗試 → 資料最舊）挑下一批，見
+        `api_app/consensus_cache.py`。授權失敗先驗證再動作，比照其他 cron。"""
         if not _cron_authorized(request):
             raise HTTPException(status_code=401, detail="unauthorized")
+        started = time.monotonic()
         if analyst_source is None:
-            return {"skipped": "source_not_configured"}
-        return _refresh_consensus(_consensus_update_universe(), batch_limit=None)
+            result = {"skipped": "source_not_configured"}
+        else:
+            result = _refresh_consensus(_consensus_update_universe(), batch_limit=None,
+                                        budget=cron_run_budget)
+            # V3-03（#412）：分析師資料這一輪已經沒有要抓的（或今天的上限到了），
+            # 就用剩下的預算接著跑選擇權背景分析——同一個排程、同一份預算。
+            if ((not result.get("remaining") or result.get("stopped_reason") == "daily_cap")
+                    and result.get("stopped_reason") not in ("another_run_active",
+                                                             "rate_limited")):
+                result["option_analysis"] = _run_opportunity_analysis(
+                    deadline=started + cron_run_budget.total_seconds())
+        # V2-02（#403）：授權成功的每一次執行都留紀錄——狀態與每日摘要據此
+        # 照實回答「排程有沒有在跑」（被 401 的呼叫走不到這裡，不留紀錄）。
+        _record_metric(consensus_cache.CRON_RUN_METRIC, ny_today(), count=1,
+                       amount=float(result.get("processed", 0)))
+        return result
 
     def _consensus_update_universe() -> list[str]:
         return consensus_cache.refresh_universe(
             _db(), cap=_effective_consensus_refresh_symbol_cap)
 
-    def _refresh_consensus(symbols: list[str], *, batch_limit: int | None) -> dict:
-        """cron 與 SU 端點共用的唯一入口（LIVE-T3／#398）。"""
-        deadline = time.monotonic() + refresh_run_budget.total_seconds()
+    def _refresh_consensus(symbols: list[str], *, batch_limit: int | None,
+                           budget: timedelta) -> dict:
+        """cron 與 SU 端點共用的唯一入口（LIVE-T3／#398）。`budget`：cron 用
+        `cron_run_budget`（V3-01／#410），SU 用 `refresh_run_budget`。"""
+        deadline = time.monotonic() + budget.total_seconds()
         return consensus_cache.refresh_symbols(
             _db(), analyst_source, symbols, ny_today(),
             budget_exhausted=lambda: time.monotonic() >= deadline,
             rules=_effective_consensus_rules,
             policy=_effective_consensus_refresh_policy,
-            clock=_clock, sleep=_consensus_refresh_sleep, batch_limit=batch_limit)
+            clock=_clock, sleep=_consensus_refresh_sleep, batch_limit=batch_limit,
+            # 全站單一執行鎖的期限：函式上限＋餘裕（V3-01／#410）——不論
+            # 這次的預算多短，函式被砍之前鎖都不會先過期。
+            run_lock_seconds=(FUNCTION_MAX_DURATION_SECONDS
+                              + consensus_cache.RUN_LOCK_MARGIN_SECONDS))
+
+    # ---------- 選擇權背景分析（V3-03／#412） ----------
+
+    def _default_recommended(db, today: date) -> list[str]:
+        """系統推薦（預設門檻 PR ≥ 80、分歧率 ≤ 10%）的股票：背景排程每天都會算。"""
+        return [i["symbol"] for i in consensus_cache.selected_items(
+            db, analyst_source, opportunity_settings.effective(None), today,
+            target_month_rule=_effective_target_month_rule)]
+
+    def _analysis_targets(db, today: date) -> dict:
+        """要算的三組股票與每檔的共識項目（只讀快取）。"""
+        default_opp = opportunity_settings.effective(None)
+        recommended = _default_recommended(db, today)
+        watched = db.opportunity_watch_symbols()
+        personal: list[str] = []
+        for stored in db.privileged_opportunity_settings():
+            personal.extend(i["symbol"] for i in consensus_cache.selected_items(
+                db, analyst_source, opportunity_settings.effective(stored), today,
+                target_month_rule=_effective_target_month_rule))
+        symbols = list(dict.fromkeys([*watched, *recommended, *personal]))
+        items = {i["symbol"]: i for i in consensus_cache.watch_items(
+            db, analyst_source, symbols, default_opp, today,
+            target_month_rule=_effective_target_month_rule)}
+        return {"recommended": recommended, "watched": watched,
+                "personal": list(dict.fromkeys(personal)), "items": items}
+
+    def _run_opportunity_analysis(*, deadline: float) -> dict:
+        """依 `opportunity_analysis.plan()` 一檔一檔算，直到預算、每日上限、
+        429 或全站供應商保護叫停。抓鏈走既有預設路徑（Cboe → Yahoo 直連 →
+        yfinance），分析走既有 `_analyze()`；結果存成每個策略類型的候選列。
+        同一時間只跑一個（與分析師資料更新共用全站執行鎖）。"""
+        policy = opportunity_analysis_policy
+        db = _db()
+        holder = f"opportunity-analysis:{uuid.uuid4().hex}"
+        lock_ttl = FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS
+        if not db.acquire_consensus_refresh_lease(consensus_cache.RUN_LOCK_KEY, holder,
+                                                  now=_clock(), ttl_seconds=lock_ttl):
+            return {"processed": [], "stopped_reason": "another_run_active"}
+        token = _system_job.set(True)
+        processed: list[dict] = []
+        stopped_reason = None
+        try:
+            today = ny_today()
+            td = consensus_cache.trading_day(today).isoformat()
+            targets = _analysis_targets(db, today)
+            items = targets["items"]
+            records = db.opportunity_analyses()
+            queue = opportunity_analysis.plan(
+                recommended=targets["recommended"], watched=targets["watched"],
+                personal=targets["personal"],
+                means={s: i["mean"] for s, i in items.items()},
+                records=records, trading_day=td, now_iso=now_utc_iso(), policy=policy)
+            for symbol, origin in queue:
+                if deadline - time.monotonic() < policy.min_seconds_left:
+                    stopped_reason = "budget"
+                    break
+                outcome = _analyze_one(db, symbol, items[symbol], records.get(symbol),
+                                       td, policy)
+                processed.append({"symbol": symbol, "origin": origin, **outcome})
+                if outcome.get("stop"):
+                    stopped_reason = outcome["stop"]
+                    break
+        finally:
+            _system_job.reset(token)
+            db.release_consensus_refresh_lease(consensus_cache.RUN_LOCK_KEY, holder)
+        done = [p for p in processed if p["status"] in (opportunity_analysis.DONE,
+                                                         opportunity_analysis.NO_CANDIDATES)]
+        _record_metric("opportunity_analysis_count", ny_today(), count=len(done),
+                       amount=round(sum(p.get("cpu_seconds") or 0 for p in done), 3))
+        return {"processed": processed, "queued": len(queue),
+                "stopped_reason": stopped_reason}
+
+    def _analyze_one(db, symbol: str, item: dict,
+                     prev: OpportunityAnalysisRecord | None, td: str,
+                     policy: opportunity_analysis.AnalysisPolicy) -> dict:
+        now = datetime.fromtimestamp(_clock(), timezone.utc)
+        month = item.get("target_month")
+        if item.get("mean") is None or month is None or month_is_over(
+                TargetMonth.from_key(month), ny_today()):
+            db.save_opportunity_analysis(OpportunityAnalysisRecord(
+                symbol=symbol, status=opportunity_analysis.UNAVAILABLE,
+                attempted_day=td, attempted_at=now_utc_iso(),
+                error="沒有平均目標價或目標月份無效"))
+            return {"status": opportunity_analysis.UNAVAILABLE}
+        scenario = opportunity_search.scenario_params(symbol, item, month, list(FAMILIES))
+        t0, c0 = time.monotonic(), time.process_time()
+        try:
+            snap = _effective_fetch(symbol)
+        except FetchError as e:
+            stop = None
+            if isinstance(e, vendor_fuse.GlobalVendorFuseTripped):
+                stop = "fused"
+            elif isinstance(e, RateLimitedError):
+                stop = "rate_limited"
+            message = _classify_fetch_failure(db, e, symbol).detail["message"]
+            db.save_opportunity_analysis(opportunity_analysis.failure_record(
+                prev, symbol=symbol, trading_day=td, now=now, error=message,
+                policy=policy))
+            return {"status": opportunity_analysis.FAILED, "error": message,
+                    **({"stop": stop} if stop else {})}
+        try:
+            view, _snapshot = _analyze(
+                scenario_id=f"opportunity-analysis:{symbol}", symbol=symbol,
+                target_price=scenario["target_price"], target_month=month,
+                strategies=subtypes_of(normalize_families(list(FAMILIES))), snap=snap)
+        except HTTPException as e:
+            detail = e.detail if isinstance(e.detail, dict) else {}
+            message = detail.get("message", str(e.detail))
+            db.save_opportunity_analysis(opportunity_analysis.failure_record(
+                prev, symbol=symbol, trading_day=td, now=now, error=message,
+                policy=policy))
+            return {"status": opportunity_analysis.FAILED, "error": message}
+        families = opportunity_search.family_rows(
+            view, item=item, scenario=scenario, limit=policy.rows_per_family)
+        result: dict = {"families": families}
+        if not families:
+            detail = opportunity_search.no_candidates_detail(
+                view, symbol=symbol, target_month=month)
+            result["no_candidates"] = detail
+        elapsed = round(time.monotonic() - t0, 3)
+        cpu = round(time.process_time() - c0, 3)
+        meta = view.get("meta") or {}
+        status = opportunity_analysis.DONE if families else opportunity_analysis.NO_CANDIDATES
+        db.save_opportunity_analysis(OpportunityAnalysisRecord(
+            symbol=symbol, status=status, attempted_day=td, attempted_at=now_utc_iso(),
+            attempts=(prev.attempts + 1 if prev is not None and prev.attempted_day == td
+                      else 1),
+            computed_at=now_utc_iso(), trading_day=td,
+            target_price=float(scenario["target_price"]), target_month=month,
+            consensus_as_of=item.get("as_of"), chain_source=meta.get("source"),
+            chain_as_of=meta.get("fetched_at"), elapsed_seconds=elapsed, cpu_seconds=cpu,
+            result=result))
+        return {"status": status, "elapsed_seconds": elapsed, "cpu_seconds": cpu,
+                "families": {f: v["kept"] for f, v in families.items()}}
 
     # ---------- 匿名擁有者生命週期清理（PB-08／#300） ----------
 
@@ -2335,7 +2531,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             identity_heals_today=identity_heals,
             identity_unknown_writes_refused_today=identity_unknown_refused,
             identity_cookie_renewals_today=identity_renewals,
-            consensus=consensus_cache.digest_counts(_db(), analyst_source, today))
+            consensus=consensus_cache.digest_counts(
+                _db(), analyst_source, today,
+                _consensus_update_universe() if analyst_source is not None else (),
+                metrics_enabled=enable_metrics),
+            option_analysis=(opportunity_analysis.digest_counts(
+                _db().opportunity_analyses(),
+                consensus_cache.trading_day(today).isoformat())
+                if analyst_source is not None else None))
 
     # ---------- S0 最小可觀測性（SCALE-08／#258） ----------
 
@@ -3037,7 +3240,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # 要看哪幾類策略——`_MVP_STRATEGIES` 這個寫死的預設值退場，
         # 改存使用者實際勾選的 family 集合（`normalize_families()` 去重
         # 保序，pydantic `Literal[FAMILIES]` 已經擋掉白名單外的字串）。
-        sc = Scenario(id=uuid.uuid4().hex[:12], symbol=req.symbol.upper(),
+        sc = Scenario(id=uuid.uuid4().hex[:12], symbol=canonical_symbol(req.symbol),
                       direction=_MVP_DIRECTION, target_price=req.target_price,
                       target_month=req.target_month, notes=req.notes,
                       strategies=normalize_families(tuple(req.strategies)),
@@ -3994,6 +4197,223 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             refresh_symbols=(_consensus_update_universe()
                              if analyst_source is not None else None))
 
+    # ---------- 我的關注（V3-02／#411） ----------
+
+    def _watchlist_view(owner: str) -> dict:
+        """這位使用者的關注清單：每檔附公司名（S&P 500 才有）、是否在 S&P
+        500、是否在每日更新範圍裡，以及共識快取裡的資料（只讀快取、不打上游；
+        `gate` 依他自己的門檻算，但**不影響**是否列出——關注不受門檻限制）。"""
+        stored = _db().get_settings(owner=owner)
+        entries = list((stored.opportunity_watch if stored else None) or ())
+        symbols = watchlist.symbols(entries)
+        opportunity = opportunity_settings.effective(
+            stored.opportunity_search if stored else None)
+        consensus = ({i["symbol"]: i for i in consensus_cache.watch_items(
+            _db(), analyst_source, symbols, opportunity, ny_today(),
+            target_month_rule=_effective_target_month_rule)}
+            if analyst_source is not None else {})
+        in_scope = (set(_consensus_update_universe())
+                    if analyst_source is not None else set())
+        return {
+            "items": [{"symbol": e["symbol"], "added_at": e.get("added_at"),
+                       "name": watchlist.NAMES.get(e["symbol"]),
+                       "in_sp500": e["symbol"] in watchlist.NAMES,
+                       "in_refresh_scope": e["symbol"] in in_scope,
+                       "consensus": consensus.get(e["symbol"])}
+                      for e in entries],
+            "limit": watchlist.PER_OWNER_CAP,
+            "source": ({"configured": True, "name": analyst_source.name,
+                        "is_fixture": bool(analyst_source.is_fixture)}
+                       if analyst_source is not None else
+                       {"configured": False, "name": None, "is_fixture": False}),
+        }
+
+    def _watch_error(e: watchlist.WatchlistError, status: int) -> HTTPException:
+        return HTTPException(status_code=status,
+                             detail={"code": e.code, "message": e.message})
+
+    @app.get("/api/opportunity/watchlist")
+    def opportunity_watchlist() -> dict:
+        _require_opportunity_role()
+        return _watchlist_view(identity_resolver())
+
+    @app.get("/api/opportunity/watchlist/suggest")
+    def opportunity_watchlist_suggest(q: str = "") -> dict:
+        """輸入時的建議（只比對 S&P 500 名單，不打上游）。其他美股直接用代號
+        加入，由前端提示。"""
+        _require_opportunity_role()
+        return {"items": watchlist.suggest(q[:40])}
+
+    @app.post("/api/opportunity/watchlist", status_code=201)
+    def opportunity_watchlist_add(body: WatchlistAddRequest, response: Response) -> dict:
+        """加入「我的關注」。格式不對 400；超過每人上限或全站更新範圍上限
+        409（不讓關注把成分股擠出每日更新範圍，也不突破上游保護）。已在清單裡
+        200（冪等）。加入後這檔就在每日更新範圍裡：從沒抓過的股票在公平輪替
+        中排最前面，下一次更新優先處理。"""
+        _require_opportunity_role()
+        try:
+            symbol = watchlist.normalize(body.symbol)
+        except watchlist.WatchlistError as e:
+            raise _watch_error(e, 400) from None
+        owner = _persistent_owner()
+        full = consensus_cache.full_refresh_universe(_db())
+        if (symbol not in full
+                and len(full) >= _effective_consensus_refresh_symbol_cap):
+            raise HTTPException(status_code=409, detail={
+                "code": "global_cap",
+                "message": (f"全站每日更新範圍已滿（{_effective_consensus_refresh_symbol_cap} 檔），"
+                            "暫時無法加入新的股票")})
+        added = {"value": False}
+
+        def merged(stored: DataSourceSettings | None) -> DataSourceSettings:
+            items, added["value"] = watchlist.add(
+                stored.opportunity_watch if stored else None, symbol, now_utc_iso())
+            base = stored or DataSourceSettings(
+                market_data=UsageSetting(mode="default", provider=None),
+                historical_iv=UsageSetting(mode="default", provider=None),
+                updated_at=now_utc_iso(), owner_id=owner)
+            return dataclasses.replace(base, opportunity_watch=items,
+                                       updated_at=now_utc_iso(), owner_id=owner)
+
+        try:
+            _db().update_settings(owner, merged)
+        except watchlist.WatchlistError as e:
+            raise _watch_error(e, 409) from None
+        if not added["value"]:
+            response.status_code = 200
+        return _watchlist_view(owner)
+
+    @app.delete("/api/opportunity/watchlist/{symbol}")
+    def opportunity_watchlist_remove(symbol: str) -> dict:
+        """移出「我的關注」（冪等）。已存的共識與選擇權資料不刪；一檔股票從
+        所有人的關注移除、又不在 S&P 500 或自訂清單時，就退出每日更新範圍。"""
+        _require_opportunity_role()
+        try:
+            canonical = watchlist.normalize(symbol)
+        except watchlist.WatchlistError as e:
+            raise _watch_error(e, 400) from None
+        owner = _persistent_owner()
+        current = _db().get_settings(owner=owner)
+        if current is not None and canonical in watchlist.symbols(current.opportunity_watch):
+            class _Gone(Exception):
+                pass
+
+            def merged(stored: DataSourceSettings | None) -> DataSourceSettings:
+                if stored is None:      # 設定列在這中間被刪了（例如刪除我的資料）：沒東西可移
+                    raise _Gone
+                items, _ = watchlist.remove(stored.opportunity_watch, canonical)
+                return dataclasses.replace(stored, opportunity_watch=items,
+                                           updated_at=now_utc_iso(), owner_id=owner)
+
+            try:
+                _db().update_settings(owner, merged)
+            except _Gone:
+                pass
+        return _watchlist_view(owner)
+
+    # ---------- 排行榜（V3-04／#413） ----------
+
+    def _analyst_source_view() -> dict:
+        if analyst_source is None:
+            return {"configured": False, "name": None, "is_fixture": False}
+        return {"configured": True, "name": analyst_source.name,
+                "is_fixture": bool(analyst_source.is_fixture)}
+
+    def _parse_families(raw: str | None, default: Sequence[str]) -> list[str]:
+        if raw is None or not raw.strip():
+            return [f for f in FAMILIES if f in default] or list(FAMILIES)
+        picked = list(dict.fromkeys(p.strip() for p in raw.split(",") if p.strip()))
+        unknown = [p for p in picked if p not in FAMILIES]
+        if unknown or not picked:
+            raise HTTPException(status_code=400,
+                                detail=f"不認得的策略類型：{'、'.join(unknown) or '（空白）'}")
+        return [f for f in FAMILIES if f in picked]
+
+    @app.get("/api/opportunity/leaderboard")
+    def opportunity_leaderboard(families: str | None = None, sort: str | None = None,
+                                offset: int = 0,
+                                limit: int = leaderboard.DEFAULT_PAGE) -> dict:
+        """機會頁排行榜：我的關注與系統推薦兩區，每個勾選的策略類型一張獨立
+        排行榜。只讀背景分析存好的結果與共識快取——**不打上游**。`offset`／
+        `limit` 只作用在系統推薦（「顯示更多」）；我的關注全部回。"""
+        _require_opportunity_role()
+        owner = identity_resolver()
+        db = _db()
+        stored = db.get_settings(owner=owner)
+        opportunity = opportunity_settings.effective(
+            stored.opportunity_search if stored else None)
+        picked = _parse_families(families, opportunity["strategies"])
+        sort_key = sort or opportunity["sort"]
+        if sort_key not in opportunity_settings.SORTS:
+            raise HTTPException(status_code=400, detail=f"不認得的排序：{sort_key}")
+        offset = max(0, offset)
+        limit = max(1, min(limit, leaderboard.MAX_PAGE))
+        base = {"families": picked, "sort": sort_key,
+                "sort_options": opportunity_settings.sort_options(),
+                "scope_note": "每檔股票只列該策略類型的最佳策略；展開可看引擎已分析的其他合格策略"}
+        if analyst_source is None:
+            return {**base, "source": _analyst_source_view(),
+                    "message": consensus_cache.NOT_CONFIGURED_MESSAGE,
+                    "watch": {"boards": {}, "symbols": []},
+                    "picks": {"boards": {}, "symbols": []}}
+        today = ny_today()
+        td = consensus_cache.trading_day(today).isoformat()
+        watch_symbols = watchlist.symbols(stored.opportunity_watch if stored else None)
+        pick_symbols = [i["symbol"] for i in consensus_cache.selected_items(
+            db, analyst_source, opportunity, today,
+            target_month_rule=_effective_target_month_rule)]
+        items = {i["symbol"]: i for i in consensus_cache.watch_items(
+            db, analyst_source, list(dict.fromkeys([*watch_symbols, *pick_symbols])),
+            opportunity, today, target_month_rule=_effective_target_month_rule)}
+        records = db.opportunity_analyses()
+        scheduled = {*_default_recommended(db, today), *db.opportunity_watch_symbols()}
+        common = dict(records=records, items=items, trading_day=td, now_iso=now_utc_iso(),
+                      sort=sort_key, names=watchlist.NAMES,
+                      policy=opportunity_analysis_policy, scheduled=scheduled)
+        picks_full = leaderboard.boards(pick_symbols, picked, **common,
+                                        other={s: {"watched": True} for s in watch_symbols})
+        pick_ranks = leaderboard.ranks(picks_full)
+        watch_boards = leaderboard.boards(
+            watch_symbols, picked, **common,
+            other={s: {"picks_rank": pick_ranks.get(s, {})} for s in pick_symbols})
+        picks_page = {f: {**b, "entries": b["entries"][offset:offset + limit],
+                          "offset": offset, "limit": limit}
+                      for f, b in picks_full.items()}
+        watch_boards = {f: {**b, "offset": 0, "limit": None} for f, b in watch_boards.items()}
+        return {**base,
+                "source": _analyst_source_view(),
+                "trading_day": td,
+                "thresholds": {"percentile_max": opportunity["percentile_max"],
+                               "dispersion_max": opportunity["dispersion_max"]},
+                "watch": {"boards": watch_boards, "symbols": watch_symbols},
+                "picks": {"boards": picks_page, "symbols": pick_symbols}}
+
+    @app.get("/api/opportunity/leaderboard/{symbol}")
+    def opportunity_leaderboard_detail(symbol: str, family: str) -> dict:
+        """展開一檔：該策略類型引擎保留的其他合格策略（`kept`／`shown`）與
+        共識明細。只讀、不打上游。"""
+        _require_opportunity_role()
+        if family not in FAMILIES:
+            raise HTTPException(status_code=400, detail=f"不認得的策略類型：{family}")
+        canonical = canonical_symbol(symbol)
+        if analyst_source is None:
+            raise HTTPException(status_code=409, detail=consensus_cache.NOT_CONFIGURED_MESSAGE)
+        stored = _db().get_settings(owner=identity_resolver())
+        opportunity = opportunity_settings.effective(
+            stored.opportunity_search if stored else None)
+        today = ny_today()
+        db = _db()
+        items = consensus_cache.watch_items(db, analyst_source, [canonical], opportunity,
+                                            today, target_month_rule=_effective_target_month_rule)
+        scheduled = {*_default_recommended(db, today), *db.opportunity_watch_symbols()}
+        return {**leaderboard.detail(
+            canonical, family, rec=db.opportunity_analyses().get(canonical),
+            item=items[0] if items else None,
+            trading_day=consensus_cache.trading_day(today).isoformat(),
+            now_iso=now_utc_iso(), names=watchlist.NAMES,
+            policy=opportunity_analysis_policy, scheduled=scheduled),
+            "analyst_source": _analyst_source_view()}
+
     # ---------- 機會搜尋：更新分析師資料（LIVE-T3／#398） ----------
 
     @app.post("/api/opportunity/consensus/update")
@@ -4008,7 +4428,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         後的全站暫停中 429（`consensus_rate_limited`，帶 `rate_limited_until`），其餘
         （今天已成功、冷卻中、重試用完、別人正在處理）409
         （`consensus_not_retryable`，帶第一檔的 `state`／`next_retry_at` 與
-        每一檔的 `skipped`）。代號先去空白、轉大寫再比對更新母體。"""
+        每一檔的 `skipped`）；另一個更新（排程或其他 SU）正在跑時 409
+        （`consensus_run_active`）。不指定 `symbols`（繼續更新）時則照常 200，
+        `stopped_reason: "another_run_active"`、`message` 說明。代號先 canonical 化（去空白、轉大寫、`BRK-B` →
+        `BRK.B`，#404）再比對更新母體。"""
         _require_opportunity_role()
         if analyst_source is None:
             raise HTTPException(status_code=409,
@@ -4016,7 +4439,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         universe = _consensus_update_universe()
         symbols = universe
         if body.symbols is not None:
-            symbols = list(dict.fromkeys(s.strip().upper() for s in body.symbols))
+            symbols = list(dict.fromkeys(canonical_symbol(s) for s in body.symbols))
             allowed = set(universe)
             outside = [s for s in symbols if s not in allowed]
             if outside:
@@ -4024,8 +4447,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     status_code=400,
                     detail=f"這些代號不在分析師資料的更新範圍：{'、'.join(outside)}")
         result = _refresh_consensus(
-            symbols, batch_limit=_effective_consensus_refresh_policy.batch_size)
+            symbols, batch_limit=_effective_consensus_refresh_policy.batch_size,
+            budget=refresh_run_budget)
         if body.symbols is not None and not result["processed_symbols"]:
+            if result["stopped_reason"] == "another_run_active":
+                raise HTTPException(status_code=409, detail={
+                    "stage": consensus_cache.RUN_ACTIVE_STAGE,
+                    "message": result["message"]})
             if result["stopped_reason"] == "rate_limited":
                 raise HTTPException(status_code=429, detail={
                     "stage": consensus_cache.RATE_LIMITED_STAGE,
@@ -4069,7 +4497,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                           search_symbols: Sequence[str] = ()) -> dict:
         return consensus_cache.refresh_status(
             _db(), analyst_source, universe, ny_today(), now=_clock(),
-            policy=_effective_consensus_refresh_policy, search_symbols=search_symbols)
+            policy=_effective_consensus_refresh_policy, search_symbols=search_symbols,
+            metrics_enabled=enable_metrics)
 
     @app.get("/api/opportunity/consensus-detail/{symbol}")
     def opportunity_consensus_detail(symbol: str) -> dict:
@@ -4078,7 +4507,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         D 序列與合格點數、不合格原因。只讀全站共識快取、不打上游；`item`
         與共識清單同一份（含依這位使用者門檻的 `gate`）。"""
         _require_opportunity_role()
-        ticker = symbol.strip().upper()
+        ticker = canonical_symbol(symbol)    # BRK-B → BRK.B（#404）
         if not search_universe.is_valid_ticker(ticker):
             raise HTTPException(status_code=400, detail="股票代號格式不正確")
         stored = _db().get_settings(owner=identity_resolver())
@@ -4133,12 +4562,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if body.symbols is None:
             requested = list(selected)
         else:
-            requested = list(dict.fromkeys(body.symbols))
+            requested = list(dict.fromkeys(canonical_symbol(s) for s in body.symbols))
             outside = [s for s in requested if s not in selected]
             if outside:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"這些代號不在目前的入選清單：{'、'.join(outside)}")
+                    detail=f"這些代號不在目前符合條件的股票中：{'、'.join(outside)}")
         # 超過單次上限的檔不丟掉、也不自動續跑（那會繞過上限）：放進
         # `deferred` 交回去，使用者明確再發一次搜尋才處理（#389 §8）。
         cap = _effective_opportunity_fetch_cap
@@ -4285,7 +4714,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 historical_iv=UsageSetting(mode=req.historical_iv.mode,
                                            provider=req.historical_iv.provider),
                 updated_at=now_utc_iso(), owner_id=owner,
-                opportunity_search=opportunity)
+                opportunity_search=opportunity,
+                # V3-02（#411）：「我的關注」只由自己的端點改，這裡原樣保留。
+                opportunity_watch=stored.opportunity_watch if stored else None)
 
         # 部分更新的「讀 → 合併 → 寫」必須原子：兩個分頁同時各存一道門檻，
         # 兩個都要留下（`Storage.update_settings()` 鎖住這個 owner 的設定）。

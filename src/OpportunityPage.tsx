@@ -1,144 +1,60 @@
 /**
- * 機會搜尋頁（OS-05／#394，母票 #389 §5.3–5.4、C13–C14）。
+ * 機會頁（V3-05／#414）：打開就是已經算好的選擇權機會排行榜。
  *
- * 共識清單（只讀全站共識快取）→「搜尋選擇權」對入選股逐檔跑**既有**
- * 引擎（`POST /api/opportunity/search`，一次一檔、依 `remaining` 續跑）→
- * 前端跨標的排序（`rankOpportunities()`）→ 任一列「存成劇本」走既有建立
- * 劇本流程（`onSaveAsScenario`，App 的同一條 create＋refresh 路徑）。
+ * 依 #159 設計稿與 Owner/GPT 七項修訂：
+ * - 「我的關注」永遠在上、「系統推薦」在下，兩區分開、不混排；同一檔可以同時
+ *   出現在兩區，各自標示。
+ * - 勾選的策略類型（Call / Put、Spread、Butterfly）各自一張排行榜，依「股價達到
+ *   平均目標價時的策略報酬」由高到低（成本最低、最大損失最小為次要排序）。
+ * - 每檔只列該類型的最佳策略；其他合格策略與共識明細收在展開區。
+ * - 不需要按「搜尋選擇權」：背景分析每天自動算（V3-03／#412），這頁只讀結果。
+ * - 分析師資料的狀態與「更新」控制仍保留給 Super User／Super Admin，收在頁尾
+ *   的「分析師資料（進階）」裡，不佔首頁。
  *
- * 幾條刻意的決定：
- *
- * - 守門：資料顯示授權未確認前只給 Super User／Super Admin（#389 §7）。
- *   角色未確認前只顯示載入中、不打任何機會搜尋端點；不是 SU/SA 一律
- *   `replace` 回首頁（比照 `AdminPage`）。後端 403 是第二道防線，萬一
- *   走到也照實顯示後端訊息。
- * - 來源關閉（`source.configured=false`）就沒有任何按鈕——不假裝能搜。部署環境
- *   預設啟用真實來源（#397），會走到這裡只有緊急關閉開關生效時，所以文案說
- *   「已關閉」，不說「尚未設定」（LIVE-T5／#401）。
- *   測試資料來源（`is_fixture`）在頁首常駐標示，不隨捲動或狀態消失。
- * - 「停止」是真的不再續跑：已經送出的那一次照樣等它回來並顯示（上游
- *   額度已經花了），之後不再送下一次；剩下的檔留著，可以「繼續搜尋」。
- * - 超過單次上限（`fetch_cap`）的檔不會被默默丟掉：後端放在 `deferred`、
- *   這頁照實說「尚有 N 檔未搜尋」，使用者按鈕才對那些檔發起新的一輪
- *   （同樣受上限約束）——不自動續跑，否則上限形同虛設。
- * - 排序選項的文字由後端給（搜尋回應的 `sort_options`，與設定頁同一份）。
- * - 每個數字都是後端原值，這裡只排序與格式化。單位照實標，而且跟既有
- *   詳細頁同一口徑（#395）：投入成本是每股（`entry_cost`）；最大損失也顯示
- *   每股＝`max_loss_per_contract / 100`（後端欄位是每口、100 股；既有詳細頁
- *   的 Max Loss 也是這樣 ÷100 顯示），存成劇本後詳細頁與這一列是同一個數字。
- *   排序仍用後端的每口原值（÷100 是單調的，順序不變）。
- * - 文案只說「目標價情境報酬」，並固定一句它不是期望值或勝率。
- * - 來源已設定時，頁首下方是「分析師資料」區塊（`AnalystUpdatePanel`，
- *   LIVE-T3／#398）：更新／重試結束後重讀共識清單。
- * - 共識資料還沒建立（`universe.not_built`，LIVE-T4／#400）：一檔都還沒建立
- *   時入選股區塊只說「資料建立中」、搜尋停用——不顯示「沒有入選股」的空
- *   結果；部分建立時照常列出並說明還有幾檔在建立中。
- * - 資料狀態（來源、資料日、已建立／母體、入選）與就緒／建立中／失敗的下一步
- *   都在「分析師資料」區塊（LIVE-T5／#401）；結果表每一列都能打開那一檔的
- *   共識明細（`ResultRow`），與存成劇本並排。
- * - 搜尋失敗與「部分家族沒有結果」（`incomplete`）的訊息由後端組好（引擎
- *   自己對每個策略的原因、基準到期日），這裡照實顯示。
+ * 權限維持現狀：只有 Super User／Super Admin 能進（其他角色導回首頁）。
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import AnalystUpdatePanel from "./AnalystUpdatePanel";
-
 import {
-  formatLegs,
+  addToWatchlist,
   getAuthStatus,
+  getLeaderboard,
   getOpportunityConsensus,
-  searchOpportunities,
-  type ConsensusItem,
+  getSettings,
+  removeFromWatchlist,
+  saveSettings,
   type CreateScenarioRequest,
+  type LeaderboardResponse,
   type OpportunityConsensusResponse,
   type OpportunityRow,
-  type OpportunitySearchFailure,
-  type OpportunitySearchIncomplete,
-  type OpportunitySearchRequest,
-  type SortOption,
+  type OpportunitySearchPatch,
+  type SettingsView,
 } from "./api";
-import { strategyLabel } from "./detail";
-import { FAMILY_LABELS } from "./family";
 import { setAuthStatusCache, subscribeAuthStatus } from "./fetchCache";
-import ConsensusDetailToggle, {
-  ConsensusDetailPanel,
-  useConsensusDetail,
-} from "./ConsensusDetail";
-import { isNotBuilt } from "./consensusUpdate";
-import {
-  mergeSearchRows,
-  opportunityRowKey as rowKey,
-  rankOpportunities,
-  ratioPct,
-  reasonText,
-  STATUS_LABELS,
-  type OpportunitySort,
-} from "./opportunity";
-import { detailHash, opportunitySettingsHash } from "./route";
-import { formatReturn, money } from "./scenarios";
+import { Board, BOARD_LABELS, type RowActions } from "./Leaderboard";
+import MetricInfo from "./MetricInfo";
 import { roleAtLeast, type Role } from "./superuser";
+import WatchlistPanel from "./WatchlistPanel";
 
 export const RETURN_DISCLAIMER =
-  "此報酬是『分析師平均目標價在目標月份成立時』的條件情境報酬，不是期望值或勝率";
+  "策略報酬是「到期時股價剛好等於分析師平均目標價」的試算，不是預期報酬，也不是勝率。";
 
-const COVERAGE_LABELS: Record<string, string> = {
-  complete: "完整",
-  partial: "部分",
-  unknown: "未知",
-};
+const FAMILY_ORDER = ["single-leg", "vertical-spread", "butterfly"] as const;
+const PAGE = 10;
+const POLL_MS = 5 * 60_000;
 
-const FAILURE_LABELS: Record<OpportunitySearchFailure["reason"], string> = {
-  fetch_failed: "抓不到報價",
-  no_candidates: "沒有合格候選",
-  invalid_month: "目標月份無效",
-  analysis_failed: "分析失敗",
-};
-
-function expiryDistance(bufferDays: number): string {
-  if (bufferDays === 0) return "與目標月份同日到期";
-  return bufferDays < 0
-    ? `比目標月份早 ${-bufferDays} 天到期`
-    : `比目標月份晚 ${bufferDays} 天到期`;
-}
-
-type Load =
-  | { state: "loading" }
-  | { state: "error"; message: string }
-  | { state: "ok"; data: OpportunityConsensusResponse };
-
-interface SearchState {
-  rows: OpportunityRow[];
-  failures: OpportunitySearchFailure[];
-  /** 有結果但缺了某個家族的股票（LIVE-T4／#400）：不是失敗，照實說原因。 */
-  incomplete: OpportunitySearchIncomplete[];
-  processed: string[];
-  total: number;
-  remaining: string[];
-  /** 超過單次上限、這一輪沒搜的檔（後端 `deferred`）。不自動續跑。 */
-  deferred: string[];
-  /** 排序選項（含文字）照後端給的；還沒搜過時是空的（下拉選單只在有結果時出現）。 */
-  sortOptions: SortOption[];
-}
-
-const EMPTY_SEARCH: SearchState = {
-  rows: [], failures: [], incomplete: [], processed: [], total: 0, remaining: [],
-  deferred: [], sortOptions: [],
-};
-
-/** `new`：重新搜尋入選股；`resume`：接續 `remaining`（同一輪）；
- *  `deferred`：對超過上限而沒搜的檔發起新的一輪（同樣受上限約束），
- *  先前的結果保留。 */
-type RunMode = "new" | "resume" | "deferred";
+type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; data: T };
 
 function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return e instanceof Error ? e.message : "載入失敗，請稍後再試";
 }
 
 export default function OpportunityPage({
   onSaveAsScenario,
 }: {
-  /** 既有建立劇本流程（`App.tsx`：`createScenario` → 併入清單 → 刷新）。
-   *  失敗時往外拋（例如既有的額度訊息），這頁照實顯示。 */
+  /** 既有建立劇本流程（`App.tsx`：`createScenario` → 併入清單）。失敗時往外拋
+   *  （例如既有的額度訊息），這頁照實顯示。 */
   onSaveAsScenario: (scenario: CreateScenarioRequest) => Promise<{ id: string }>;
 }) {
   // `null`＝還不知道角色——不能預設 Normal，否則 SU/SA 會先被導走。
@@ -146,8 +62,6 @@ export default function OpportunityPage({
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
-    // 進這頁一定重新問伺服器（比照 `AdminPage`）：共用快取只會被同一分頁
-    // 的登入／登出更新。拿到的新角色寫回快取，讓導覽列一起跟上。
     getAuthStatus(controller.signal)
       .then((s) => {
         if (!alive) return;
@@ -163,608 +77,215 @@ export default function OpportunityPage({
     };
   }, []);
   const allowed = role !== null && roleAtLeast(role, "superuser");
-
   useEffect(() => {
     if (role !== null && !allowed) window.location.replace("#/");
   }, [role, allowed]);
 
-  const [consensus, setConsensus] = useState<Load>({ state: "loading" });
-  // 「更新分析師資料」／重試結束後加一，重讀共識清單（LIVE-T3／#398）。
-  const [consensusVersion, setConsensusVersion] = useState(0);
+  // 勾選的策略類型與排序：讀既有設定（`opportunity_search.strategies`／`sort`），
+  // 改了就存回去。
+  const [settings, setSettings] = useState<SettingsView | null>(null);
+  const [families, setFamilies] = useState<string[] | null>(null);
+  const [sort, setSort] = useState<string | null>(null);
   useEffect(() => {
     if (!allowed) return;
     const controller = new AbortController();
-    getOpportunityConsensus(controller.signal)
-      .then((data) => setConsensus({ state: "ok", data }))
-      .catch((e) => {
-        if (!controller.signal.aborted) {
-          setConsensus({ state: "error", message: errorMessage(e) });
-        }
+    getSettings(controller.signal)
+      .then((s) => {
+        setSettings(s);
+        setFamilies(s.opportunity_search.strategies);
+        setSort(s.opportunity_search.sort);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setFamilies([...FAMILY_ORDER]);
+        setSort("return");
       });
     return () => controller.abort();
-  }, [allowed, consensusVersion]);
+  }, [allowed]);
 
-  const [search, setSearch] = useState<SearchState>(EMPTY_SEARCH);
-  const [started, setStarted] = useState(false);
-  const [running, setRunning] = useState(false);
-  const [stopRequested, setStopRequested] = useState(false);
-  const [stopped, setStopped] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [sort, setSort] = useState<OpportunitySort>("return");
-  const stopRef = useRef(false);
-  const mounted = useRef(true);
+  const persist = useCallback((patch: OpportunitySearchPatch) => {
+    if (!settings) return;
+    void saveSettings({
+      market_data: { mode: settings.market_data.mode, provider: settings.market_data.provider },
+      historical_iv: { mode: settings.historical_iv.mode, provider: settings.historical_iv.provider },
+      opportunity_search: patch,
+    }).then(setSettings).catch(() => undefined);
+  }, [settings]);
+
+  const [limit, setLimit] = useState(PAGE);
+  const [version, setVersion] = useState(0);
+  const [board, setBoard] = useState<Load<LeaderboardResponse>>({ state: "loading" });
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+    if (!allowed || families === null || sort === null) return;
+    const controller = new AbortController();
+    getLeaderboard({ families, sort, limit }, controller.signal)
+      .then((data) => setBoard({ state: "ok", data }))
+      .catch((e) => {
+        if (!controller.signal.aborted) setBoard({ state: "error", message: errorMessage(e) });
+      });
+    return () => controller.abort();
+  }, [allowed, families, sort, limit, version]);
 
-  async function run(mode: RunMode) {
-    stopRef.current = false;
-    setStopRequested(false);
-    setStopped(false);
-    setNotice(null);
-    setRunning(true);
-    setStarted(true);
-    let body: OpportunitySearchRequest =
-      mode === "resume" ? { symbols: search.remaining }
-        : mode === "deferred" ? { symbols: search.deferred }
-          : {};
-    if (mode === "new") setSearch(EMPTY_SEARCH);
-    // 一輪的第一次回應決定這一輪的總數與 `deferred`；續跑只是同一輪的後半。
-    let first = mode !== "resume";
+  // 「算好會自動出現」：還有計算中／待計算／過期的列時，頁面看得見就每 5 分鐘
+  // 重讀一次排行榜（只讀資料庫、不打上游；背景分析在排程時段才會產生新結果）。
+  const waiting = board.state === "ok" && [board.data.watch, board.data.picks].some(
+    (section) => Object.values(section.boards).some((b) => b.entries.some(
+      (e) => e.status === "queued" || e.status === "pending" || e.status === "stale")));
+  useEffect(() => {
+    if (!waiting) return;
+    const tick = setInterval(() => {
+      if (document.visibilityState === "visible") setVersion((v) => v + 1);
+    }, POLL_MS);
+    return () => clearInterval(tick);
+  }, [waiting]);
+
+  // 分析師資料（進階）：只在展開時讀共識清單。
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [consensus, setConsensus] = useState<Load<OpportunityConsensusResponse> | null>(null);
+  useEffect(() => {
+    if (!allowed || !advancedOpen) return;
+    const controller = new AbortController();
+    getOpportunityConsensus(controller.signal)
+      .then((data) => setConsensus({ state: "ok", data }))
+      .catch((e) => !controller.signal.aborted
+        && setConsensus({ state: "error", message: errorMessage(e) }));
+    return () => controller.abort();
+  }, [allowed, advancedOpen, version]);
+
+  const data = board.state === "ok" ? board.data : null;
+  const watchSet = useMemo(() => new Set(data?.watch.symbols ?? []), [data]);
+  const [watchError, setWatchError] = useState<string | null>(null);
+
+  const refresh = () => setVersion((v) => v + 1);
+  const save = async (row: OpportunityRow) => (await onSaveAsScenario(row.scenario)).id;
+  const toggleWatch = async (symbol: string) => {
+    setWatchError(null);
     try {
-      for (;;) {
-        const r = await searchOpportunities(body);
-        if (!mounted.current) return;
-        const isFirst = first;
-        first = false;
-        if (isFirst && mode === "new") setSort(r.sort);
-        setSearch((prev) => {
-          const processed = [...new Set([...prev.processed, ...r.processed])];
-          return {
-            rows: mergeSearchRows(prev.rows, r.rows),
-            failures: [
-              ...prev.failures.filter((f) => !r.failures.some((g) => g.symbol === f.symbol)),
-              ...r.failures,
-            ],
-            incomplete: [
-              ...prev.incomplete.filter((f) => !r.processed.includes(f.symbol)),
-              ...(r.incomplete ?? []),
-            ],
-            processed,
-            total: isFirst ? processed.length + r.remaining.length : prev.total,
-            remaining: r.remaining,
-            deferred: isFirst ? r.deferred : prev.deferred,
-            sortOptions: r.sort_options,
-          };
-        });
-        if (r.stopped_reason === "fused") {
-          setNotice(r.message ?? "今日報價查詢已暫停，請稍後再試");
-          break;
-        }
-        if (r.remaining.length === 0) break;
-        if (stopRef.current) {
-          setStopped(true);
-          break;
-        }
-        body = { symbols: r.remaining };
-      }
+      if (watchSet.has(symbol)) await removeFromWatchlist(symbol);
+      else await addToWatchlist(symbol);
+      refresh();
     } catch (e) {
-      if (mounted.current) setNotice(errorMessage(e));
-    } finally {
-      if (mounted.current) setRunning(false);
+      setWatchError(errorMessage(e));
     }
-  }
-
-  function stop() {
-    stopRef.current = true;
-    setStopRequested(true);
-  }
-
-  const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [saveErrors, setSaveErrors] = useState<Record<string, string>>({});
-  async function save(row: OpportunityRow) {
-    const key = rowKey(row);
-    setSavingKey(key);
-    setSaveErrors((prev) => {
-      const { [key]: _drop, ...rest } = prev;
-      return rest;
-    });
-    try {
-      // `scenario` 原封不動：與手動建立同參數劇本完全相同（#389 C5）。
-      const created = await onSaveAsScenario(row.scenario);
-      window.location.hash = detailHash(created.id);
-    } catch (e) {
-      if (mounted.current) setSaveErrors((prev) => ({ ...prev, [key]: errorMessage(e) }));
-    } finally {
-      if (mounted.current) setSavingKey(null);
-    }
-  }
-
-  const data = consensus.state === "ok" ? consensus.data : null;
-  const isFixture = data?.source.is_fixture ?? false;
-
-  const header = (
-    <header className="settings-head opp-head" aria-label="機會搜尋頁首">
-      <a className="nav-back" href="#/">
-        ‹ 劇本庫
-      </a>
-      <h1 className="toolbar-title">機會搜尋</h1>
-      {isFixture && (
-        <p className="opp-fixture" role="note">
-          測試資料，非真實市場資料
-        </p>
-      )}
-    </header>
-  );
+  };
+  const watchActions: RowActions = { onSave: save };
+  const pickActions: RowActions = {
+    onSave: save,
+    watched: (s) => watchSet.has(s),
+    onToggleWatch: (s) => void toggleWatch(s),
+  };
 
   if (!allowed) {
-    return (
-      <div className="screen opp-page">
-        {role === null && <p className="caption">載入中……</p>}
-      </div>
-    );
+    return <div className="screen opp-page">{role === null && <p className="caption">載入中……</p>}</div>;
   }
+
+  const shown = families ?? [];
+  const toggleFamily = (f: string) => {
+    const next = shown.includes(f) ? shown.filter((x) => x !== f) : [...shown, f];
+    if (next.length === 0) return;   // 至少留一個
+    const ordered = FAMILY_ORDER.filter((x) => next.includes(x));
+    setFamilies(ordered);
+    persist({ strategies: ordered });
+  };
 
   return (
     <div className="screen opp-page">
-      {header}
+      <header className="settings-head opp-head" aria-label="機會頁首">
+        <a className="nav-back" href="#/">‹ 劇本庫</a>
+        <h1 className="toolbar-title">機會</h1>
+        <p className="caption opp-sub">
+          每檔股票都已經算好選擇權策略，直接挑就好。
+          {data?.trading_day && <span className="opp-asof"> 資料交易日 {data.trading_day}</span>}
+        </p>
+        {data?.source.is_fixture && (
+          <p className="opp-fixture" role="note">測試資料，非真實市場資料</p>
+        )}
+      </header>
 
-      {consensus.state === "loading" && <p className="caption">載入中……</p>}
-      {consensus.state === "error" && (
-        <div className="notice error" role="alert">
-          {consensus.message}
-        </div>
-      )}
+      <div className="lb-controls" role="group" aria-label="排行榜設定">
+        <fieldset className="lb-families">
+          <legend className="lb-legend">策略類型</legend>
+          {FAMILY_ORDER.map((f) => (
+            <label key={f} className="lb-check">
+              <input type="checkbox" checked={shown.includes(f)}
+                     onChange={() => toggleFamily(f)} />
+              {BOARD_LABELS[f]}
+            </label>
+          ))}
+        </fieldset>
+        <label className="lb-sort">
+          <span className="lb-legend">排序</span>
+          <select value={sort ?? "return"} onChange={(e) => {
+            setSort(e.target.value);
+            persist({ sort: e.target.value });
+          }}>
+            {(data?.sort_options ?? [{ id: "return", label: "股價達標時的策略報酬（高→低）" }])
+              .map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </label>
+      </div>
 
+      {board.state === "loading" && <p className="caption">載入中……</p>}
+      {board.state === "error" && <div className="notice error" role="alert">{board.message}</div>}
       {data && !data.source.configured && (
         <section className="card" aria-label="資料來源">
           <h2 className="section-title">分析師資料來源已關閉</h2>
-          <p className="caption">
-            緊急關閉開關生效中：暫停抓取分析師資料，也不能搜尋選擇權。重新開啟後，這裡會恢復資料狀態與搜尋。
-          </p>
+          <p className="caption">緊急關閉開關生效中：暫停抓取分析師資料與背景分析。重新開啟後，這裡會恢復排行榜。</p>
         </section>
       )}
+      {watchError && <div className="notice error" role="alert">{watchError}</div>}
 
-      {data && data.source.configured && (
-        <AnalystUpdatePanel consensus={data}
-                            onUpdated={() => setConsensusVersion((v) => v + 1)} />
-      )}
-
-      {data && data.source.configured && (
-        <ConfiguredBody
-          data={data}
-          search={search}
-          started={started}
-          running={running}
-          stopRequested={stopRequested}
-          stopped={stopped}
-          notice={notice}
-          sort={sort}
-          onSort={setSort}
-          onSearch={() => {
-            setSaveErrors({});
-            void run("new");
-          }}
-          onResume={() => void run("resume")}
-          onSearchDeferred={() => void run("deferred")}
-          onStop={stop}
-          savingKey={savingKey}
-          saveErrors={saveErrors}
-          onSave={(row) => void save(row)}
-        />
-      )}
-    </div>
-  );
-}
-
-function ConfiguredBody({
-  data, search, started, running, stopRequested, stopped, notice, sort, onSort,
-  onSearch, onResume, onSearchDeferred, onStop, savingKey, saveErrors, onSave,
-}: {
-  data: OpportunityConsensusResponse;
-  search: SearchState;
-  started: boolean;
-  running: boolean;
-  stopRequested: boolean;
-  stopped: boolean;
-  notice: string | null;
-  sort: OpportunitySort;
-  onSort: (s: OpportunitySort) => void;
-  onSearch: () => void;
-  onResume: () => void;
-  onSearchDeferred: () => void;
-  onStop: () => void;
-  savingKey: string | null;
-  saveErrors: Record<string, string>;
-  onSave: (row: OpportunityRow) => void;
-}) {
-  const selected = data.items.filter((i) => i.gate.selected);
-  const weak = data.items.filter((i) => !i.gate.selected && i.status === "ok");
-  // 還沒建立的檔（LIVE-T4／#400）不算「資料不足」：它們不是資料有問題，
-  // 是還沒抓——在入選股區塊以「資料建立中」說明，不混進原因清單。
-  const thin = data.items.filter((i) => i.status !== "ok" && !isNotBuilt(i));
-  const notBuilt = data.universe.not_built ?? 0;
-  // 超出每日更新範圍的（`out_of_scope`）不會被建立，不算進「一檔都還沒建立」。
-  const nothingBuilt = notBuilt > 0
-    && notBuilt >= data.universe.symbols - (data.universe.out_of_scope ?? 0);
-  const ranked = rankOpportunities(search.rows, sort);
-
-  return (
-    <>
-      <UniverseCard data={data} />
-
-      <section className="card" aria-label="入選股">
-        <h2 className="section-title">
-          {nothingBuilt ? "入選股" : `入選股（${selected.length} 檔）`}
-        </h2>
-        {nothingBuilt ? (
-          <p className="notice" role="status">
-            資料建立中：{notBuilt} 檔的分析師資料還沒建立，建立完成後才會有入選清單。請用上方「分析師資料」的「開始建立」。
-          </p>
-        ) : selected.length === 0 ? (
-          <p className="caption">目前沒有同時通過兩道門檻的股票。</p>
-        ) : (
-          <ul className="opp-list">
-            {selected.map((item) => (
-              <li key={item.symbol} aria-label={item.symbol} className="opp-item">
-                <ItemSummary item={item} />
-                <ConsensusDetailToggle symbol={item.symbol} />
-              </li>
+      <section className="card lb-section" aria-label="我的關注">
+        <WatchlistPanel compact onChange={refresh} version={version} />
+        {data && data.source.configured && data.watch.symbols.length > 0 && (
+          <div className="lb-boards">
+            {data.families.map((f) => (
+              <Board key={f} sectionLabel="我的關注" family={f}
+                     board={data.watch.boards[f]} actions={{
+                       ...watchActions,
+                       watched: () => true,
+                       onToggleWatch: (s) => void toggleWatch(s),
+                     }} ranked={false} />
             ))}
-          </ul>
-        )}
-
-        <div className="opp-actions">
-          <button
-            type="button"
-            className="pbtn"
-            onClick={onSearch}
-            disabled={running || nothingBuilt || selected.length === 0}
-          >
-            搜尋選擇權
-          </button>
-          {running && (
-            <button
-              type="button"
-              className="pbtn line"
-              onClick={onStop}
-              disabled={stopRequested}
-            >
-              {stopRequested ? "停止中……" : "停止"}
-            </button>
-          )}
-          {!running && search.remaining.length > 0 && (
-            <button type="button" className="pbtn line" onClick={onResume}>
-              繼續搜尋剩下 {search.remaining.length} 檔
-            </button>
-          )}
-          {!running && search.remaining.length === 0 && search.deferred.length > 0 && (
-            <button type="button" className="pbtn line" onClick={onSearchDeferred}>
-              搜尋未搜尋的 {search.deferred.length} 檔
-            </button>
-          )}
-        </div>
-        {!nothingBuilt && notBuilt > 0 && (
-          <p className="notice" role="status">
-            資料建立中：還有 {notBuilt} 檔尚未建立，入選清單可能不完整。
-          </p>
-        )}
-        {!nothingBuilt && selected.length === 0 && (
-          <p className="caption">沒有入選股，所以沒有可以搜尋的標的。</p>
-        )}
-        {started && search.total > 0 && (
-          <p className="caption opp-progress" aria-live="polite">
-            <span>已搜尋 {search.processed.length} / {search.total} 檔</span>
-            {running && <span>搜尋中……</span>}
-          </p>
-        )}
-        {stopped && (
-          <p className="caption">已停止，剩下的檔還沒搜尋。</p>
-        )}
-        {search.deferred.length > 0 && (
-          <p className="caption">超過單次上限，尚有 {search.deferred.length} 檔未搜尋</p>
-        )}
-        {notice && (
-          <div className="notice error" role="alert">
-            {notice}
           </div>
         )}
       </section>
 
-      {search.failures.length > 0 && (
-        <section className="card" aria-label="搜尋失敗">
-          <h2 className="section-title">搜尋失敗（{search.failures.length} 檔）</h2>
-          <ul className="opp-list">
-            {search.failures.map((f) => (
-              <li key={f.symbol} aria-label={f.symbol} className="opp-item">
-                <strong>{f.symbol}</strong>
-                <span className="tag warn">{FAILURE_LABELS[f.reason] ?? f.reason}</span>
-                <p className="caption">{f.message}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {search.incomplete.length > 0 && (
-        <section className="card" aria-label="部分家族沒有結果">
-          <h2 className="section-title">部分家族沒有結果（{search.incomplete.length} 檔）</h2>
-          <ul className="opp-list">
-            {search.incomplete.map((f) => (
-              <li key={f.symbol} aria-label={f.symbol} className="opp-item">
-                <strong>{f.symbol}</strong>
-                {f.families.map((family) => (
-                  <span key={family} className="tag warn">{FAMILY_LABELS[family] ?? family}</span>
-                ))}
-                <p className="caption">{f.message}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {search.rows.length > 0 && (
-        <section className="card" aria-label="搜尋結果">
-          <div className="opp-results-head">
-            <h2 className="section-title">搜尋結果（{search.rows.length} 列）</h2>
-            <label className="opp-sort">
-              排序
-              <select
-                value={sort}
-                onChange={(e) => onSort(e.target.value as OpportunitySort)}
-              >
-                {search.sortOptions.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+      {data && data.source.configured && (
+        <section className="card lb-section" aria-label="系統推薦">
+          <div className="lb-section-head">
+            <h2 className="section-title">系統推薦</h2>
+            <span className="caption">
+              分析師看法一致的股票（{data.picks.symbols.length} 檔）
+            </span>
           </div>
-          <p className="caption opp-disclaimer">{RETURN_DISCLAIMER}</p>
-          <table className="tbl opp-table">
-            <thead>
-              <tr>
-                <th scope="col">標的</th>
-                <th scope="col">策略</th>
-                <th scope="col">履約價</th>
-                <th scope="col">到期日</th>
-                <th scope="col">目標月份</th>
-                <th scope="col" className="r">淨成本 / 股</th>
-                <th scope="col" className="r">最大損失 / 股</th>
-                <th scope="col" className="r">目標價情境報酬</th>
-                <th scope="col" className="r">損益兩平</th>
-                <th scope="col"><span className="sr-only">動作</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {ranked.map((row) => {
-                const key = rowKey(row);
-                return (
-                  <ResultRow
-                    key={key}
-                    row={row}
-                    saving={savingKey === key}
-                    saveDisabled={savingKey !== null}
-                    error={saveErrors[key]}
-                    onSave={() => onSave(row)}
-                  />
-                );
-              })}
-            </tbody>
-          </table>
+          <p className="caption lb-help">
+            怎麼看：<span>策略報酬 <MetricInfo metric="scenarioReturn" /></span>
+            <span>成本與最大損失 <MetricInfo metric="costAndMaxLoss" /></span>
+            <span>目標漲跌幅 <MetricInfo metric="targetUpside" /></span>
+          </p>
+          <div className="lb-boards">
+            {data.families.map((f) => (
+              <Board key={f} sectionLabel="系統推薦" family={f} board={data.picks.boards[f]}
+                     actions={pickActions} ranked onMore={() => setLimit((n) => n + PAGE)} />
+            ))}
+          </div>
+          <p className="caption lb-note">{RETURN_DISCLAIMER} {data.scope_note}。</p>
         </section>
       )}
 
-      {started && !running && search.rows.length === 0 && search.failures.length > 0 && (
-        <p className="caption">這次沒有任何標的產生候選。</p>
-      )}
-
-      <NotSelected
-        label="共識不夠"
-        hint="資料足夠，但沒通過門檻"
-        items={weak}
-        reasons={(item) => weakReasons(item, data.thresholds)}
-      />
-      <NotSelected
-        label="資料不足"
-        hint="資料不足或沒有資料，無法判斷共識"
-        items={thin}
-        reasons={(item) => [
-          STATUS_LABELS[item.status] ?? item.status,
-          ...item.reasons.map(reasonText),
-        ]}
-      />
-    </>
-  );
-}
-
-const RESULT_COLUMNS = 10;
-
-/**
- * 結果表的一列＋（打開時）它下面的一列共識明細（LIVE-T5／#401）：每一列都能
- * 看到那一檔的共識是怎麼來的，再決定要不要存成劇本。明細列橫跨整張表；
- * 手機版的卡片排版裡同樣是整寬，不出現水平捲動。
- */
-function ResultRow({
-  row, saving, saveDisabled, error, onSave,
-}: {
-  row: OpportunityRow;
-  saving: boolean;
-  saveDisabled: boolean;
-  error: string | undefined;
-  onSave: () => void;
-}) {
-  const detail = useConsensusDetail(row.symbol);
-  return (
-    <>
-      <tr aria-label={`${row.symbol} ${strategyLabel(row.subtype)}`} data-family={row.family}>
-        <td data-label="標的" className="opp-symbol">{row.symbol}</td>
-        <td data-label="策略">{strategyLabel(row.subtype)}</td>
-        <td data-label="履約價">
-          {formatLegs(row.legs)}
-        </td>
-        <td data-label="到期日">
-          {row.expiry}
-          <span className="row-note">{expiryDistance(row.buffer_days)}</span>
-        </td>
-        <td data-label="目標月份">{row.target_month}</td>
-        <td data-label="淨成本 / 股" className="r num">{money(row.entry_cost)}</td>
-        <td data-label="最大損失 / 股" className="r num">
-          {money(row.max_loss_per_contract / 100)}
-        </td>
-        <td data-label="目標價情境報酬" className="r num opp-return">
-          {formatReturn(row.target_return)}
-        </td>
-        <td data-label="損益兩平" className="r num">
-          {row.breakeven === null ? "—" : money(row.breakeven)}
-        </td>
-        <td className="opp-save">
-          <div className="opp-row-actions">
-            <button
-              type="button"
-              className="pbtn sm line"
-              aria-label={`${row.symbol} 共識詳細資料`}
-              aria-expanded={detail.open}
-              aria-controls={detail.panelId}
-              onClick={detail.toggle}
-            >
-              {detail.open ? "收起共識" : "共識詳細"}
-            </button>
-            <button
-              type="button"
-              className="pbtn sm line"
-              onClick={onSave}
-              disabled={saveDisabled}
-            >
-              {saving ? "儲存中……" : "存成劇本"}
-            </button>
-          </div>
-          {error && (
-            <div className="notice error" role="alert">
-              {error}
-            </div>
-          )}
-        </td>
-      </tr>
-      {detail.open && (
-        <tr className="opp-detail-row" data-detail-for={row.symbol}>
-          <td colSpan={RESULT_COLUMNS}>
-            <ConsensusDetailPanel symbol={row.symbol} detail={detail} />
-          </td>
-        </tr>
-      )}
-    </>
-  );
-}
-
-function weakReasons(
-  item: ConsensusItem,
-  t: OpportunityConsensusResponse["thresholds"],
-): string[] {
-  const out: string[] = [];
-  if (!item.gate.first) {
-    out.push(`分歧度歷史百分位 ${ratioPct(item.percentile)} 高於門檻 ${t.percentile_max}%`);
-  }
-  if (!item.gate.second) {
-    out.push(`分歧度 ${ratioPct(item.dispersion)} 高於門檻 ${t.dispersion_max}%`);
-  }
-  return out.length > 0 ? out : item.gate.reasons.map(reasonText);
-}
-
-function UniverseCard({ data }: { data: OpportunityConsensusResponse }) {
-  const u = data.universe;
-  const incomplete = (u.coverage.partial ?? 0) + (u.coverage.unknown ?? 0);
-  return (
-    <section className="card" aria-label="搜尋母體">
-      <h2 className="section-title">
-        {u.label}
-        {u.provisional && <span className="tag warn">暫定</span>}
-      </h2>
-      <p className="opp-facts">
-        <span>共 {u.symbols} 檔</span>
-        <span>有資料 {u.with_data} 檔</span>
-        <span>資料不足 {u.insufficient} 檔</span>
-        <span>資料日 {u.as_of ?? "—"}</span>
-      </p>
-      {incomplete > 0 && (
-        <p className="notice">
-          {incomplete} 檔分析師覆蓋不完整（部分或未知），這些股票的共識可能少算了分析師。
-        </p>
-      )}
-      {data.rules.provisional && (
-        <p className="caption">資料品質規則目前是暫定值。</p>
-      )}
-      <p className="opp-thresholds">
-        目前門檻：分歧度歷史百分位 ≤ {data.thresholds.percentile_max}%、分歧度 ≤ {data.thresholds.dispersion_max}%
-        <a href={opportunitySettingsHash()}>調整門檻</a>
-      </p>
-    </section>
-  );
-}
-
-function ItemSummary({ item }: { item: ConsensusItem }) {
-  return (
-    <>
-      <div className="opp-item-head">
-        <strong>{item.symbol}</strong>
-        <span className="num">平均目標價 {item.mean === null ? "—" : money(item.mean)}</span>
-      </div>
-      <p className="opp-facts">
-        <span>{item.n_analysts} 位分析師</span>
-        <span>分歧度 {ratioPct(item.dispersion)}</span>
-        <span>歷史百分位 {ratioPct(item.percentile)}</span>
-        <span>{item.history_points} 個歷史點</span>
-        <span>資料日 {item.as_of ?? "—"}</span>
-        {item.coverage && item.coverage !== "complete" && (
-          <span>覆蓋{COVERAGE_LABELS[item.coverage] ?? item.coverage}</span>
+      <details className="card lb-advanced"
+               onToggle={(e) => setAdvancedOpen((e.target as HTMLDetailsElement).open)}>
+        <summary>分析師資料（進階）</summary>
+        {consensus?.state === "loading" || (advancedOpen && consensus === null)
+          ? <p className="caption">載入中……</p> : null}
+        {consensus?.state === "error" && (
+          <div className="notice error" role="alert">{consensus.message}</div>
         )}
-      </p>
-      {item.refresh_error && (
-        <p className="caption">
-          最新一次更新失敗（{item.refresh_error.day}），沿用 {item.as_of ?? "上一份"} 的資料。
-        </p>
-      )}
-    </>
-  );
-}
-
-function NotSelected({
-  label, hint, items, reasons,
-}: {
-  label: string;
-  hint: string;
-  items: ConsensusItem[];
-  reasons: (item: ConsensusItem) => string[];
-}) {
-  if (items.length === 0) return null;
-  return (
-    <section className="card" aria-label={label}>
-      <h2 className="section-title">
-        未入選：{label}（{items.length} 檔）
-      </h2>
-      <p className="caption">{hint}</p>
-      <ul className="opp-list">
-        {items.map((item) => (
-          <li key={item.symbol} aria-label={item.symbol} className="opp-item">
-            <div className="opp-item-head">
-              <strong>{item.symbol}</strong>
-              {item.mean !== null && (
-                <span className="num">平均目標價 {money(item.mean)}</span>
-              )}
-            </div>
-            <ul className="opp-reasons">
-              {reasons(item).map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ul>
-            <ConsensusDetailToggle symbol={item.symbol} />
-          </li>
-        ))}
-      </ul>
-    </section>
+        {consensus?.state === "ok" && consensus.data.source.configured && (
+          <AnalystUpdatePanel consensus={consensus.data} onUpdated={refresh} />
+        )}
+      </details>
+    </div>
   );
 }

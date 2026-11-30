@@ -32,16 +32,20 @@
         "dispersion": 0.09001028747788695,
         "percentile": 0.13636363636363635,
         "as_of": "2026-09-28",
-        "coverage": "partial"
+        "coverage": "partial",
+        "price": 100.0,
+        "price_date": "2026-09-25",
+        "price_at": "2026-09-25T20:00:01+00:00",
+        "price_kind": "close",
+        "target_upside_pct": 20.0,
+        "target_upside_reason": null
       },
       "scenario": {
         "symbol": "AAA",
         "target_price": 120.0,
         "target_month": "2027-09",
         "strategies": [
-          "single-leg",
-          "vertical-spread",
-          "butterfly"
+          "vertical-spread"
         ]
       }
     },
@@ -71,16 +75,20 @@
         "dispersion": 0.09001028747788695,
         "percentile": 0.13636363636363635,
         "as_of": "2026-09-28",
-        "coverage": "partial"
+        "coverage": "partial",
+        "price": 100.0,
+        "price_date": "2026-09-25",
+        "price_at": "2026-09-25T20:00:01+00:00",
+        "price_kind": "close",
+        "target_upside_pct": 20.0,
+        "target_upside_reason": null
       },
       "scenario": {
         "symbol": "AAA",
         "target_price": 120.0,
         "target_month": "2027-09",
         "strategies": [
-          "single-leg",
-          "vertical-spread",
-          "butterfly"
+          "single-leg"
         ]
       }
     },
@@ -122,15 +130,19 @@
         "dispersion": 0.09001028747788695,
         "percentile": 0.13636363636363635,
         "as_of": "2026-09-28",
-        "coverage": "partial"
+        "coverage": "partial",
+        "price": 100.0,
+        "price_date": "2026-09-25",
+        "price_at": "2026-09-25T20:00:01+00:00",
+        "price_kind": "close",
+        "target_upside_pct": 20.0,
+        "target_upside_reason": null
       },
       "scenario": {
         "symbol": "AAA",
         "target_price": 120.0,
         "target_month": "2027-09",
         "strategies": [
-          "single-leg",
-          "vertical-spread",
           "butterfly"
         ]
       }
@@ -165,7 +177,7 @@
   "sort_options": [
     {
       "id": "return",
-      "label": "目標價情境報酬（高→低）"
+      "label": "股價達標時的策略報酬（高→低）"
     },
     {
       "id": "cost",

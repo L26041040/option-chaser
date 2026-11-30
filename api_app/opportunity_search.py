@@ -68,42 +68,67 @@ class SearchRequest(BaseModel):
 
 def scenario_params(symbol: str, item: dict, target_month: str,
                     families: list[str]) -> dict:
-    """Consensus Scenario 參數（#389 §5.1）：前端「存成劇本」原封不動送進
-    既有 `POST /api/scenarios`；搜尋本身也用同一組參數跑分析。best／worst
-    不帶（#383 預設）。"""
+    """Consensus Scenario 參數（#389 §5.1）：搜尋用這組參數（全部選取的
+    家族）跑分析；每個結果列的 `scenario` 是同一組參數、但 `strategies`
+    只留該列家族（`rows_for_symbol`），前端「存成劇本」原封不動送進既有
+    `POST /api/scenarios`。best／worst 不帶（#383 預設）。"""
     return {"symbol": symbol, "target_price": item["mean"],
             "target_month": target_month, "strategies": list(families)}
 
 
 def consensus_summary(item: dict) -> dict:
+    """結果列附帶的共識摘要；股價欄位（V2-05／#407）是共識更新時存下的目前
+    股價，**不是**這次選擇權搜尋帶回的 spot。"""
     return {key: item[key] for key in
-            ("mean", "n_analysts", "dispersion", "percentile", "as_of", "coverage")}
+            ("mean", "n_analysts", "dispersion", "percentile", "as_of", "coverage",
+             "price", "price_date", "price_at", "price_kind",
+             "target_upside_pct", "target_upside_reason")}
 
 
 def rows_for_symbol(view: dict, *, item: dict, scenario: dict) -> list[dict]:
     """一檔股票一次分析的結果列（每個有代表候選的家族一列）。零合格候選
     → 空清單。"""
-    pool = view.get("candidate_pool") or {}
-    rows = []
-    for family, rep in store.representative_candidates_by_family(view).items():
-        candidate = pool[rep["candidate_key"]]
-        rows.append({
-            "symbol": scenario["symbol"],
-            "family": family,
-            "subtype": rep["strategy"],
-            "candidate_key": rep["candidate_key"],
-            "legs": rep["legs"],
-            "expiry": rep["expiry"],
-            "target_month": scenario["target_month"],
-            "buffer_days": candidate["buffer_days"],
-            "entry_cost": candidate["natural_cost"],
-            "max_loss_per_contract": candidate["max_loss_per_contract"],
-            "target_return": rep["baseline_return"],
-            "breakeven": candidate["breakeven"],
-            "consensus": consensus_summary(item),
-            "scenario": scenario,
-        })
-    return rows
+    # 「存成劇本」只帶這一列的家族（#408 AC：詳細頁＝被點的那一列）；單一家族
+    # 劇本的冠軍就是這個代表候選——同一個候選池、同一個排序鍵，只是分組粒度
+    # 不同（`representative_candidates_by_family`）。
+    return [candidate_row(view, rep, item=item, scenario=scenario, family=family)
+            for family, rep in store.representative_candidates_by_family(view).items()]
+
+
+def candidate_row(view: dict, rep: dict, *, item: dict, scenario: dict,
+                  family: str) -> dict:
+    """一個候選的結果列（與 `rows_for_symbol()` 同一個形狀）。"""
+    candidate = (view.get("candidate_pool") or {})[rep["candidate_key"]]
+    return {
+        "symbol": scenario["symbol"],
+        "family": family,
+        "subtype": rep["strategy"],
+        "candidate_key": rep["candidate_key"],
+        "legs": rep["legs"],
+        "expiry": rep["expiry"],
+        "target_month": scenario["target_month"],
+        "buffer_days": candidate["buffer_days"],
+        "entry_cost": candidate["natural_cost"],
+        "max_loss_per_contract": candidate["max_loss_per_contract"],
+        "target_return": rep["baseline_return"],
+        "breakeven": candidate["breakeven"],
+        "consensus": consensus_summary(item),
+        "scenario": {**scenario, "strategies": [family]},
+    }
+
+
+def family_rows(view: dict, *, item: dict, scenario: dict,
+                limit: int | None = None) -> dict[str, dict]:
+    """V3-03（#412）：每個 family 的候選列（報酬由高到低，第一列＝
+    `rows_for_symbol()` 那一列），`kept`＝引擎在 baseline 期保留的合格候選
+    數，`rows` 最多 `limit` 列。零合格候選 → 空 dict。"""
+    out = {}
+    for family, reps in store.baseline_candidates_by_family(view).items():
+        shown = reps if limit is None else reps[:limit]
+        out[family] = {"kept": len(reps),
+                       "rows": [candidate_row(view, rep, item=item, scenario=scenario,
+                                              family=family) for rep in shown]}
+    return out
 
 
 def _engine_reasons(results) -> list[dict]:

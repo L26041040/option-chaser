@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from ..clock import now_utc_iso
 from . import (RevokedCredential, identity_token_hash, require_tombstone_reason, RETIRED_TABLES, SCENARIO_CHILD_TABLES, BrowserIdentity,
                ResolvedCredential,
-               ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState,
+               ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
                ConsensusSnapshotRecord, ContractHistory,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
                IvObservation, LineageReport, MetricEntry, Owner,
@@ -65,6 +65,7 @@ class MemoryStorage:
         # OS-03（#392）：分析師共識快取——鍵 (symbol, as_of)／symbol。
         self._consensus_snapshots: dict[tuple[str, str], ConsensusSnapshotRecord] = {}
         self._consensus_refresh_state: dict[str, ConsensusRefreshState] = {}
+        self._opportunity_analysis: dict[str, OpportunityAnalysisRecord] = {}
         # LIVE-T3（#398）：處理中標記 symbol → (holder, expires_at epoch)。
         self._consensus_refresh_leases: dict[str, tuple[str, float]] = {}
         self._consensus_details: dict[str, ConsensusDetailRecord] = {}   # LIVE-T2／#399
@@ -387,6 +388,37 @@ class MemoryStorage:
     def consensus_refresh_leases(self, *, now: float) -> dict[str, float]:
         return {symbol: expires for symbol, (_holder, expires)
                 in self._consensus_refresh_leases.items() if expires > now}
+
+    def _privileged_owner_ids(self) -> set[str]:
+        privileged = ("superuser", "superadmin")
+        allowed = {oid for oid, o in self._owners.items() if o.role in privileged}
+        allowed |= {bi.owner_id for bi in self._browser_identities.values()
+                    if bi.role in privileged and bi.owner_id in self._owners}
+        return allowed
+
+    def save_opportunity_analysis(self, record: OpportunityAnalysisRecord) -> None:
+        self._opportunity_analysis[record.symbol] = record
+
+    def opportunity_analyses(self) -> dict[str, OpportunityAnalysisRecord]:
+        return dict(self._opportunity_analysis)
+
+    def privileged_opportunity_settings(self) -> list[dict]:
+        allowed = self._privileged_owner_ids()
+        return [settings.opportunity_search
+                for owner_id, settings in sorted(self._owner_settings.items())
+                if owner_id in allowed and isinstance(settings.opportunity_search, dict)]
+
+    def opportunity_watch_symbols(self) -> dict[str, str]:
+        allowed = self._privileged_owner_ids()
+        out: dict[str, str] = {}
+        for owner_id, settings in self._owner_settings.items():
+            if owner_id not in allowed:
+                continue
+            for item in settings.opportunity_watch or ():
+                symbol, added = item.get("symbol"), item.get("added_at") or ""
+                if symbol and (symbol not in out or added < out[symbol]):
+                    out[symbol] = added
+        return out
 
     def opportunity_custom_symbols(self) -> list[str]:
         privileged = ("superuser", "superadmin")

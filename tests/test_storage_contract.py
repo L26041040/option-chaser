@@ -569,6 +569,18 @@ def test_consensus_snapshot_roundtrips(storage):
     assert storage.latest_consensus_snapshots(["AAA"], source="fixture") == {"AAA": rec}
 
 
+def test_consensus_snapshot_quote_field_roundtrips_without_schema_change(storage):
+    """V2-05（#407）：目前股價存在快照 JSON 的 `quote` 鍵（additive，不加欄位），
+    兩個 backend 讀回一模一樣。"""
+    rec = _consensus_record()
+    rec.snapshot["quote"] = {"price": "125.53", "at": "2026-11-20T21:00:01+00:00",
+                             "date": "2026-11-20", "kind": "close",
+                             "split_basis_mismatch": False}
+    storage.save_consensus_snapshot(rec)
+    got = storage.latest_consensus_snapshots(["AAA"], source="fixture")["AAA"]
+    assert got.snapshot["quote"] == rec.snapshot["quote"]
+
+
 def test_consensus_snapshots_keep_one_row_per_trading_day_and_return_the_latest(storage):
     storage.save_consensus_snapshot(_consensus_record(as_of="2026-09-25"))
     storage.save_consensus_snapshot(_consensus_record(as_of="2026-09-28"))
@@ -713,6 +725,97 @@ def test_consensus_source_rate_limit_pause_is_shared_and_expires(storage):
     consensus_cache.pause_source(storage, _Src, now=2800.0, seconds=60)
     assert consensus_cache.rate_limited_until(storage, _Src, now=2801.0) == 2860.0
 
+
+def test_consensus_refresh_runs_never_overlap(storage):
+    """全站同時只跑一個共識更新（cron 與 SU「繼續更新」共用）：第二個同時進來
+    的呼叫立刻回 `another_run_active`、一次上游都不打；第一個做完（鎖釋放）
+    之後下一次照常進行。鎖存在既有的處理中標記表的保留列，不用新表。"""
+    import threading
+    from datetime import date
+    from decimal import Decimal
+
+    from api_app import consensus_cache
+    from api_app.analyst_source import ProviderResult
+    from option_chaser.consensus import AnalystTargetRecord
+
+    entered, release = threading.Event(), threading.Event()
+
+    class _Blocking:
+        name, is_fixture = "blocking", False
+
+        def __init__(self):
+            self.calls: list[str] = []
+
+        def fetch(self, symbol, today):
+            self.calls.append(symbol)
+            entered.set()
+            assert release.wait(10)
+            return ProviderResult(coverage="complete", records=tuple(
+                AnalystTargetRecord(symbol=symbol, analyst_key=f"F{i}", firm=f"F{i}",
+                                    target_price=Decimal(p),
+                                    published_on=date(2026, 9, 1))
+                for i, p in enumerate(("110", "115", "120", "125", "130"))))
+
+    source = _Blocking()
+    today = date(2026, 10, 14)
+    policy = consensus_cache.RefreshPolicy(call_spacing_seconds=0)
+    clock = lambda: 1_790_000_000.0                                # noqa: E731
+
+    def run(symbols):
+        return consensus_cache.refresh_symbols(
+            storage, source, symbols, today, budget_exhausted=lambda: False,
+            policy=policy, clock=clock, sleep=lambda _s: None, run_lock_seconds=75)
+
+    first: dict = {}
+    worker = threading.Thread(target=lambda: first.update(run(["AAA"])))
+    worker.start()
+    assert entered.wait(10)
+    second = run(["BBB", "CCC"])
+    assert second["stopped_reason"] == "another_run_active"
+    assert second["processed"] == 0 and second["processed_symbols"] == []
+    assert second["message"] == consensus_cache.RUN_ACTIVE_MESSAGE
+    assert source.calls == ["AAA"]                     # 第二個呼叫沒有打上游
+    release.set()
+    worker.join(10)
+    assert first["processed_symbols"] == ["AAA"] and first["stopped_reason"] is None
+    third = run(["BBB"])
+    assert third["processed_symbols"] == ["BBB"]
+    assert source.calls == ["AAA", "BBB"]
+    assert consensus_cache.RUN_LOCK_KEY not in storage.consensus_refresh_leases(
+        now=clock())
+
+
+def test_consensus_refresh_run_lock_expires_after_a_crash(storage):
+    """持鎖的函式被砍（沒釋放）：鎖在 `run_lock_seconds` 後自動失效。"""
+    from datetime import date
+
+    from api_app import consensus_cache
+    from api_app.analyst_source import ProviderResult
+
+    class _Empty:
+        name, is_fixture = "empty", False
+        calls = 0
+
+        def fetch(self, symbol, today):
+            _Empty.calls += 1
+            return ProviderResult()
+
+    t0 = 1_790_000_000.0
+    assert storage.acquire_consensus_refresh_lease(
+        consensus_cache.RUN_LOCK_KEY, "crashed", now=t0, ttl_seconds=75)
+
+    def run(now):
+        return consensus_cache.refresh_symbols(
+            storage, _Empty(), ["AAA"], date(2026, 10, 14),
+            budget_exhausted=lambda: False,
+            policy=consensus_cache.RefreshPolicy(call_spacing_seconds=0),
+            clock=lambda: now, sleep=lambda _s: None, run_lock_seconds=75)
+
+    assert run(t0 + 74)["stopped_reason"] == "another_run_active"
+    assert _Empty.calls == 0
+    assert run(t0 + 75)["processed_symbols"] == ["AAA"]
+    assert _Empty.calls == 1
+
 def test_rate_limit_count_reads_the_bucket_without_consuming(storage):
     bucket = RateLimitBucket("consensus_upstream", "yahoo-udh", 86400, 1_790_000_000, 2)
     assert storage.rate_limit_count(bucket) == 0
@@ -760,6 +863,58 @@ def test_opportunity_custom_symbols_unions_only_privileged_owners(storage):
     storage.set_owner_role("demoted", "normal")
     storage.set_credential_role(demoted, None)
     assert storage.opportunity_custom_symbols() == ["BRK.B", "PLTR", "TSLA"]
+
+
+def _watch(storage, owner, items):
+    import dataclasses
+    storage.save_settings(dataclasses.replace(_settings(owner=owner),
+                                              opportunity_watch=items))
+
+
+def test_opportunity_watch_roundtrips_and_unions_privileged_owners(storage):
+    """V3-02（#411）：「我的關注」存在設定裡、讀回原樣；全站聯集只算目前權限為
+    SU／SA 的 owner，同一檔取最早的加入時間；與自訂清單互不影響。"""
+    _owner_with_role(storage, "su", owner_role="superuser")
+    _owner_with_role(storage, "sa-device", device_role="superadmin")
+    _owner_with_role(storage, "normal")
+    items = [{"symbol": "NVDA", "added_at": "2026-11-30T01:00:00Z"},
+             {"symbol": "NVO", "added_at": "2026-11-30T02:00:00Z"}]
+    _watch(storage, "su", items)
+    _watch(storage, "sa-device", [{"symbol": "NVDA", "added_at": "2026-11-29T01:00:00Z"}])
+    _watch(storage, "normal", [{"symbol": "NORM", "added_at": "2026-11-29T01:00:00Z"}])
+    assert storage.get_settings(owner="su").opportunity_watch == items
+    assert storage.opportunity_watch_symbols() == {
+        "NVDA": "2026-11-29T01:00:00Z", "NVO": "2026-11-30T02:00:00Z"}
+    assert storage.opportunity_custom_symbols() == []
+    storage.save_settings(_settings(owner="plain"))           # 沒存過：None
+    assert storage.get_settings(owner="plain").opportunity_watch is None
+
+
+def test_opportunity_analysis_records_roundtrip_and_overwrite(storage):
+    """V3-03（#412）：每檔一筆、覆蓋寫入；結果 JSON 原樣讀回。"""
+    from api_app.storage import OpportunityAnalysisRecord
+    rec = OpportunityAnalysisRecord(
+        symbol="AAA", status="done", attempted_day="2026-11-27",
+        attempted_at="2026-11-27T16:00:00Z", attempts=1, computed_at="2026-11-27T16:00:00Z",
+        trading_day="2026-11-27", target_price=123.45, target_month="2027-11",
+        consensus_as_of="2026-11-26", chain_source="yahoo", chain_as_of="2026-11-27",
+        elapsed_seconds=4.2, cpu_seconds=3.1,
+        result={"families": {"butterfly": {"kept": 3, "rows": [{"target_return": 1.5}]}}})
+    storage.save_opportunity_analysis(rec)
+    assert storage.opportunity_analyses() == {"AAA": rec}
+    failed = replace(rec, status="failed", attempts=2, error="抓取失敗",
+                     next_retry_at="2026-11-27T16:15:00Z")
+    storage.save_opportunity_analysis(failed)
+    assert storage.opportunity_analyses()["AAA"] == failed
+
+
+def test_privileged_opportunity_settings_lists_only_privileged_owners(storage):
+    _owner_with_role(storage, "su", owner_role="superuser")
+    _owner_with_role(storage, "normal")
+    _custom(storage, "su", ["TSLA"])
+    _custom(storage, "normal", ["NORM"])
+    got = storage.privileged_opportunity_settings()
+    assert [g["custom_symbols"] for g in got] == [["TSLA"]]
 
 
 # ---------- 配息資料快取（#123，per-symbol） ----------

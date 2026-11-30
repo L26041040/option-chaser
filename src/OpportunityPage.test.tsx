@@ -1,75 +1,63 @@
 /**
- * OS-05（#394）：機會搜尋頁。共識清單與搜尋回應直接載入 `contracts/` 的
- * 後端樣本（與後端測試同一份），只在續跑／失敗情境覆寫測試在意的欄位。
+ * 機會頁（V3-05／#414）：打開就是選擇權機會排行榜。
  *
- * 守的事：SU/SA 才看得到（Normal 導回首頁、不打機會搜尋端點）；來源未設定
- * 時沒有能按的搜尋；測試資料標示常駐頁首；搜尋依 `remaining` 自動續跑、
- * 逐檔出現、合併不重複；「停止」真的不再續跑、之後能接著跑；failures／
- * 熔斷／409 照實顯示後端訊息；排序切換不重新搜尋；「存成劇本」原封不動
- * 送 `scenario`、成功才導到詳細頁、額度失敗顯示既有訊息。
+ * 釘住（#414 票面、#159 設計與 Owner/GPT 七項修訂）：
+ * - 沒有任何需要先按才會計算的按鈕；「我的關注」在上、「系統推薦」在下。
+ * - 勾選的策略類型各自一張排行榜，不混排；勾選存回設定。
+ * - 列上沒有 PR、分歧率、券商數（只在展開區）；成本與最大損失以每口為主。
+ * - 六種狀態各有清楚的畫面；展開區不稱「全部策略」並顯示引擎保留數。
+ * - 存成劇本原地顯示「已存成劇本」；星號加入／移出關注；顯示更多。
+ * - Normal 導回首頁。
  */
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import consensusSample from "../contracts/opportunity_consensus_sample.json";
-import detailSample from "../contracts/opportunity_detail_sample.json";
-import statusSample from "../contracts/opportunity_consensus_status_sample.json";
-import searchSample from "../contracts/opportunity_search_sample.json";
+import boardSample from "../contracts/opportunity_leaderboard_sample.json";
+import detailSample from "../contracts/opportunity_leaderboard_detail_sample.json";
+import consensusDetailSample from "../contracts/opportunity_detail_sample.json";
 import OpportunityPage from "./OpportunityPage";
-import {
-  ApiError,
-  type ConsensusRefreshStatusResponse,
-  type OpportunityConsensusResponse,
-  type OpportunitySearchResponse,
-} from "./api";
+import type { LeaderboardResponse } from "./api";
 import type { Role } from "./superuser";
 
-const CONSENSUS = consensusSample as unknown as OpportunityConsensusResponse;
-const SEARCH = searchSample as unknown as OpportunitySearchResponse;
-const STATUS = statusSample as unknown as ConsensusRefreshStatusResponse;
-
-const NOT_CONFIGURED: OpportunityConsensusResponse = {
-  ...CONSENSUS,
-  source: { configured: false, name: null, is_fixture: false },
-  universe: { ...CONSENSUS.universe, with_data: 0, insufficient: 0,
-              coverage: { complete: 0, partial: 0, unknown: 0 }, as_of: null },
-  items: [],
-  message: "尚未設定分析師資料來源",
-};
-
-type Reply = { status: number; body: unknown } | Promise<{ status: number; body: unknown }>;
+const BOARD = boardSample as unknown as LeaderboardResponse;
+const ALL = ["single-leg", "vertical-spread", "butterfly"];
 
 function res(status: number, body: unknown): Response {
   return { ok: status < 400, status, headers: new Headers(),
            json: async () => body } as Response;
 }
 
-/** `search` 依序回下一個（最後一個重複）。 */
-function mockApi({
-  role = "superuser" as Role,
-  consensus = { status: 200, body: CONSENSUS } as Reply,
-  search = [{ status: 200, body: SEARCH }] as Reply[],
-} = {}) {
-  let i = 0;
-  const spy = vi.fn(async (url: string, _init?: RequestInit) => {
+function mockApi({ role = "superuser" as Role, board = BOARD } = {}) {
+  const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith("/api/auth/status")) return res(200, { role });
+    if (u.startsWith("/api/settings")) {
+      const body = init?.method === "PUT" ? JSON.parse(String(init.body)) : null;
+      return res(200, { market_data: { mode: "default", provider: null },
+                        historical_iv: { mode: "default", provider: null },
+                        opportunity_search: { strategies: body?.opportunity_search?.strategies ?? ALL,
+                                              sort: body?.opportunity_search?.sort ?? "return" } });
+    }
+    if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, detailSample);
     if (u.startsWith("/api/opportunity/consensus-detail/")) {
-      const symbol = decodeURIComponent(u.split("/").pop() ?? "");
-      return res(200, { ...detailSample, symbol,
-                        item: { ...detailSample.item, symbol } });
+      return res(200, { ...consensusDetailSample, symbol: "AAA",
+                        item: { ...consensusDetailSample.item, symbol: "AAA" } });
     }
-    // LIVE-T3（#398）的分析師資料區塊：本檔不測它（見 AnalystUpdatePanel.test.tsx）。
-    if (u.startsWith("/api/opportunity/consensus/status")) return res(200, STATUS);
-    if (u.startsWith("/api/opportunity/consensus")) {
-      const r = await consensus;
-      return res(r.status, r.body);
+    if (u.startsWith("/api/opportunity/leaderboard")) {
+      const fam = new URL(u, "http://x").searchParams.get("families")?.split(",") ?? ALL;
+      return res(200, { ...board, families: fam,
+                        watch: { ...board.watch, boards: Object.fromEntries(
+                          fam.map((f) => [f, board.watch.boards[f]])) },
+                        picks: { ...board.picks, boards: Object.fromEntries(
+                          fam.map((f) => [f, board.picks.boards[f]])) } });
     }
-    if (u.startsWith("/api/opportunity/search")) {
-      const r = await search[Math.min(i, search.length - 1)];
-      i += 1;
-      return res(r.status, r.body);
+    if (u.startsWith("/api/opportunity/watchlist")) {
+      return res(init?.method === "POST" ? 201 : 200, {
+        items: board.watch.symbols.map((s) => ({ symbol: s, added_at: null, name: null,
+                                                  in_sp500: false, in_refresh_scope: true,
+                                                  consensus: null })),
+        limit: 30, source: board.source });
     }
     return res(404, { detail: "not mocked" });
   });
@@ -77,18 +65,16 @@ function mockApi({
   return spy;
 }
 
-const callsTo = (spy: ReturnType<typeof mockApi>, path: string) =>
-  spy.mock.calls.filter(([u]) => String(u).startsWith(path));
-const searchBodies = (spy: ReturnType<typeof mockApi>) =>
-  callsTo(spy, "/api/opportunity/search").map(([, init]) => JSON.parse(String(init?.body)));
+const calls = (spy: ReturnType<typeof mockApi>, prefix: string, method = "GET") =>
+  spy.mock.calls.filter(([u, i]) => String(u).startsWith(prefix)
+    && (i?.method ?? "GET") === method);
 
-function deferred<T>() {
-  let resolve!: (v: T) => void;
-  const promise = new Promise<T>((r) => { resolve = r; });
-  return { promise, resolve };
+async function renderReady(opts: Parameters<typeof mockApi>[0] = {}, onSave = vi.fn()) {
+  const spy = mockApi(opts);
+  render(<OpportunityPage onSaveAsScenario={onSave} />);
+  await screen.findByRole("region", { name: "系統推薦" });
+  return { spy, onSave };
 }
-
-const noSave = () => Promise.reject(new Error("unused"));
 
 beforeEach(() => {
   window.location.hash = "#/opportunity";
@@ -100,425 +86,159 @@ afterEach(() => {
   window.location.hash = "";
 });
 
-async function renderReady(opts: Parameters<typeof mockApi>[0] = {},
-                           onSave = vi.fn(noSave)) {
-  const spy = mockApi(opts);
-  render(<OpportunityPage onSaveAsScenario={onSave} />);
-  await screen.findByRole("heading", { name: "機會搜尋" });
-  return { spy, onSave };
-}
-
-describe("OpportunityPage：權限", () => {
-  it("Normal 直接打網址：導回首頁、不打任何機會搜尋端點", async () => {
-    const spy = mockApi({ role: "normal" });
-    render(<OpportunityPage onSaveAsScenario={vi.fn(noSave)} />);
-    await waitFor(() => expect(window.location.hash).toBe("#/"));
-    expect(callsTo(spy, "/api/opportunity")).toEqual([]);
-    expect(screen.queryByRole("button", { name: "搜尋選擇權" })).not.toBeInTheDocument();
-  });
-
-  it.each(["superuser", "superadmin"] as const)("%s 看得到共識清單", async (role) => {
-    await renderReady({ role });
-    expect(await screen.findByRole("region", { name: "入選股" })).toBeInTheDocument();
-    expect(window.location.hash).toBe("#/opportunity");
-  });
-
-  it("後端拒絕（403）時顯示後端訊息，不顯示清單", async () => {
-    mockApi({ consensus: { status: 403,
-                           body: { detail: "機會搜尋目前只開放 Super User／Super Admin" } } });
-    render(<OpportunityPage onSaveAsScenario={vi.fn(noSave)} />);
-    expect(await screen.findByRole("alert"))
-      .toHaveTextContent("機會搜尋目前只開放 Super User／Super Admin");
-    expect(screen.queryByRole("region", { name: "入選股" })).not.toBeInTheDocument();
-  });
-});
-
-describe("OpportunityPage：資料來源狀態與共識清單", () => {
-  it("來源關閉（緊急關閉開關）：說明已關閉、不說「尚未設定」，沒有搜尋按鈕", async () => {
-    const { spy } = await renderReady({ consensus: { status: 200, body: NOT_CONFIGURED } });
-    expect(await screen.findByRole("heading", { name: "分析師資料來源已關閉" })).toBeInTheDocument();
-    expect(screen.queryByText(/尚未設定/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "搜尋選擇權" })).not.toBeInTheDocument();
-    expect(screen.queryByText("測試資料，非真實市場資料")).not.toBeInTheDocument();
-    expect(callsTo(spy, "/api/opportunity/search")).toEqual([]);
-  });
-
-  it("測試資料來源：頁首固定標示「測試資料，非真實市場資料」", async () => {
-    await renderReady();
-    const header = await screen.findByRole("banner", { name: "機會搜尋頁首" });
-    expect(within(header).getByText("測試資料，非真實市場資料")).toBeInTheDocument();
-  });
-
-  it("母體資訊：名稱、有資料／資料不足檔數、as_of、覆蓋率警示；門檻連到設定頁", async () => {
-    await renderReady();
-    const universe = await screen.findByRole("region", { name: "搜尋母體" });
-    expect(universe).toHaveTextContent("自訂清單");
-    expect(universe).toHaveTextContent("共 7 檔");
-    expect(universe).toHaveTextContent("有資料 5 檔");
-    expect(universe).toHaveTextContent("資料不足 1 檔");
-    expect(universe).toHaveTextContent("2026-09-28");
-    // coverage：partial 2 ＋ unknown 2
-    expect(universe).toHaveTextContent("4 檔分析師覆蓋不完整");
-    expect(universe).toHaveTextContent("分歧度歷史百分位 ≤ 20%");
-    expect(universe).not.toHaveTextContent("共識百分位");
-    expect(universe).toHaveTextContent("分歧度 ≤ 10%");
-    expect(within(universe).getByRole("link", { name: "調整門檻" }))
-      .toHaveAttribute("href", "#/settings/opportunity");
-  });
-
-  it("入選股逐檔顯示 mean、n、dispersion、percentile、歷史點數、as_of", async () => {
-    await renderReady();
-    const selected = await screen.findByRole("region", { name: "入選股" });
-    const aaa = within(selected).getByRole("listitem", { name: "AAA" });
-    expect(aaa).toHaveTextContent("$120.00");
-    expect(aaa).toHaveTextContent("7 位分析師");
-    expect(aaa).toHaveTextContent("分歧度 9.0%");
-    expect(aaa).toHaveTextContent("百分位 13.6%");
-    expect(aaa).toHaveTextContent("44 個歷史點");
-    expect(aaa).toHaveTextContent("2026-09-28");
-    expect(within(selected).getByRole("listitem", { name: "EEE" })).toBeInTheDocument();
-    expect(within(selected).queryByRole("listitem", { name: "BBB" })).not.toBeInTheDocument();
-  });
-
-  it("未入選股把「共識不夠」與「資料不足」分開，並顯示原因", async () => {
-    await renderReady();
-    const weak = await screen.findByRole("region", { name: "共識不夠" });
-    expect(within(weak).getByRole("listitem", { name: "BBB" }))
-      .toHaveTextContent("分歧度 15.1% 高於門檻 10%");
-    expect(within(weak).getByRole("listitem", { name: "CCC" }))
-      .toHaveTextContent("百分位 100.0% 高於門檻 20%");
-    const thin = screen.getByRole("region", { name: "資料不足" });
-    expect(within(thin).getByRole("listitem", { name: "DDD" }))
-      .toHaveTextContent("有效分析師 3 < N_min 5");
-    expect(within(thin).getByRole("listitem", { name: "FFF" }))
-      .toHaveTextContent("來源僅有共識值，沒有個別目標價");
-    expect(within(thin).getByRole("listitem", { name: "GGG" })).toHaveTextContent("來源失敗");
-    expect(within(weak).queryByRole("listitem", { name: "DDD" })).not.toBeInTheDocument();
-  });
-});
-
-describe("OpportunityPage：資料建立中（LIVE-T4／#400）", () => {
-  const notBuiltItem = (i: OpportunityConsensusResponse["items"][number]) => ({
-    ...i, status: "no_data" as const, as_of: null, mean: null, stdev: null,
-    dispersion: null, percentile: null, n_analysts: 0, history_points: 0,
-    coverage: null, reasons: ["no_data: 尚未更新"],
-    gate: { first: false, second: false, selected: false, reasons: ["no_data: 尚未更新"] },
-  });
-  const NOT_BUILT: OpportunityConsensusResponse = {
-    ...CONSENSUS,
-    universe: { ...CONSENSUS.universe, with_data: 0, insufficient: 0, not_built: 7,
-                coverage: { complete: 0, partial: 0, unknown: 0 }, as_of: null },
-    items: CONSENSUS.items.map(notBuiltItem),
-  };
-
-  it("一檔都還沒建立：顯示「資料建立中」，不顯示「沒有入選股」的空結果，搜尋按鈕停用", async () => {
-    const { spy } = await renderReady({ consensus: { status: 200, body: NOT_BUILT } });
-    const selected = await screen.findByRole("region", { name: "入選股" });
-    expect(selected).toHaveTextContent("資料建立中");
-    expect(selected).toHaveTextContent("7 檔");
-    expect(selected).not.toHaveTextContent("目前沒有同時通過兩道門檻的股票");
-    expect(selected).not.toHaveTextContent("沒有入選股");
-    expect(screen.queryByRole("region", { name: "資料不足" })).not.toBeInTheDocument();
-    expect(within(selected).getByRole("button", { name: "搜尋選擇權" })).toBeDisabled();
-    expect(callsTo(spy, "/api/opportunity/search")).toEqual([]);
-  });
-
-  it("部分建立：照常列出入選股，並說明還有幾檔在建立中、清單可能不完整", async () => {
-    const partial: OpportunityConsensusResponse = {
-      ...CONSENSUS,
-      universe: { ...CONSENSUS.universe, not_built: 2 },
-      items: CONSENSUS.items.map((i) =>
-        ["FFF", "GGG"].includes(i.symbol) ? notBuiltItem(i) : i),
-    };
-    await renderReady({ consensus: { status: 200, body: partial } });
-    const selected = await screen.findByRole("region", { name: "入選股" });
-    expect(within(selected).getByRole("listitem", { name: "AAA" })).toBeInTheDocument();
-    expect(selected).toHaveTextContent("資料建立中：還有 2 檔尚未建立");
-    expect(within(selected).getByRole("button", { name: "搜尋選擇權" })).toBeEnabled();
-  });
-
-  it("全部建立後不出現「資料建立中」", async () => {
-    await renderReady();
-    const selected = await screen.findByRole("region", { name: "入選股" });
-    await within(selected).findByRole("listitem", { name: "AAA" });
-    expect(screen.queryByText(/資料建立中/)).not.toBeInTheDocument();
-  });
-});
-
-describe("OpportunityPage：個股詳細資料（LIVE-T2／#399）", () => {
-  it("入選與未入選的每一列都能打開詳細資料；按下才讀那一檔", async () => {
-    const user = userEvent.setup();
+describe("機會頁：打開就是排行榜", () => {
+  it("沒有搜尋按鈕；我的關注在上、系統推薦在下，兩區分開", async () => {
     const { spy } = await renderReady();
-    const selected = await screen.findByRole("region", { name: "入選股" });
-    const thin = screen.getByRole("region", { name: "資料不足" });
-    const weak = screen.getByRole("region", { name: "共識不夠" });
-    for (const [region, symbol] of [[selected, "AAA"], [weak, "BBB"], [thin, "DDD"]] as const) {
-      expect(within(region).getByRole("button", { name: `${symbol} 詳細資料` }))
-        .toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /搜尋選擇權/ })).not.toBeInTheDocument();
+    const watch = screen.getByRole("region", { name: "我的關注" });
+    const picks = screen.getByRole("region", { name: "系統推薦" });
+    expect(watch.compareDocumentPosition(picks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(watch).queryByRole("region", { name: /系統推薦：/ })).not.toBeInTheDocument();
+    expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
+  });
+
+  it("每個勾選的策略類型一張排行榜；取消勾選就只剩其他類型，並存回設定", async () => {
+    const { spy } = await renderReady();
+    const picks = screen.getByRole("region", { name: "系統推薦" });
+    for (const name of ["Call / Put", "Spread", "Butterfly"]) {
+      expect(within(picks).getByRole("region", { name: `系統推薦：${name}` })).toBeInTheDocument();
     }
-    expect(callsTo(spy, "/api/opportunity/consensus-detail/")).toHaveLength(0);
-    await user.click(within(thin).getByRole("button", { name: "DDD 詳細資料" }));
-    const panel = await within(thin).findByRole("region", { name: "DDD 共識明細" });
-    expect(await within(panel).findByRole("list", { name: "每月分歧度" })).toBeInTheDocument();
-    expect(callsTo(spy, "/api/opportunity/consensus-detail/").map(([u]) => String(u)))
-      .toEqual(["/api/opportunity/consensus-detail/DDD"]);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Butterfly" }));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "系統推薦" }))
+      .queryByRole("region", { name: "系統推薦：Butterfly" })).not.toBeInTheDocument());
+    const last = calls(spy, "/api/opportunity/leaderboard").at(-1)![0];
+    expect(String(last)).toContain("families=single-leg%2Cvertical-spread");
+    const saved = calls(spy, "/api/settings", "PUT").at(-1)!;
+    expect(JSON.parse(String(saved[1]!.body)).opportunity_search).toEqual(
+      { strategies: ["single-leg", "vertical-spread"] });
   });
-});
 
-describe("OpportunityPage：結果列的共識詳細資料（LIVE-T5／#401）", () => {
-  it("每一列都能打開該股的共識明細（整列寬、按下才讀），再按收起；存成劇本仍在同一列", async () => {
-    const user = userEvent.setup();
-    const { spy } = await renderReady({ search: [{ status: 200, body: { ...SEARCH, remaining: [] } }] });
-    await user.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    const rows = await within(results).findAllByRole("row", { name: /^AAA / });
-    for (const row of rows) {
-      expect(within(row).getByRole("button", { name: "AAA 共識詳細資料" })).toBeInTheDocument();
-      expect(within(row).getByRole("button", { name: "存成劇本" })).toBeInTheDocument();
+  it("列上沒有 PR、分歧率、券商數；成本與最大損失以每口為主", async () => {
+    await renderReady();
+    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    const row = within(board).getAllByRole("listitem")[0];
+    expect(row).toHaveTextContent("AAA");
+    expect(row.textContent).not.toMatch(/PR\d|分歧|券商/);
+    const cost = within(row).getByLabelText("成本");
+    expect(cost.textContent).toMatch(/^成本\$259\.00／口\$2\.59／股$/);
+    expect(within(row).getByLabelText("最大損失").textContent).toContain("／口");
+    expect(within(row).getByLabelText("策略報酬（目標價成立時）")).toHaveTextContent("%");
+    expect(row).toHaveTextContent("也在我的關注");
+  });
+
+  it("失敗的股票照實顯示狀態與原因，排在有結果的後面", async () => {
+    await renderReady();
+    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    const rows = within(board).getAllByRole("listitem");
+    const eee = rows[rows.length - 1];
+    expect(eee).toHaveTextContent("EEE");
+    expect(eee).toHaveTextContent("失敗");
+    expect(eee).toHaveTextContent("會自動重試");
+  });
+
+  it("其他狀態各有清楚的文字", async () => {
+    const entry = BOARD.picks.boards.butterfly.entries[1];
+    const statuses = ["queued", "pending", "stale", "no_candidates", "unavailable"] as const;
+    const board = { ...BOARD, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
+      butterfly: { ...BOARD.picks.boards.butterfly, entries: statuses.map((status, i) => ({
+        ...entry, symbol: `S${i}`, status, error: null, best: null })) } } } };
+    await renderReady({ board });
+    const rows = within(screen.getByRole("region", { name: "系統推薦：Butterfly" }))
+      .getAllByRole("listitem");
+    expect(rows.map((r) => r.querySelector(".lb-chip")?.textContent)).toEqual(
+      ["計算中", "待計算", "過期", "無合格策略", "無法計算"]);
+    expect(rows[0]).toHaveTextContent("算好會自動出現");
+    expect(rows[1]).toHaveTextContent("只符合你的個人條件，排隊等每日額度");
+    expect(rows[4]).toHaveTextContent("沒有平均目標價");
+  });
+
+  it("展開：引擎已分析的合格策略（顯示／保留數）與共識明細，不稱「全部策略」", async () => {
+    await renderReady();
+    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    await userEvent.click(within(board).getByRole("button", { name: /展開 AAA/ }));
+    expect(await within(board).findByText(/引擎已分析的合格策略（顯示 10／保留 10）/))
+      .toBeInTheDocument();
+    expect(board.textContent).not.toContain("全部策略");
+    expect(within(board).getByText("分析師分歧率")).toBeInTheDocument();
+    expect(within(board).getByText(/PR\d+（前 \d+%）/)).toBeInTheDocument();
+    expect(within(board).getByText(/家$/)).toBeInTheDocument();
+    expect(within(board).getByText("分析師資料來源")).toBeInTheDocument();
+    // 連到完整共識資料（各家目標價、每月變化）：打開才讀。
+    await userEvent.click(within(board).getByRole("button",
+      { name: "AAA 完整共識資料（各家目標價、每月變化）" }));
+    expect(await within(board).findByRole("list", { name: /^有效目標價/ })).toBeInTheDocument();
+  });
+
+  it("還有計算中的列：頁面看得見時每 5 分鐘重讀排行榜（只讀、不打搜尋）", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const entry = BOARD.picks.boards.butterfly.entries[0];
+      const board = { ...BOARD, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
+        butterfly: { ...BOARD.picks.boards.butterfly,
+                     entries: [{ ...entry, status: "queued" as const, best: null }] } } } };
+      const { spy } = await renderReady({ board });
+      const before = calls(spy, "/api/opportunity/leaderboard?").length;
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      await waitFor(() => expect(calls(spy, "/api/opportunity/leaderboard?").length)
+        .toBeGreaterThan(before));
+      expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
     }
-    const before = callsTo(spy, "/api/opportunity/consensus-detail/").length;
-    const row = within(results).getByRole("row", { name: /^AAA Long Call/ });
-    const toggle = within(row).getByRole("button", { name: "AAA 共識詳細資料" });
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const panel = await within(results).findByRole("region", { name: "AAA 共識明細" });
-    expect(await within(panel).findByRole("list", { name: "共識數值" }))
-      .toHaveTextContent("平均目標價");
-    expect(panel.closest("td")).toHaveAttribute("colspan", "10");
-    expect(callsTo(spy, "/api/opportunity/consensus-detail/").slice(before).map(([u]) => String(u)))
-      .toEqual(["/api/opportunity/consensus-detail/AAA"]);
-
-    await user.click(toggle);
-    expect(within(results).queryByRole("region", { name: "AAA 共識明細" })).not.toBeInTheDocument();
-  });
-});
-
-const AAA_ONLY: OpportunitySearchResponse = {
-  ...SEARCH, failures: [], processed: ["AAA"], remaining: ["EEE"], fetches_used: 1,
-};
-const EEE_FAILED: OpportunitySearchResponse = {
-  ...SEARCH, rows: [], processed: ["EEE"], remaining: [], fetches_used: 1,
-};
-
-describe("OpportunityPage：搜尋與續跑", () => {
-  it("依 remaining 自動續跑，結果逐檔出現；再回來的同一列不重複", async () => {
-    const second = deferred<{ status: number; body: unknown }>();
-    const { spy } = await renderReady({
-      search: [{ status: 200, body: AAA_ONLY }, second.promise],
-    });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-
-    // 第一檔的結果在第二次呼叫回來之前就已經出現。
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    await waitFor(() => expect(within(results).getAllByRole("row", { name: /^AAA/ })).toHaveLength(3));
-    expect(screen.getByText("已搜尋 1 / 2 檔")).toBeInTheDocument();
-
-    second.resolve({ status: 200, body: { ...EEE_FAILED, rows: [SEARCH.rows[0]] } });
-    await waitFor(() => expect(screen.getByText("已搜尋 2 / 2 檔")).toBeInTheDocument());
-    expect(searchBodies(spy)).toEqual([{}, { symbols: ["EEE"] }]);
-    expect(within(results).getAllByRole("row", { name: /^AAA/ })).toHaveLength(3);
   });
 
-  it("failures 逐檔顯示原因與後端訊息", async () => {
-    await renderReady({ search: [{ status: 200, body: AAA_ONLY },
-                                 { status: 200, body: EEE_FAILED }] });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const failures = await screen.findByRole("region", { name: "搜尋失敗" });
-    const eee = within(failures).getByRole("listitem", { name: "EEE" });
-    expect(eee).toHaveTextContent("抓不到報價");
-    expect(eee).toHaveTextContent("抓不到 EEE 的報價：測試資料模擬上游失敗");
-  });
-
-  it("有結果但缺了某個家族：照實列出缺哪個家族與引擎的原因（LIVE-T4／#400）", async () => {
-    const message = "AAA 的 Butterfly 沒有結果：Call Butterfly：分析耗時超過安全上限，已估值 10／20 組候選後中止（異常輸入的優雅降級，非常態）。";
-    const partial: OpportunitySearchResponse = {
-      ...SEARCH, failures: [], processed: ["AAA"], remaining: [],
-      rows: SEARCH.rows.filter((r) => r.symbol === "AAA" && r.family !== "butterfly"),
-      incomplete: [{ symbol: "AAA", families: ["butterfly"], message,
-                     strategies: [{ strategy: "call-fly", status: "timed_out",
-                                    n_qualified: 0, message: "…" }] }],
-    };
-    await renderReady({ search: [{ status: 200, body: partial }] });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const region = await screen.findByRole("region", { name: "部分家族沒有結果" });
-    const aaa = within(region).getByRole("listitem", { name: "AAA" });
-    expect(aaa).toHaveTextContent("Butterfly");
-    expect(aaa).toHaveTextContent(message);
-    // 不是失敗：其他家族的結果照樣列出。
-    expect(screen.queryByRole("region", { name: "搜尋失敗" })).not.toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "搜尋結果" }))
-      .getAllByRole("row", { name: /^AAA/ })).toHaveLength(2);
-  });
-
-  it("「停止」之後不再續跑；剩下的檔可以接著搜尋", async () => {
-    const first = deferred<{ status: number; body: unknown }>();
-    const { spy } = await renderReady({
-      search: [first.promise, { status: 200, body: EEE_FAILED }],
-    });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    await userEvent.click(await screen.findByRole("button", { name: "停止" }));
-    first.resolve({ status: 200, body: AAA_ONLY });
-
-    const resume = await screen.findByRole("button", { name: "繼續搜尋剩下 1 檔" });
-    expect(screen.getByText(/已停止/)).toBeInTheDocument();
-    expect(searchBodies(spy)).toEqual([{}]);
-    // 停止前那一次已經回來的結果照樣顯示（額度已經花了）。
-    expect(within(screen.getByRole("region", { name: "搜尋結果" }))
-      .getAllByRole("row", { name: /^AAA/ })).toHaveLength(3);
-
-    await userEvent.click(resume);
-    await waitFor(() => expect(searchBodies(spy)).toEqual([{}, { symbols: ["EEE"] }]));
-    expect(await screen.findByRole("region", { name: "搜尋失敗" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /繼續搜尋/ })).not.toBeInTheDocument();
-  });
-
-  it("熔斷：顯示後端的降級訊息並停止，剩下的檔留著可以稍後接著搜尋", async () => {
-    const fused: OpportunitySearchResponse = {
-      ...SEARCH, rows: [], failures: [], processed: [], remaining: ["AAA", "EEE"],
-      fetches_used: 1, stopped_reason: "fused",
-      message: "今日全站報價查詢預算已用完，畫面沿用既有資料，請稍後或明天再試",
-    };
-    const { spy } = await renderReady({ search: [{ status: 200, body: fused }] });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    expect(await screen.findByRole("alert"))
-      .toHaveTextContent("今日全站報價查詢預算已用完");
-    expect(screen.getByRole("button", { name: "繼續搜尋剩下 2 檔" })).toBeInTheDocument();
-    expect(searchBodies(spy)).toEqual([{}]);
-  });
-
-  it("超過單次上限：照實說還有幾檔沒搜，按鈕對那些檔發起新的一次搜尋（不自動續跑）", async () => {
-    const capped: OpportunitySearchResponse = {
-      ...SEARCH, failures: [], processed: ["AAA"], remaining: [], fetches_used: 1,
-      fetch_cap: 1, truncated: true, deferred: ["EEE"],
-    };
-    const { spy } = await renderReady({
-      search: [{ status: 200, body: capped }, { status: 200, body: EEE_FAILED }],
-    });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    expect(await screen.findByText("超過單次上限，尚有 1 檔未搜尋")).toBeInTheDocument();
-    expect(searchBodies(spy)).toEqual([{}]);                 // 沒有自動續跑
-
-    await userEvent.click(screen.getByRole("button", { name: "搜尋未搜尋的 1 檔" }));
-    await waitFor(() => expect(searchBodies(spy)).toEqual([{}, { symbols: ["EEE"] }]));
-    expect(await screen.findByRole("region", { name: "搜尋失敗" })).toBeInTheDocument();
-    // 前一次的結果保留；這次沒有再超過上限，提示與按鈕都消失。
-    expect(within(screen.getByRole("region", { name: "搜尋結果" }))
-      .getAllByRole("row", { name: /^AAA/ })).toHaveLength(3);
-    expect(screen.queryByText(/超過單次上限/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /搜尋未搜尋/ })).not.toBeInTheDocument();
-    expect(screen.getByText("已搜尋 2 / 2 檔")).toBeInTheDocument();
-  });
-
-  it("排序選項的文字來自後端回應", async () => {
-    const labelled: OpportunitySearchResponse = {
-      ...SEARCH, remaining: [],
-      sort_options: [{ id: "return", label: "報酬（後端文字）" },
-                     { id: "cost", label: "成本（後端文字）" },
-                     { id: "max_loss", label: "損失（後端文字）" }],
-    };
-    await renderReady({ search: [{ status: 200, body: labelled }] });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    const select = within(results).getByRole("combobox", { name: "排序" });
-    expect(within(select).getAllByRole("option").map((o) => o.textContent))
-      .toEqual(["報酬（後端文字）", "成本（後端文字）", "損失（後端文字）"]);
-  });
-
-  it("409（來源未設定）：顯示後端訊息，不顯示任何結果", async () => {
-    await renderReady({ search: [{ status: 409, body: { detail: "尚未設定分析師資料來源" } }] });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("尚未設定分析師資料來源");
-    expect(screen.queryByRole("region", { name: "搜尋結果" })).not.toBeInTheDocument();
-  });
-
-  it("切換排序只在前端重排，不重新搜尋", async () => {
-    const { spy } = await renderReady({ search: [{ status: 200, body: { ...SEARCH, remaining: [] } }] });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    const order = () => within(results).getAllByRole("row", { name: /^AAA/ })
-      .map((r) => r.getAttribute("data-family"));
-    await waitFor(() => expect(order()).toEqual(["vertical-spread", "single-leg", "butterfly"]));
-
-    await userEvent.selectOptions(within(results).getByRole("combobox", { name: "排序" }), "max_loss");
-    expect(order()).toEqual(["vertical-spread", "butterfly", "single-leg"]);
-    await userEvent.selectOptions(within(results).getByRole("combobox", { name: "排序" }), "cost");
-    expect(order()).toEqual(["vertical-spread", "butterfly", "single-leg"]);
-    expect(searchBodies(spy)).toHaveLength(1);
-  });
-
-  it("結果列顯示策略、履約價、到期日、目標月份、成本（每股）、最大損失（每股）、報酬、損益兩平", async () => {
-    await renderReady({ search: [{ status: 200, body: { ...SEARCH, remaining: [] } }] });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    const spread = await within(results).findByRole("row", { name: /^AAA Bull Call Spread/ });
-    expect(spread).toHaveTextContent("買 112 / 賣 115");
-    expect(spread).toHaveTextContent("2026-12-18");
-    expect(spread).toHaveTextContent("2027-09");
-    expect(spread).toHaveTextContent("$0.81");
-    expect(spread).toHaveTextContent("270.4%");
-    expect(spread).toHaveTextContent("$112.81");
-  });
-
-  it("最大損失與詳細頁同一口徑：每股（後端每口 ÷ 100），欄名如實寫每股", async () => {
-    await renderReady({ search: [{ status: 200, body: { ...SEARCH, remaining: [] } }] });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    expect(within(results).getByRole("columnheader", { name: "最大損失 / 股" })).toBeInTheDocument();
-    expect(within(results).queryByRole("columnheader", { name: /每口|\/ 口/ })).not.toBeInTheDocument();
-    const maxLoss = (name: RegExp) => within(results).getByRole("row", { name })
-      .querySelector('td[data-label="最大損失 / 股"]')?.textContent;
-    // 樣本：max_loss_per_contract 81 / 560 / 259（每口，100 股）。
-    expect(maxLoss(/^AAA Bull Call Spread/)).toBe("$0.81");
-    expect(maxLoss(/^AAA Long Call/)).toBe("$5.60");
-    expect(maxLoss(/^AAA Call Butterfly/)).toBe("$2.59");
-    expect(results).not.toHaveTextContent("$560.00");
-  });
-});
-
-describe("OpportunityPage：文案", () => {
-  it("固定一句條件情境報酬說明；不出現期望報酬、預期獲利，勝率只出現在那句否定說明裡", async () => {
-    await renderReady({ search: [{ status: 200, body: { ...SEARCH, remaining: [] } }] });
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    // 連資料狀態、失敗清單與打開的共識明細一起檢查。
-    await screen.findByRole("listitem", { name: "今日更新" });
-    const row = within(results).getByRole("row", { name: /^AAA Long Call/ });
-    await userEvent.click(within(row).getByRole("button", { name: "AAA 共識詳細資料" }));
-    await within(results).findByRole("list", { name: "共識數值" });
-    const disclaimer = "此報酬是『分析師平均目標價在目標月份成立時』的條件情境報酬，不是期望值或勝率";
-    expect(screen.getByText(disclaimer)).toBeInTheDocument();
-    const text = document.body.textContent ?? "";
-    expect(text).not.toMatch(/期望報酬|預期獲利/);
-    expect(text.replace(disclaimer, "")).not.toMatch(/勝率/);
-  });
-});
-
-describe("OpportunityPage：存成劇本", () => {
-  it("用該列的 scenario 原封不動呼叫建立劇本，成功後導到詳細頁", async () => {
+  it("存成劇本：送出該列的劇本參數（只含該類型），原地顯示已存成劇本與連結", async () => {
     const onSave = vi.fn(async () => ({ id: "new-1" }));
-    await renderReady({ search: [{ status: 200, body: { ...SEARCH, remaining: [] } }] }, onSave);
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    const row = await within(results).findByRole("row", { name: /^AAA Long Call/ });
-    await userEvent.click(within(row).getByRole("button", { name: "存成劇本" }));
-
-    expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave).toHaveBeenCalledWith(SEARCH.rows[1].scenario);
-    await waitFor(() => expect(window.location.hash).toBe("#/s/new-1"));
+    await renderReady({}, onSave);
+    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    await userEvent.click(within(board).getAllByRole("button", { name: /存成劇本$/ })[0]);
+    expect(onSave).toHaveBeenCalledWith(BOARD.picks.boards.butterfly.entries[0].best!.scenario);
+    expect(BOARD.picks.boards.butterfly.entries[0].best!.scenario.strategies).toEqual(["butterfly"]);
+    expect(await within(board).findByText(/已存成劇本/)).toBeInTheDocument();
+    expect(within(board).getByRole("link", { name: "看劇本" })).toHaveAttribute(
+      "href", "#/s/new-1");
   });
 
-  it("超過額度：顯示既有的額度訊息，不導頁、不顯示成功", async () => {
-    const quota = "目前有 10 個進行中劇本，已達上限（10 個）。請先封存或刪除既有劇本後再建立新的。";
-    const onSave = vi.fn(async () => { throw new ApiError(quota); });
-    await renderReady({ search: [{ status: 200, body: { ...SEARCH, remaining: [] } }] }, onSave);
-    await userEvent.click(await screen.findByRole("button", { name: "搜尋選擇權" }));
-    const results = await screen.findByRole("region", { name: "搜尋結果" });
-    const row = await within(results).findByRole("row", { name: /^AAA Long Call/ });
-    await userEvent.click(within(row).getByRole("button", { name: "存成劇本" }));
+  it("系統推薦的星號：加入我的關注後重讀排行榜", async () => {
+    const { spy } = await renderReady();
+    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    const before = calls(spy, "/api/opportunity/leaderboard").length;
+    await userEvent.click(within(board).getByRole("button", { name: "把 EEE 加入我的關注" }));
+    await waitFor(() => expect(calls(spy, "/api/opportunity/watchlist", "POST")).toHaveLength(1));
+    await waitFor(() => expect(calls(spy, "/api/opportunity/leaderboard").length)
+      .toBeGreaterThan(before));
+    expect(within(board).getByRole("button", { name: "把 AAA 移出我的關注" }))
+      .toHaveAttribute("aria-pressed", "true");
+  });
 
-    expect(await within(results).findByRole("alert")).toHaveTextContent(quota);
-    expect(window.location.hash).toBe("#/opportunity");
-    expect(within(row).getByRole("button", { name: "存成劇本" })).toBeEnabled();
-    expect(screen.queryByText(/已存成劇本|已建立劇本|劇本已建立/)).not.toBeInTheDocument();
+  it("新增股票：按「＋ 新增股票」才出現表單", async () => {
+    await renderReady();
+    const watch = screen.getByRole("region", { name: "我的關注" });
+    expect(within(watch).queryByLabelText("股票代碼或公司名稱")).not.toBeInTheDocument();
+    await userEvent.click(within(watch).getByRole("button", { name: "＋ 新增股票" }));
+    expect(within(watch).getByLabelText("股票代碼或公司名稱")).toBeInTheDocument();
+  });
+
+  it("顯示更多：要下一頁的系統推薦", async () => {
+    const board = { ...BOARD, picks: { ...BOARD.picks, boards: Object.fromEntries(
+      Object.entries(BOARD.picks.boards).map(([f, b]) => [f, { ...b, total: 15 }])) } };
+    const { spy } = await renderReady({ board });
+    await userEvent.click(within(screen.getByRole("region", { name: "系統推薦：Butterfly" }))
+      .getByRole("button", { name: /顯示更多/ }));
+    await waitFor(() => expect(String(calls(spy, "/api/opportunity/leaderboard").at(-1)![0]))
+      .toContain("limit=20"));
+  });
+
+  it("分析師資料（進階）收在頁尾，預設不展開、不讀共識清單", async () => {
+    const { spy } = await renderReady();
+    expect(screen.getByText("分析師資料（進階）")).toBeInTheDocument();
+    expect(calls(spy, "/api/opportunity/consensus")).toHaveLength(0);
+  });
+
+  it("Normal：導回首頁、不讀排行榜", async () => {
+    const spy = mockApi({ role: "normal" });
+    render(<OpportunityPage onSaveAsScenario={vi.fn()} />);
+    await waitFor(() => expect(window.location.hash).toBe("#/"));
+    expect(calls(spy, "/api/opportunity/leaderboard")).toHaveLength(0);
   });
 });

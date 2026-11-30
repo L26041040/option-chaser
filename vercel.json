@@ -1,15 +1,44 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "fluid": true,
   "functions": {
     "api/index.py": {
-      "maxDuration": 60
+      "maxDuration": 300
     }
   },
   "crons": [
     {
       "path": "/api/cron/consensus-refresh",
-      "schedule": "0 10 * * 1-5"
+      "schedule": "0 5 * * 1-5"
+    },
+    {
+      "path": "/api/cron/consensus-refresh",
+      "schedule": "0 7 * * 1-5"
+    },
+    {
+      "path": "/api/cron/consensus-refresh",
+      "schedule": "0 9 * * 1-5"
+    },
+    {
+      "path": "/api/cron/consensus-refresh",
+      "schedule": "0 11 * * 1-5"
+    },
+    {
+      "path": "/api/cron/consensus-refresh",
+      "schedule": "0 16 * * 1-5"
+    },
+    {
+      "path": "/api/cron/consensus-refresh",
+      "schedule": "0 18 * * 1-5"
+    },
+    {
+      "path": "/api/cron/consensus-refresh",
+      "schedule": "0 20 * * 1-5"
+    },
+    {
+      "path": "/api/cron/consensus-refresh",
+      "schedule": "0 22 * * 1-5"
     },
     {
       "path": "/api/cron/warm-rate-cache",
@@ -18,10 +47,6 @@
     {
       "path": "/api/cron/cleanup-abandoned-owners",
       "schedule": "0 12 * * *"
-    },
-    {
-      "path": "/api/cron/consensus-refresh",
-      "schedule": "0 12 * * 1-5"
     },
     {
       "path": "/api/cron/daily-digest",

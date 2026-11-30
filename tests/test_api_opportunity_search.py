@@ -55,6 +55,10 @@ def _app(storage=None, *, role="superuser", source="fixture", fetch=None,
         source = FixtureAnalystSource(ANALYST_FIXTURE)
     chain = _chain()
     # 利率曲線與配息用固定假資料（同 contracts 樣本）：不連外、結果決定性。
+    # 這個檔測的是手動搜尋：排程裡的選擇權背景分析（V3-03／#412）關掉，
+    # 不讓它先打抓鏈、吃掉全站預算或改變呼叫計數。
+    from api_app.opportunity_analysis import AnalysisPolicy
+    overrides.setdefault("opportunity_analysis_policy", AnalysisPolicy(daily_cap=0))
     overrides.setdefault("rate_loader", _sample_rate_loader)
     overrides.setdefault("dividend_loader", _sample_dividend_loader)
     client = TestClient(create_app(
@@ -118,10 +122,12 @@ def test_search_rows_equal_the_manually_created_scenario_field_by_field():
     rows = {r["family"]: r for r in body["rows"]}
     assert set(rows) == set(ALL_FAMILIES)   # 這份 chain 三個家族都有候選
 
-    scenario = rows["single-leg"]["scenario"]
+    # 每列只帶自己的家族（#408）；同一組參數換回全部家族＝搜尋本身跑的劇本。
+    scenario = {**rows["single-leg"]["scenario"], "strategies": ALL_FAMILIES}
+    assert all(r["scenario"] == {**scenario, "strategies": [f]}
+               for f, r in rows.items())
     assert scenario == {"symbol": "AAA", "target_price": 120.0,
                         "target_month": "2027-09", "strategies": ALL_FAMILIES}
-    assert all(r["scenario"] == scenario for r in rows.values())
     created = client.post("/api/scenarios", json=scenario)
     assert created.status_code == 201, created.text
     sid = created.json()["id"]
@@ -151,6 +157,35 @@ def test_search_rows_equal_the_manually_created_scenario_field_by_field():
     assert refreshed.json()["best_return"] == best["target_return"]
 
 
+def test_each_saved_row_headlines_exactly_that_row():
+    """#408 AC／#409 實測（DVN）：「存成劇本」後詳細頁的成本、最大損失、報酬
+    要與**被點的那一列**一致——不只是該檔報酬最高的那列。所以每列的
+    `scenario` 只帶該列家族；搜尋本身照舊用全部家族跑（排名不變），而且
+    單一家族劇本的冠軍就是該家族的代表候選（同一個候選池、同一個排序鍵）。"""
+    client, storage = _app()
+    _ready(client)
+    body = _search(client, {"symbols": ["AAA"]})
+    rows = {r["family"]: r for r in body["rows"]}
+    assert set(rows) == set(ALL_FAMILIES)
+    for family, row in rows.items():
+        assert row["scenario"] == {"symbol": "AAA", "target_price": 120.0,
+                                   "target_month": "2027-09",
+                                   "strategies": [family]}
+        created = client.post("/api/scenarios", json=row["scenario"])
+        assert created.status_code == 201, created.text
+        sid = created.json()["id"]
+        refreshed = client.post(f"/api/scenarios/{sid}/refresh")
+        assert refreshed.status_code == 200, refreshed.text
+        card = refreshed.json()["representative_candidate"]
+        assert card["candidate_key"] == row["candidate_key"]
+        assert refreshed.json()["best_return"] == row["target_return"]
+        saved = storage.latest_result(sid, owner="solo")
+        assert set(saved.per_family) == {family}
+        candidate = saved.view["candidate_pool"][row["candidate_key"]]
+        assert row["entry_cost"] == candidate["natural_cost"]
+        assert row["max_loss_per_contract"] == candidate["max_loss_per_contract"]
+
+
 def test_rows_carry_the_consensus_summary_and_no_banned_field_names():
     client, _ = _app()
     _ready(client)
@@ -159,7 +194,10 @@ def test_rows_carry_the_consensus_summary_and_no_banned_field_names():
     aaa = next(i for i in consensus["items"] if i["symbol"] == "AAA")
     for row in body["rows"]:
         assert row["consensus"] == {k: aaa[k] for k in (
-            "mean", "n_analysts", "dispersion", "percentile", "as_of", "coverage")}
+            "mean", "n_analysts", "dispersion", "percentile", "as_of", "coverage",
+            # V2-05（#407）只新增欄位
+            "price", "price_date", "price_at", "price_kind",
+            "target_upside_pct", "target_upside_reason")}
         assert row["consensus"]["coverage"] == "partial"
 
     def keys(x):
@@ -172,6 +210,20 @@ def test_rows_carry_the_consensus_summary_and_no_banned_field_names():
                 yield from keys(v)
     banned = ("expected", "probability", "win")
     assert not [k for k in keys(body) if any(b in k.lower() for b in banned)]
+
+
+def test_row_price_is_the_consensus_update_quote_not_the_option_chain_spot():
+    """V2-05（#407）：結果列的目前股價是共識更新時存下的報價（fixture AAA：
+    100.00，2026-09-25 收盤），不是這次選擇權搜尋帶回的 spot（這裡是 135）。"""
+    chain = _chain(spot=135.0)
+    client, _ = _app(fetch=lambda s: chain)
+    _ready(client)
+    body = _search(client, {"symbols": ["AAA"]})
+    assert body["rows"]
+    for row in body["rows"]:
+        c = row["consensus"]
+        assert (c["price"], c["price_date"], c["price_kind"]) == (100.0, "2026-09-25", "close")
+        assert c["target_upside_pct"] == 20.0 and c["target_upside_reason"] is None
 
 
 def test_search_writes_no_scenario_or_result():

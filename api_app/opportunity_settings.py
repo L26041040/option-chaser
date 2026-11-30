@@ -21,24 +21,28 @@ from typing import Any, Mapping
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from option_chaser.models import FAMILIES
+from option_chaser.symbols import canonical_symbol
 
 from . import search_universe
-from .search_universe import CUSTOM, CUSTOM_SYMBOLS_MAX, UNIVERSE_IDS
+from .search_universe import (CUSTOM, CUSTOM_SYMBOLS_MAX, LEGACY_SAMPLE_LARGE_CAP,
+                              UNIVERSE_IDS)
 
 DEFAULT_PERCENTILE_MAX = 20.0
 DEFAULT_DISPERSION_MAX = 10.0
 # 排序方式與顯示文字的唯一來源：設定頁（`options()["sorts"]`）與搜尋頁
 # （搜尋回應的 `sort_options`）都讀這份，前端不各自寫一份。
-_SORT_LABELS = {"return": "目標價情境報酬（高→低）",
+_SORT_LABELS = {"return": "股價達標時的策略報酬（高→低）",
                 "cost": "投入成本（低→高）",
                 "max_loss": "最大損失（低→高）"}
 SORTS = tuple(_SORT_LABELS)
 DEFAULT_SORT = "return"
 
 # 用語見 CONTEXT.md：第一道門檻是 Dispersion Percentile（分歧度在自身
-# 歷史中的百分位），不是「共識百分位」。
-_THRESHOLD_LABELS = {"percentile_max": "分歧度歷史百分位門檻",
-                     "dispersion_max": "分歧度門檻"}
+# 歷史中的百分位），不是「共識百分位」。畫面用語照 #405（V2-03）：前端以
+# PR（＝100 − 百分位）輸入第一道門檻，兩者的合法範圍都是 0–100，所以同一句
+# 驗證訊息對 PR 也成立；存的值與單位不變。
+_THRESHOLD_LABELS = {"percentile_max": "分歧度歷史排序門檻",
+                     "dispersion_max": "分析師分歧率上限"}
 
 
 def defaults() -> dict:
@@ -55,11 +59,17 @@ def defaults() -> dict:
 
 def effective(stored: Mapping | None) -> dict:
     """已存的值疊在預設上——讀取端（GET、後續的共識清單／搜尋）一律用
-    這個，不各自處理「沒存過」的情況。不認得的鍵直接丟掉。"""
+    這個，不各自處理「沒存過」的情況。不認得的鍵直接丟掉。
+
+    遷移（V2-01／#404）：已退役的 `sample-large-cap` 讀成 `sp500`；舊的自訂
+    清單裡的 `BRK-B` 讀成 canonical `BRK.B`。只在讀取時換、不回寫——下一次
+    PUT 自然存成新值。"""
     out = defaults()
     for key, value in (stored or {}).items():
         if key in out:
             out[key] = value
+    out["universe_id"] = search_universe.normalize_universe_id(out["universe_id"])
+    out["custom_symbols"] = list(search_universe.canonical_symbols(out["custom_symbols"]))
     return out
 
 
@@ -93,8 +103,11 @@ class OpportunitySearchRequest(BaseModel):
     @field_validator("universe_id", mode="before")
     @classmethod
     def _universe(cls, v: Any) -> str:
+        # 舊前端還可能送已退役的大型股樣本：存成取代它的預設（#404）。
+        if v == LEGACY_SAMPLE_LARGE_CAP:
+            return search_universe.DEFAULT_UNIVERSE_ID
         if v not in UNIVERSE_IDS:
-            raise ValueError(f"不支援的搜尋母體：{v}")
+            raise ValueError(f"不支援的掃描股票範圍：{v}")
         return v
 
     @field_validator("custom_symbols", mode="before")
@@ -103,9 +116,12 @@ class OpportunitySearchRequest(BaseModel):
         if not isinstance(v, list):
             raise ValueError("自訂清單必須是 ticker 陣列")
         out: list[str] = []
-        for s in v:
+        for raw in v:
+            # 先 canonical 化再驗證（#404）：`brk/b`、`BRK-B`、` aapl ` 都先變成
+            # `BRK.B`／`AAPL`，格式檢查看的是正規化後、真正會存的值。
+            s = canonical_symbol(raw) if isinstance(raw, str) else raw
             if not search_universe.is_valid_ticker(s):
-                raise ValueError(f"不合法的 ticker：{s}（請用大寫代號，例如 AAPL）")
+                raise ValueError(f"不合法的 ticker：{raw}（請用股票代號，例如 AAPL、BRK.B）")
             if s not in out:
                 out.append(s)
         if len(out) > CUSTOM_SYMBOLS_MAX:

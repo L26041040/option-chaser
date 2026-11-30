@@ -18,14 +18,15 @@
    - 成功 → 以 `compute_snapshot()` 算出當天的 Snapshot，寫一筆
      (symbol, as_of)；失敗 → 只記錄嘗試（`ConsensusRefreshState.error`），
      **上一份成功的 Snapshot 原樣保留**，清單照實標出它的 as_of；
-   - **進度游標**＝每個 symbol 的 `attempted_day`：每次呼叫依「從沒嘗試過
-     → 最久沒嘗試」的順序處理，受時間預算（與 SU 端點的每批檔數）約束；
+   - **進度游標**＝每個 symbol 的嘗試紀錄：每次呼叫依**公平輪替**
+     （`rotation_key()`：從沒嘗試過 → 最久沒嘗試 → 同日嘗試的資料最舊者，
+     V2-02／#403）處理，受時間預算（與 SU 端點的每批檔數）約束；
      跑不完的放 `remaining`，由下一次呼叫（前端自動續跑或明天的 cron）接續。
    狀態 API 用 `refresh_status()`。
 2. **清單**（`consensus_view()`，給 `GET /api/opportunity/consensus`）：只讀
    快取、不打上游；讀取時才以使用者的兩道門檻 `evaluate_gate()`——改門檻
    立即生效，不必重抓。
-3. **每日摘要統計**（`digest_counts()`）。
+3. **每日摘要統計**（`digest_counts()`）與**排程執行紀錄**（`cron_view()`）。
 
 只採用**目前設定的來源**產生的快取（`source` 名稱比對）：來源換掉之後，
 舊來源（例如測試資料）的 Snapshot 不會被當成新來源的結果顯示。
@@ -44,7 +45,8 @@ from zoneinfo import ZoneInfo
 from option_chaser import consensus
 from option_chaser.consensus import ConsensusCrossCheck, ConsensusRules, ConsensusSnapshot
 
-from . import search_universe
+from . import metrics, search_universe
+from .price_quote import quote_record, upside_fields
 from .opportunity_settings import DEFAULT_DISPERSION_MAX, DEFAULT_PERCENTILE_MAX
 from .analyst_source import AnalystSource
 from .storage import (ConsensusDetailRecord, ConsensusRefreshState,
@@ -56,9 +58,11 @@ from .storage import (ConsensusDetailRecord, ConsensusRefreshState,
 # 改規則不必改程式（user story 40）。
 DEFAULT_RULES = ConsensusRules()
 DEFAULT_TARGET_MONTH_RULE = "fixed_12m"
-# 每日更新母體的總上限（樣本優先；數值待 #386，`create_app(
-# consensus_refresh_symbol_cap=)` 可覆寫）。
-DEFAULT_REFRESH_SYMBOL_CAP = 200
+# 每日更新範圍的總上限（V2-02／#403）：S&P 500（約 503 檔）＋約兩份滿額
+# （各 `CUSTOM_SYMBOLS_MAX`＝50 檔）的成分股以外自訂清單。超出的照實列為
+# `out_of_scope`。可用 `create_app(consensus_refresh_symbol_cap=)` 或
+# `CONSENSUS_REFRESH_SYMBOL_CAP` 覆寫。
+DEFAULT_REFRESH_SYMBOL_CAP = 600
 NOT_CONFIGURED_MESSAGE = "尚未設定分析師資料來源"
 _NOT_REFRESHED = "no_data: 尚未更新"
 # 「有資料但不足」：資料品質規則沒過（不含完全沒資料、來源失敗）。
@@ -148,16 +152,35 @@ def detail_to_dict(s: ConsensusSnapshot) -> dict:
 
 def refresh_universe(storage: Storage, *,
                      cap: int = DEFAULT_REFRESH_SYMBOL_CAP) -> list[str]:
-    """每日更新的母體 = 大型股樣本 ∪ **目前權限為 SU／SA** 的 owner 的自訂
-    清單（#392；Normal 寫不進、也不會被併入——
-    `Storage.opportunity_custom_symbols()` 只回特權 owner 的清單）。
+    """每日更新的母體 = 預設掃描範圍（S&P 500 成分股，V2-01／#404）∪
+    **目前權限為 SU／SA** 的 owner 的自訂清單（#392；Normal 寫不進、也不會
+    被併入——`Storage.opportunity_custom_symbols()` 只回特權 owner 的清單）
+    ∪ 他們的「我的關注」（V3-02／#411，`opportunity_watch_symbols()`）。
 
-    總數不超過 `cap`：樣本永遠排最前面，自訂清單依代號排序接在後面——
-    決定性，同一份資料每天選出同一批，不會因為某位使用者的清單很長就把
-    樣本擠出去。"""
-    sample = search_universe.resolve_universe(None).symbols
-    custom = storage.opportunity_custom_symbols()
-    return list(dict.fromkeys([*sample, *sorted(custom)]))[:cap]
+    總數不超過 `cap`（預設 600：整份成分股＋約兩份滿額的自訂清單，V2-02／
+    #403；超出的照實列為 `out_of_scope`）。這裡的順序**只**決定超出上限時
+    誰被截掉，而且是決定性的（同一份資料每天選出同一批）；每次續跑先抓誰
+    由公平輪替決定（`rotation_key()`），與這個順序無關：
+    1. `REFRESH_PRIORITY`（原大型股樣本 50 檔，全是成分股）；
+    2. 自訂清單，canonical 化後依代號排序——維持 #392 起「自訂清單一定在
+       樣本之後、成分股其餘之前」的承諾，不會被 500 檔擠掉；
+    3. 我的關注（V3-02／#411），依全站最早加入時間；
+    4. 其餘成分股，依清單順序。"""
+    return full_refresh_universe(storage)[:cap]
+
+
+def full_refresh_universe(storage: Storage) -> list[str]:
+    """`refresh_universe()` 截斷之前的完整母體（順序相同）。V3-02（#411）：
+    「我的關注」（SU／SA 的聯集，依全站最早加入時間）排在自訂清單之後、
+    其餘成分股之前——新增關注時先用它檢查全站總數有沒有超過上限，不讓
+    關注把成分股擠出更新範圍。"""
+    custom = search_universe.canonical_symbols(storage.opportunity_custom_symbols())
+    watch = storage.opportunity_watch_symbols()
+    watched = sorted(watch, key=lambda sym: (watch[sym], sym))
+    default = search_universe.resolve_universe(None).symbols
+    ordered = [*search_universe.REFRESH_PRIORITY, *sorted(custom),
+               *search_universe.canonical_symbols(watched), *default]
+    return list(dict.fromkeys(ordered))
 
 
 def out_of_scope(search_symbols: Sequence[str],
@@ -178,8 +201,11 @@ class RefreshPolicy:
     max_retries: int = 3                     # 失敗後同一交易日最多再試幾次
     retry_cooldown_seconds: int = 900        # 每次重試前的冷卻（15 分）
     rate_limit_cooldown_seconds: int = 1800  # 429 沒給 Retry-After 時（30 分）
-    daily_upstream_cap: int = 400            # 每日上游呼叫上限（一次＝一檔 fetch）
-    lease_seconds: int = 120                 # 處理中標記逾時（> 函式 maxDuration 60）
+    # 每日上游呼叫上限（一次＝一檔 fetch，約 2 個 HTTP 請求）。V2-02／#403：
+    # 900＝每日更新範圍上限 600 × 1.5——一整輪（最多 600 檔）之外還留給失敗
+    # 重試約 300 次；實測見 docs/spec/options-scanner/daily-rotation.md。
+    daily_upstream_cap: int = 900
+    lease_seconds: int = 330                 # 處理中標記逾時（> 函式上限 300，V3-01／#410）
     call_spacing_seconds: float = 1.0        # 同一次呼叫裡兩次上游呼叫的間隔
     batch_size: int = 10                     # SU 端點每次呼叫最多處理幾檔
 
@@ -213,6 +239,7 @@ _POLICY_ENV = {
     "batch_size": ("CONSENSUS_REFRESH_BATCH_SIZE", int, 1),
 }
 DEFAULT_POLICY = RefreshPolicy()
+CRON_RUN_METRIC = "consensus_cron_run_count"
 NOT_RETRYABLE_STAGE = "consensus_not_retryable"
 DAILY_CAP_STAGE = "consensus_daily_cap"
 DAILY_CAP_MESSAGE = "今日分析師資料的上游呼叫已達每日上限，下一個交易日自動恢復"
@@ -224,6 +251,18 @@ RATE_LIMITED_MESSAGE = ("資料來源回應限流（429），所有分析師資�
 # 同一套語意。
 _PAUSE_KEY = "!rate_limited:{source}"
 _PAUSE_HOLDER = "source-pause"
+# 全站同時只跑一個更新（cron 與 SU「繼續更新」／「重試」共用）：同一張處理中
+# 標記表裡的另一個保留鍵。Hobby 方案的 cron 在指定那一小時內任一時刻觸發，
+# 相鄰時段可能重疊；沒有這把鎖，兩次執行會同時打上游、讓請求速率加倍。
+# 鎖的期限＝函式上限＋`RUN_LOCK_MARGIN_SECONDS`（呼叫端傳入
+# `run_lock_seconds`；V3-01／#410 起以函式上限 300 秒為準）：正常執行中不會
+# 過期；函式被砍、沒釋放時，最晚過了期限就自動失效。
+RUN_LOCK_KEY = "!refresh_run"
+RUN_LOCK_MARGIN_SECONDS = 30
+DEFAULT_RUN_LOCK_SECONDS = 330
+RUN_ACTIVE_STAGE = "consensus_run_active"
+RUN_ACTIVE_MESSAGE = ("另一個分析師資料更新（排程或其他 SU）正在執行，這次沒有更新；"
+                      "請稍後再按「繼續更新」")
 _UPSTREAM_SCOPE = "consensus_upstream"
 _DAY_SECONDS = 86400
 _EASTERN = ZoneInfo("America/New_York")
@@ -330,6 +369,40 @@ def _classify(st: ConsensusRefreshState | None, today: date, now: float,
     return "retry_ready"
 
 
+def rotation_key(symbol: str, st: ConsensusRefreshState | None) -> tuple:
+    """公平輪替的順序（V2-02／#403）：cron 與 SU「繼續更新」每次呼叫都依它挑
+    下一檔，不再是固定的清單順序。
+
+    1. 從沒嘗試過的先（`attempted_day` 空字串最小）；
+    2. 最久沒嘗試的先（以嘗試的美東日比）；
+    3. 同一天嘗試過的，資料最舊的先（從沒成功過＝最舊）；
+    4. 再依嘗試時刻、代號——決定性的。
+
+    為什麼每一檔都會在 N＝ceil(範圍／每日處理量) 個交易日內輪到：某檔 X 上次
+    在第 d 天被嘗試後，排在它前面的只可能是「嘗試日 ≤ d」的那些（至多 範圍−1
+    檔）；X 沒被輪到的每一個交易日都有「每日處理量」檔排在它前面的被嘗試、
+    嘗試日變成今天、從此排到 X 後面。所以 X 最多被跳過 floor((範圍−1)／處理量)
+    個交易日。同一交易日的失敗重試（嘗試日＝今天）一定排在所有還沒輪到的
+    後面，重試不會吃掉首次嘗試的名額。"""
+    if st is None:
+        return ("", "", "", symbol)
+    return (st.attempted_day, _ny_date(st.last_success_at), st.attempted_at, symbol)
+
+
+def _ny_date(iso: str | None) -> str:
+    """ISO 時間戳 → 它的美東日（`YYYY-MM-DD`）；沒有或讀不懂回空字串（＝最舊）。
+    輪替的另一個鍵 `attempted_day` 是美東日，兩者要同一個時區才能比。"""
+    if not iso:
+        return ""
+    try:
+        at = datetime.fromisoformat(iso)
+    except ValueError:
+        return ""
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    return at.astimezone(_EASTERN).date().isoformat()
+
+
 def _skip(symbol: str, state: str, st: ConsensusRefreshState | None) -> dict:
     return {"symbol": symbol, "state": state,
             "next_retry_at": st.next_retry_at if st is not None and st.error else None,
@@ -361,9 +434,13 @@ def _refresh_one(storage: Storage, source: AnalystSource, symbol: str,
             coverage=result.coverage, source=source.name,
             cross_check=result.cross_check, computed_at=at,
             weekly_closes=result.weekly_closes)
+        stored = snapshot_to_dict(snap)
+        # V2-05（#407）：同一次抓取的目前股價跟快照一起存（JSON 欄位，additive；
+        # 舊快照沒有這個鍵 → 畫面「尚未取得股價」）。
+        stored["quote"] = quote_record(result.quote, result.splits, today)
         storage.save_consensus_snapshot(ConsensusSnapshotRecord(
             symbol=symbol, as_of=day, source=source.name,
-            is_fixture=bool(source.is_fixture), snapshot=snapshot_to_dict(snap),
+            is_fixture=bool(source.is_fixture), snapshot=stored,
             computed_at=at.isoformat()))
         save_detail(storage, source, snap)
         next_retry_at, last_success_at = None, at.isoformat()
@@ -394,13 +471,45 @@ def refresh_symbols(storage: Storage, source: AnalystSource, symbols: Sequence[s
                     policy: RefreshPolicy = DEFAULT_POLICY,
                     clock: Callable[[], float] = time.time,
                     sleep: Callable[[float], None] = time.sleep,
-                    batch_limit: int | None = None) -> dict:
+                    batch_limit: int | None = None,
+                    run_lock_seconds: float = DEFAULT_RUN_LOCK_SECONDS) -> dict:
+    """全站單一執行鎖（`RUN_LOCK_KEY`，期限 `run_lock_seconds`）包住
+    `_refresh_symbols_locked()`：別的更新正在跑時立刻回
+    `stopped_reason: "another_run_active"`，不讀狀態、不打上游。"""
+    holder = uuid.uuid4().hex
+    if not storage.acquire_consensus_refresh_lease(RUN_LOCK_KEY, holder, now=clock(),
+                                                   ttl_seconds=run_lock_seconds):
+        bucket = _upstream_bucket(source, today, policy)
+        return {"source": source.name, "as_of": today.isoformat(), "processed": 0,
+                "processed_symbols": [], "succeeded": 0, "failed": 0,
+                "already_attempted_today": 0, "remaining": [], "skipped": [],
+                "stopped_reason": "another_run_active", "message": RUN_ACTIVE_MESSAGE,
+                "rate_limited_until": None,
+                "upstream_calls_today": storage.rate_limit_count(bucket),
+                "daily_cap": policy.daily_upstream_cap}
+    try:
+        return _refresh_symbols_locked(
+            storage, source, symbols, today, budget_exhausted=budget_exhausted,
+            rules=rules, policy=policy, clock=clock, sleep=sleep,
+            batch_limit=batch_limit)
+    finally:
+        storage.release_consensus_refresh_lease(RUN_LOCK_KEY, holder)
+
+
+def _refresh_symbols_locked(storage: Storage, source: AnalystSource,
+                            symbols: Sequence[str], today: date, *,
+                            budget_exhausted: Callable[[], bool],
+                            rules: ConsensusRules, policy: RefreshPolicy,
+                            clock: Callable[[], float],
+                            sleep: Callable[[float], None],
+                            batch_limit: int | None) -> dict:
     """處理 `symbols` 裡現在可以抓的（今天還沒試過，或失敗後冷卻已過、還有
     重試次數），最久沒嘗試的先；每處理完一檔檢查一次預算與 `batch_limit`
     （至少處理一檔）。
 
     回傳本次統計、`remaining`（可以抓、這次沒輪到的，依處理順序）、
-    `skipped`（現在不能抓的與原因）、`stopped_reason`（`"daily_cap"`＝每日
+    `skipped`（現在不能抓的與原因）、`stopped_reason`（`"another_run_active"`
+    ＝另一個更新正在跑（`refresh_symbols()` 的單一執行鎖）；`"daily_cap"`＝每日
     上限已滿；`"rate_limited"`＝來源回 429，或 429 的全站暫停還沒結束，
     `rate_limited_until` 是暫停結束時間；`message` 說明）與今天已用的上游
     呼叫數。
@@ -422,7 +531,7 @@ def refresh_symbols(storage: Storage, source: AnalystSource, symbols: Sequence[s
             pending.append(symbol)
         else:
             skipped.append(_skip(symbol, state, own[symbol]))
-    pending.sort(key=lambda s: (own[s].attempted_day if own[s] else "", s))
+    pending.sort(key=lambda s: rotation_key(s, own[s]))
     done_today = sum(1 for s in wanted
                      if own[s] and _same_trading_day(own[s].attempted_day, today))
 
@@ -492,7 +601,8 @@ def refresh_symbols(storage: Storage, source: AnalystSource, symbols: Sequence[s
 def refresh_status(storage: Storage, source: AnalystSource | None,
                    symbols: Sequence[str], today: date, *, now: float,
                    policy: RefreshPolicy = DEFAULT_POLICY,
-                   search_symbols: Sequence[str] = ()) -> dict:
+                   search_symbols: Sequence[str] = (),
+                   metrics_enabled: bool = True) -> dict:
     """狀態 API（`GET /api/opportunity/consensus/status`，只限 SU／SA）：每檔
     最後成功／嘗試時間、失敗原因、今日已重試次數、下次可重試時間；全體進度、
     資料日期與今天已用的上游呼叫數。
@@ -502,6 +612,7 @@ def refresh_status(storage: Storage, source: AnalystSource | None,
     outside = out_of_scope(search_symbols, symbols) if source is not None else []
     base = {"today": today.isoformat(), "now": _iso(now), "policy": policy.view(),
             "daily_cap": policy.daily_upstream_cap,
+            "cron": cron_view(storage, today, metrics_enabled=metrics_enabled),
             "out_of_scope": len(outside), "out_of_scope_symbols": outside}
     if source is None:
         return {**base, "source": {"configured": False, "name": None,
@@ -539,6 +650,29 @@ def refresh_status(storage: Storage, source: AnalystSource | None,
                 _upstream_bucket(source, today, policy)),
             "rate_limited_until": (_iso(paused) if (paused := rate_limited_until(
                 storage, source, now=now)) is not None else None)}
+
+
+def cron_view(storage: Storage, today: date, *, metrics_enabled: bool = True) -> dict:
+    """排程實際執行的紀錄（V2-02／#403）：今天授權成功的執行次數、處理的檔數，
+    以及保留窗內（`metrics.RETENTION_DAYS`）最近一次執行的美東日。
+
+    只有 `GET /api/cron/consensus-refresh` 授權成功才會留紀錄（被 401 的呼叫
+    什麼都不寫），所以 `last_run_day: None` 就是「排程尚未執行」——正式站沒設
+    `CRON_SECRET` 時就是這樣，畫面與摘要照實顯示，不假裝排程正常。
+
+    `metrics_enabled=False`（`create_app(enable_metrics=False)`）時紀錄根本不會
+    寫，沒有紀錄不代表沒執行——回 `known: False`、數字為 `None`（「無法確認
+    排程狀態」），不說「尚未執行」。"""
+    if not metrics_enabled:
+        return {"known": False, "runs_today": None, "symbols_today": None,
+                "last_run_day": None, "lookback_days": metrics.RETENTION_DAYS}
+    entries = [e for e in storage.metric_summary()
+               if e.metric == CRON_RUN_METRIC and e.count > 0]
+    day = today.isoformat()
+    return {"known": True, "runs_today": sum(e.count for e in entries if e.bucket == day),
+            "symbols_today": int(sum(e.total for e in entries if e.bucket == day)),
+            "last_run_day": max((e.bucket for e in entries), default=None),
+            "lookback_days": metrics.RETENTION_DAYS}
 
 
 def _progress(rows: Sequence[dict]) -> dict:
@@ -579,9 +713,12 @@ def _gate_view(gate: consensus.GateResult) -> dict:
 
 def _item(symbol: str, status: str, *, reasons: Sequence[str], gate: dict,
           snap: ConsensusSnapshot | None = None,
-          target_month: str | None = None) -> dict:
+          today: date, target_month: str | None = None,
+          quote: dict | None = None) -> dict:
     """清單項目的唯一形狀（有無 Snapshot 都走這裡，鍵不會分家）。沒有
-    Snapshot 時數值一律 `None`、人數與歷史點數為 0。"""
+    Snapshot 時數值一律 `None`、人數與歷史點數為 0。股價欄位（`price`…
+    `target_upside_reason`，V2-05／#407）見 `price_quote.upside_fields()`；
+    `today` 必填——有報價時要靠它判斷股價過舊。"""
     def number(name: str) -> float | None:
         return _decimal_to_float(getattr(snap, name)) if snap else None
     return {"symbol": symbol, "status": status,
@@ -598,24 +735,26 @@ def _item(symbol: str, status: str, *, reasons: Sequence[str], gate: dict,
             "reasons": list(reasons), "gate": gate,
             "target_month": target_month,
             "rules_version": snap.rules_version if snap else None,
-            "refresh_error": None}
+            "refresh_error": None,
+            **upside_fields(quote, snap.mean if snap else None, today)}
 
 
-def _empty_item(symbol: str, status: str, reason: str) -> dict:
-    return _item(symbol, status, reasons=[reason],
+def _empty_item(symbol: str, status: str, reason: str, *, today: date) -> dict:
+    return _item(symbol, status, reasons=[reason], today=today,
                  gate={"first": False, "second": False, "selected": False,
                        "reasons": [reason]})
 
 
 def _snapshot_item(snap: ConsensusSnapshot, today: date, p_max: Decimal,
-                   d_max: Decimal, target_month_rule: str) -> dict:
+                   d_max: Decimal, target_month_rule: str,
+                   quote: dict | None = None) -> dict:
     try:
         month = consensus.target_month(snap, today, target_month_rule)
     except ValueError:
         month = None
     return _item(snap.symbol, snap.status, reasons=snap.reasons, snap=snap,
                  gate=_gate_view(consensus.evaluate_gate(snap, p_max, d_max)),
-                 target_month=month)
+                 target_month=month, quote=quote, today=today)
 
 
 def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
@@ -631,11 +770,12 @@ def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
                          and st.error is not None) else None
         if rec is None:
             items.append(_empty_item(symbol, "source_error",
-                                     f"source_error: {failure.error}")
-                         if failure else _empty_item(symbol, "no_data", _NOT_REFRESHED))
+                                     f"source_error: {failure.error}", today=today)
+                         if failure else _empty_item(symbol, "no_data", _NOT_REFRESHED,
+                                                     today=today))
             continue
         item = _snapshot_item(snapshot_from_dict(rec.snapshot), today, p_max, d_max,
-                              target_month_rule)
+                              target_month_rule, quote=rec.snapshot.get("quote"))
         if failure is not None and failure.attempted_day > rec.as_of:
             # 最新一次嘗試失敗：沿用上一份成功資料，as_of 照實是那一天。
             item["refresh_error"] = {"day": failure.attempted_day,
@@ -651,6 +791,16 @@ def _universe_items(storage: Storage, source: AnalystSource,
     共識清單與搜尋（`selected_items()`）共用同一份，入選集合不會分家。"""
     universe = search_universe.resolve_universe(opportunity)
     return _items(storage, source, universe.symbols, today,
+                  _pct_to_ratio(opportunity["percentile_max"]),
+                  _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule)
+
+
+def watch_items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
+                opportunity: dict, today: date, *,
+                target_month_rule: str = DEFAULT_TARGET_MONTH_RULE) -> list[dict]:
+    """「我的關注」（V3-02／#411）每一檔的清單項目，與共識清單同一個形狀；
+    `gate` 依這位使用者的門檻計算，但呼叫端**不**用它過濾——關注不受門檻限制。"""
+    return _items(storage, source, list(symbols), today,
                   _pct_to_ratio(opportunity["percentile_max"]),
                   _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule)
 
@@ -698,6 +848,8 @@ def consensus_view(storage: Storage, source: AnalystSource | None,
         "source": source_view,
         "universe": {"id": universe.id, "label": universe.label,
                      "provisional": universe.provisional,
+                     # 清單版本日期（S&P 500 成分股，#404）；自訂清單為 null。
+                     "version_date": universe.version_date,
                      "symbols": len(universe.symbols),
                      "with_data": len(with_data),
                      "insufficient": sum(1 for i in with_data
@@ -778,11 +930,23 @@ def detail_view(storage: Storage, source: AnalystSource | None, symbol: str,
 # ---------- 每日摘要 ----------
 
 def digest_counts(storage: Storage, source: AnalystSource | None,
-                  today: date) -> dict | None:
+                  today: date, universe: Sequence[str] = (), *,
+                  metrics_enabled: bool = True) -> dict | None:
     """今天（同一來源）的更新統計；來源未設定回 `None`。入選數以預設門檻
-    （#389 §6：20%／10%）計算——門檻是每位使用者自己的設定，摘要只看全站。"""
+    （#389 §6：PR ≥ 80／分歧率 ≤ 10%）計算——門檻是每位使用者自己的設定，
+    摘要只看全站。
+
+    V2-02／#403：`universe`＝每日更新範圍（`refresh_universe()`）；
+    `not_reached`＝其中這個交易日還沒被嘗試過的檔數（公平輪替還沒輪到）；
+    `cron`＝排程實際執行的紀錄（`cron_view()`）。"""
     if source is None:
         return None
+    states = storage.consensus_refresh_states()
+    wanted = list(dict.fromkeys(universe))
+    not_reached = sum(
+        1 for s in wanted
+        if (st := _own(states.get(s), source)) is None
+        or not _same_trading_day(st.attempted_day, today))
     p_max = _pct_to_ratio(DEFAULT_PERCENTILE_MAX)
     d_max = _pct_to_ratio(DEFAULT_DISPERSION_MAX)
     day = today.isoformat()
@@ -796,4 +960,6 @@ def digest_counts(storage: Storage, source: AnalystSource | None,
             "failed": len(attempted) - len(ok_symbols),
             "insufficient": sum(1 for s in todays if s.status != "ok"),
             "selected": sum(1 for s in todays
-                            if consensus.evaluate_gate(s, p_max, d_max).selected)}
+                            if consensus.evaluate_gate(s, p_max, d_max).selected),
+            "universe": len(wanted), "not_reached": not_reached,
+            "cron": cron_view(storage, today, metrics_enabled=metrics_enabled)}
