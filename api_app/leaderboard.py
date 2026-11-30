@@ -13,12 +13,12 @@ Spread＝`vertical-spread`、Butterfly＝`butterfly`）一張獨立排行榜，�
 **如實標示範圍**：展開看到的是**引擎已分析並保留**的合格候選（`kept` 是引擎在
 基準到期日保留的數量、`shown` 是這裡顯示的數量），不是全市場無限制窮舉。
 
-沒有最佳策略可以排的股票（計算中、失敗、無合格策略、無法計算）排在有結果的
+沒有最佳策略可以排的股票（計算中、待計算、失敗、無合格策略、無法計算）排在有結果的
 後面，依代號排列，各自帶狀態。
 """
 from __future__ import annotations
 
-from typing import Iterable, Mapping, Sequence
+from typing import Container, Iterable, Mapping, Sequence
 
 from . import opportunity_analysis as oa
 from .opportunity_search import consensus_summary, sort_rows
@@ -66,26 +66,34 @@ def _order(entries: list[dict], sort: str) -> list[dict]:
     return [*ordered, *rest]
 
 
+def _status(symbol: str, *, rec: OpportunityAnalysisRecord | None, item: dict | None,
+            trading_day: str, now_iso: str, policy: oa.AnalysisPolicy,
+            scheduled: Container[str]) -> str:
+    return oa.display_status(rec, item.get("mean") if item else None, trading_day,
+                             now_iso, policy, scheduled=symbol in scheduled)
+
+
 def boards(symbols: Sequence[str], families: Iterable[str], *,
            records: Mapping[str, OpportunityAnalysisRecord],
            items: Mapping[str, dict], trading_day: str, now_iso: str, sort: str,
-           names: Mapping[str, str], other: Mapping[str, dict] | None = None,
-           offset: int = 0, limit: int | None = None) -> dict[str, dict]:
-    """每個策略類型一張排行榜：`{family: {"entries", "total", "offset", "limit"}}`。"""
+           names: Mapping[str, str], policy: oa.AnalysisPolicy,
+           scheduled: Container[str],
+           other: Mapping[str, dict] | None = None) -> dict[str, dict]:
+    """每個策略類型一張完整排行榜：`{family: {"entries", "total"}}`（分頁由
+    呼叫端切）。`scheduled` 是系統排程本來就會算的股票（系統推薦、我的關注），
+    其餘還沒算過的顯示「待計算」。"""
     out: dict[str, dict] = {}
     for family in families:
         entries = []
         for symbol in dict.fromkeys(symbols):
             item = items.get(symbol)
             rec = records.get(symbol)
-            status = oa.display_status(rec, item.get("mean") if item else None,
-                                       trading_day, now_iso)
+            status = _status(symbol, rec=rec, item=item, trading_day=trading_day,
+                             now_iso=now_iso, policy=policy, scheduled=scheduled)
             entries.append(_entry(symbol, family, rec=rec, item=item, status=status,
                                   names=names, other=(other or {}).get(symbol)))
         ordered = _order(entries, sort)
-        page = ordered[offset:] if limit is None else ordered[offset:offset + limit]
-        out[family] = {"entries": page, "total": len(ordered),
-                       "offset": offset, "limit": limit}
+        out[family] = {"entries": ordered, "total": len(ordered)}
     return out
 
 
@@ -104,11 +112,12 @@ def ranks(board: Mapping[str, dict]) -> dict[str, dict]:
 
 def detail(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
            item: dict | None, trading_day: str, now_iso: str,
-           names: Mapping[str, str]) -> dict:
+           names: Mapping[str, str], policy: oa.AnalysisPolicy,
+           scheduled: Container[str]) -> dict:
     """展開一檔：該策略類型引擎保留的其他合格候選，以及共識明細。"""
     fam = _family_result(rec, family) or {"kept": 0, "rows": []}
-    status = oa.display_status(rec, item.get("mean") if item else None,
-                               trading_day, now_iso)
+    status = _status(symbol, rec=rec, item=item, trading_day=trading_day,
+                     now_iso=now_iso, policy=policy, scheduled=scheduled)
     no_candidates = (rec.result or {}).get("no_candidates") if rec else None
     return {
         "symbol": symbol,

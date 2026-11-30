@@ -314,3 +314,12 @@ def test_daily_digest_reports_analysis_progress_and_failures(monkeypatch):
         scenarios_total=0, scenarios_average_per_owner=0.0, cleanup_owners_deleted_today=0,
         cleanup_rows_deleted_today=0, alerts=(), option_analysis=counts))
     assert "選擇權背景分析" in text and "失敗：1" in text and "CPU" in text
+
+
+def test_personal_threshold_extras_show_pending_not_queued():
+    """#412 修訂：只因個人門檻入選、走有額度待計算流程的股票顯示「待計算」，
+    跟系統排程本來就會算的「計算中」分得開；兩者都不是「沒有機會」。"""
+    assert oa.display_status(None, 100.0, TD, NOW, scheduled=False) == oa.STATUS_PENDING
+    assert oa.display_status(None, 100.0, TD, NOW, scheduled=True) == oa.STATUS_QUEUED
+    # 算過了就照實際結果，不再是待計算。
+    assert oa.display_status(_rec("A"), 100.0, TD, NOW, scheduled=False) == oa.STATUS_DONE

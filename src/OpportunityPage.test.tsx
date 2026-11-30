@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import boardSample from "../contracts/opportunity_leaderboard_sample.json";
 import detailSample from "../contracts/opportunity_leaderboard_detail_sample.json";
+import consensusDetailSample from "../contracts/opportunity_detail_sample.json";
 import OpportunityPage from "./OpportunityPage";
 import type { LeaderboardResponse } from "./api";
 import type { Role } from "./superuser";
@@ -39,6 +40,10 @@ function mockApi({ role = "superuser" as Role, board = BOARD } = {}) {
                                               sort: body?.opportunity_search?.sort ?? "return" } });
     }
     if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, detailSample);
+    if (u.startsWith("/api/opportunity/consensus-detail/")) {
+      return res(200, { ...consensusDetailSample, symbol: "AAA",
+                        item: { ...consensusDetailSample.item, symbol: "AAA" } });
+    }
     if (u.startsWith("/api/opportunity/leaderboard")) {
       const fam = new URL(u, "http://x").searchParams.get("families")?.split(",") ?? ALL;
       return res(200, { ...board, families: fam,
@@ -133,7 +138,7 @@ describe("機會頁：打開就是排行榜", () => {
 
   it("其他狀態各有清楚的文字", async () => {
     const entry = BOARD.picks.boards.butterfly.entries[1];
-    const statuses = ["queued", "stale", "no_candidates", "unavailable"] as const;
+    const statuses = ["queued", "pending", "stale", "no_candidates", "unavailable"] as const;
     const board = { ...BOARD, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
       butterfly: { ...BOARD.picks.boards.butterfly, entries: statuses.map((status, i) => ({
         ...entry, symbol: `S${i}`, status, error: null, best: null })) } } } };
@@ -141,9 +146,10 @@ describe("機會頁：打開就是排行榜", () => {
     const rows = within(screen.getByRole("region", { name: "系統推薦：Butterfly" }))
       .getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector(".lb-chip")?.textContent)).toEqual(
-      ["計算中", "過期", "無合格策略", "無法計算"]);
+      ["計算中", "待計算", "過期", "無合格策略", "無法計算"]);
     expect(rows[0]).toHaveTextContent("算好會自動出現");
-    expect(rows[3]).toHaveTextContent("沒有平均目標價");
+    expect(rows[1]).toHaveTextContent("只符合你的個人條件，排隊等每日額度");
+    expect(rows[4]).toHaveTextContent("沒有平均目標價");
   });
 
   it("展開：引擎已分析的合格策略（顯示／保留數）與共識明細，不稱「全部策略」", async () => {
@@ -156,6 +162,29 @@ describe("機會頁：打開就是排行榜", () => {
     expect(within(board).getByText("分析師分歧率")).toBeInTheDocument();
     expect(within(board).getByText(/PR\d+（前 \d+%）/)).toBeInTheDocument();
     expect(within(board).getByText(/家$/)).toBeInTheDocument();
+    expect(within(board).getByText("分析師資料來源")).toBeInTheDocument();
+    // 連到完整共識資料（各家目標價、每月變化）：打開才讀。
+    await userEvent.click(within(board).getByRole("button",
+      { name: "AAA 完整共識資料（各家目標價、每月變化）" }));
+    expect(await within(board).findByRole("list", { name: /^有效目標價/ })).toBeInTheDocument();
+  });
+
+  it("還有計算中的列：頁面看得見時每 5 分鐘重讀排行榜（只讀、不打搜尋）", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const entry = BOARD.picks.boards.butterfly.entries[0];
+      const board = { ...BOARD, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
+        butterfly: { ...BOARD.picks.boards.butterfly,
+                     entries: [{ ...entry, status: "queued" as const, best: null }] } } } };
+      const { spy } = await renderReady({ board });
+      const before = calls(spy, "/api/opportunity/leaderboard?").length;
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      await waitFor(() => expect(calls(spy, "/api/opportunity/leaderboard?").length)
+        .toBeGreaterThan(before));
+      expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("存成劇本：送出該列的劇本參數（只含該類型），原地顯示已存成劇本與連結", async () => {

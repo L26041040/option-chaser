@@ -7,7 +7,8 @@
  * - 列上只放決策資訊：股票、股價→平均目標價（目標漲跌幅）、策略與到期日、
  *   策略報酬、成本與最大損失（**每口為主**，每股為輔）、狀態。
  * - PR、分析師分歧率、有效券商數只在展開明細裡。
- * - 六種狀態各自清楚：已完成、計算中、失敗、過期、無合格策略、無法計算。
+ * - 狀態各自清楚：已完成、計算中、待計算（個人條件、有額度）、失敗、過期、
+ *   無合格策略、無法計算。
  * - 手機：同一份標記，CSS 把一列收成三行，不用大卡片。
  *
  * 只讀排行榜 API（不打上游），不重新計算任何損益。
@@ -23,6 +24,7 @@ import {
   type LeaderboardEntry,
   type OpportunityRow,
 } from "./api";
+import ConsensusDetailToggle from "./ConsensusDetail";
 import { costAndMaxLoss } from "./contractUnits";
 import { strategyLabel } from "./detail";
 import { prLabel } from "./dispersionRank";
@@ -41,6 +43,7 @@ export const BOARD_LABELS: Record<string, string> = {
 export const STATUS_LABELS: Record<AnalysisStatus, string> = {
   done: "已完成",
   queued: "計算中",
+  pending: "待計算",
   failed: "失敗",
   stale: "過期",
   no_candidates: "無合格策略",
@@ -52,6 +55,8 @@ function statusSentence(e: LeaderboardEntry): string {
   switch (e.status) {
     case "queued":
       return "計算中，算好會自動出現";
+    case "pending":
+      return "待計算：只符合你的個人條件，排隊等每日額度，算好會自動出現";
     case "failed":
       return `失敗，會自動重試${e.error ? `：${e.error}` : ""}`;
     case "no_candidates":
@@ -294,10 +299,15 @@ function EntryDetail({ symbol, family, actions }: {
           <div><dt>有效券商數 <MetricInfo metric="validBrokerCount" /></dt>
             <dd>{c.n_analysts} 家</dd></div>
           <div><dt>分析師資料日期</dt><dd>{c.as_of ?? "—"}</dd></div>
+          <div><dt>分析師資料來源</dt>
+            <dd>{d.analyst_source?.name ?? "—"}{d.analyst_source?.is_fixture ? "（測試資料）" : ""}</dd></div>
           <div><dt>報價日期</dt><dd>{d.chain_as_of ?? "—"}{d.chain_source ? `（${d.chain_source}）` : ""}</dd></div>
           <div><dt>資料品質</dt><dd>{c.status === "ok" ? "合格" : c.reasons[0] ?? c.status}</dd></div>
         </dl>
       )}
+      <div className="lb-full-consensus">
+        <ConsensusDetailToggle symbol={symbol} label="完整共識資料（各家目標價、每月變化）" />
+      </div>
     </div>
   );
 }

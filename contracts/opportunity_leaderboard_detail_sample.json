@@ -582,5 +582,10 @@
     "price_date": "2026-09-25",
     "target_upside_pct": 20.0,
     "target_upside_reason": null
+  },
+  "analyst_source": {
+    "configured": true,
+    "name": "fixture",
+    "is_fixture": true
   }
 }

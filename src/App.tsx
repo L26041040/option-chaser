@@ -310,13 +310,13 @@ export default function App() {
    * 對顯式帶進去的過期劇本短路處理，這裡先篩掉純粹是不浪費一趟網路
    * 往返，讓送出去的批次從一開始就是對的範圍。
    *
-   * `manual`（PB-08／#300）：唯一的呼叫端是真人按下的頂部刷新鈕，算
-   * activity，因此傳 `true`。（#416 之前開站也走這裡並傳 `false`。）
+   * `manual`（PB-08／#300）：真人按下的頂部刷新鈕，算 activity，因此固定傳
+   * `true`。（#416 之前開站也走這裡並傳 `false`。）
    */
-  const reloadAndRefresh = useCallback(async (manual: boolean) => {
+  const refreshAll = useCallback(async () => {
     const fresh = await reload();
     if (fresh) {
-      await runBatch(fresh.filter((r) => !r.expired).map((r) => r.id), manual);
+      await runBatch(fresh.filter((r) => !r.expired).map((r) => r.id), true);
     }
   }, [reload, runBatch]);
 
@@ -772,7 +772,7 @@ export default function App() {
           count={rows.length}
           busy={refreshBusy}
           runSummary={runSummary}
-          onRefresh={() => void reloadAndRefresh(true)}
+          onRefresh={() => void refreshAll()}
         />
 
         {error && (
@@ -904,7 +904,7 @@ export default function App() {
         busy={refreshBusy}
         runSummary={runSummary}
         // 時機三：頁首刷新鈕
-        onRefresh={() => void reloadAndRefresh(true)}
+        onRefresh={() => void refreshAll()}
         onArchive={archive}
         onEdit={startEdit}
         // 重試不是第四種刷新時機——它重跑的就是那一次失敗的刷新，走

@@ -28,6 +28,7 @@ import {
   type LeaderboardResponse,
   type OpportunityConsensusResponse,
   type OpportunityRow,
+  type OpportunitySearchPatch,
   type SettingsView,
 } from "./api";
 import { setAuthStatusCache, subscribeAuthStatus } from "./fetchCache";
@@ -41,6 +42,7 @@ export const RETURN_DISCLAIMER =
 
 const FAMILY_ORDER = ["single-leg", "vertical-spread", "butterfly"] as const;
 const PAGE = 10;
+const POLL_MS = 5 * 60_000;
 
 type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; data: T };
 
@@ -101,12 +103,12 @@ export default function OpportunityPage({
     return () => controller.abort();
   }, [allowed]);
 
-  const persist = useCallback((patch: { strategies?: string[]; sort?: string }) => {
+  const persist = useCallback((patch: OpportunitySearchPatch) => {
     if (!settings) return;
     void saveSettings({
       market_data: { mode: settings.market_data.mode, provider: settings.market_data.provider },
       historical_iv: { mode: settings.historical_iv.mode, provider: settings.historical_iv.provider },
-      opportunity_search: patch as never,
+      opportunity_search: patch,
     }).then(setSettings).catch(() => undefined);
   }, [settings]);
 
@@ -123,6 +125,19 @@ export default function OpportunityPage({
       });
     return () => controller.abort();
   }, [allowed, families, sort, limit, version]);
+
+  // 「算好會自動出現」：還有計算中／待計算／過期的列時，頁面看得見就每 5 分鐘
+  // 重讀一次排行榜（只讀資料庫、不打上游；背景分析在排程時段才會產生新結果）。
+  const waiting = board.state === "ok" && [board.data.watch, board.data.picks].some(
+    (section) => Object.values(section.boards).some((b) => b.entries.some(
+      (e) => e.status === "queued" || e.status === "pending" || e.status === "stale")));
+  useEffect(() => {
+    if (!waiting) return;
+    const tick = setInterval(() => {
+      if (document.visibilityState === "visible") setVersion((v) => v + 1);
+    }, POLL_MS);
+    return () => clearInterval(tick);
+  }, [waiting]);
 
   // 分析師資料（進階）：只在展開時讀共識清單。
   const [advancedOpen, setAdvancedOpen] = useState(false);

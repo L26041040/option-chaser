@@ -544,8 +544,6 @@ CREATE TABLE IF NOT EXISTS identity_tombstones (
 ALTER TABLE consensus_refresh_state ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE consensus_refresh_state ADD COLUMN IF NOT EXISTS next_retry_at TEXT;
 ALTER TABLE consensus_refresh_state ADD COLUMN IF NOT EXISTS last_success_at TEXT;
--- 「處理中」標記：同一 symbol 同一時間只有一次上游呼叫；`expires_at`（epoch
--- 秒）逾時後別人可以重新取得，函式中途被砍也不會永久卡住。全站共用、不含 owner。
 -- V3-03（#412）：選擇權背景分析，全站共用、每檔一筆（不分 owner，所以
 -- 不在 `_OWNER_SCOPED_TABLES`）。最後一次嘗試與最後一份完成的結果分開存，
 -- 失敗時舊結果原樣保留。
@@ -568,6 +566,8 @@ CREATE TABLE IF NOT EXISTS opportunity_analysis (
     cpu_seconds      DOUBLE PRECISION,
     result           JSONB
 );
+-- 「處理中」標記：同一 symbol 同一時間只有一次上游呼叫；`expires_at`（epoch
+-- 秒）逾時後別人可以重新取得，函式中途被砍也不會永久卡住。全站共用、不含 owner。
 CREATE TABLE IF NOT EXISTS consensus_refresh_leases (
     symbol       TEXT PRIMARY KEY,
     holder       TEXT NOT NULL,
@@ -1336,8 +1336,8 @@ class PostgresStorage:
                                 "WHERE expires_at > %s", (now,)).fetchall()
         return {r[0]: r[1] for r in rows}
 
-    # 「目前權限為 SU／SA」的 owner（`opportunity_custom_symbols()` 與
-    # `opportunity_watch_symbols()` 共用同一套判定）。
+    # 「目前權限為 SU／SA」的 owner。與既有 `opportunity_custom_symbols()` 內嵌的
+    # 判定同一套（那支是既有程式，這次不動），V3 新增的查詢都用這一份。
     _PRIVILEGED_OWNER_SQL = (
         "(EXISTS (SELECT 1 FROM owners o WHERE o.owner_id = s.owner_id "
         "AND o.role IN ('superuser', 'superadmin')) OR "

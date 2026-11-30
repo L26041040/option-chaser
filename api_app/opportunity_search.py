@@ -88,30 +88,11 @@ def consensus_summary(item: dict) -> dict:
 def rows_for_symbol(view: dict, *, item: dict, scenario: dict) -> list[dict]:
     """一檔股票一次分析的結果列（每個有代表候選的家族一列）。零合格候選
     → 空清單。"""
-    pool = view.get("candidate_pool") or {}
-    rows = []
-    for family, rep in store.representative_candidates_by_family(view).items():
-        candidate = pool[rep["candidate_key"]]
-        rows.append({
-            "symbol": scenario["symbol"],
-            "family": family,
-            "subtype": rep["strategy"],
-            "candidate_key": rep["candidate_key"],
-            "legs": rep["legs"],
-            "expiry": rep["expiry"],
-            "target_month": scenario["target_month"],
-            "buffer_days": candidate["buffer_days"],
-            "entry_cost": candidate["natural_cost"],
-            "max_loss_per_contract": candidate["max_loss_per_contract"],
-            "target_return": rep["baseline_return"],
-            "breakeven": candidate["breakeven"],
-            "consensus": consensus_summary(item),
-            # 「存成劇本」只帶這一列的家族（#408 AC：詳細頁＝被點的那一列）；
-            # 單一家族劇本的冠軍就是這個代表候選——同一個候選池、同一個
-            # 排序鍵，只是分組粒度不同（`representative_candidates_by_family`）。
-            "scenario": {**scenario, "strategies": [family]},
-        })
-    return rows
+    # 「存成劇本」只帶這一列的家族（#408 AC：詳細頁＝被點的那一列）；單一家族
+    # 劇本的冠軍就是這個代表候選——同一個候選池、同一個排序鍵，只是分組粒度
+    # 不同（`representative_candidates_by_family`）。
+    return [candidate_row(view, rep, item=item, scenario=scenario, family=family)
+            for family, rep in store.representative_candidates_by_family(view).items()]
 
 
 def candidate_row(view: dict, rep: dict, *, item: dict, scenario: dict,

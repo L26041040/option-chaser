@@ -42,6 +42,7 @@ STATUS_FAILED = "failed"        # 失敗（附原因，會自動重試）
 STATUS_STALE = "stale"          # 過期（舊結果仍在，等新結果）
 STATUS_NO_CANDIDATES = "no_candidates"   # 無合格策略
 STATUS_UNAVAILABLE = "unavailable"       # 無法計算（沒有平均目標價）
+STATUS_PENDING = "pending"      # 待計算（只符合個人門檻、走有額度的待計算流程）
 
 ORIGIN_RECOMMENDED = "recommended"
 ORIGIN_WATCHED = "watched"
@@ -152,8 +153,7 @@ def failure_record(prev: OpportunityAnalysisRecord | None, *, symbol: str,
     """失敗的嘗試：沿用上一份完成的結果；冷卻後可再試，用完等下一個交易日。"""
     attempts = (prev.attempts + 1 if prev is not None and prev.attempted_day == trading_day
                 else 1)
-    retry_at = (now + timedelta(seconds=policy.retry_cooldown_seconds)) \
-        .astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    retry_at = _iso(now + timedelta(seconds=policy.retry_cooldown_seconds))
     keep = {} if prev is None else {
         k: getattr(prev, k) for k in (
             "computed_at", "trading_day", "target_price", "target_month",
@@ -172,9 +172,12 @@ def _iso(now: datetime) -> str:
 
 def display_status(rec: OpportunityAnalysisRecord | None, mean: float | None,
                    trading_day: str, now_iso: str,
-                   policy: AnalysisPolicy = DEFAULT_POLICY) -> str:
-    """畫面上的狀態。還沒有新鮮結果、也不是失敗用完的，一律是「計算中」——
-    包括個人門檻額度今天用完、明天才輪到的（待計算，不是沒有機會）。"""
+                   policy: AnalysisPolicy = DEFAULT_POLICY, *,
+                   scheduled: bool = True) -> str:
+    """畫面上的狀態。還沒有任何結果、也不是失敗用完的：系統排程本來就會算的
+    （系統推薦、我的關注，`scheduled=True`）是「計算中」；只因為使用者的個人
+    門檻才入選、走有每日額度的待計算流程的（`scheduled=False`）是「待計算」
+    ——兩者都不是「沒有機會」。"""
     if mean is None:
         return STATUS_UNAVAILABLE
     if is_fresh(rec, mean, trading_day):
@@ -183,7 +186,7 @@ def display_status(rec: OpportunityAnalysisRecord | None, mean: float | None,
         return STATUS_FAILED
     if rec is not None and rec.computed_at is not None:
         return STATUS_STALE
-    return STATUS_QUEUED
+    return STATUS_QUEUED if scheduled else STATUS_PENDING
 
 
 def digest_counts(records: Mapping[str, OpportunityAnalysisRecord],

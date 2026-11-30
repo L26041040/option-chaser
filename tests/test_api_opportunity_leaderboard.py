@@ -49,7 +49,7 @@ class CountingFetch:
         return self.snap
 
 
-def _app(owners=("solo", "bob")):
+def _app(owners=("solo", "bob"), policy=None):
     storage = MemoryStorage()
     for o in owners:
         grant_role(storage, "superuser", owner_id=o)
@@ -59,7 +59,8 @@ def _app(owners=("solo", "bob")):
         identity_resolver=who, storage=storage,
         analyst_source=FixtureAnalystSource(ANALYST_FIXTURE), cron_secret="test-secret",
         fetch=fetch, rate_loader=_sample_rate_loader,
-        dividend_loader=_sample_dividend_loader))
+        dividend_loader=_sample_dividend_loader,
+        **({"opportunity_analysis_policy": policy} if policy else {})))
     return client, storage, fetch, who
 
 
@@ -215,3 +216,30 @@ def test_leaderboard_samples_match_the_live_responses():
         "請跑 scripts/gen_opportunity_leaderboard_sample.py 重產樣本"
     assert detail == json.loads(Path("contracts/opportunity_leaderboard_detail_sample.json")
                                 .read_text(encoding="utf-8"))
+
+
+def test_personal_scope_waits_as_pending_and_detail_names_the_analyst_source():
+    """系統排程本來就會算的是「系統推薦」（S&P 500＋預設門檻）與大家的「我的
+    關注」；只因個人掃描範圍／門檻才入選的股票走有每日額度的待計算流程。測試
+    資料的股票不在 S&P 500，所以這位使用者自訂範圍入選的 AAA、EEE 都屬於個人
+    範圍：個人額度一天 1 檔 → 一檔算好、另一檔顯示「待計算」（不是「計算中」，
+    也不是沒有機會）。把它加進我的關注，就變成排程會算的「計算中」。"""
+    client, _, _, _ = _app(policy=oa.AnalysisPolicy(personal_daily_cap=1))
+    _ready(client, watch=("BBB",))
+    body = _board(client)
+    assert body["picks"]["symbols"] == ["AAA", "EEE"]
+    for family, board in body["picks"]["boards"].items():
+        statuses = sorted(e["status"] for e in board["entries"])
+        assert statuses.count(oa.STATUS_PENDING) == 1, (family, statuses)
+    waiting = next(e["symbol"] for e in body["picks"]["boards"]["butterfly"]["entries"]
+                   if e["status"] == oa.STATUS_PENDING)
+    for board in body["watch"]["boards"].values():
+        assert all(e["status"] != oa.STATUS_PENDING for e in board["entries"])
+
+    assert client.post("/api/opportunity/watchlist", json={"symbol": waiting}).status_code == 201
+    entry = next(e for e in _board(client)["picks"]["boards"]["butterfly"]["entries"]
+                 if e["symbol"] == waiting)
+    assert entry["status"] == oa.STATUS_QUEUED
+
+    d = client.get(f"{BOARD}/AAA", params={"family": "butterfly"}).json()
+    assert d["analyst_source"] == {"configured": True, "name": "fixture", "is_fixture": True}

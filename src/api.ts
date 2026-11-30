@@ -2233,7 +2233,7 @@ export function suggestWatchSymbols(
 
 /** 背景分析的六種狀態：已完成、計算中、失敗、過期、無合格策略、無法計算。 */
 export type AnalysisStatus =
-  "done" | "queued" | "failed" | "stale" | "no_candidates" | "unavailable";
+  "done" | "queued" | "pending" | "failed" | "stale" | "no_candidates" | "unavailable";
 
 export interface LeaderboardEntry {
   symbol: string;
@@ -2293,6 +2293,8 @@ export interface LeaderboardDetail {
   chain_source: string | null;
   error: string | null;
   no_candidates: { message?: string } | null;
+  /** 分析師資料來源（與排行榜頁首同一份）。 */
+  analyst_source: { configured: boolean; name: string | null; is_fixture: boolean };
   consensus: {
     status: string; as_of: string | null; n_analysts: number; mean: number | null;
     dispersion: number | null; percentile: number | null; coverage: string | null;

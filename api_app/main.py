@@ -1835,6 +1835,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
         Super User／Super Admin 豁免 owner 層（per-owner quota、new-owner
         tier），source burst 與 global fuse（已在呼叫端先擋）照樣適用。
+
+        背景系統工作（V3-03／#412 選擇權背景分析，`_system_job`）不是任何人的
+        請求：沒有 owner、來源是排程呼叫端，三層都不適用；只受 global fuse
+        （呼叫端先擋）與它自己的每日上限（`AnalysisPolicy.daily_cap`）約束。
         被擋時丟出 `FetchError` 子類，交給既有 `_classify_fetch_failure()`
         分類。"""
         if _system_job.get():
@@ -2172,12 +2176,16 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     # ---------- 選擇權背景分析（V3-03／#412） ----------
 
+    def _default_recommended(db, today: date) -> list[str]:
+        """系統推薦（預設門檻 PR ≥ 80、分歧率 ≤ 10%）的股票：背景排程每天都會算。"""
+        return [i["symbol"] for i in consensus_cache.selected_items(
+            db, analyst_source, opportunity_settings.effective(None), today,
+            target_month_rule=_effective_target_month_rule)]
+
     def _analysis_targets(db, today: date) -> dict:
         """要算的三組股票與每檔的共識項目（只讀快取）。"""
         default_opp = opportunity_settings.effective(None)
-        recommended = [i["symbol"] for i in consensus_cache.selected_items(
-            db, analyst_source, default_opp, today,
-            target_month_rule=_effective_target_month_rule)]
+        recommended = _default_recommended(db, today)
         watched = db.opportunity_watch_symbols()
         personal: list[str] = []
         for stored in db.privileged_opportunity_settings():
@@ -4287,16 +4295,29 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         owner = _persistent_owner()
         current = _db().get_settings(owner=owner)
         if current is not None and canonical in watchlist.symbols(current.opportunity_watch):
+            class _Gone(Exception):
+                pass
+
             def merged(stored: DataSourceSettings | None) -> DataSourceSettings:
-                items, _ = watchlist.remove(stored.opportunity_watch if stored else None,
-                                            canonical)
+                if stored is None:      # 設定列在這中間被刪了（例如刪除我的資料）：沒東西可移
+                    raise _Gone
+                items, _ = watchlist.remove(stored.opportunity_watch, canonical)
                 return dataclasses.replace(stored, opportunity_watch=items,
                                            updated_at=now_utc_iso(), owner_id=owner)
 
-            _db().update_settings(owner, merged)
+            try:
+                _db().update_settings(owner, merged)
+            except _Gone:
+                pass
         return _watchlist_view(owner)
 
     # ---------- 排行榜（V3-04／#413） ----------
+
+    def _analyst_source_view() -> dict:
+        if analyst_source is None:
+            return {"configured": False, "name": None, "is_fixture": False}
+        return {"configured": True, "name": analyst_source.name,
+                "is_fixture": bool(analyst_source.is_fixture)}
 
     def _parse_families(raw: str | None, default: Sequence[str]) -> list[str]:
         if raw is None or not raw.strip():
@@ -4331,7 +4352,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 "sort_options": opportunity_settings.sort_options(),
                 "scope_note": "每檔股票只列該策略類型的最佳策略；展開可看引擎已分析的其他合格策略"}
         if analyst_source is None:
-            return {**base, "source": {"configured": False, "name": None, "is_fixture": False},
+            return {**base, "source": _analyst_source_view(),
                     "message": consensus_cache.NOT_CONFIGURED_MESSAGE,
                     "watch": {"boards": {}, "symbols": []},
                     "picks": {"boards": {}, "symbols": []}}
@@ -4345,8 +4366,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             db, analyst_source, list(dict.fromkeys([*watch_symbols, *pick_symbols])),
             opportunity, today, target_month_rule=_effective_target_month_rule)}
         records = db.opportunity_analyses()
+        scheduled = {*_default_recommended(db, today), *db.opportunity_watch_symbols()}
         common = dict(records=records, items=items, trading_day=td, now_iso=now_utc_iso(),
-                      sort=sort_key, names=watchlist.NAMES)
+                      sort=sort_key, names=watchlist.NAMES,
+                      policy=opportunity_analysis_policy, scheduled=scheduled)
         picks_full = leaderboard.boards(pick_symbols, picked, **common,
                                         other={s: {"watched": True} for s in watch_symbols})
         pick_ranks = leaderboard.ranks(picks_full)
@@ -4356,9 +4379,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         picks_page = {f: {**b, "entries": b["entries"][offset:offset + limit],
                           "offset": offset, "limit": limit}
                       for f, b in picks_full.items()}
+        watch_boards = {f: {**b, "offset": 0, "limit": None} for f, b in watch_boards.items()}
         return {**base,
-                "source": {"configured": True, "name": analyst_source.name,
-                           "is_fixture": bool(analyst_source.is_fixture)},
+                "source": _analyst_source_view(),
                 "trading_day": td,
                 "thresholds": {"percentile_max": opportunity["percentile_max"],
                                "dispersion_max": opportunity["dispersion_max"]},
@@ -4379,13 +4402,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         opportunity = opportunity_settings.effective(
             stored.opportunity_search if stored else None)
         today = ny_today()
-        items = consensus_cache.watch_items(_db(), analyst_source, [canonical], opportunity,
+        db = _db()
+        items = consensus_cache.watch_items(db, analyst_source, [canonical], opportunity,
                                             today, target_month_rule=_effective_target_month_rule)
-        return leaderboard.detail(
-            canonical, family, rec=_db().opportunity_analyses().get(canonical),
+        scheduled = {*_default_recommended(db, today), *db.opportunity_watch_symbols()}
+        return {**leaderboard.detail(
+            canonical, family, rec=db.opportunity_analyses().get(canonical),
             item=items[0] if items else None,
             trading_day=consensus_cache.trading_day(today).isoformat(),
-            now_iso=now_utc_iso(), names=watchlist.NAMES)
+            now_iso=now_utc_iso(), names=watchlist.NAMES,
+            policy=opportunity_analysis_policy, scheduled=scheduled),
+            "analyst_source": _analyst_source_view()}
 
     # ---------- 機會搜尋：更新分析師資料（LIVE-T3／#398） ----------
 
