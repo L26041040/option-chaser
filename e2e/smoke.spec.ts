@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -141,6 +141,16 @@ async function routeLibrary(page: import("@playwright/test").Page, row: unknown,
     route.fulfill({ json: row }));
   await page.route("**/api/scenarios/*/raw-data", (route) =>
     route.fulfill({ json: RAW_DATA }));
+}
+
+
+/** 維護票 #416：開站只讀、不刷新。測「整輪刷新」行為的案例改成進頁後由
+ *  真人按頂部「重新整理」觸發（唯一保留的「刷新全部」來源）。 */
+async function gotoThenRefreshAll(page: Page, url = "/") {
+  await page.goto(url);
+  const button = page.getByRole("button", { name: "重新整理" });
+  await expect(button).toBeEnabled();
+  await button.click();
 }
 
 test("清單 → 詳細頁：頭條 Hero 卡、進場面板、主圖、候選策略（MVP V3／#103" +
@@ -816,7 +826,7 @@ function refreshedRow() {
            latest_analyzed_at: new Date().toISOString() };
 }
 
-test("開站自動刷新：進度 → 卡片換成新數字（V4／#52，T08／#196 更新文案）", async ({ page }) => {
+test("按「重新整理」（刷新全部）：進度 → 卡片換成新數字（V4／#52，T08／#196，#416）", async ({ page }) => {
   await page.route("**/api/scenarios", (route) =>
     route.fulfill({ json: [pendingRow] }));
   await page.route("**/api/scenarios/refresh-run", async (route) => {
@@ -827,7 +837,7 @@ test("開站自動刷新：進度 → 卡片換成新數字（V4／#52，T08／#
       row: refreshedRow() }], remaining: [] } });
   });
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   // T08／#196：整輪刷新不再是「N/M」逐一進度，是單一「更新中……」狀態。
   // PC-05（#202）起，正在更新的劇本列項本身反灰、點擊不導向詳細頁——
@@ -854,7 +864,7 @@ test("PC-05（#202）：鎖定卡片點下去路由不變——手機版", async
       row: refreshedRow() }], remaining: [] } });
   });
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
   await expect(page.getByRole("status")).toHaveText("更新中……");
 
   const card = page.locator(".compact-card").filter({ hasText: "TLT" });
@@ -917,7 +927,7 @@ test("2026-08-26 真機驗收：Refresh Run 逐張完成、逐張立即可用—
     } });
   });
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const aCard = page.locator(".compact-card").filter({ hasText: "AAA" });
   const bCard = page.locator(".compact-card").filter({ hasText: "BBB" });
@@ -969,14 +979,14 @@ test("REPAIR-04／#241：批次呼叫本身整個失敗（504）時只有真的�
     }
     return route.fulfill({ status: 504, json: { detail: "Gateway Timeout" } });
   });
-  await page.route("**/api/scenarios/b/refresh", (route) =>
+  await page.route("**/api/scenarios/b/refresh*", (route) =>
     route.fulfill({ status: 502, json: { detail: {
       stage: "fetch", message: "抓不到 BBB 的報價" } } }));
-  await page.route("**/api/scenarios/c/refresh", (route) =>
+  await page.route("**/api/scenarios/c/refresh*", (route) =>
     route.fulfill({ json: { ...rows[2], best_return: 0.25,
       latest_analyzed_at: new Date().toISOString() } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const aCard = page.locator(".compact-card").filter({ hasText: "AAA" });
   const bCard = page.locator(".compact-card").filter({ hasText: "BBB" });
@@ -1012,7 +1022,7 @@ test("刷新失敗說明是哪一段，重試就地重來（V4／#52）", async 
   await page.route("**/api/scenarios/*/refresh*", (route) =>
     route.fulfill({ json: refreshedRow() }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   // 黃燈不再只是一顆燈：哪一段失敗、為什麼、按哪裡重試，都在卡片上
   await expect(page.getByText("抓不到報價（可稍後重試）")).toBeVisible();
@@ -1038,7 +1048,7 @@ test("限流失敗顯示結構化倒數與 Cboe 專屬文案，視窗內重試�
       remaining_seconds: 120, last_success_at: null, incident: false }],
       remaining: [] } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   // AC-2：講的是結構化的「誰、還要等多久」，不是把 message 原文吐出來。
   await expect(page.getByText("Cboe 資料來源目前限流中")).toBeVisible();
@@ -1061,7 +1071,7 @@ test("REPAIR-05／#242 A：曾成功過的劇本刷新失敗——卡片反灰�
       stage: "fetch", message: "抓不到 TLT 的報價：來源無回應" }],
       remaining: [] } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const card = page.locator(".compact-card").filter({ hasText: "TLT" });
   await expect(card).toHaveClass(/failed/);
@@ -1089,7 +1099,7 @@ test("REPAIR-05／#242 B：從未成功過的劇本刷新失敗——卡片反�
       stage: "fetch", message: "抓不到 TLT 的報價：來源無回應" }],
       remaining: [] } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const card = page.locator(".compact-card").filter({ hasText: "TLT" });
   await expect(card).toHaveClass(/failed/);
@@ -1121,7 +1131,7 @@ test("Compact row 刷新失敗時，封存鈕不會疊在重試鈕上（code rev
       route.fulfill({ status: 502, json: { detail: {
         stage: "fetch", message: "抓不到 TLT 的報價：來源無回應" } } }));
 
-    await page.goto("/");
+    await gotoThenRefreshAll(page);
     const retry = page.getByRole("button", { name: "重試 TLT 2028-05" });
     const archive = page.getByRole("button", { name: "封存 TLT 2028-05" });
     await expect(retry).toBeVisible();
@@ -3665,3 +3675,29 @@ for (const width of [375, 390]) {
     expect(m.cardHeight).toBeLessThan(130); // 跟一般卡片（約 115px）同一個量級
   });
 }
+
+test("#416：開站、重新整理頁面、離開再返回都不打刷新端點；已保存的結果照常顯示", async ({ page }) => {
+  const saved = { ...pendingRow, best_return: 1.5,
+                  latest_analyzed_at: "2026-08-04T09:30:00+00:00" };
+  await page.route("**/api/scenarios", (route) => route.fulfill({ json: [saved] }));
+  const refreshes: string[] = [];
+  await page.route(/\/api\/scenarios\/(refresh-run|[^/]+\/refresh)/, (route) => {
+    refreshes.push(route.request().url());
+    return route.fulfill({ json: { results: [], remaining: [] } });
+  });
+
+  await page.goto("/");
+  await expect(page.getByText("150.0%")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("150.0%")).toBeVisible();
+  await page.goto("/#/settings");
+  await page.goto("/#/");
+  await expect(page.getByText("150.0%")).toBeVisible();
+  await expect(page.getByRole("button", { name: "重新整理" })).toBeEnabled();
+  expect(refreshes).toEqual([]);
+
+  // 手動「刷新全部」照常打批次端點。
+  await page.getByRole("button", { name: "重新整理" }).click();
+  await expect.poll(() => refreshes.length).toBe(1);
+  expect(refreshes[0]).toContain("/api/scenarios/refresh-run");
+});

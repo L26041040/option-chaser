@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -83,6 +83,16 @@ async function routeTwoScenarios(page: import("@playwright/test").Page,
  *  的「‹ 劇本庫」返回連結撞名。 */
 function topbarNav(page: import("@playwright/test").Page) {
   return page.locator(".topbar").locator("nav");
+}
+
+
+/** 維護票 #416：開站只讀、不刷新。測「整輪刷新」行為的案例改成進頁後由
+ *  真人按頂部「重新整理」觸發（唯一保留的「刷新全部」來源）。 */
+async function gotoThenRefreshAll(page: Page, url = "/") {
+  await page.goto(url);
+  const button = page.getByRole("button", { name: "重新整理" });
+  await expect(button).toBeEnabled();
+  await button.click();
 }
 
 test("OG-02（#318）：點劇本進全寬詳細頁，劇本庫清單不再同時顯示——" +
@@ -625,7 +635,7 @@ test("PC-05（#202）：鎖定卡片點下去路由不變——桌面版", async
     } });
   });
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const abcLink = page.getByRole("link", { name: /ABC/ });
   await expect(abcLink).toBeVisible();
@@ -684,7 +694,7 @@ test("2026-08-26 真機驗收：Refresh Run 逐張完成、逐張立即可用—
     } });
   });
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const aCard = page.locator(".compact-card").filter({ hasText: "AAA" });
   const bCard = page.locator(".compact-card").filter({ hasText: "BBB" });
@@ -730,14 +740,14 @@ test("REPAIR-04／#241：批次呼叫本身整個失敗（504）時只有真的�
     }
     return route.fulfill({ status: 504, json: { detail: "Gateway Timeout" } });
   });
-  await page.route("**/api/scenarios/b/refresh", (route) =>
+  await page.route("**/api/scenarios/b/refresh*", (route) =>
     route.fulfill({ status: 502, json: { detail: {
       stage: "fetch", message: "抓不到 BBB 的報價" } } }));
-  await page.route("**/api/scenarios/c/refresh", (route) =>
+  await page.route("**/api/scenarios/c/refresh*", (route) =>
     route.fulfill({ json: { ...rows[2], best_return: 0.25,
       latest_analyzed_at: new Date().toISOString() } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const aCard = page.locator(".compact-card").filter({ hasText: "AAA" });
   const bCard = page.locator(".compact-card").filter({ hasText: "BBB" });
@@ -763,7 +773,7 @@ test("REPAIR-05／#242 A：曾成功過的劇本刷新失敗——卡片反灰�
       stage: "fetch", message: "抓不到 XYZ 的報價：來源無回應" }],
       remaining: [] } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const card = page.locator(".compact-card").filter({ hasText: "XYZ" });
   await expect(card).toHaveClass(/failed/);
@@ -790,7 +800,7 @@ test("REPAIR-05／#242 B：從未成功過的劇本刷新失敗——卡片反�
       stage: "fetch", message: "抓不到 XYZ 的報價：來源無回應" }],
       remaining: [] } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const card = page.locator(".compact-card").filter({ hasText: "XYZ" });
   await expect(card).toHaveClass(/failed/);
@@ -820,7 +830,7 @@ test("限流失敗顯示結構化倒數與 Cboe 專屬文案，視窗內重試�
       remaining_seconds: 120, last_success_at: null, incident: false }],
       remaining: [] } }));
 
-  await page.goto("/");
+  await gotoThenRefreshAll(page);
 
   const card = page.locator(".compact-card").filter({ hasText: "XYZ" });
   await expect(card).toHaveClass(/failed/);
