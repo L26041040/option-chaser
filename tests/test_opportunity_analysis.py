@@ -326,3 +326,23 @@ def test_personal_threshold_extras_show_pending_not_queued():
     assert oa.display_status(None, 100.0, TD, NOW, scheduled=True) == oa.STATUS_QUEUED
     # 算過了就照實際結果，不再是待計算。
     assert oa.display_status(_rec("A"), 100.0, TD, NOW, scheduled=False) == oa.STATUS_DONE
+
+
+def test_each_cron_run_prints_a_one_line_summary_without_secrets(capsys):
+    """正式站驗收：每次排程在 runtime log 留一行 `cron-summary` JSON——分析師
+    資料這一輪的計數與停止原因、背景分析每檔的狀態、經過時間與 CPU 時間；
+    不含密鑰。"""
+    import json
+    client, _, _ = _app()
+    _custom_universe(client)
+    _until_analysis(client)
+    lines = [line for line in capsys.readouterr().out.splitlines()
+             if line.startswith("cron-summary ")]
+    assert lines, "每次排程都要印一行摘要"
+    summaries = [json.loads(line.removeprefix("cron-summary ")) for line in lines]
+    assert all("consensus" in s and "elapsed_seconds" in s for s in summaries)
+    analysed = [p for s in summaries for p in s.get("option_analysis", {}).get("processed", [])]
+    assert {p["symbol"] for p in analysed} >= {"AAA", "EEE"}
+    for p in analysed:
+        assert p["status"] and p["elapsed_seconds"] is not None and p["cpu_seconds"] is not None
+    assert "test-secret" not in "\n".join(lines) and "Bearer" not in "\n".join(lines)

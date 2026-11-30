@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -2152,6 +2153,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # 照實回答「排程有沒有在跑」（被 401 的呼叫走不到這裡，不留紀錄）。
         _record_metric(consensus_cache.CRON_RUN_METRIC, ny_today(), count=1,
                        amount=float(result.get("processed", 0)))
+        # 正式站驗收（V3 上線）：每次執行在 runtime log 留一行摘要——每日摘要
+        # 信件沒設定 SMTP 時，這是唯一看得到「排程實際做了什麼」的紀錄。只有
+        # 代號、計數、狀態與耗時，沒有任何密鑰或使用者資料。
+        print("cron-summary " + json.dumps(
+            _cron_summary(result, time.monotonic() - started), ensure_ascii=False),
+            flush=True)
         return result
 
     def _consensus_update_universe() -> list[str]:
@@ -2181,6 +2188,35 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return [i["symbol"] for i in consensus_cache.selected_items(
             db, analyst_source, opportunity_settings.effective(None), today,
             target_month_rule=_effective_target_month_rule)]
+
+    def _cron_summary(result: dict, elapsed: float) -> dict:
+        """`cron-summary` 那一行的內容（見 `cron_consensus_refresh()`）。"""
+        processed = result.get("processed")
+        summary = {
+            "elapsed_seconds": round(elapsed, 1),
+            "consensus": {
+                "processed": (len(processed) if isinstance(processed, list)
+                              else processed),
+                "remaining": len(result.get("remaining") or []),
+                "stopped_reason": result.get("stopped_reason"),
+                "upstream_calls_today": result.get("upstream_calls_today"),
+                "daily_cap": result.get("daily_cap"),
+                "skipped": result.get("skipped"),
+            },
+        }
+        analysis = result.get("option_analysis")
+        if analysis is not None:
+            summary["option_analysis"] = {
+                "queued": analysis.get("queued"),
+                "stopped_reason": analysis.get("stopped_reason"),
+                "processed": [
+                    {k: p.get(k) for k in ("symbol", "origin", "status",
+                                           "elapsed_seconds", "cpu_seconds",
+                                           "families")}
+                    | ({"error": str(p["error"])[:120]} if p.get("error") else {})
+                    for p in analysis.get("processed") or []],
+            }
+        return summary
 
     def _analysis_targets(db, today: date) -> dict:
         """要算的三組股票與每檔的共識項目（只讀快取）。"""
