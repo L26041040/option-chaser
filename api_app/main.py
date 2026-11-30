@@ -2197,11 +2197,15 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             "consensus": {
                 "processed": (len(processed) if isinstance(processed, list)
                               else processed),
+                "succeeded": result.get("succeeded"),
+                "failed": result.get("failed"),
+                "skipped_count": len(result.get("skipped") or []),
                 "remaining": len(result.get("remaining") or []),
                 "stopped_reason": result.get("stopped_reason"),
                 "upstream_calls_today": result.get("upstream_calls_today"),
                 "daily_cap": result.get("daily_cap"),
-                "skipped": result.get("skipped"),
+                "skipped": result.get("skipped") if isinstance(
+                    result.get("skipped"), str) else None,   # source_not_configured
             },
         }
         analysis = result.get("option_analysis")
