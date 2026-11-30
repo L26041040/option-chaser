@@ -388,6 +388,25 @@ class MemoryStorage:
         return {symbol: expires for symbol, (_holder, expires)
                 in self._consensus_refresh_leases.items() if expires > now}
 
+    def _privileged_owner_ids(self) -> set[str]:
+        privileged = ("superuser", "superadmin")
+        allowed = {oid for oid, o in self._owners.items() if o.role in privileged}
+        allowed |= {bi.owner_id for bi in self._browser_identities.values()
+                    if bi.role in privileged and bi.owner_id in self._owners}
+        return allowed
+
+    def opportunity_watch_symbols(self) -> dict[str, str]:
+        allowed = self._privileged_owner_ids()
+        out: dict[str, str] = {}
+        for owner_id, settings in self._owner_settings.items():
+            if owner_id not in allowed:
+                continue
+            for item in settings.opportunity_watch or ():
+                symbol, added = item.get("symbol"), item.get("added_at") or ""
+                if symbol and (symbol not in out or added < out[symbol]):
+                    out[symbol] = added
+        return out
+
     def opportunity_custom_symbols(self) -> list[str]:
         privileged = ("superuser", "superadmin")
         allowed = {oid for oid, o in self._owners.items() if o.role in privileged}

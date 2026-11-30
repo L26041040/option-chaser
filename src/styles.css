@@ -4953,3 +4953,111 @@ body {
     grid-column: 1 / -1;
   }
 }
+
+/* ---------- 機會頁「我的關注」（V3-02／#411） ---------- */
+
+.watch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.watch-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.watch-label {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.watch-add-row {
+  display: flex;
+  gap: 8px;
+}
+
+.watch-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.watch-suggest {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.watch-suggest li + li {
+  border-top: 1px solid var(--line);
+}
+
+.watch-suggest-item {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.watch-suggest-item:hover,
+.watch-suggest-item:focus-visible {
+  background: var(--card-hover);
+}
+
+.watch-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.watch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 48px;
+  padding: 6px 0;
+}
+
+.watch-row + .watch-row {
+  border-top: 1px solid var(--line);
+}
+
+.watch-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.watch-status {
+  font-size: 13px;
+  color: var(--ink-2);
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.watch-status-ok { color: var(--up-text); }
+.watch-status-pending { color: var(--warn-text); }
+.watch-status-error { color: var(--down); }

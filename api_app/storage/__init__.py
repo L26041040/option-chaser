@@ -633,6 +633,12 @@ class DataSourceSettings:
     # 契約見 `api_app/opportunity_settings.py`）。`None`＝從沒存過，讀取端
     # 一律回預設。跟兩列資料源存在同一份 JSON 裡，不需要 DDL。
     opportunity_search: dict | None = None
+    # V3-02（#411）：機會頁「我的關注」——與 `opportunity_search` 的自訂清單
+    # 是**兩個不同功能**，各自新增、移除，互不影響。每筆 `{"symbol",
+    # "added_at"}`（canonical 代號、UTC ISO 時間），依加入順序；`None`＝從沒
+    # 存過。存在同一份 JSON 裡：跨裝置合併、刪除帳號、封測清場等既有的
+    # `owner_settings` 生命週期自動涵蓋，不需要 DDL。契約見 `api_app/watchlist.py`。
+    opportunity_watch: list | None = None
 
 
 @dataclass(frozen=True)
@@ -1032,6 +1038,12 @@ class Storage(Protocol):
 
     def consensus_refresh_leases(self, *, now: float) -> dict[str, float]:
         """還沒逾時的處理中標記：symbol → 到期時間（epoch 秒）。"""
+
+    def opportunity_watch_symbols(self) -> dict[str, str]:
+        """**目前權限為 SU／SA** 的 owner 的「我的關注」聯集（V3-02／#411）：
+        symbol → 全站最早的 `added_at`（同一檔多人關注只算一次）。「目前權限」
+        與 `opportunity_custom_symbols()` 同一套判定；只回 ticker 與時間，不回
+        任何 owner 資訊。"""
 
     def opportunity_custom_symbols(self) -> list[str]:
         """**目前權限為 SU／SA** 的 owner 的 `opportunity_search.custom_symbols`
@@ -1773,7 +1785,8 @@ class OwnerSettingsBundle:
 def _settings_equivalent(a: DataSourceSettings, b: DataSourceSettings) -> bool:
     # updated_at 只是寫入時間，不是設定內容。
     return (a.market_data == b.market_data and a.historical_iv == b.historical_iv
-            and a.opportunity_search == b.opportunity_search)
+            and a.opportunity_search == b.opportunity_search
+            and a.opportunity_watch == b.opportunity_watch)
 
 
 def _credential_equivalent(a: ProviderCredential, b: ProviderCredential) -> bool:

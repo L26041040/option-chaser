@@ -865,6 +865,31 @@ def test_opportunity_custom_symbols_unions_only_privileged_owners(storage):
     assert storage.opportunity_custom_symbols() == ["BRK.B", "PLTR", "TSLA"]
 
 
+def _watch(storage, owner, items):
+    import dataclasses
+    storage.save_settings(dataclasses.replace(_settings(owner=owner),
+                                              opportunity_watch=items))
+
+
+def test_opportunity_watch_roundtrips_and_unions_privileged_owners(storage):
+    """V3-02（#411）：「我的關注」存在設定裡、讀回原樣；全站聯集只算目前權限為
+    SU／SA 的 owner，同一檔取最早的加入時間；與自訂清單互不影響。"""
+    _owner_with_role(storage, "su", owner_role="superuser")
+    _owner_with_role(storage, "sa-device", device_role="superadmin")
+    _owner_with_role(storage, "normal")
+    items = [{"symbol": "NVDA", "added_at": "2026-11-30T01:00:00Z"},
+             {"symbol": "NVO", "added_at": "2026-11-30T02:00:00Z"}]
+    _watch(storage, "su", items)
+    _watch(storage, "sa-device", [{"symbol": "NVDA", "added_at": "2026-11-29T01:00:00Z"}])
+    _watch(storage, "normal", [{"symbol": "NORM", "added_at": "2026-11-29T01:00:00Z"}])
+    assert storage.get_settings(owner="su").opportunity_watch == items
+    assert storage.opportunity_watch_symbols() == {
+        "NVDA": "2026-11-29T01:00:00Z", "NVO": "2026-11-30T02:00:00Z"}
+    assert storage.opportunity_custom_symbols() == []
+    storage.save_settings(_settings(owner="plain"))           # 沒存過：None
+    assert storage.get_settings(owner="plain").opportunity_watch is None
+
+
 # ---------- 配息資料快取（#123，per-symbol） ----------
 #
 # 與利率曲線快取同一套三態設計（成功／失敗皆留得住狀態），差異只在

@@ -48,6 +48,11 @@ function mockApi({
   const spy = vi.fn(async (url: string, _init?: RequestInit) => {
     const path = String(url);
     if (path.startsWith("/api/auth/status")) return res(200, { role });
+    // V3-02（#411）：「我的關注」區塊——本檔不測它（見 WatchlistPanel.test.tsx）。
+    if (path.startsWith("/api/opportunity/watchlist")) {
+      return res(200, { items: [], limit: 30,
+                        source: { configured: true, name: "x", is_fixture: false } });
+    }
     if (path.startsWith("/api/opportunity/consensus/status")) {
       const r = status[Math.min(s++, status.length - 1)];
       return res(r.status, r.body);
@@ -452,7 +457,9 @@ describe("資料狀態（LIVE-T5／#401）", () => {
     expect(await screen.findByRole("heading", { name: "分析師資料來源已關閉" })).toBeInTheDocument();
     expect(screen.getByText(/緊急關閉開關生效中/)).toBeInTheDocument();
     expect(screen.queryByText(/尚未設定/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    // V3-02（#411）：「我的關注」的加入／移除不打上游，緊急關閉時照常可用；
+    // 這裡要確認的是沒有任何更新、重試或搜尋按鈕。
+    expect(screen.queryByRole("button", { name: /更新|重試|搜尋/ })).not.toBeInTheDocument();
     expect(callsTo(spy, "/api/opportunity/consensus/status")).toEqual([]);
   });
 });

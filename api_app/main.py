@@ -23,10 +23,10 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Literal, Sequence
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from option_chaser import __version__, ivpipeline, service, store
 from option_chaser.consensus import TARGET_MONTH_RULES, ConsensusRules
@@ -41,6 +41,7 @@ from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
 from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
+from . import watchlist
 from . import opportunity_search, search_universe
 from .analyst_source import AnalystSource
 from . import (anonymous_lifecycle, chain_backoff, diagnostics, metrics,
@@ -362,6 +363,13 @@ class ConsensusUpdateRequest(BaseModel):
     symbols: list[str] | None = Field(
         default=None, min_length=1,
         max_length=consensus_cache.DEFAULT_REFRESH_SYMBOL_CAP)
+
+
+class WatchlistAddRequest(BaseModel):
+    """`POST /api/opportunity/watchlist`（V3-02／#411）。代號格式在
+    `watchlist.normalize()` 檢查，錯了回 400 並說明（不是 422）。"""
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=1, max_length=20)
 
 
 class CreateScenarioRequest(BaseModel):
@@ -4030,6 +4038,113 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             refresh_symbols=(_consensus_update_universe()
                              if analyst_source is not None else None))
 
+    # ---------- 我的關注（V3-02／#411） ----------
+
+    def _watchlist_view(owner: str) -> dict:
+        """這位使用者的關注清單：每檔附公司名（S&P 500 才有）、是否在 S&P
+        500、是否在每日更新範圍裡，以及共識快取裡的資料（只讀快取、不打上游；
+        `gate` 依他自己的門檻算，但**不影響**是否列出——關注不受門檻限制）。"""
+        stored = _db().get_settings(owner=owner)
+        entries = list((stored.opportunity_watch if stored else None) or ())
+        symbols = watchlist.symbols(entries)
+        opportunity = opportunity_settings.effective(
+            stored.opportunity_search if stored else None)
+        consensus = ({i["symbol"]: i for i in consensus_cache.watch_items(
+            _db(), analyst_source, symbols, opportunity, ny_today(),
+            target_month_rule=_effective_target_month_rule)}
+            if analyst_source is not None else {})
+        in_scope = (set(_consensus_update_universe())
+                    if analyst_source is not None else set())
+        return {
+            "items": [{"symbol": e["symbol"], "added_at": e.get("added_at"),
+                       "name": watchlist.NAMES.get(e["symbol"]),
+                       "in_sp500": e["symbol"] in watchlist.NAMES,
+                       "in_refresh_scope": e["symbol"] in in_scope,
+                       "consensus": consensus.get(e["symbol"])}
+                      for e in entries],
+            "limit": watchlist.PER_OWNER_CAP,
+            "source": ({"configured": True, "name": analyst_source.name,
+                        "is_fixture": bool(analyst_source.is_fixture)}
+                       if analyst_source is not None else
+                       {"configured": False, "name": None, "is_fixture": False}),
+        }
+
+    def _watch_error(e: watchlist.WatchlistError, status: int) -> HTTPException:
+        return HTTPException(status_code=status,
+                             detail={"code": e.code, "message": e.message})
+
+    @app.get("/api/opportunity/watchlist")
+    def opportunity_watchlist() -> dict:
+        _require_opportunity_role()
+        return _watchlist_view(identity_resolver())
+
+    @app.get("/api/opportunity/watchlist/suggest")
+    def opportunity_watchlist_suggest(q: str = "") -> dict:
+        """輸入時的建議（只比對 S&P 500 名單，不打上游）。其他美股直接用代號
+        加入，由前端提示。"""
+        _require_opportunity_role()
+        return {"items": watchlist.suggest(q[:40])}
+
+    @app.post("/api/opportunity/watchlist", status_code=201)
+    def opportunity_watchlist_add(body: WatchlistAddRequest, response: Response) -> dict:
+        """加入「我的關注」。格式不對 400；超過每人上限或全站更新範圍上限
+        409（不讓關注把成分股擠出每日更新範圍，也不突破上游保護）。已在清單裡
+        200（冪等）。加入後這檔就在每日更新範圍裡：從沒抓過的股票在公平輪替
+        中排最前面，下一次更新優先處理。"""
+        _require_opportunity_role()
+        try:
+            symbol = watchlist.normalize(body.symbol)
+        except watchlist.WatchlistError as e:
+            raise _watch_error(e, 400) from None
+        owner = _persistent_owner()
+        full = consensus_cache.full_refresh_universe(_db())
+        if (symbol not in full
+                and len(full) >= _effective_consensus_refresh_symbol_cap):
+            raise HTTPException(status_code=409, detail={
+                "code": "global_cap",
+                "message": (f"全站每日更新範圍已滿（{_effective_consensus_refresh_symbol_cap} 檔），"
+                            "暫時無法加入新的股票")})
+        added = {"value": False}
+
+        def merged(stored: DataSourceSettings | None) -> DataSourceSettings:
+            items, added["value"] = watchlist.add(
+                stored.opportunity_watch if stored else None, symbol, now_utc_iso())
+            base = stored or DataSourceSettings(
+                market_data=UsageSetting(mode="default", provider=None),
+                historical_iv=UsageSetting(mode="default", provider=None),
+                updated_at=now_utc_iso(), owner_id=owner)
+            return dataclasses.replace(base, opportunity_watch=items,
+                                       updated_at=now_utc_iso(), owner_id=owner)
+
+        try:
+            _db().update_settings(owner, merged)
+        except watchlist.WatchlistError as e:
+            raise _watch_error(e, 409) from None
+        if not added["value"]:
+            response.status_code = 200
+        return _watchlist_view(owner)
+
+    @app.delete("/api/opportunity/watchlist/{symbol}")
+    def opportunity_watchlist_remove(symbol: str) -> dict:
+        """移出「我的關注」（冪等）。已存的共識與選擇權資料不刪；一檔股票從
+        所有人的關注移除、又不在 S&P 500 或自訂清單時，就退出每日更新範圍。"""
+        _require_opportunity_role()
+        try:
+            canonical = watchlist.normalize(symbol)
+        except watchlist.WatchlistError as e:
+            raise _watch_error(e, 400) from None
+        owner = _persistent_owner()
+        current = _db().get_settings(owner=owner)
+        if current is not None and canonical in watchlist.symbols(current.opportunity_watch):
+            def merged(stored: DataSourceSettings | None) -> DataSourceSettings:
+                items, _ = watchlist.remove(stored.opportunity_watch if stored else None,
+                                            canonical)
+                return dataclasses.replace(stored, opportunity_watch=items,
+                                           updated_at=now_utc_iso(), owner_id=owner)
+
+            _db().update_settings(owner, merged)
+        return _watchlist_view(owner)
+
     # ---------- 機會搜尋：更新分析師資料（LIVE-T3／#398） ----------
 
     @app.post("/api/opportunity/consensus/update")
@@ -4330,7 +4445,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 historical_iv=UsageSetting(mode=req.historical_iv.mode,
                                            provider=req.historical_iv.provider),
                 updated_at=now_utc_iso(), owner_id=owner,
-                opportunity_search=opportunity)
+                opportunity_search=opportunity,
+                # V3-02（#411）：「我的關注」只由自己的端點改，這裡原樣保留。
+                opportunity_watch=stored.opportunity_watch if stored else None)
 
         # 部分更新的「讀 → 合併 → 寫」必須原子：兩個分頁同時各存一道門檻，
         # 兩個都要留下（`Storage.update_settings()` 鎖住這個 owner 的設定）。

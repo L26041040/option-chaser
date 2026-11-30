@@ -44,6 +44,10 @@ async function routeBase(page: Page, role: "normal" | "superuser" | "superadmin"
   // LIVE-T3（#398）分析師資料區塊的狀態（更新流程另有專門的測試）。
   await page.route("**/api/opportunity/consensus/status", (route) =>
     route.fulfill({ json: refreshStatus }));
+  // V3-02（#411）「我的關注」（加入／移除流程另有專門的測試）。
+  await page.route("**/api/opportunity/watchlist", (route) =>
+    route.fulfill({ json: { items: [], limit: 30,
+                            source: { configured: true, name: "x", is_fixture: false } } }));
 }
 
 /** 首次搜尋回 AAA（三個家族各一列）並把 EEE 留在 `remaining`；續跑回 EEE 的抓鏈失敗。 */
@@ -265,7 +269,9 @@ test("緊急關閉：說明分析師資料來源已關閉，沒有任何按鈕�
   await expect(page.getByRole("heading", { name: "分析師資料來源已關閉" })).toBeVisible();
   await expect(page.getByText(/緊急關閉開關生效中/)).toBeVisible();
   await expect(page.getByText(/尚未設定/)).toHaveCount(0);
-  await expect(page.locator(".opp-page").getByRole("button")).toHaveCount(0);
+  // 「我的關注」的加入不打上游，緊急關閉時照常可用（V3-02／#411）。
+  await expect(page.locator(".opp-page").getByRole("button", { name: /更新|重試|搜尋/ }))
+    .toHaveCount(0);
   await expect(page.getByText("測試資料，非真實市場資料")).toHaveCount(0);
   await noHorizontalScroll(page);
   expect(searched).toBe(0);

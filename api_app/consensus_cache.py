@@ -154,7 +154,8 @@ def refresh_universe(storage: Storage, *,
                      cap: int = DEFAULT_REFRESH_SYMBOL_CAP) -> list[str]:
     """每日更新的母體 = 預設掃描範圍（S&P 500 成分股，V2-01／#404）∪
     **目前權限為 SU／SA** 的 owner 的自訂清單（#392；Normal 寫不進、也不會
-    被併入——`Storage.opportunity_custom_symbols()` 只回特權 owner 的清單）。
+    被併入——`Storage.opportunity_custom_symbols()` 只回特權 owner 的清單）
+    ∪ 他們的「我的關注」（V3-02／#411，`opportunity_watch_symbols()`）。
 
     總數不超過 `cap`（預設 600：整份成分股＋約兩份滿額的自訂清單，V2-02／
     #403；超出的照實列為 `out_of_scope`）。這裡的順序**只**決定超出上限時
@@ -163,11 +164,23 @@ def refresh_universe(storage: Storage, *,
     1. `REFRESH_PRIORITY`（原大型股樣本 50 檔，全是成分股）；
     2. 自訂清單，canonical 化後依代號排序——維持 #392 起「自訂清單一定在
        樣本之後、成分股其餘之前」的承諾，不會被 500 檔擠掉；
-    3. 其餘成分股，依清單順序。"""
+    3. 我的關注（V3-02／#411），依全站最早加入時間；
+    4. 其餘成分股，依清單順序。"""
+    return full_refresh_universe(storage)[:cap]
+
+
+def full_refresh_universe(storage: Storage) -> list[str]:
+    """`refresh_universe()` 截斷之前的完整母體（順序相同）。V3-02（#411）：
+    「我的關注」（SU／SA 的聯集，依全站最早加入時間）排在自訂清單之後、
+    其餘成分股之前——新增關注時先用它檢查全站總數有沒有超過上限，不讓
+    關注把成分股擠出更新範圍。"""
     custom = search_universe.canonical_symbols(storage.opportunity_custom_symbols())
+    watch = storage.opportunity_watch_symbols()
+    watched = sorted(watch, key=lambda sym: (watch[sym], sym))
     default = search_universe.resolve_universe(None).symbols
-    ordered = [*search_universe.REFRESH_PRIORITY, *sorted(custom), *default]
-    return list(dict.fromkeys(ordered))[:cap]
+    ordered = [*search_universe.REFRESH_PRIORITY, *sorted(custom),
+               *search_universe.canonical_symbols(watched), *default]
+    return list(dict.fromkeys(ordered))
 
 
 def out_of_scope(search_symbols: Sequence[str],
@@ -778,6 +791,16 @@ def _universe_items(storage: Storage, source: AnalystSource,
     共識清單與搜尋（`selected_items()`）共用同一份，入選集合不會分家。"""
     universe = search_universe.resolve_universe(opportunity)
     return _items(storage, source, universe.symbols, today,
+                  _pct_to_ratio(opportunity["percentile_max"]),
+                  _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule)
+
+
+def watch_items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
+                opportunity: dict, today: date, *,
+                target_month_rule: str = DEFAULT_TARGET_MONTH_RULE) -> list[dict]:
+    """「我的關注」（V3-02／#411）每一檔的清單項目，與共識清單同一個形狀；
+    `gate` 依這位使用者的門檻計算，但呼叫端**不**用它過濾——關注不受門檻限制。"""
+    return _items(storage, source, list(symbols), today,
                   _pct_to_ratio(opportunity["percentile_max"]),
                   _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule)
 

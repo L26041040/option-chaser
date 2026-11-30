@@ -46,6 +46,7 @@
  * - 搜尋失敗與「部分家族沒有結果」（`incomplete`）的訊息由後端組好（引擎
  *   自己對每個策略的原因、基準到期日），這裡照實顯示。
  */
+import WatchlistPanel from "./WatchlistPanel";
 import { useEffect, useRef, useState } from "react";
 
 import AnalystUpdatePanel from "./AnalystUpdatePanel";
@@ -323,6 +324,9 @@ export default function OpportunityPage({
   return (
     <div className="screen opp-page">
       {header}
+
+      {/* V3-02（#411）：「我的關注」永遠在最上面，與下方的推薦分開。 */}
+      <WatchlistPanel />
 
       {consensus.state === "loading" && <p className="caption">載入中……</p>}
       {consensus.state === "error" && (

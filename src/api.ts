@@ -2179,3 +2179,51 @@ export function getDiagnostics(limit = 50): Promise<DiagnosticEvent[]> {
 export function clearDiagnostics(): Promise<{ cleared: number }> {
   return request<{ cleared: number }>("/api/diagnostics", { method: "DELETE" });
 }
+
+// ---------- 機會頁「我的關注」（V3-02／#411） ----------
+
+/** 關注清單的一檔。`consensus` 是共識快取裡的資料（形狀同共識清單項目）；
+ *  分析師資料來源沒設定時是 `null`。關注不受共識門檻限制：`gate` 只是參考。 */
+export interface WatchlistItem {
+  symbol: string;
+  added_at: string | null;
+  /** S&P 500 成分股才有公司名稱。 */
+  name: string | null;
+  in_sp500: boolean;
+  /** 在每日更新範圍裡（加入後一定是；範圍已滿時加不進來）。 */
+  in_refresh_scope: boolean;
+  consensus: ConsensusItem | null;
+}
+
+export interface WatchlistResponse {
+  items: WatchlistItem[];
+  limit: number;
+  source: { configured: boolean; name: string | null; is_fixture: boolean };
+}
+
+export interface WatchSuggestion {
+  symbol: string;
+  name: string;
+  in_sp500: boolean;
+}
+
+export function getWatchlist(signal?: AbortSignal): Promise<WatchlistResponse> {
+  return request<WatchlistResponse>("/api/opportunity/watchlist", { signal });
+}
+
+/** 格式不對、超過每人上限或全站更新範圍已滿時丟 `ApiError`（訊息可直接顯示）。 */
+export function addToWatchlist(symbol: string): Promise<WatchlistResponse> {
+  return request<WatchlistResponse>("/api/opportunity/watchlist", POST_JSON({ symbol }));
+}
+
+export function removeFromWatchlist(symbol: string): Promise<WatchlistResponse> {
+  return request<WatchlistResponse>(
+    `/api/opportunity/watchlist/${encodeURIComponent(symbol)}`, { method: "DELETE" });
+}
+
+export function suggestWatchSymbols(
+  q: string, signal?: AbortSignal,
+): Promise<{ items: WatchSuggestion[] }> {
+  return request<{ items: WatchSuggestion[] }>(
+    `/api/opportunity/watchlist/suggest?q=${encodeURIComponent(q)}`, { signal });
+}

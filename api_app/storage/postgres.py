@@ -630,6 +630,9 @@ def _settings_blob(settings: DataSourceSettings) -> dict:
     # OS-02（#391）：選填鍵——沒存過就不寫這個鍵，舊資料的 JSON 形狀不變。
     if settings.opportunity_search is not None:
         blob["opportunity_search"] = settings.opportunity_search
+    # V3-02（#411）：同一種選填鍵。
+    if settings.opportunity_watch is not None:
+        blob["opportunity_watch"] = settings.opportunity_watch
     return blob
 
 
@@ -639,7 +642,8 @@ def _settings_from_row(row, owner_id: str | None) -> DataSourceSettings:
         market_data=_usage_from_dict(blob.get("market_data")),
         historical_iv=_usage_from_dict(blob.get("historical_iv")),
         updated_at=row[1], owner_id=owner_id,
-        opportunity_search=blob.get("opportunity_search"))
+        opportunity_search=blob.get("opportunity_search"),
+        opportunity_watch=blob.get("opportunity_watch"))
 
 
 def _row_to_scenario(row) -> Scenario:
@@ -1309,6 +1313,28 @@ class PostgresStorage:
             rows = conn.execute("SELECT symbol, expires_at FROM consensus_refresh_leases "
                                 "WHERE expires_at > %s", (now,)).fetchall()
         return {r[0]: r[1] for r in rows}
+
+    # 「目前權限為 SU／SA」的 owner（`opportunity_custom_symbols()` 與
+    # `opportunity_watch_symbols()` 共用同一套判定）。
+    _PRIVILEGED_OWNER_SQL = (
+        "(EXISTS (SELECT 1 FROM owners o WHERE o.owner_id = s.owner_id "
+        "AND o.role IN ('superuser', 'superadmin')) OR "
+        "EXISTS (SELECT 1 FROM browser_identities b "
+        "JOIN owners o2 ON o2.owner_id = b.owner_id "
+        "WHERE b.owner_id = s.owner_id "
+        "AND b.role IN ('superuser', 'superadmin')))")
+
+    def opportunity_watch_symbols(self) -> dict[str, str]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT w->>'symbol', min(w->>'added_at') "
+                "FROM owner_settings s, "
+                "jsonb_array_elements(CASE WHEN jsonb_typeof("
+                "settings->'opportunity_watch') = 'array' "
+                "THEN settings->'opportunity_watch' ELSE '[]'::jsonb END) w "
+                f"WHERE {self._PRIVILEGED_OWNER_SQL} "
+                "GROUP BY 1").fetchall()
+        return {r[0]: r[1] for r in rows if r[0]}
 
     def opportunity_custom_symbols(self) -> list[str]:
         with self._connect() as conn:

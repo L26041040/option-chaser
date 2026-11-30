@@ -57,6 +57,11 @@ function mockApi({
   const spy = vi.fn(async (url: string, _init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith("/api/auth/status")) return res(200, { role });
+    // V3-02（#411）：「我的關注」區塊——本檔不測它（見 WatchlistPanel.test.tsx）。
+    if (u.startsWith("/api/opportunity/watchlist")) {
+      return res(200, { items: [], limit: 30,
+                        source: { configured: true, name: "x", is_fixture: false } });
+    }
     if (u.startsWith("/api/opportunity/consensus-detail/")) {
       const symbol = decodeURIComponent(u.split("/").pop() ?? "");
       return res(200, { ...detailSample, symbol,
