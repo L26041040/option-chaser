@@ -15,7 +15,7 @@ Vercel 會自動：
 
 - `npm install` → `npm run build` → 靜態檔輸出到 `dist/`
 - 依 `pyproject.toml` 安裝 Python 依賴，把 `api/index.py` 部署成
-  serverless function（`vercel.json` 設 `maxDuration: 60`，一次分析的
+  serverless function（`vercel.json` 設 Fluid Compute 與 `maxDuration: 300`，V3-01／#410；一次分析的
   抓鏈＋計算要在這個時限內完成）
 
 之後每次 push 到 master 就自動重新部署。
@@ -75,11 +75,15 @@ Marketplace 的 Neon 免費層，全程在 Vercel 後台點：
 2. 在 Vercel 後台 **Redeploy**
 3. `GET /api/scenarios` ——那筆還在＝驗證通過
 
-## 啟用排程：設定 `CRON_SECRET`（V2-02／#403，Owner 操作一次，**必要**）
+## 啟用排程：設定 `CRON_SECRET`（V2-02／#403，V3-01／#410，**必要**）
 
-**現況**：Production 沒有 `CRON_SECRET`，所以 `vercel.json` 裡所有 cron（分析師資料
-每日續跑 32 個時段、利率預熱、匿名清理、每日摘要）每次觸發都被 `_cron_authorized()`
-回 **401**，什麼都沒做。程式刻意 fail-closed：沒有 secret 就一律拒絕，也**不**接受
+**現況（2026-11-30 台灣）**：Agent 經 Owner 授權，用 Vercel 工具在 Production 建立了
+`CRON_SECRET`（sensitive 類型，只給 Production；值沒有寫進任何檔案、Issue 或回報）。
+環境變數在部署時綁定，所以**下一次 Production 部署之後**才生效；在那之前，`vercel.json`
+裡所有 cron（分析師資料每日續跑、利率預熱、匿名清理、每日摘要）仍被
+`_cron_authorized()` 回 **401**，什麼都沒做。
+
+下面是手動設定或輪替的步驟（Agent 權限不足或要換值時用）。程式刻意 fail-closed：沒有 secret 就一律拒絕，也**不**接受
 `x-vercel-cron`、User-Agent 之類可以偽造的 header。分析師資料的「資料狀態 → 排程」與每日
 摘要會照實顯示「排程尚未執行」，直到下面的步驟做完、cron 真的授權成功跑過一次。
 

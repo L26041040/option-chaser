@@ -466,7 +466,7 @@ def test_failure_without_any_previous_snapshot_is_source_error():
 def test_cron_cursor_resumes_where_the_budget_ran_out():
     """預算 0：每次只處理一檔；剩下的依序由下一次呼叫接續，不重複、不遺漏。"""
     source = CountingSource(FixtureAnalystSource(FIXTURE))
-    client, _ = _fixture_client(source=source, refresh_run_budget=timedelta(0))
+    client, _ = _fixture_client(source=source, cron_run_budget=timedelta(0))
     total = len(set(FIXTURE_SYMBOLS) | set(_sample_symbols()))
 
     first = _run_cron(client)
@@ -482,10 +482,23 @@ def test_cron_cursor_resumes_where_the_budget_ran_out():
     assert len(source.calls) == len(set(source.calls)) == total
 
 
+def test_cron_uses_its_own_long_budget_and_su_keeps_the_short_one():
+    """V3-01（#410）：排程用 `cron_run_budget`；SU「繼續更新」維持
+    `refresh_run_budget`。把排程預算設成 0、SU 預算放寬：排程一次只做一檔，
+    SU 同一批照常做完（受每批檔數限制）。"""
+    source = CountingSource(FixtureAnalystSource(FIXTURE))
+    client, _ = _fixture_client(source=source, cron_run_budget=timedelta(0),
+                                refresh_run_budget=timedelta(seconds=600))
+    assert _run_cron(client)["processed"] == 1
+    r = client.post("/api/opportunity/consensus/update", json={})
+    assert r.status_code == 200, r.text
+    assert r.json()["processed"] > 1
+
+
 def test_cron_cursor_prefers_symbols_least_recently_attempted(monkeypatch):
     """跑不完的尾巴隔天先跑——不會每天都從頭開始、尾巴永遠輪不到。"""
     source = CountingSource(FixtureAnalystSource(FIXTURE))
-    client, _ = _fixture_client(source=source, refresh_run_budget=timedelta(0))
+    client, _ = _fixture_client(source=source, cron_run_budget=timedelta(0))
     first = _run_cron(client)
     monkeypatch.setattr(main_module, "ny_today", lambda: date(2026, 9, 29))
     next_day = _run_cron(client)
@@ -526,7 +539,7 @@ def test_status_says_the_schedule_is_unknown_when_metrics_are_disabled(monkeypat
 
 
 def test_each_authorized_cron_run_is_recorded_with_the_symbols_it_processed():
-    client, _ = _fixture_client(refresh_run_budget=timedelta(0))
+    client, _ = _fixture_client(cron_run_budget=timedelta(0))
     _run_cron(client)
     _run_cron(client)
     cron = _status(client)["cron"]
@@ -617,16 +630,20 @@ def _crons():
     return json.loads(Path("vercel.json").read_text())["crons"]
 
 
-# 實測（V2-02／#403，docs/spec/options-scanner/daily-rotation.md）：一次 cron 受
-# 45 秒預算約束，真實 Yahoo 503 檔分 19 次跑完，每次平均 27.2 檔、最少 23 檔
-# （每檔約 1.7 秒，含 1 秒間隔）；這裡用觀測到的最少值。
-SYMBOLS_PER_RUN = 23
+# 實測（V3-01／#410，docs/spec/options-scanner/daily-rotation.md）：一次 cron
+# 受 `CRON_RUN_BUDGET`（240 秒）約束。V2-02 在 45 秒預算下觀測到每次最少 23 檔
+# （每檔約 1.7 秒，含 1 秒間隔），按預算等比例換算再取整：這裡用保守下限。
+SYMBOLS_PER_RUN = 120
+# 容錯：同一天漏掉這麼多個時段（Hobby 不重試失敗的觸發），剩下的時段仍要
+# 跑得完整個每日更新範圍加重試緩衝。
+MISSED_SLOTS_TOLERATED = 2
 
 
 def test_consensus_refresh_slots_cover_the_whole_update_universe_each_trading_day():
     """Hobby：每個 cron 條目一天最多一次、觸發時間在該小時內浮動，上限 100 個。
-    同一路徑排多個錯開的每日條目，即使每次都只跑出觀測到的最少檔數，每天的
-    容量也要涵蓋整個每日更新範圍（上限 600）再多 20% 給失敗重試。"""
+    同一路徑排多個錯開的每日條目。即使每次都只跑出保守下限的檔數、而且漏掉
+    `MISSED_SLOTS_TOLERATED` 個時段，每天的容量也要涵蓋整個每日更新範圍
+    （上限 600：S&P 500＋自訂清單＋我的關注）再多 20% 給失敗重試。"""
     from api_app.consensus_cache import DEFAULT_REFRESH_SYMBOL_CAP
     entries = _crons()
     slots = []
@@ -638,19 +655,22 @@ def test_consensus_refresh_slots_cover_the_whole_update_universe_each_trading_da
         assert dow == "1-5"                     # 只排交易日（週一到週五）
         slots.append((int(hour), int(minute)))
     assert len(slots) == len(set(slots))        # 同一路徑、不同 schedule
-    assert len(slots) * SYMBOLS_PER_RUN >= 1.2 * DEFAULT_REFRESH_SYMBOL_CAP
+    assert ((len(slots) - MISSED_SLOTS_TOLERATED) * SYMBOLS_PER_RUN
+            >= 1.2 * DEFAULT_REFRESH_SYMBOL_CAP)
     assert len(entries) <= 100
 
 
 def test_consensus_refresh_slots_stay_on_the_same_new_york_trading_day_and_off_peak():
     """UTC 05–23 點在美東永遠是同一個週一到週五（EST／EDT 都是）：每個時段都算
-    同一個交易日、共用同一份每日上限。避開 13:00–16:00 UTC 的尖峰；每小時最多
-    兩個（小時內浮動也不會擠成一團，就算重疊，處理中標記也不會重複抓）。"""
+    同一個交易日、共用同一份每日上限。避開 13:00–16:00 UTC 的尖峰。V3-01
+    （#410）：一次最長約 5 分鐘，時段彼此至少隔 2 小時——Hobby 在該小時內任
+    一時刻觸發，相鄰兩小時也可能撞在一起；就算撞上，全站執行鎖也只讓一個跑。"""
     hours = [int(c["schedule"].split()[1]) for c in _crons()
              if c["path"] == "/api/cron/consensus-refresh"]
     assert all(5 <= h <= 23 for h in hours)
     assert not any(13 <= h < 16 for h in hours)
-    assert max(hours.count(h) for h in set(hours)) <= 2
+    hours.sort()
+    assert all(b - a >= 2 for a, b in zip(hours, hours[1:]))
 
 
 def test_most_of_the_daily_pass_runs_before_the_digest():
@@ -662,6 +682,23 @@ def test_most_of_the_daily_pass_runs_before_the_digest():
     before = [c for c in entries if c["path"] == "/api/cron/consensus-refresh"
               and int(c["schedule"].split()[1]) < digest_hour]
     assert len(before) * SYMBOLS_PER_RUN >= 0.7 * len(sp500_constituents.CONSTITUENTS)
+
+
+def test_vercel_runs_fluid_compute_with_the_function_limit_the_code_assumes():
+    """V3-01（#410）：300 秒只在 Fluid Compute 下成立（Hobby 非 Fluid 上限 60
+    秒），所以 `vercel.json` 明寫 `fluid`；函式上限與程式裡的常數一致，排程
+    的預算加上最後一檔的抓取與寫回，還在函式上限之內。"""
+    import json
+    from pathlib import Path
+
+    from api_app import main
+    config = json.loads(Path("vercel.json").read_text())
+    assert config["fluid"] is True
+    assert (config["functions"]["api/index.py"]["maxDuration"]
+            == main.FUNCTION_MAX_DURATION_SECONDS == 300)
+    assert main.CRON_RUN_BUDGET.total_seconds() + 30 <= main.FUNCTION_MAX_DURATION_SECONDS
+    # 使用者等待回應的路徑維持原本的短預算，不因排程變長而多等。
+    assert main.REFRESH_RUN_BUDGET.total_seconds() == 45
 
 
 def test_the_other_crons_are_kept():

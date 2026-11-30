@@ -192,7 +192,7 @@ class RefreshPolicy:
     # 900＝每日更新範圍上限 600 × 1.5——一整輪（最多 600 檔）之外還留給失敗
     # 重試約 300 次；實測見 docs/spec/options-scanner/daily-rotation.md。
     daily_upstream_cap: int = 900
-    lease_seconds: int = 120                 # 處理中標記逾時（> 函式 maxDuration 60）
+    lease_seconds: int = 330                 # 處理中標記逾時（> 函式上限 300，V3-01／#410）
     call_spacing_seconds: float = 1.0        # 同一次呼叫裡兩次上游呼叫的間隔
     batch_size: int = 10                     # SU 端點每次呼叫最多處理幾檔
 
@@ -241,12 +241,12 @@ _PAUSE_HOLDER = "source-pause"
 # 全站同時只跑一個更新（cron 與 SU「繼續更新」／「重試」共用）：同一張處理中
 # 標記表裡的另一個保留鍵。Hobby 方案的 cron 在指定那一小時內任一時刻觸發，
 # 相鄰時段可能重疊；沒有這把鎖，兩次執行會同時打上游、讓請求速率加倍。
-# 鎖的期限＝一次執行的時間預算＋`RUN_LOCK_MARGIN_SECONDS`（呼叫端傳入
-# `run_lock_seconds`）：大於函式 maxDuration（60 秒），正常執行中不會過期；
-# 函式被砍、沒釋放時，最晚過了期限就自動失效。
+# 鎖的期限＝函式上限＋`RUN_LOCK_MARGIN_SECONDS`（呼叫端傳入
+# `run_lock_seconds`；V3-01／#410 起以函式上限 300 秒為準）：正常執行中不會
+# 過期；函式被砍、沒釋放時，最晚過了期限就自動失效。
 RUN_LOCK_KEY = "!refresh_run"
 RUN_LOCK_MARGIN_SECONDS = 30
-DEFAULT_RUN_LOCK_SECONDS = 75
+DEFAULT_RUN_LOCK_SECONDS = 330
 RUN_ACTIVE_STAGE = "consensus_run_active"
 RUN_ACTIVE_MESSAGE = ("另一個分析師資料更新（排程或其他 SU）正在執行，這次沒有更新；"
                       "請稍後再按「繼續更新」")

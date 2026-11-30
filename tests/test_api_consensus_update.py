@@ -442,8 +442,8 @@ def test_su_continuation_respects_the_run_lock_and_says_why():
     assert source.calls == []
 
 
-def test_run_lock_lasts_slightly_longer_than_the_run_budget_and_is_released():
-    """鎖的期限＝一次執行的時間預算＋餘裕（大於函式 maxDuration 60 秒）：正常
+def test_run_lock_outlives_the_function_limit_and_is_released():
+    """鎖的期限＝函式上限＋餘裕（V3-01／#410；不論這次的預算多短）：正常
     執行中不會過期；函式被砍時最晚在這個期限後自動失效。做完就釋放。"""
     from datetime import timedelta
 
@@ -459,8 +459,9 @@ def test_run_lock_lasts_slightly_longer_than_the_run_budget_and_is_released():
     client, storage = _client(source, clock=clock, refresh_run_budget=timedelta(seconds=45))
     holder["storage"] = storage
     _update(client, ["AAPL"])
-    assert seen == [T0 + 45 + consensus_cache.RUN_LOCK_MARGIN_SECONDS]
-    assert 45 + consensus_cache.RUN_LOCK_MARGIN_SECONDS > 60
+    from api_app.main import FUNCTION_MAX_DURATION_SECONDS
+    assert seen == [T0 + FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS]
+    assert FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS > 300
     assert consensus_cache.RUN_LOCK_KEY not in storage.consensus_refresh_leases(now=T0)
 
 
@@ -486,7 +487,7 @@ def test_policy_defaults_are_reported():
     assert _status(client)["policy"] == {
         "max_retries": 3, "retry_cooldown_seconds": 900,
         "rate_limit_cooldown_seconds": 1800, "daily_upstream_cap": 900,
-        "lease_seconds": 120, "call_spacing_seconds": 1.0, "batch_size": 10}
+        "lease_seconds": 330, "call_spacing_seconds": 1.0, "batch_size": 10}
 
 
 def test_policy_overrides_change_behaviour():
@@ -517,7 +518,7 @@ def test_policy_comes_from_environment_when_not_injected(monkeypatch):
     assert _status(client)["policy"] == {
         "max_retries": 1, "retry_cooldown_seconds": 60,
         "rate_limit_cooldown_seconds": 120, "daily_upstream_cap": 70,
-        "lease_seconds": 120, "call_spacing_seconds": 0.0, "batch_size": 10}
+        "lease_seconds": 330, "call_spacing_seconds": 0.0, "batch_size": 10}
 
 
 def test_calls_are_spaced_by_the_configured_interval():

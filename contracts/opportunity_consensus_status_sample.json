@@ -6,7 +6,7 @@
     "retry_cooldown_seconds": 900,
     "rate_limit_cooldown_seconds": 1800,
     "daily_upstream_cap": 900,
-    "lease_seconds": 120,
+    "lease_seconds": 330,
     "call_spacing_seconds": 1.0,
     "batch_size": 25
   },

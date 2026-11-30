@@ -218,6 +218,19 @@ def _the_protected_owner_id(candidates: list[Owner]) -> str | None:
 # 假裝時間流逝。
 REFRESH_RUN_BUDGET = timedelta(seconds=45)
 
+# V3-01（#410）：Vercel 函式上限（`vercel.json` 的 `maxDuration`，Fluid
+# Compute 下 Hobby 最多 300 秒）。全站單一執行鎖的期限以它為準（加
+# `consensus_cache.RUN_LOCK_MARGIN_SECONDS`），不論哪條路徑持鎖：函式被砍
+# 之前鎖不會先過期，被砍之後最晚過了期限自動失效。`vercel.json` 改了這裡要
+# 跟著改（測試比對兩者）。
+FUNCTION_MAX_DURATION_SECONDS = 300
+
+# V3-01（#410）：分析師資料**排程**每次的時間預算。只給 cron 用——使用者
+# 等待回應的路徑（劇本 Refresh Run、SU「繼續更新」、機會搜尋）維持
+# `REFRESH_RUN_BUDGET`，不會因此讓人多等。240 秒＋最後一檔的抓取與寫回，
+# 仍在 `FUNCTION_MAX_DURATION_SECONDS` 之內。
+CRON_RUN_BUDGET = timedelta(seconds=240)
+
 # 2026-08-26 真機驗收反饋：恢復「逐張 Scenario 完成、逐張立即可用」的
 # 產品語意（P1-b／PC-05 之前的舊行為），但不退回 N 個獨立 serverless
 # invocation——做法是把「一次 HTTP 回應最多處理幾個 symbol 分組」單獨
@@ -855,6 +868,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                rate_curve_rows: RateCurveRowsFetch =
                    treasury_data.fetch_curve_range,
                refresh_run_budget: timedelta = REFRESH_RUN_BUDGET,
+               cron_run_budget: timedelta = CRON_RUN_BUDGET,
                refresh_run_group_limit: int = REFRESH_RUN_GROUP_LIMIT,
                analysis_deadline_seconds: float | None = ANALYSIS_DEADLINE_SECONDS,
                cboe_fetch: FetchChain | None = None,
@@ -2085,15 +2099,16 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     @app.get("/api/cron/consensus-refresh")
     def cron_consensus_refresh(request: Request) -> dict:
-        """平日每天 32 個時段各觸發一次（`vercel.json` crons 的 32 個條目，
-        V2-02／#403；Hobby 方案的 cron 在指定的那一小時內任一時刻觸發，相鄰
-        時段可能重疊）。來源未設定時什麼都不做。
+        """平日每天數個時段各觸發一次（`vercel.json` crons，時段數由實測容量
+        決定，見 docs/spec/options-scanner/daily-rotation.md；V3-01／#410
+        起每次預算 `cron_run_budget`）。Hobby 方案的 cron 在指定的那一小時內
+        任一時刻觸發。來源未設定時什麼都不做。
 
         母體 = S&P 500 成分股 ∪ SU／SA 的自訂清單（總數有上限，#404）；與 SU 的「更新分析師
         資料」同一套核心（`_refresh_consensus()`）：成功的同一交易日不再抓、
         失敗的依重試規則、每日上游上限、處理中標記，以及全站同時只跑一個
         更新（重疊的那次立刻回 `stopped_reason: "another_run_active"`，不打
-        上游）。一次呼叫受 `refresh_run_budget` 約束，跑不完的由下一次觸發
+        上游）。一次呼叫受 `cron_run_budget` 約束，跑不完的由下一次觸發
         接續：進度游標是每檔的嘗試紀錄，依公平輪替 `rotation_key()`（從沒
         嘗試過 → 最久沒嘗試 → 資料最舊）挑下一批，見
         `api_app/consensus_cache.py`。授權失敗先驗證再動作，比照其他 cron。"""
@@ -2102,7 +2117,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if analyst_source is None:
             result = {"skipped": "source_not_configured"}
         else:
-            result = _refresh_consensus(_consensus_update_universe(), batch_limit=None)
+            result = _refresh_consensus(_consensus_update_universe(), batch_limit=None,
+                                        budget=cron_run_budget)
         # V2-02（#403）：授權成功的每一次執行都留紀錄——狀態與每日摘要據此
         # 照實回答「排程有沒有在跑」（被 401 的呼叫走不到這裡，不留紀錄）。
         _record_metric(consensus_cache.CRON_RUN_METRIC, ny_today(), count=1,
@@ -2113,17 +2129,20 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return consensus_cache.refresh_universe(
             _db(), cap=_effective_consensus_refresh_symbol_cap)
 
-    def _refresh_consensus(symbols: list[str], *, batch_limit: int | None) -> dict:
-        """cron 與 SU 端點共用的唯一入口（LIVE-T3／#398）。"""
-        deadline = time.monotonic() + refresh_run_budget.total_seconds()
+    def _refresh_consensus(symbols: list[str], *, batch_limit: int | None,
+                           budget: timedelta) -> dict:
+        """cron 與 SU 端點共用的唯一入口（LIVE-T3／#398）。`budget`：cron 用
+        `cron_run_budget`（V3-01／#410），SU 用 `refresh_run_budget`。"""
+        deadline = time.monotonic() + budget.total_seconds()
         return consensus_cache.refresh_symbols(
             _db(), analyst_source, symbols, ny_today(),
             budget_exhausted=lambda: time.monotonic() >= deadline,
             rules=_effective_consensus_rules,
             policy=_effective_consensus_refresh_policy,
             clock=_clock, sleep=_consensus_refresh_sleep, batch_limit=batch_limit,
-            # 全站單一執行鎖的期限：時間預算＋餘裕（> 函式 maxDuration 60 秒）。
-            run_lock_seconds=(refresh_run_budget.total_seconds()
+            # 全站單一執行鎖的期限：函式上限＋餘裕（V3-01／#410）——不論
+            # 這次的預算多短，函式被砍之前鎖都不會先過期。
+            run_lock_seconds=(FUNCTION_MAX_DURATION_SECONDS
                               + consensus_cache.RUN_LOCK_MARGIN_SECONDS))
 
     # ---------- 匿名擁有者生命週期清理（PB-08／#300） ----------
@@ -4044,7 +4063,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     status_code=400,
                     detail=f"這些代號不在分析師資料的更新範圍：{'、'.join(outside)}")
         result = _refresh_consensus(
-            symbols, batch_limit=_effective_consensus_refresh_policy.batch_size)
+            symbols, batch_limit=_effective_consensus_refresh_policy.batch_size,
+            budget=refresh_run_budget)
         if body.symbols is not None and not result["processed_symbols"]:
             if result["stopped_reason"] == "another_run_active":
                 raise HTTPException(status_code=409, detail={
