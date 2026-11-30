@@ -78,6 +78,9 @@ METRIC_CATALOGUE = (
     # 「排程到底有沒有在跑」只看這個桶，不從 vercel.json 有設定去推論（比照
     # `abandoned_owner_cleanup_count` 的「桶不存在＝排程沒跑到」）。
     "consensus_cron_run_count",
+    # V3-03（#412）：選擇權背景分析完成的檔數（`count`）與它們的行程 CPU 秒數合計
+    # （`amount`）——成本紀錄；函式經過時間另見每檔紀錄。
+    "opportunity_analysis_count",
 )
 
 # `table_size` 是 query-time gauge，不經過 `record()`／`operational_

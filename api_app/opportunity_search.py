@@ -114,6 +114,42 @@ def rows_for_symbol(view: dict, *, item: dict, scenario: dict) -> list[dict]:
     return rows
 
 
+def candidate_row(view: dict, rep: dict, *, item: dict, scenario: dict,
+                  family: str) -> dict:
+    """一個候選的結果列（與 `rows_for_symbol()` 同一個形狀）。"""
+    candidate = (view.get("candidate_pool") or {})[rep["candidate_key"]]
+    return {
+        "symbol": scenario["symbol"],
+        "family": family,
+        "subtype": rep["strategy"],
+        "candidate_key": rep["candidate_key"],
+        "legs": rep["legs"],
+        "expiry": rep["expiry"],
+        "target_month": scenario["target_month"],
+        "buffer_days": candidate["buffer_days"],
+        "entry_cost": candidate["natural_cost"],
+        "max_loss_per_contract": candidate["max_loss_per_contract"],
+        "target_return": rep["baseline_return"],
+        "breakeven": candidate["breakeven"],
+        "consensus": consensus_summary(item),
+        "scenario": {**scenario, "strategies": [family]},
+    }
+
+
+def family_rows(view: dict, *, item: dict, scenario: dict,
+                limit: int | None = None) -> dict[str, dict]:
+    """V3-03（#412）：每個 family 的候選列（報酬由高到低，第一列＝
+    `rows_for_symbol()` 那一列），`kept`＝引擎在 baseline 期保留的合格候選
+    數，`rows` 最多 `limit` 列。零合格候選 → 空 dict。"""
+    out = {}
+    for family, reps in store.baseline_candidates_by_family(view).items():
+        shown = reps if limit is None else reps[:limit]
+        out[family] = {"kept": len(reps),
+                       "rows": [candidate_row(view, rep, item=item, scenario=scenario,
+                                              family=family) for rep in shown]}
+    return out
+
+
 def _engine_reasons(results) -> list[dict]:
     """引擎對每個策略的狀態與訊息（`view["results"]` 原值）。"""
     return [{"strategy": r["strategy"], "status": r["status"],

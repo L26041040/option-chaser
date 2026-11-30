@@ -890,6 +890,33 @@ def test_opportunity_watch_roundtrips_and_unions_privileged_owners(storage):
     assert storage.get_settings(owner="plain").opportunity_watch is None
 
 
+def test_opportunity_analysis_records_roundtrip_and_overwrite(storage):
+    """V3-03（#412）：每檔一筆、覆蓋寫入；結果 JSON 原樣讀回。"""
+    from api_app.storage import OpportunityAnalysisRecord
+    rec = OpportunityAnalysisRecord(
+        symbol="AAA", status="done", attempted_day="2026-11-27",
+        attempted_at="2026-11-27T16:00:00Z", attempts=1, computed_at="2026-11-27T16:00:00Z",
+        trading_day="2026-11-27", target_price=123.45, target_month="2027-11",
+        consensus_as_of="2026-11-26", chain_source="yahoo", chain_as_of="2026-11-27",
+        elapsed_seconds=4.2, cpu_seconds=3.1,
+        result={"families": {"butterfly": {"kept": 3, "rows": [{"target_return": 1.5}]}}})
+    storage.save_opportunity_analysis(rec)
+    assert storage.opportunity_analyses() == {"AAA": rec}
+    failed = replace(rec, status="failed", attempts=2, error="抓取失敗",
+                     next_retry_at="2026-11-27T16:15:00Z")
+    storage.save_opportunity_analysis(failed)
+    assert storage.opportunity_analyses()["AAA"] == failed
+
+
+def test_privileged_opportunity_settings_lists_only_privileged_owners(storage):
+    _owner_with_role(storage, "su", owner_role="superuser")
+    _owner_with_role(storage, "normal")
+    _custom(storage, "su", ["TSLA"])
+    _custom(storage, "normal", ["NORM"])
+    got = storage.privileged_opportunity_settings()
+    assert [g["custom_symbols"] for g in got] == [["TSLA"]]
+
+
 # ---------- 配息資料快取（#123，per-symbol） ----------
 #
 # 與利率曲線快取同一套三態設計（成功／失敗皆留得住狀態），差異只在

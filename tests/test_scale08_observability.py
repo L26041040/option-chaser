@@ -104,8 +104,10 @@ def test_metric_catalogue_is_exactly_seven():
         "identity_unknown_token", "identity_unknown_write_refused",
         "identity_renew_cookie",
         # V2-02（#403）：分析師資料排程實際執行了幾次
-        "consensus_cron_run_count"}
-    assert len(METRIC_CATALOGUE) == 20
+        "consensus_cron_run_count",
+        # V3-03（#412）：選擇權背景分析完成檔數與 CPU 秒數
+        "opportunity_analysis_count"}
+    assert len(METRIC_CATALOGUE) == 21
 
 
 def test_table_size_is_the_only_non_persisted_metric():

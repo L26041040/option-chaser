@@ -41,7 +41,7 @@ from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
 from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
-from . import watchlist
+from . import opportunity_analysis, watchlist
 from . import opportunity_search, search_universe
 from .analyst_source import AnalystSource
 from . import (anonymous_lifecycle, chain_backoff, diagnostics, metrics,
@@ -59,7 +59,7 @@ from .storage import (RevokedCredential, BrowserIdentity, ContractHistory, DataS
                       Feedback, IvBackfillRun, IvObservation, OWNER_RATE_LIMIT_SCOPE,
                       Owner, ProviderCredential, ProviderVerification,
                       RateCacheEntry, RateLimitBucket, ResultRecord,
-                      ResultSummary, Scenario, ScenarioExists, Storage,
+                      OpportunityAnalysisRecord, ResultSummary, Scenario, ScenarioExists, Storage,
                       SuperUserAuditEvent, UsageSetting)
 from .storage.factory import database_url, database_url_candidates, storage_from_env
 from .treasury_cache import cached_rate_curve_rows
@@ -146,6 +146,11 @@ _OWNER_EXEMPT_PREFIXES = ("/api/cron/",)
 # 下游讀取。request 之外（測試直接呼叫內部 seam）為 `None`＝當作
 # Normal、沒有來源資訊。
 _current_request: ContextVar[Request | None] = ContextVar("current_request", default=None)
+# V3-03（#412）：背景系統工作（選擇權背景分析）正在打上游。沒有使用者身分，
+# 所以不扣「每位使用者」與「新使用者」額度、也不看請求來源（那是 Vercel
+# 排程的機器）；全站供應商保護（global vendor fuse）照樣先檢查，另有背景
+# 分析自己的每日上限（`opportunity_analysis.AnalysisPolicy.daily_cap`）。
+_system_job: ContextVar[bool] = ContextVar("system_job", default=False)
 
 # OPTION-CHASER-CROSS-DEVICE-ACCOUNT-001：這次請求的憑證狀態——middleware 建立
 # 的那個 dict 本身（`_resolve_owner_for_request()` 的 `credential`）。登入／
@@ -877,6 +882,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                    treasury_data.fetch_curve_range,
                refresh_run_budget: timedelta = REFRESH_RUN_BUDGET,
                cron_run_budget: timedelta = CRON_RUN_BUDGET,
+               opportunity_analysis_policy: opportunity_analysis.AnalysisPolicy =
+                   opportunity_analysis.DEFAULT_POLICY,
                refresh_run_group_limit: int = REFRESH_RUN_GROUP_LIMIT,
                analysis_deadline_seconds: float | None = ANALYSIS_DEADLINE_SECONDS,
                cboe_fetch: FetchChain | None = None,
@@ -1830,6 +1837,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         tier），source burst 與 global fuse（已在呼叫端先擋）照樣適用。
         被擋時丟出 `FetchError` 子類，交給既有 `_classify_fetch_failure()`
         分類。"""
+        if _system_job.get():
+            return
         request = _current_request.get()
         role = superuser.current_role()
         now = _clock()
@@ -2122,11 +2131,19 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         `api_app/consensus_cache.py`。授權失敗先驗證再動作，比照其他 cron。"""
         if not _cron_authorized(request):
             raise HTTPException(status_code=401, detail="unauthorized")
+        started = time.monotonic()
         if analyst_source is None:
             result = {"skipped": "source_not_configured"}
         else:
             result = _refresh_consensus(_consensus_update_universe(), batch_limit=None,
                                         budget=cron_run_budget)
+            # V3-03（#412）：分析師資料這一輪已經沒有要抓的（或今天的上限到了），
+            # 就用剩下的預算接著跑選擇權背景分析——同一個排程、同一份預算。
+            if ((not result.get("remaining") or result.get("stopped_reason") == "daily_cap")
+                    and result.get("stopped_reason") not in ("another_run_active",
+                                                             "rate_limited")):
+                result["option_analysis"] = _run_opportunity_analysis(
+                    deadline=started + cron_run_budget.total_seconds())
         # V2-02（#403）：授權成功的每一次執行都留紀錄——狀態與每日摘要據此
         # 照實回答「排程有沒有在跑」（被 401 的呼叫走不到這裡，不留紀錄）。
         _record_metric(consensus_cache.CRON_RUN_METRIC, ny_today(), count=1,
@@ -2152,6 +2169,136 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             # 這次的預算多短，函式被砍之前鎖都不會先過期。
             run_lock_seconds=(FUNCTION_MAX_DURATION_SECONDS
                               + consensus_cache.RUN_LOCK_MARGIN_SECONDS))
+
+    # ---------- 選擇權背景分析（V3-03／#412） ----------
+
+    def _analysis_targets(db, today: date) -> dict:
+        """要算的三組股票與每檔的共識項目（只讀快取）。"""
+        default_opp = opportunity_settings.effective(None)
+        recommended = [i["symbol"] for i in consensus_cache.selected_items(
+            db, analyst_source, default_opp, today,
+            target_month_rule=_effective_target_month_rule)]
+        watched = db.opportunity_watch_symbols()
+        personal: list[str] = []
+        for stored in db.privileged_opportunity_settings():
+            personal.extend(i["symbol"] for i in consensus_cache.selected_items(
+                db, analyst_source, opportunity_settings.effective(stored), today,
+                target_month_rule=_effective_target_month_rule))
+        symbols = list(dict.fromkeys([*watched, *recommended, *personal]))
+        items = {i["symbol"]: i for i in consensus_cache.watch_items(
+            db, analyst_source, symbols, default_opp, today,
+            target_month_rule=_effective_target_month_rule)}
+        return {"recommended": recommended, "watched": watched,
+                "personal": list(dict.fromkeys(personal)), "items": items}
+
+    def _run_opportunity_analysis(*, deadline: float) -> dict:
+        """依 `opportunity_analysis.plan()` 一檔一檔算，直到預算、每日上限、
+        429 或全站供應商保護叫停。抓鏈走既有預設路徑（Cboe → Yahoo 直連 →
+        yfinance），分析走既有 `_analyze()`；結果存成每個策略類型的候選列。
+        同一時間只跑一個（與分析師資料更新共用全站執行鎖）。"""
+        policy = opportunity_analysis_policy
+        db = _db()
+        holder = f"opportunity-analysis:{uuid.uuid4().hex}"
+        lock_ttl = FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS
+        if not db.acquire_consensus_refresh_lease(consensus_cache.RUN_LOCK_KEY, holder,
+                                                  now=_clock(), ttl_seconds=lock_ttl):
+            return {"processed": [], "stopped_reason": "another_run_active"}
+        token = _system_job.set(True)
+        processed: list[dict] = []
+        stopped_reason = None
+        try:
+            today = ny_today()
+            td = consensus_cache.trading_day(today).isoformat()
+            targets = _analysis_targets(db, today)
+            items = targets["items"]
+            records = db.opportunity_analyses()
+            queue = opportunity_analysis.plan(
+                recommended=targets["recommended"], watched=targets["watched"],
+                personal=targets["personal"],
+                means={s: i["mean"] for s, i in items.items()},
+                records=records, trading_day=td, now_iso=now_utc_iso(), policy=policy)
+            for symbol, origin in queue:
+                if deadline - time.monotonic() < policy.min_seconds_left:
+                    stopped_reason = "budget"
+                    break
+                outcome = _analyze_one(db, symbol, items[symbol], records.get(symbol),
+                                       td, policy)
+                processed.append({"symbol": symbol, "origin": origin, **outcome})
+                if outcome.get("stop"):
+                    stopped_reason = outcome["stop"]
+                    break
+        finally:
+            _system_job.reset(token)
+            db.release_consensus_refresh_lease(consensus_cache.RUN_LOCK_KEY, holder)
+        done = [p for p in processed if p["status"] in (opportunity_analysis.DONE,
+                                                         opportunity_analysis.NO_CANDIDATES)]
+        _record_metric("opportunity_analysis_count", ny_today(), count=len(done),
+                       amount=round(sum(p.get("cpu_seconds") or 0 for p in done), 3))
+        return {"processed": processed, "queued": len(queue),
+                "stopped_reason": stopped_reason}
+
+    def _analyze_one(db, symbol: str, item: dict,
+                     prev: OpportunityAnalysisRecord | None, td: str,
+                     policy: opportunity_analysis.AnalysisPolicy) -> dict:
+        now = datetime.fromtimestamp(_clock(), timezone.utc)
+        month = item.get("target_month")
+        if item.get("mean") is None or month is None or month_is_over(
+                TargetMonth.from_key(month), ny_today()):
+            db.save_opportunity_analysis(OpportunityAnalysisRecord(
+                symbol=symbol, status=opportunity_analysis.UNAVAILABLE,
+                attempted_day=td, attempted_at=now_utc_iso(),
+                error="沒有平均目標價或目標月份無效"))
+            return {"status": opportunity_analysis.UNAVAILABLE}
+        scenario = opportunity_search.scenario_params(symbol, item, month, list(FAMILIES))
+        t0, c0 = time.monotonic(), time.process_time()
+        try:
+            snap = _effective_fetch(symbol)
+        except FetchError as e:
+            stop = None
+            if isinstance(e, vendor_fuse.GlobalVendorFuseTripped):
+                stop = "fused"
+            elif isinstance(e, RateLimitedError):
+                stop = "rate_limited"
+            message = _classify_fetch_failure(db, e, symbol).detail["message"]
+            db.save_opportunity_analysis(opportunity_analysis.failure_record(
+                prev, symbol=symbol, trading_day=td, now=now, error=message,
+                policy=policy))
+            return {"status": opportunity_analysis.FAILED, "error": message,
+                    **({"stop": stop} if stop else {})}
+        try:
+            view, _snapshot = _analyze(
+                scenario_id=f"opportunity-analysis:{symbol}", symbol=symbol,
+                target_price=scenario["target_price"], target_month=month,
+                strategies=subtypes_of(normalize_families(list(FAMILIES))), snap=snap)
+        except HTTPException as e:
+            detail = e.detail if isinstance(e.detail, dict) else {}
+            message = detail.get("message", str(e.detail))
+            db.save_opportunity_analysis(opportunity_analysis.failure_record(
+                prev, symbol=symbol, trading_day=td, now=now, error=message,
+                policy=policy))
+            return {"status": opportunity_analysis.FAILED, "error": message}
+        families = opportunity_search.family_rows(
+            view, item=item, scenario=scenario, limit=policy.rows_per_family)
+        result: dict = {"families": families}
+        if not families:
+            detail = opportunity_search.no_candidates_detail(
+                view, symbol=symbol, target_month=month)
+            result["no_candidates"] = detail
+        elapsed = round(time.monotonic() - t0, 3)
+        cpu = round(time.process_time() - c0, 3)
+        meta = view.get("meta") or {}
+        status = opportunity_analysis.DONE if families else opportunity_analysis.NO_CANDIDATES
+        db.save_opportunity_analysis(OpportunityAnalysisRecord(
+            symbol=symbol, status=status, attempted_day=td, attempted_at=now_utc_iso(),
+            attempts=(prev.attempts + 1 if prev is not None and prev.attempted_day == td
+                      else 1),
+            computed_at=now_utc_iso(), trading_day=td,
+            target_price=float(scenario["target_price"]), target_month=month,
+            consensus_as_of=item.get("as_of"), chain_source=meta.get("source"),
+            chain_as_of=meta.get("as_of"), elapsed_seconds=elapsed, cpu_seconds=cpu,
+            result=result))
+        return {"status": status, "elapsed_seconds": elapsed, "cpu_seconds": cpu,
+                "families": {f: v["kept"] for f, v in families.items()}}
 
     # ---------- 匿名擁有者生命週期清理（PB-08／#300） ----------
 
@@ -2379,7 +2526,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             consensus=consensus_cache.digest_counts(
                 _db(), analyst_source, today,
                 _consensus_update_universe() if analyst_source is not None else (),
-                metrics_enabled=enable_metrics))
+                metrics_enabled=enable_metrics),
+            option_analysis=(opportunity_analysis.digest_counts(
+                _db().opportunity_analyses(),
+                consensus_cache.trading_day(today).isoformat())
+                if analyst_source is not None else None))
 
     # ---------- S0 最小可觀測性（SCALE-08／#258） ----------
 

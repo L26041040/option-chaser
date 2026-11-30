@@ -332,6 +332,40 @@ class ConsensusRefreshState:
 
 
 @dataclass(frozen=True)
+class OpportunityAnalysisRecord:
+    """一檔股票的選擇權背景分析（V3-03／#412），全站共用、每檔一筆。
+
+    兩組欄位：
+    - **最後一次嘗試**：`status`（`done`／`no_candidates`／`failed`／
+      `unavailable`）、`attempted_day`（美東交易日）、`attempted_at`、
+      `attempts`（該交易日第幾次）、`next_retry_at`、`error`。
+    - **最後一份完成的結果**（`done` 或 `no_candidates` 時寫入；之後的嘗試
+      失敗時原樣保留，畫面照實標「過期」）：`computed_at`、`trading_day`、
+      `target_price`（算的時候用的平均目標價）、`target_month`、
+      `consensus_as_of`、`chain_source`、`chain_as_of`、`result`
+      （每個策略類型的候選列，形狀見 `api_app/opportunity_analysis.py`）。
+    `elapsed_seconds`／`cpu_seconds`：那次完成的分析的經過時間與行程 CPU
+    時間（成本紀錄；兩者不是同一個數字）。"""
+    symbol: str
+    status: str
+    attempted_day: str
+    attempted_at: str
+    attempts: int = 1
+    next_retry_at: str | None = None
+    error: str | None = None
+    computed_at: str | None = None
+    trading_day: str | None = None
+    target_price: float | None = None
+    target_month: str | None = None
+    consensus_as_of: str | None = None
+    chain_source: str | None = None
+    chain_as_of: str | None = None
+    elapsed_seconds: float | None = None
+    cpu_seconds: float | None = None
+    result: dict | None = None
+
+
+@dataclass(frozen=True)
 class TreasuryYearCacheEntry:
     """Treasury 利率曲線列的快取，**per-year**（PERF-03／#179）——鍵是
     年份，不是「今天」：歷史 reconstruction 對任一觀測日 D 的查詢，結構
@@ -1038,6 +1072,17 @@ class Storage(Protocol):
 
     def consensus_refresh_leases(self, *, now: float) -> dict[str, float]:
         """還沒逾時的處理中標記：symbol → 到期時間（epoch 秒）。"""
+
+    def save_opportunity_analysis(self, record: OpportunityAnalysisRecord) -> None:
+        """寫入（覆蓋）一檔的背景分析紀錄（V3-03／#412）。"""
+
+    def opportunity_analyses(self) -> dict[str, OpportunityAnalysisRecord]:
+        """全部背景分析紀錄：symbol → 紀錄（筆數＝分析過的股票數，最多數百）。"""
+
+    def privileged_opportunity_settings(self) -> list[dict]:
+        """目前權限為 SU／SA 的 owner 各自存的 `opportunity_search` 設定（沒
+        存過的不列）。V3-03（#412）：個人門檻比系統預設寬時，那些股票進有
+        額度限制的待計算流程。只回設定內容，不回 owner 資訊。"""
 
     def opportunity_watch_symbols(self) -> dict[str, str]:
         """**目前權限為 SU／SA** 的 owner 的「我的關注」聯集（V3-02／#411）：

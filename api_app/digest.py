@@ -54,6 +54,8 @@ class DigestSnapshot:
     # 鍵：source、is_fixture、succeeded、failed、insufficient、selected
     # （`api_app.consensus_cache.digest_counts()` 的輸出）。
     consensus: dict | None = None
+    # V3-03（#412）：`opportunity_analysis.digest_counts()`；`None`＝沒有分析師資料來源。
+    option_analysis: dict | None = None
 
 
 def build_digest_text(snapshot: DigestSnapshot) -> str:
@@ -111,6 +113,18 @@ def build_digest_text(snapshot: DigestSnapshot) -> str:
         cron = c.get("cron")
         if cron is not None:
             lines.append(f"  排程：{cron_line(cron)}")
+    lines.append("")
+
+    lines.append("選擇權背景分析（option analysis）——機會頁排行榜的資料")
+    a = snapshot.option_analysis
+    if a is None:
+        lines.append("  尚未設定分析師資料來源（今天沒有分析）")
+    else:
+        lines.append(f"  已完成：{a['done']}")
+        lines.append(f"  無合格策略：{a['no_candidates']}")
+        lines.append(f"  失敗：{a['failed']}")
+        lines.append(f"  無法計算（沒有平均目標價）：{a['unavailable']}")
+        lines.append(f"  耗時：經過時間 {a['elapsed_seconds']:g} 秒、CPU {a['cpu_seconds']:g} 秒")
     lines.append("")
 
     lines.append("系統健康 ／ vendor 用量 ／ 異常訊號（system health ＋ "
