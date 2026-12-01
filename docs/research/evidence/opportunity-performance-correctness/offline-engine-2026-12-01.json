@@ -1,0 +1,1465 @@
+{
+ "symbols": {
+  "AMD": {
+   "spot": 461.09,
+   "target_price": 598.0526,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 29.7,
+   "baseline_expiry": "2027-12-17",
+   "baseline_buffer_days": 0,
+   "per_expiry_best": {
+    "2027-07-16": {
+     "buffer_days": -154,
+     "best": {
+      "butterfly": {
+       "return": 11.4867,
+       "cost_per_share": 5.45,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 1.8542,
+       "cost_per_share": 30.85,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.5902,
+       "cost_per_share": 149.7,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "butterfly": {
+       "return": 61.7512,
+       "cost_per_share": 2.2,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 2.1823,
+       "cost_per_share": 15.1,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.5003,
+       "cost_per_share": 172.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-12-17": {
+     "buffer_days": 0,
+     "best": {
+      "butterfly": {
+       "return": 46.6044,
+       "cost_per_share": 2.9,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 2.2345,
+       "cost_per_share": 18.55,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.4269,
+       "cost_per_share": 229.9,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-01-21": {
+     "buffer_days": 35,
+     "best": {
+      "butterfly": {
+       "return": 29.4363,
+       "cost_per_share": 5.85,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 1.8585,
+       "cost_per_share": 37.8,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.4083,
+       "cost_per_share": 232.95,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-06-16": {
+     "buffer_days": 182,
+     "best": {
+      "butterfly": {
+       "return": 27.3065,
+       "cost_per_share": 7.35,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 1.8339,
+       "cost_per_share": 34.6,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.3563,
+       "cost_per_share": 300.85,
+       "strategy": "long-call"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 48.204,
+   "n_qualified": {
+    "long-call": 616,
+    "bull-call-spread": 39933,
+    "call-fly": 1280071
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.178,
+    "bull-call-spread": 1.077,
+    "call-fly": 57.1
+   },
+   "cpu_baseline_expiry_only": 18.064
+  },
+  "APO": {
+   "spot": 124.66,
+   "target_price": 141.0,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 13.11,
+   "baseline_expiry": "2027-12-17",
+   "baseline_buffer_days": 0,
+   "per_expiry_best": {
+    "2027-06-17": {
+     "buffer_days": -183,
+     "best": {
+      "butterfly": {
+       "return": 3.9351,
+       "cost_per_share": 3.85,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.8692,
+       "cost_per_share": 10.7,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.3226,
+       "cost_per_share": 49.9,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "butterfly": {
+       "return": 3.7059,
+       "cost_per_share": 5.1,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.773,
+       "cost_per_share": 14.1,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.22,
+       "cost_per_share": 50.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-12-17": {
+     "buffer_days": 0,
+     "best": {
+      "butterfly": {
+       "return": 2.3333,
+       "cost_per_share": 7.2,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.8116,
+       "cost_per_share": 13.8,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.1875,
+       "cost_per_share": 64.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-01-21": {
+     "buffer_days": 35,
+     "best": {
+      "butterfly": {
+       "return": 7.2857,
+       "cost_per_share": 3.5,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 2.0303,
+       "cost_per_share": 3.3,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.1797,
+       "cost_per_share": 72.9,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-12-15": {
+     "buffer_days": 364,
+     "best": {
+      "butterfly": {
+       "return": 3.5333,
+       "cost_per_share": 7.5,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 1.1978,
+       "cost_per_share": 9.1,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.2424,
+       "cost_per_share": 49.1,
+       "strategy": "long-call"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 1.14,
+   "n_qualified": {
+    "long-call": 98,
+    "bull-call-spread": 957,
+    "call-fly": 5168
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.225,
+    "bull-call-spread": 0.698,
+    "call-fly": 0.45
+   },
+   "cpu_baseline_expiry_only": 0.165
+  },
+  "BAC": {
+   "spot": 48.93,
+   "target_price": 60.9722,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 24.61,
+   "baseline_expiry": "2027-12-17",
+   "baseline_buffer_days": 0,
+   "per_expiry_best": {
+    "2027-07-16": {
+     "buffer_days": -154,
+     "best": {
+      "butterfly": {
+       "return": 6.716,
+       "cost_per_share": 0.45,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 4.102,
+       "cost_per_share": 0.49,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 2.2282,
+       "cost_per_share": 1.85,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "butterfly": {
+       "return": 8.3844,
+       "cost_per_share": 0.37,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 3.0323,
+       "cost_per_share": 0.62,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 1.529,
+       "cost_per_share": 3.35,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-12-17": {
+     "buffer_days": 0,
+     "best": {
+      "butterfly": {
+       "return": 12.4259,
+       "cost_per_share": 0.3,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 2.8462,
+       "cost_per_share": 0.65,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 1.0509,
+       "cost_per_share": 5.35,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-01-21": {
+     "buffer_days": 35,
+     "best": {
+      "butterfly": {
+       "return": 11.0885,
+       "cost_per_share": 0.54,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 2.5211,
+       "cost_per_share": 0.71,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.942,
+       "cost_per_share": 5.65,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-12-15": {
+     "buffer_days": 364,
+     "best": {
+      "butterfly": {
+       "return": 11.1997,
+       "cost_per_share": 0.74,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 1.5,
+       "cost_per_share": 1.0,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.5203,
+       "cost_per_share": 12.15,
+       "strategy": "long-call"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 1.113,
+   "n_qualified": {
+    "long-call": 104,
+    "bull-call-spread": 1024,
+    "call-fly": 4850
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.175,
+    "bull-call-spread": 0.477,
+    "call-fly": 0.37
+   },
+   "cpu_baseline_expiry_only": 0.176
+  },
+  "BALL": {
+   "spot": 66.11,
+   "target_price": 72.4,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 9.51,
+   "baseline_expiry": "2027-12-17",
+   "baseline_buffer_days": 0,
+   "per_expiry_best": {
+    "2027-03-19": {
+     "buffer_days": -273,
+     "best": {
+      "vertical-spread": {
+       "return": 0.7193,
+       "cost_per_share": 2.85,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": 0.7193,
+       "cost_per_share": 2.85,
+       "strategy": "call-fly"
+      },
+      "single-leg": {
+       "return": 0.513,
+       "cost_per_share": 11.5,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-05-21": {
+     "buffer_days": -210,
+     "best": {
+      "vertical-spread": {
+       "return": 0.4045,
+       "cost_per_share": 8.9,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.2314,
+       "cost_per_share": 12.1,
+       "strategy": "long-call"
+      },
+      "butterfly": {
+       "return": 0.1477,
+       "cost_per_share": 8.8,
+       "strategy": "call-fly"
+      }
+     }
+    },
+    "2027-06-17": {
+     "buffer_days": -183,
+     "best": {
+      "butterfly": {
+       "return": 1.5085,
+       "cost_per_share": 2.95,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.5417,
+       "cost_per_share": 4.8,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.2584,
+       "cost_per_share": 17.8,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "butterfly": {
+       "return": 1.3846,
+       "cost_per_share": 5.2,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.6316,
+       "cost_per_share": 7.6,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.0943,
+       "cost_per_share": 15.9,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-12-17": {
+     "buffer_days": 0,
+     "best": {
+      "vertical-spread": {
+       "return": 0.2658,
+       "cost_per_share": 23.7,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": 0.2321,
+       "cost_per_share": 22.4,
+       "strategy": "call-fly"
+      },
+      "single-leg": {
+       "return": 0.0946,
+       "cost_per_share": 29.6,
+       "strategy": "long-call"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 0.346,
+   "n_qualified": {
+    "long-call": 43,
+    "bull-call-spread": 163,
+    "call-fly": 399
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.041,
+    "bull-call-spread": 0.229,
+    "call-fly": 0.107
+   },
+   "cpu_baseline_expiry_only": 0.048
+  },
+  "BLK": {
+   "spot": 1172.07,
+   "target_price": 1359.75,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 16.01,
+   "baseline_expiry": "2027-12-17",
+   "baseline_buffer_days": 0,
+   "per_expiry_best": {
+    "2027-07-16": {
+     "buffer_days": -154,
+     "best": {
+      "single-leg": {
+       "return": -1.0,
+       "cost_per_share": 7.4,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "butterfly": {
+       "return": 7.5256,
+       "cost_per_share": 11.7,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 1.5726,
+       "cost_per_share": 31.0,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.5139,
+       "cost_per_share": 198.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-12-17": {
+     "buffer_days": 0,
+     "best": {
+      "butterfly": {
+       "return": 7.3982,
+       "cost_per_share": 16.7,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 1.6674,
+       "cost_per_share": 22.4,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.3932,
+       "cost_per_share": 330.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-01-21": {
+     "buffer_days": 35,
+     "best": {
+      "butterfly": {
+       "return": 10.3167,
+       "cost_per_share": 15.0,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 4.7895,
+       "cost_per_share": 19.0,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.747,
+       "cost_per_share": 246.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-12-15": {
+     "buffer_days": 364,
+     "best": {
+      "vertical-spread": {
+       "return": 18.5652,
+       "cost_per_share": 9.2,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": 13.75,
+       "cost_per_share": 19.0,
+       "strategy": "call-fly"
+      },
+      "single-leg": {
+       "return": 0.4972,
+       "cost_per_share": 267.0,
+       "strategy": "long-call"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 2.935,
+   "n_qualified": {
+    "long-call": 168,
+    "bull-call-spread": 4104,
+    "call-fly": 52982
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.171,
+    "bull-call-spread": 0.657,
+    "call-fly": 2.035
+   },
+   "cpu_baseline_expiry_only": 0.148
+  },
+  "CAH": {
+   "spot": 266.39,
+   "target_price": 287.7692,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 8.03,
+   "baseline_expiry": "2027-12-17",
+   "baseline_buffer_days": 0,
+   "per_expiry_best": {
+    "2027-06-17": {
+     "buffer_days": -183,
+     "best": {
+      "butterfly": {
+       "return": 3.4462,
+       "cost_per_share": 5.0,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.6565,
+       "cost_per_share": 22.8,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.1252,
+       "cost_per_share": 78.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "vertical-spread": {
+       "return": 1.2989,
+       "cost_per_share": 8.7,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": 1.2918,
+       "cost_per_share": 9.7,
+       "strategy": "call-fly"
+      },
+      "single-leg": {
+       "return": 0.0905,
+       "cost_per_share": 108.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-12-17": {
+     "buffer_days": 0,
+     "best": {
+      "butterfly": {
+       "return": 1.6899,
+       "cost_per_share": 15.7,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.3912,
+       "cost_per_share": 55.9,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.0676,
+       "cost_per_share": 115.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-01-21": {
+     "buffer_days": 35,
+     "best": {
+      "butterfly": {
+       "return": 5.1243,
+       "cost_per_share": 7.8,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.6493,
+       "cost_per_share": 22.9,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.0709,
+       "cost_per_share": 166.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2029-01-19": {
+     "buffer_days": 399,
+     "best": {
+      "butterfly": {
+       "return": 8.0264,
+       "cost_per_share": 6.4,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 3.4643,
+       "cost_per_share": 5.6,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.1617,
+       "cost_per_share": 131.5,
+       "strategy": "long-call"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 1.195,
+   "n_qualified": {
+    "long-call": 105,
+    "bull-call-spread": 1052,
+    "call-fly": 5135
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.147,
+    "bull-call-spread": 0.509,
+    "call-fly": 0.374
+   },
+   "cpu_baseline_expiry_only": 0.147
+  },
+  "CFG": {
+   "spot": 61.55,
+   "target_price": 77.25,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 25.51,
+   "baseline_expiry": "2027-11-19",
+   "baseline_buffer_days": -28,
+   "per_expiry_best": {
+    "2027-07-16": {
+     "buffer_days": -154,
+     "best": {
+      "vertical-spread": {
+       "return": 1.4096,
+       "cost_per_share": 4.15,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 1.3558,
+       "cost_per_share": 5.2,
+       "strategy": "long-call"
+      },
+      "butterfly": {
+       "return": 0.1236,
+       "cost_per_share": 13.35,
+       "strategy": "call-fly"
+      }
+     }
+    },
+    "2027-08-20": {
+     "buffer_days": -119,
+     "best": {
+      "single-leg": {
+       "return": 1.0312,
+       "cost_per_share": 4.8,
+       "strategy": "long-call"
+      },
+      "vertical-spread": {
+       "return": 0.7857,
+       "cost_per_share": 4.2,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": -0.4792,
+       "cost_per_share": 4.8,
+       "strategy": "call-fly"
+      }
+     }
+    },
+    "2027-11-19": {
+     "buffer_days": -28,
+     "best": {
+      "vertical-spread": {
+       "return": 1.094,
+       "cost_per_share": 5.85,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.8015,
+       "cost_per_share": 6.8,
+       "strategy": "long-call"
+      },
+      "butterfly": {
+       "return": 0.7626,
+       "cost_per_share": 6.95,
+       "strategy": "call-fly"
+      }
+     }
+    },
+    "2028-01-21": {
+     "buffer_days": 35,
+     "best": {
+      "vertical-spread": {
+       "return": 2.125,
+       "cost_per_share": 3.2,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": 1.0763,
+       "cost_per_share": 5.9,
+       "strategy": "call-fly"
+      },
+      "single-leg": {
+       "return": 0.65,
+       "cost_per_share": 15.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-12-15": {
+     "buffer_days": 364,
+     "best": {
+      "vertical-spread": {
+       "return": 1.7778,
+       "cost_per_share": 4.5,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": 0.9481,
+       "cost_per_share": 7.7,
+       "strategy": "call-fly"
+      },
+      "single-leg": {
+       "return": 0.4303,
+       "cost_per_share": 20.8,
+       "strategy": "long-call"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 0.932,
+   "n_qualified": {
+    "long-call": 52,
+    "bull-call-spread": 289,
+    "call-fly": 1421
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.156,
+    "bull-call-spread": 0.667,
+    "call-fly": 0.261
+   },
+   "cpu_baseline_expiry_only": 0.074
+  },
+  "CLX": {
+   "spot": 109.08,
+   "target_price": 91.9167,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": -15.73,
+   "baseline_expiry": "2028-01-21",
+   "baseline_buffer_days": 35,
+   "per_expiry_best": {
+    "2027-04-16": {
+     "buffer_days": -245,
+     "best": {
+      "butterfly": {
+       "return": 4.0521,
+       "cost_per_share": 1.6,
+       "strategy": "put-fly"
+      },
+      "vertical-spread": {
+       "return": 1.7257,
+       "cost_per_share": 4.8,
+       "strategy": "bear-put-spread"
+      },
+      "single-leg": {
+       "return": 1.0318,
+       "cost_per_share": 8.9,
+       "strategy": "long-put"
+      }
+     }
+    },
+    "2027-07-16": {
+     "buffer_days": -154,
+     "best": {
+      "vertical-spread": {
+       "return": 1.0549,
+       "cost_per_share": 8.8,
+       "strategy": "bear-put-spread"
+      },
+      "single-leg": {
+       "return": 0.5725,
+       "cost_per_share": 11.5,
+       "strategy": "long-put"
+      },
+      "butterfly": {
+       "return": 0.568,
+       "cost_per_share": 7.6,
+       "strategy": "put-fly"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "butterfly": {
+       "return": 1.0433,
+       "cost_per_share": 8.85,
+       "strategy": "put-fly"
+      },
+      "vertical-spread": {
+       "return": 0.8921,
+       "cost_per_share": 12.2,
+       "strategy": "bear-put-spread"
+      },
+      "single-leg": {
+       "return": 0.4518,
+       "cost_per_share": 15.9,
+       "strategy": "long-put"
+      }
+     }
+    },
+    "2028-01-21": {
+     "buffer_days": 35,
+     "best": {
+      "butterfly": {
+       "return": 3.1813,
+       "cost_per_share": 2.85,
+       "strategy": "put-fly"
+      },
+      "vertical-spread": {
+       "return": 0.8987,
+       "cost_per_share": 7.9,
+       "strategy": "bear-put-spread"
+      },
+      "single-leg": {
+       "return": 0.3373,
+       "cost_per_share": 21.0,
+       "strategy": "long-put"
+      }
+     }
+    },
+    "2029-01-19": {
+     "buffer_days": 399,
+     "best": {
+      "butterfly": {
+       "return": 1.8838,
+       "cost_per_share": 7.6,
+       "strategy": "put-fly"
+      },
+      "vertical-spread": {
+       "return": 0.5695,
+       "cost_per_share": 22.3,
+       "strategy": "bear-put-spread"
+      },
+      "single-leg": {
+       "return": 0.2288,
+       "cost_per_share": 43.2,
+       "strategy": "long-put"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 1.128,
+   "n_qualified": {
+    "long-put": 71,
+    "bear-put-spread": 525,
+    "put-fly": 2474
+   },
+   "cpu_by_strategy": {
+    "long-put": 0.117,
+    "bear-put-spread": 0.509,
+    "put-fly": 0.288
+   },
+   "cpu_baseline_expiry_only": 0.306
+  },
+  "COF": {
+   "spot": 183.58,
+   "target_price": 254.5882,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 38.68,
+   "baseline_expiry": "2027-12-17",
+   "baseline_buffer_days": 0,
+   "per_expiry_best": {
+    "2027-06-17": {
+     "buffer_days": -183,
+     "best": {
+      "vertical-spread": {
+       "return": 7.0,
+       "cost_per_share": 5.0,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": 6.9412,
+       "cost_per_share": 3.2,
+       "strategy": "call-fly"
+      },
+      "single-leg": {
+       "return": 4.9635,
+       "cost_per_share": 5.8,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "butterfly": {
+       "return": 7.1115,
+       "cost_per_share": 1.9,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 4.8824,
+       "cost_per_share": 3.4,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 2.4631,
+       "cost_per_share": 7.1,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-12-17": {
+     "buffer_days": 0,
+     "best": {
+      "butterfly": {
+       "return": 6.8855,
+       "cost_per_share": 1.85,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 3.4444,
+       "cost_per_share": 4.5,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 1.7023,
+       "cost_per_share": 16.5,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-01-21": {
+     "buffer_days": 35,
+     "best": {
+      "butterfly": {
+       "return": 6.9412,
+       "cost_per_share": 3.2,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 4.1282,
+       "cost_per_share": 3.9,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 1.3328,
+       "cost_per_share": 23.4,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-12-15": {
+     "buffer_days": 364,
+     "best": {
+      "vertical-spread": {
+       "return": 7.75,
+       "cost_per_share": 4.0,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": 6.6969,
+       "cost_per_share": 5.9,
+       "strategy": "call-fly"
+      },
+      "single-leg": {
+       "return": 0.7569,
+       "cost_per_share": 45.3,
+       "strategy": "long-call"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 1.347,
+   "n_qualified": {
+    "long-call": 144,
+    "bull-call-spread": 1921,
+    "call-fly": 14707
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.183,
+    "bull-call-spread": 0.563,
+    "call-fly": 0.71
+   },
+   "cpu_baseline_expiry_only": 0.205
+  },
+  "CPT": {
+   "spot": 97.33,
+   "target_price": 106.8333,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 9.76,
+   "baseline_expiry": "2027-09-17",
+   "baseline_buffer_days": -91,
+   "per_expiry_best": {
+    "2027-01-15": {
+     "buffer_days": -336,
+     "best": {
+      "single-leg": {
+       "return": 1.8472,
+       "cost_per_share": 2.4,
+       "strategy": "long-call"
+      },
+      "vertical-spread": {
+       "return": 1.3256,
+       "cost_per_share": 2.15,
+       "strategy": "bull-call-spread"
+      }
+     }
+    },
+    "2027-02-19": {
+     "buffer_days": -301,
+     "best": {
+      "vertical-spread": {
+       "return": 0.849,
+       "cost_per_share": 6.4,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.7402,
+       "cost_per_share": 6.8,
+       "strategy": "long-call"
+      },
+      "butterfly": {
+       "return": 0.1111,
+       "cost_per_share": 11.85,
+       "strategy": "call-fly"
+      }
+     }
+    },
+    "2027-05-21": {
+     "buffer_days": -210,
+     "best": {
+      "vertical-spread": {
+       "return": 0.0594,
+       "cost_per_share": 6.45,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": -0.0238,
+       "cost_per_share": 7.0,
+       "strategy": "long-call"
+      },
+      "butterfly": {
+       "return": -0.273,
+       "cost_per_share": 9.4,
+       "strategy": "call-fly"
+      }
+     }
+    },
+    "2027-08-20": {
+     "buffer_days": -119,
+     "best": {
+      "vertical-spread": {
+       "return": 0.7544,
+       "cost_per_share": 5.7,
+       "strategy": "bull-call-spread"
+      },
+      "butterfly": {
+       "return": 0.292,
+       "cost_per_share": 21.8,
+       "strategy": "call-fly"
+      },
+      "single-leg": {
+       "return": 0.1059,
+       "cost_per_share": 10.7,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "vertical-spread": {
+       "return": 0.4563,
+       "cost_per_share": 10.3,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": 0.2423,
+       "cost_per_share": 21.6,
+       "strategy": "long-call"
+      },
+      "butterfly": {
+       "return": 0.176,
+       "cost_per_share": 19.7,
+       "strategy": "call-fly"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 0.424,
+   "n_qualified": {
+    "long-call": 27,
+    "bull-call-spread": 55,
+    "call-fly": 97
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.064,
+    "bull-call-spread": 0.263,
+    "call-fly": 0.103
+   },
+   "cpu_baseline_expiry_only": 0.116
+  },
+  "DUK": {
+   "spot": 129.96,
+   "target_price": 130.0,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": 0.03,
+   "baseline_expiry": "2027-12-17",
+   "baseline_buffer_days": 0,
+   "per_expiry_best": {
+    "2027-07-16": {
+     "buffer_days": -154,
+     "best": {
+      "vertical-spread": {
+       "return": -0.537,
+       "cost_per_share": 10.8,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": -0.6032,
+       "cost_per_share": 12.6,
+       "strategy": "long-call"
+      },
+      "butterfly": {
+       "return": -0.6241,
+       "cost_per_share": 13.3,
+       "strategy": "call-fly"
+      }
+     }
+    },
+    "2027-09-17": {
+     "buffer_days": -91,
+     "best": {
+      "butterfly": {
+       "return": 0.8987,
+       "cost_per_share": 7.9,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.1737,
+       "cost_per_share": 21.3,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": -0.0956,
+       "cost_per_share": 38.7,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2027-12-17": {
+     "buffer_days": 0,
+     "best": {
+      "butterfly": {
+       "return": 0.7857,
+       "cost_per_share": 11.2,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.1834,
+       "cost_per_share": 16.9,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": -0.0816,
+       "cost_per_share": 49.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2028-01-21": {
+     "buffer_days": 35,
+     "best": {
+      "butterfly": {
+       "return": 2.2258,
+       "cost_per_share": 6.2,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.3158,
+       "cost_per_share": 7.6,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": -0.0411,
+       "cost_per_share": 73.0,
+       "strategy": "long-call"
+      }
+     }
+    },
+    "2029-01-19": {
+     "buffer_days": 399,
+     "best": {
+      "butterfly": {
+       "return": 1.8846,
+       "cost_per_share": 5.2,
+       "strategy": "call-fly"
+      },
+      "vertical-spread": {
+       "return": 0.3393,
+       "cost_per_share": 11.2,
+       "strategy": "bull-call-spread"
+      },
+      "single-leg": {
+       "return": -0.0476,
+       "cost_per_share": 73.5,
+       "strategy": "long-call"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 1.126,
+   "n_qualified": {
+    "long-call": 69,
+    "bull-call-spread": 478,
+    "call-fly": 2296
+   },
+   "cpu_by_strategy": {
+    "long-call": 0.081,
+    "bull-call-spread": 0.666,
+    "call-fly": 0.308
+   },
+   "cpu_baseline_expiry_only": 0.154
+  },
+  "EG": {
+   "spot": 426.075,
+   "target_price": 419.6154,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "upside_pct": -1.52,
+   "baseline_expiry": "2027-07-16",
+   "baseline_buffer_days": -154,
+   "per_expiry_best": {
+    "2026-12-18": {
+     "buffer_days": -364,
+     "best": {
+      "butterfly": {
+       "return": 0.7483,
+       "cost_per_share": 5.5,
+       "strategy": "put-fly"
+      },
+      "vertical-spread": {
+       "return": 0.25,
+       "cost_per_share": 8.0,
+       "strategy": "bear-put-spread"
+      },
+      "single-leg": {
+       "return": -0.1199,
+       "cost_per_share": 11.8,
+       "strategy": "long-put"
+      }
+     }
+    },
+    "2027-01-15": {
+     "buffer_days": -336,
+     "best": {
+      "butterfly": {
+       "return": -0.3527,
+       "cost_per_share": 92.1,
+       "strategy": "put-fly"
+      },
+      "vertical-spread": {
+       "return": -0.4146,
+       "cost_per_share": 103.15,
+       "strategy": "bear-put-spread"
+      },
+      "single-leg": {
+       "return": -0.4149,
+       "cost_per_share": 103.2,
+       "strategy": "long-put"
+      }
+     }
+    },
+    "2027-04-16": {
+     "buffer_days": -245,
+     "best": {
+      "butterfly": {
+       "return": 1.9615,
+       "cost_per_share": 10.0,
+       "strategy": "put-fly"
+      },
+      "vertical-spread": {
+       "return": 0.5326,
+       "cost_per_share": 26.1,
+       "strategy": "bear-put-spread"
+      },
+      "single-leg": {
+       "return": 0.1025,
+       "cost_per_share": 45.7,
+       "strategy": "long-put"
+      }
+     }
+    },
+    "2027-05-21": {
+     "buffer_days": -210,
+     "best": {
+      "vertical-spread": {
+       "return": 3.0,
+       "cost_per_share": 7.5,
+       "strategy": "bear-put-spread"
+      },
+      "butterfly": {
+       "return": 1.2616,
+       "cost_per_share": 26.7,
+       "strategy": "put-fly"
+      },
+      "single-leg": {
+       "return": 0.09,
+       "cost_per_share": 55.4,
+       "strategy": "long-put"
+      }
+     }
+    },
+    "2027-07-16": {
+     "buffer_days": -154,
+     "best": {
+      "vertical-spread": {
+       "return": -0.963,
+       "cost_per_share": 10.4,
+       "strategy": "bear-put-spread"
+      },
+      "single-leg": {
+       "return": -0.985,
+       "cost_per_share": 25.7,
+       "strategy": "long-put"
+      }
+     }
+    }
+   },
+   "cpu_all_expiries_all_families": 0.285,
+   "n_qualified": {
+    "long-put": 29,
+    "bear-put-spread": 66,
+    "put-fly": 115
+   },
+   "cpu_by_strategy": {
+    "long-put": 0.044,
+    "bear-put-spread": 0.166,
+    "put-fly": 0.095
+   },
+   "cpu_baseline_expiry_only": 0.013
+  }
+ },
+ "profiles": {
+  "COF": "         14887652 function calls in 5.984 seconds\n\n   Ordered by: internal time\n   List reduced from 300 to 18 due to restriction <18>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n   620360    1.053    0.000    2.072    0.000 valuation.py:570(_bs93_phi)\n   130566    0.727    0.000    3.463    0.000 valuation.py:582(_bs93_call_core)\n  1649005    0.697    0.000    1.008    0.000 valuation.py:13(norm_cdf)\n   303026    0.287    0.000    3.613    0.000 valuation.py:204(scenario_leg_value)\n  3084615    0.253    0.000    0.253    0.000 {built-in method math.sqrt}\n   130896    0.243    0.000    0.464    0.000 valuation.py:551(merton_price)\n  1811815    0.236    0.000    0.236    0.000 {built-in method math.log}\n    48831    0.198    0.000    0.451    0.000 valuation.py:39(call_greeks)\n  1649005    0.181    0.000    0.181    0.000 {built-in method math.erf}\n   909758    0.169    0.000    0.170    0.000 {built-in method builtins.max}\n    14707    0.159    0.000    1.442    0.000 valuation.py:906(evaluate_butterfly)\n  1518005    0.152    0.000    0.152    0.000 {built-in method math.exp}\n   349329    0.145    0.000    2.725    0.000 valuation.py:415(<genexpr>)\n   455004    0.133    0.000    0.212    0.000 valuation.py:342(intrinsic_value)\n   130566    0.133    0.000    3.694    0.000 valuation.py:650(american_price)\n    54342    0.103    0.000    1.330    0.000 valuation.py:889(butterfly_scenario_value)\n   160563    0.090    0.000    0.090    0.000 valuation.py:70(leg_rate)\n   146493    0.075    0.000    0.102    0.000 valuation.py:17(norm_pdf)\n\n",
+  "AMD": "         262293525 function calls in 132.086 seconds\n\n   Ordered by: internal time\n   List reduced from 297 to 18 due to restriction <18>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n  3921891   16.598    0.000   38.146    0.000 valuation.py:39(call_greeks)\n  1280071   15.000    0.000  122.847    0.000 valuation.py:906(evaluate_butterfly)\n  3849818    7.654    0.000   43.412    0.000 valuation.py:889(butterfly_scenario_value)\n 11920753    7.612    0.000   16.293    0.000 valuation.py:204(scenario_leg_value)\n 23525043    6.518    0.000   11.205    0.000 valuation.py:342(intrinsic_value)\n 11765673    6.365    0.000    8.708    0.000 valuation.py:17(norm_pdf)\n 15868226    6.275    0.000   22.209    0.000 valuation.py:415(<genexpr>)\n 12146333    5.572    0.000    7.912    0.000 valuation.py:13(norm_cdf)\n  4006136    5.064    0.000   30.643    0.000 valuation.py:405(payoff_value)\n 23784991    4.734    0.000    4.735    0.000 {built-in method builtins.max}\n        1    3.753    3.753  141.512  141.512 service.py:966(_butterfly_result)\n  4006145    3.370    0.000   25.582    0.000 {built-in method builtins.sum}\n 35868009    3.272    0.000    3.272    0.000 {built-in method math.sqrt}\n  3840213    3.141    0.000    7.938    0.000 valuation.py:769(butterfly_expiry_payoff)\n      522    2.768    0.005    6.325    0.012 {built-in method builtins.sorted}\n  1280071    2.619    0.000    3.809    0.000 valuation.py:793(_butterfly_region_from_knots)\n  4031212    2.479    0.000    2.479    0.000 valuation.py:70(leg_rate)\n  5120284    2.430    0.000   45.516    0.000 valuation.py:941(<genexpr>)\n\n"
+ },
+ "note": "Offline re-runs of the engine on the inputs captured by measure.py (no upstream). cpu_* are process CPU seconds on the sandbox."
+}

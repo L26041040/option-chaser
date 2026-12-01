@@ -1,0 +1,252 @@
+{
+    "note": "Local run through the production code path (Yahoo direct), 2026-12-01 12:14 UTC = 07:14 ET (pre-market). Local DB only.",
+    "records": [
+        {
+            "result": {
+                "families": {
+                    "single-leg": {
+                        "kept": 3,
+                        "rows": [
+                            {
+                                "legs": [
+                                    {
+                                        "side": "buy",
+                                        "strike": 175.0,
+                                        "quantity": 1,
+                                        "option_type": "put"
+                                    }
+                                ],
+                                "expiry": "2028-01-21",
+                                "family": "single-leg",
+                                "symbol": "CLX",
+                                "subtype": "long-put",
+                                "scenario": {
+                                    "symbol": "CLX",
+                                    "strategies": [
+                                        "single-leg"
+                                    ],
+                                    "target_month": "2027-12",
+                                    "target_price": 91.91666666666667
+                                },
+                                "breakeven": 109.5,
+                                "consensus": {
+                                    "mean": 91.91666666666667,
+                                    "as_of": "2026-12-01",
+                                    "price": 111.65,
+                                    "coverage": "partial",
+                                    "price_at": "2026-11-30T21:00:03+00:00",
+                                    "dispersion": 0.0755827293458952,
+                                    "n_analysts": 12,
+                                    "percentile": 0.008333333333333333,
+                                    "price_date": "2026-11-30",
+                                    "price_kind": "close",
+                                    "target_upside_pct": -17.7,
+                                    "target_upside_reason": null
+                                },
+                                "entry_cost": 65.5,
+                                "buffer_days": 35,
+                                "target_month": "2027-12",
+                                "candidate_key": "long-put|175|2028-01-21",
+                                "target_return": 0.26844783715012716,
+                                "max_loss_per_contract": 6550.0
+                            },
+                            {
+                                "legs": [
+                                    {
+                                        "side": "buy",
+                                        "strike": 165.0,
+                                        "quantity": 1,
+                                        "option_type": "put"
+                                    }
+                                ],
+                                "expiry": "2028-01-21",
+                                "family": "single-leg",
+                                "symbol": "CLX",
+                                "subtype": "long-put",
+                                "scenario": {
+                                    "symbol": "CLX",
+                                    "strategies": [
+                                        "single-leg"
+                                    ],
+                                    "target_month": "2027-12",
+                                    "target_price": 91.91666666666667
+                                },
+                                "breakeven": 92.0,
+                                "consensus": {
+                                    "mean": 91.91666666666667,
+                                    "as_of": "2026-12-01",
+                                    "price": 111.65,
+                                    "coverage": "partial",
+                                    "price_at": "2026-11-30T21:00:03+00:00",
+                                    "dispersion": 0.0755827293458952,
+                                    "n_analysts": 12,
+                                    "percentile": 0.008333333333333333,
+                                    "price_date": "2026-11-30",
+                                    "price_kind": "close",
+                                    "target_upside_pct": -17.7,
+                                    "target_upside_reason": null
+                                },
+                                "entry_cost": 73.0,
+                                "buffer_days": 35,
+                                "target_month": "2027-12",
+                                "candidate_key": "long-put|165|2028-01-21",
+                                "target_return": 0.0011415525114154602,
+                                "max_loss_per_contract": 7300.0
+                            },
+                            {
+                                "legs": [
+                                    {
+                                        "side": "buy",
+                                        "strike": 155.0,
+                                        "quantity": 1,
+                                        "option_type": "put"
+                                    }
+                                ],
+                                "expiry": "2028-01-21",
+                                "family": "single-leg",
+                                "symbol": "CLX",
+                                "subtype": "long-put",
+                                "scenario": {
+                                    "symbol": "CLX",
+                                    "strategies": [
+                                        "single-leg"
+                                    ],
+                                    "target_month": "2027-12",
+                                    "target_price": 91.91666666666667
+                                },
+                                "breakeven": 91.0,
+                                "consensus": {
+                                    "mean": 91.91666666666667,
+                                    "as_of": "2026-12-01",
+                                    "price": 111.65,
+                                    "coverage": "partial",
+                                    "price_at": "2026-11-30T21:00:03+00:00",
+                                    "dispersion": 0.0755827293458952,
+                                    "n_analysts": 12,
+                                    "percentile": 0.008333333333333333,
+                                    "price_date": "2026-11-30",
+                                    "price_kind": "close",
+                                    "target_upside_pct": -17.7,
+                                    "target_upside_reason": null
+                                },
+                                "entry_cost": 64.0,
+                                "buffer_days": 35,
+                                "target_month": "2027-12",
+                                "candidate_key": "long-put|155|2028-01-21",
+                                "target_return": -0.01432291666666674,
+                                "max_loss_per_contract": 6400.0
+                            }
+                        ]
+                    },
+                    "vertical-spread": {
+                        "kept": 1,
+                        "rows": [
+                            {
+                                "legs": [
+                                    {
+                                        "side": "buy",
+                                        "strike": 175.0,
+                                        "quantity": 1,
+                                        "option_type": "put"
+                                    },
+                                    {
+                                        "side": "sell",
+                                        "strike": 155.0,
+                                        "quantity": 1,
+                                        "option_type": "put"
+                                    }
+                                ],
+                                "expiry": "2028-01-21",
+                                "family": "vertical-spread",
+                                "symbol": "CLX",
+                                "subtype": "bear-put-spread",
+                                "scenario": {
+                                    "symbol": "CLX",
+                                    "strategies": [
+                                        "vertical-spread"
+                                    ],
+                                    "target_month": "2027-12",
+                                    "target_price": 91.91666666666667
+                                },
+                                "breakeven": 168.5,
+                                "consensus": {
+                                    "mean": 91.91666666666667,
+                                    "as_of": "2026-12-01",
+                                    "price": 111.65,
+                                    "coverage": "partial",
+                                    "price_at": "2026-11-30T21:00:03+00:00",
+                                    "dispersion": 0.0755827293458952,
+                                    "n_analysts": 12,
+                                    "percentile": 0.008333333333333333,
+                                    "price_date": "2026-11-30",
+                                    "price_kind": "close",
+                                    "target_upside_pct": -17.7,
+                                    "target_upside_reason": null
+                                },
+                                "entry_cost": 6.5,
+                                "buffer_days": 35,
+                                "target_month": "2027-12",
+                                "candidate_key": "bear-put-spread|175|155|2028-01-21",
+                                "target_return": 2.076923076923077,
+                                "max_loss_per_contract": 650.0
+                            }
+                        ]
+                    }
+                }
+            },
+            "status": "done",
+            "symbol": "CLX",
+            "chain_as_of": "2026-12-01T12:14:46+00:00",
+            "cpu_seconds": 0.488,
+            "trading_day": "2026-12-01",
+            "chain_source": "yahoo",
+            "target_month": "2027-12",
+            "target_price": 91.91666666666667,
+            "elapsed_seconds": 3.128
+        },
+        {
+            "result": {
+                "families": {
+                },
+                "no_candidates": {
+                    "message": "DUK 在基準到期日 2027-12-17（最接近目標月份 2027-12）沒有合格候選；其他到期日有合格候選（2027-09-17、2028-01-21、2029-01-19），但劇本頭條只取基準到期日",
+                    "strategies": [
+                        {
+                            "status": "ok",
+                            "message": "",
+                            "strategy": "long-put",
+                            "n_qualified": 9
+                        },
+                        {
+                            "status": "ok",
+                            "message": "",
+                            "strategy": "bear-put-spread",
+                            "n_qualified": 8
+                        },
+                        {
+                            "status": "ok",
+                            "message": "",
+                            "strategy": "put-fly",
+                            "n_qualified": 4
+                        }
+                    ],
+                    "other_expiries": [
+                        "2027-09-17",
+                        "2028-01-21",
+                        "2029-01-19"
+                    ],
+                    "baseline_expiry": "2027-12-17"
+                }
+            },
+            "status": "no_candidates",
+            "symbol": "DUK",
+            "chain_as_of": "2026-12-01T12:14:50+00:00",
+            "cpu_seconds": 0.606,
+            "trading_day": "2026-12-01",
+            "chain_source": "yahoo",
+            "target_month": "2027-12",
+            "target_price": 130,
+            "elapsed_seconds": 2.716
+        }
+    ]
+}
