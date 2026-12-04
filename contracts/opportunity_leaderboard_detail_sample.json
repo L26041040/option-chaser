@@ -8,7 +8,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|112|115|2026-12-18",
+      "candidate_key": "bull-call-spread|112|115|2027-09-17",
       "legs": [
         {
           "strike": 112.0,
@@ -23,9 +23,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 0.81,
       "max_loss_per_contract": 81.0,
       "target_return": 2.7037037037037033,
@@ -57,7 +57,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|109|115|2026-12-18",
+      "candidate_key": "bull-call-spread|109|115|2027-09-17",
       "legs": [
         {
           "strike": 109.0,
@@ -72,9 +72,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 1.6900000000000004,
       "max_loss_per_contract": 169.00000000000003,
       "target_return": 2.5502958579881647,
@@ -106,7 +106,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|106|115|2026-12-18",
+      "candidate_key": "bull-call-spread|106|115|2027-09-17",
       "legs": [
         {
           "strike": 106.0,
@@ -121,9 +121,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 2.7199999999999998,
       "max_loss_per_contract": 272.0,
       "target_return": 2.308823529411765,
@@ -155,7 +155,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|109|112|2026-12-18",
+      "candidate_key": "bull-call-spread|109|112|2027-09-17",
       "legs": [
         {
           "strike": 109.0,
@@ -170,9 +170,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 0.9800000000000004,
       "max_loss_per_contract": 98.00000000000004,
       "target_return": 2.061224489795917,
@@ -204,7 +204,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|103|115|2026-12-18",
+      "candidate_key": "bull-call-spread|103|115|2027-09-17",
       "legs": [
         {
           "strike": 103.0,
@@ -219,9 +219,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 3.9299999999999997,
       "max_loss_per_contract": 393.0,
       "target_return": 2.053435114503817,
@@ -253,7 +253,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|106|112|2026-12-18",
+      "candidate_key": "bull-call-spread|106|112|2027-09-17",
       "legs": [
         {
           "strike": 106.0,
@@ -268,9 +268,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 2.01,
       "max_loss_per_contract": 200.99999999999997,
       "target_return": 1.985074626865672,
@@ -302,7 +302,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|100|115|2026-12-18",
+      "candidate_key": "bull-call-spread|100|115|2027-09-17",
       "legs": [
         {
           "strike": 100.0,
@@ -317,9 +317,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 5.330000000000001,
       "max_loss_per_contract": 533.0000000000001,
       "target_return": 1.8142589118198869,
@@ -351,7 +351,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|103|112|2026-12-18",
+      "candidate_key": "bull-call-spread|103|112|2027-09-17",
       "legs": [
         {
           "strike": 103.0,
@@ -366,9 +366,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 3.2199999999999998,
       "max_loss_per_contract": 322.0,
       "target_return": 1.7950310559006213,
@@ -400,7 +400,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|106|109|2026-12-18",
+      "candidate_key": "bull-call-spread|106|109|2027-09-17",
       "legs": [
         {
           "strike": 106.0,
@@ -415,9 +415,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 1.1499999999999995,
       "max_loss_per_contract": 114.99999999999994,
       "target_return": 1.6086956521739142,
@@ -449,7 +449,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|97|115|2026-12-18",
+      "candidate_key": "bull-call-spread|97|115|2027-09-17",
       "legs": [
         {
           "strike": 97.0,
@@ -464,9 +464,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 6.930000000000001,
       "max_loss_per_contract": 693.0000000000001,
       "target_return": 1.5974025974025974,
@@ -497,7 +497,15 @@
   ],
   "shown": 10,
   "kept": 10,
-  "scope_note": "引擎已分析的合格策略（基準到期日），不是全市場無限制窮舉",
+  "scope_note": "引擎已分析的合格策略（選定的到期日：不早於目標月份、離目標月份最近；只列報酬大於 0 的），不是全市場無限制窮舉",
+  "family_status": null,
+  "direction": {
+    "direction": "bullish",
+    "spot": 100.0,
+    "target_price": 120.0,
+    "target_move": 0.2,
+    "flipped": false
+  },
   "computed_at": "2026-09-28T16:00:00Z",
   "chain_as_of": "2026-07-15T21:30:00-04:00",
   "chain_source": "synthetic-butterfly-fixture",

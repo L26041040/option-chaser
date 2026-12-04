@@ -117,3 +117,16 @@ def test_every_subtype_maps_to_the_same_family_on_both_sides():
 # 原本鎖住 `src/detail.ts` SCENARIO_NAMES 與後端字彙同步的
 # `test_every_resilience_scenario_has_a_display_name_on_both_sides`
 # 因此隨著被守護的 UI 一併移除，不留一個守著不存在畫面的測試。
+
+
+def test_the_four_best_strategy_statuses_have_the_same_labels_on_both_sides():
+    """V3.1-T3（#424）：沒有最佳策略的四種獨立原因——後端 `FAMILY_STATUS_LABELS` 與前端
+    `Leaderboard.tsx` 的 `FAMILY_STATUS_TEXT` 同一組字，少一邊就是畫面與 API 對不上。"""
+    from api_app.opportunity_search import FAMILY_STATUS_LABELS, FAMILY_STATUSES
+
+    tsx = _read("src/Leaderboard.tsx")
+    block = re.search(r"export const FAMILY_STATUS_TEXT.*?\n\};", tsx, re.S)
+    assert block, "在 src/Leaderboard.tsx 找不到 FAMILY_STATUS_TEXT——這條測試的抓法過時了"
+    front = dict(re.findall(r"(\w+): \{\s*label: \"([^\"]+)\"", block.group(0)))
+    assert set(front) == set(FAMILY_STATUSES)
+    assert front == FAMILY_STATUS_LABELS

@@ -19,6 +19,8 @@ import {
   formatLegs,
   getLeaderboardDetail,
   type AnalysisStatus,
+  type DirectionInfo,
+  type FamilyStatusCode,
   type LeaderboardBoard,
   type LeaderboardDetail,
   type LeaderboardEntry,
@@ -50,8 +52,48 @@ export const STATUS_LABELS: Record<AnalysisStatus, string> = {
   unavailable: "無法計算",
 };
 
+/**
+ * 沒有最佳策略的四種獨立原因（V3.1-T3／#424）。文案前端自己一份（後端 `FAMILY_STATUS_
+ * LABELS` 同一組字，有測試守著兩邊一致）：到期日不足、無正報酬、方向不明確、真正沒有
+ * 合格策略各說各的，不混成同一句。
+ */
+export const FAMILY_STATUS_TEXT: Record<FamilyStatusCode, { label: string; sentence: string }> = {
+  expiry_insufficient: {
+    label: "選擇權到期日不足",
+    sentence: "選擇權到期日不足：可用的到期日都早於目標月份，不能當 12 個月目標的策略",
+  },
+  no_profitable_strategy: {
+    label: "目標價成立仍無獲利策略",
+    sentence: "目標價成立仍無獲利策略：最佳策略在股價達到平均目標價時報酬不大於 0，不列入推薦",
+  },
+  direction_unclear: {
+    label: "方向不明確",
+    sentence: "方向不明確：目標價等於現價，看不出 Call 或 Put；不是沒有可用策略",
+  },
+  no_candidates: {
+    label: "沒有合格策略",
+    sentence: "這個策略類型沒有合格策略",
+  },
+};
+
+const DIRECTION_TEXT: Record<string, string> = {
+  bullish: "看漲（Call 方向）", bearish: "看跌（Put 方向）", flat: "不明確（目標價＝現價）",
+};
+
+/** 方向依據一句話：現價、平均目標價、方向、目標漲跌幅。 */
+export function directionLine(d: DirectionInfo): string {
+  const move = d.target_move === null || d.target_move === undefined
+    ? "—" : `${d.target_move >= 0 ? "+" : ""}${(d.target_move * 100).toFixed(2)}%`;
+  const price = (x: number | null) => (x === null || x === undefined ? "—" : money(x));
+  return `現價 ${price(d.spot)} → 平均目標價 ${price(d.target_price)}（${move}）· `
+    + `${(d.direction && DIRECTION_TEXT[d.direction]) ?? "—"}`;
+}
+
 /** 沒有最佳策略可顯示時，列上那一句話。 */
 function statusSentence(e: LeaderboardEntry): string {
+  if (e.family_status && (e.status === "done" || e.status === "no_candidates")) {
+    return FAMILY_STATUS_TEXT[e.family_status.code]?.sentence ?? e.family_status.message;
+  }
   switch (e.status) {
     case "queued":
       return "計算中，算好會自動出現";
@@ -179,8 +221,15 @@ function EntryRow({
           <div className="lb-empty">{statusSentence(entry)}</div>
         )}
         <div className="lb-meta">
-          {entry.status !== "done" && (
+          {!best && entry.family_status && (entry.status === "done" || entry.status === "no_candidates") ? (
+            <span className={`lb-chip lb-chip-${entry.family_status.code}`}>
+              {FAMILY_STATUS_TEXT[entry.family_status.code]?.label ?? entry.family_status.label}
+            </span>
+          ) : entry.status !== "done" && (
             <span className={`lb-chip lb-chip-${entry.status}`}>{STATUS_LABELS[entry.status]}</span>
+          )}
+          {entry.direction?.flipped && (
+            <span className="lb-chip lb-chip-flip">方向近期切換</span>
           )}
           {crossNote && <span className="lb-cross">{crossNote}</span>}
         </div>
@@ -267,7 +316,11 @@ function EntryDetail({ symbol, family, actions }: {
           引擎已分析的合格策略（顯示 {d.shown}／保留 {d.kept}）
         </h4>
         {d.rows.length === 0 ? (
-          <p className="caption">{d.no_candidates?.message ?? "這個策略類型沒有合格策略。"}</p>
+          <p className="caption">
+            {d.family_status
+              ? `${FAMILY_STATUS_TEXT[d.family_status.code]?.label ?? d.family_status.label}：${d.family_status.message}`
+              : d.no_candidates?.message ?? "這個策略類型沒有合格策略。"}
+          </p>
         ) : (
           <ul className="lb-detail-list">
             {d.rows.map((r, i) => {
@@ -289,6 +342,12 @@ function EntryDetail({ symbol, family, actions }: {
           </ul>
         )}
         <p className="caption">{d.scope_note}。</p>
+        {d.direction && (
+          <p className="caption lb-direction" aria-label="方向依據">
+            {directionLine(d.direction)}
+            {d.direction.flipped && "。方向近期切換：同一個平均目標價下，方向和上一次完成的分析不同（照常排名）"}
+          </p>
+        )}
       </div>
       {c && (
         <dl className="lb-consensus">

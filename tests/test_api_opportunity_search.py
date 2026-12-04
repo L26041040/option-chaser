@@ -28,6 +28,7 @@ from api_app.storage.memory import MemoryStorage
 from option_chaser.data.snapshot import load_snapshot
 from option_chaser.models import FetchError
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
+from tests._chain import load_long_dated
 from tests._role_session import grant_role
 from tests._refresh_pass import cron
 from tests._universe import set_custom_universe
@@ -45,7 +46,7 @@ _DEFAULT = {"mode": "default", "provider": None}
 
 
 def _chain(**changes):
-    snap = load_snapshot(CHAIN_FIXTURE)
+    snap = load_long_dated(CHAIN_FIXTURE)
     return dataclasses.replace(snap, **changes) if changes else snap
 
 
@@ -213,8 +214,8 @@ def test_rows_carry_the_consensus_summary_and_no_banned_field_names():
 
 def test_row_price_is_the_consensus_update_quote_not_the_option_chain_spot():
     """V2-05（#407）：結果列的目前股價是共識更新時存下的報價（fixture AAA：
-    100.00，2026-09-25 收盤），不是這次選擇權搜尋帶回的 spot（這裡是 135）。"""
-    chain = _chain(spot=135.0)
+    100.00，2026-09-25 收盤），不是這次選擇權搜尋帶回的 spot（這裡是 95）。"""
+    chain = _chain(spot=95.0)
     client, _ = _app(fetch=lambda s: chain)
     _ready(client)
     body = _search(client, {"symbols": ["AAA"]})
@@ -321,37 +322,37 @@ def test_zero_candidates_failure_says_why_in_the_engine_s_own_words():
     _ready(client)
     failure = _search(client, {"strategies": ["vertical-spread"]})["failures"][0]
     assert failure["symbol"] == "EEE" and failure["reason"] == "no_candidates"
-    assert failure["baseline_expiry"] == "2026-12-18"
+    assert failure["baseline_expiry"] == "2027-09-17"
     assert failure["other_expiries"] == []
     assert failure["strategies"] == [{
         "strategy": "bull-call-spread", "status": "empty", "n_qualified": 0,
         "message": "目前沒有符合流動性與報價條件的合約。"}]
     assert failure["message"] == (
-        "EEE 在基準到期日 2026-12-18（最接近目標月份 2027-09）沒有合格候選；"
+        "EEE 在基準到期日 2027-09-17（最接近目標月份 2027-09）沒有合格候選；"
         "Bull Call Spread：目前沒有符合流動性與報價條件的合約。")
 
 
-def test_baseline_expiry_without_quotes_is_named_even_when_other_expiries_qualify():
-    """真實 chain 的長天期合約常常沒有報價：目標月份附近那一期（基準到期日）
-    全被既有過濾剔除時，即使別的到期日有合格候選也照實是零候選（與手動建立
-    同參數劇本一致——劇本頭條同樣只取基準到期日），並列出哪些到期日其實
-    有候選，讓使用者知道不是整條鏈都不能用。"""
+def test_baseline_expiry_without_quotes_leaves_only_expiries_earlier_than_the_target_month():
+    """真實 chain 的長天期合約常常沒有報價：目標月份附近那一期（基準到期日）全被既有
+    過濾剔除時，別的到期日雖有合格候選，卻都早於目標月份——V3.1-T3（#424）起這是
+    「選擇權到期日不足」（不能拿比 12 個月更短的選擇權冒充 12 個月目標的最佳策略），
+    不是「沒有合格策略」；原因與可用到期日都照實列出，視窗不擴大、過濾不放寬。"""
     base = _chain()
     no_quotes_at_baseline = dataclasses.replace(base, contracts=tuple(
-        dataclasses.replace(c, bid=None, ask=None) if c.expiry == "2026-12-18" else c
+        dataclasses.replace(c, bid=None, ask=None) if c.expiry == "2027-09-17" else c
         for c in base.contracts))
     client, _ = _app(fetch=lambda s: no_quotes_at_baseline)
     _ready(client)
     body = _search(client, {"symbols": ["AAA"]})
     assert body["rows"] == []
     failure = body["failures"][0]
-    assert failure["reason"] == "no_candidates"
-    assert failure["baseline_expiry"] == "2026-12-18"
-    assert failure["other_expiries"] == ["2026-09-18", "2026-10-16"]
-    assert failure["message"].startswith(
-        "AAA 在基準到期日 2026-12-18（最接近目標月份 2027-09）沒有合格候選；"
-        "其他到期日有合格候選（2026-09-18、2026-10-16），但劇本頭條只取基準到期日")
-    # 與手動建立同參數劇本一致：既有劇本同樣沒有代表候選。
+    assert failure["reason"] == "expiry_insufficient"
+    assert {st["code"] for st in failure["statuses"].values()} == {"expiry_insufficient"}
+    assert "選擇權到期日不足" in failure["message"]
+    assert "2027-06-18、2027-07-16" in failure["message"]        # 可用的到期日都早於目標月份
+    assert "2027-09" in failure["message"]
+    # 與手動建立同參數劇本一致：既有劇本同樣沒有代表候選（使用者劇本不套用到期日下限，
+    # 它的 headline 只取基準到期日，那一期沒有報價）。
     created = client.post("/api/scenarios", json={
         "symbol": "AAA", "target_price": 120.0, "target_month": "2027-09",
         "strategies": ALL_FAMILIES})
@@ -389,7 +390,10 @@ def test_a_family_missing_from_a_successful_symbol_is_explained_not_silently_dro
         "strategies": [{"strategy": "bull-call-spread", "status": "empty", "n_qualified": 0,
                         "message": "目前沒有符合流動性與報價條件的合約。"}],
         "message": ("EEE 的 Vertical Spread 沒有結果：Bull Call Spread：目前沒有符合"
-                    "流動性與報價條件的合約。")}]
+                    "流動性與報價條件的合約。"),
+        "statuses": {"vertical-spread": {
+            "code": "no_candidates", "label": "沒有合格策略",
+            "message": "選擇權鏈在視窗內沒有符合流動性與報價條件的合約"}}}]
     # 兩個啟用家族都有列的股票不會出現在 incomplete。
     assert _search(client, {"symbols": ["EEE"],
                             "strategies": ["single-leg"]})["incomplete"] == []
@@ -525,12 +529,20 @@ def test_rows_are_sorted_by_the_requested_key():
 # ---------- 方向沿用既有推導 ----------
 
 def test_mean_below_spot_yields_bearish_structures():
-    bearish_chain = _chain(spot=135.0)   # AAA 平均目標價 120 < 現價 135
+    """平均目標價（EEE：110）低於現價 → Put 方向。V3.1-T3（#424）：Long Put 在這份鏈的
+    股價達標報酬是 −100%（目標價成立仍無獲利），不列為最佳策略，只剩有正報酬的
+    Bear Put Spread；Call / Put 那一類另有獨立狀態，不混成「沒有合格策略」。"""
+    bearish_chain = _chain(spot=135.0)
     client, _ = _app(fetch=lambda s: bearish_chain)
     _ready(client)
-    rows = {r["family"]: r for r in _search(client, {"symbols": ["AAA"]})["rows"]}
+    body = _search(client, {"symbols": ["EEE"]})
+    rows = {r["family"]: r for r in body["rows"]}
     assert {f: r["subtype"] for f, r in rows.items()} == {
-        "single-leg": "long-put", "vertical-spread": "bear-put-spread"}
+        "vertical-spread": "bear-put-spread"}
+    assert rows["vertical-spread"]["target_return"] > 0
+    [inc] = body["incomplete"]
+    assert inc["families"] == ["single-leg"]
+    assert inc["statuses"]["single-leg"]["code"] == "no_profitable_strategy"
 
 
 # ---------- 契約樣本（前端 mock 與後端共用） ----------

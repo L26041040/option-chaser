@@ -26,6 +26,7 @@ from api_app.storage.memory import MemoryStorage
 from option_chaser.data.snapshot import load_snapshot
 from option_chaser.models import FetchError
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
+from tests._chain import load_long_dated
 from tests._universe import set_custom_universe
 
 ANALYST_FIXTURE = Path("tests/fixtures/analyst_targets_fixture.json")
@@ -43,7 +44,7 @@ def build_samples() -> tuple[dict, dict]:
     from tests._role_session import grant_role
     storage = MemoryStorage()
     grant_role(storage, "superuser", owner_id="solo")
-    chain = load_snapshot(str(CHAIN_FIXTURE))
+    chain = load_long_dated(str(CHAIN_FIXTURE))   # 到期日搬到遠期：最佳策略到期日不得早於目標月份（#424）
 
     def fetch(symbol: str):
         if symbol == "EEE":

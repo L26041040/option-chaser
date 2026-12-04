@@ -21,7 +21,8 @@ from __future__ import annotations
 from typing import Container, Iterable, Mapping, Sequence
 
 from . import opportunity_analysis as oa
-from .opportunity_search import consensus_summary, sort_rows
+from .opportunity_search import (EXPIRY_INSUFFICIENT, FAMILY_STATUS_LABELS, NO_PROFITABLE,
+                                 consensus_summary, row_problem, sort_rows)
 from .storage import OpportunityAnalysisRecord
 
 # 系統推薦每張排行榜一次回幾檔（「顯示更多」再要下一頁）。
@@ -30,9 +31,39 @@ MAX_PAGE = 100
 
 
 def _family_result(rec: OpportunityAnalysisRecord | None, family: str) -> dict | None:
+    """這個 family 存下來的候選列，**讀取時再防一次**（V3.1-T3／#424）：到期日早於目標月份
+    或 ROI ≤ 0 的列不當成最佳策略顯示（舊結果可能是新規則之前存的）。不改寫資料；剩下的
+    列保持原順序，`kept` 隨之重算（沒有被擋掉任何一列時原值不變）。"""
     if rec is None or not rec.result:
         return None
-    return (rec.result.get("families") or {}).get(family)
+    fam = (rec.result.get("families") or {}).get(family)
+    if not fam:
+        return fam
+    rows = fam.get("rows") or []
+    kept_rows = [r for r in rows if row_problem(r) is None]
+    if len(kept_rows) == len(rows):
+        return fam
+    return {**fam, "rows": kept_rows, "kept": min(fam.get("kept", 0), len(kept_rows)),
+            "guarded": [row_problem(r) for r in rows if row_problem(r) is not None]}
+
+
+def _family_status(rec: OpportunityAnalysisRecord | None, family: str,
+                   fam: dict | None) -> dict | None:
+    """這個 family 沒有最佳策略的獨立原因（只在沒有最佳策略時有值）：分析時存下的
+    `family_status`；舊結果沒有它、但讀取時把列擋光了，就依被擋的原因說明。"""
+    if fam and fam.get("rows"):
+        return None
+    if rec is None or not rec.result:
+        return None
+    stored = (rec.result.get("family_status") or {}).get(family)
+    if stored is not None:
+        return stored
+    guarded = (fam or {}).get("guarded") or []
+    if guarded:
+        code = EXPIRY_INSUFFICIENT if EXPIRY_INSUFFICIENT in guarded else NO_PROFITABLE
+        return {"code": code, "label": FAMILY_STATUS_LABELS[code],
+                "message": "舊結果不符合目前的選取規則（到期日須不早於目標月份、ROI 須大於 0）"}
+    return None
 
 
 def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
@@ -54,6 +85,10 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "error": rec.error if rec is not None and status == oa.STATUS_FAILED else None,
         "consensus": consensus_summary(item) if item else None,
         "other_section": other,
+        # V3.1-T3（#424）：沒有最佳策略的獨立原因（到期日不足／無正報酬／方向不明確／
+        # 沒有合格策略）與方向依據（現價、平均目標價、方向、目標漲跌幅、方向近期切換）。
+        "family_status": _family_status(rec, family, fam),
+        "direction": ((rec.result or {}).get("direction") if rec is not None else None),
     }
 
 
@@ -127,7 +162,10 @@ def detail(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "rows": fam["rows"],
         "shown": len(fam["rows"]),
         "kept": fam["kept"],
-        "scope_note": "引擎已分析的合格策略（基準到期日），不是全市場無限制窮舉",
+        "scope_note": ("引擎已分析的合格策略（選定的到期日：不早於目標月份、離目標月份最近；"
+                       "只列報酬大於 0 的），不是全市場無限制窮舉"),
+        "family_status": _family_status(rec, family, fam),
+        "direction": (rec.result or {}).get("direction") if rec else None,
         "computed_at": rec.computed_at if rec else None,
         "chain_as_of": rec.chain_as_of if rec else None,
         "chain_source": rec.chain_source if rec else None,

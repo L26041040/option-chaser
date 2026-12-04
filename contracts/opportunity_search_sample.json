@@ -4,7 +4,7 @@
       "symbol": "AAA",
       "family": "vertical-spread",
       "subtype": "bull-call-spread",
-      "candidate_key": "bull-call-spread|112|115|2026-12-18",
+      "candidate_key": "bull-call-spread|112|115|2027-09-17",
       "legs": [
         {
           "strike": 112.0,
@@ -19,9 +19,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 0.81,
       "max_loss_per_contract": 81.0,
       "target_return": 2.7037037037037033,
@@ -53,7 +53,7 @@
       "symbol": "AAA",
       "family": "single-leg",
       "subtype": "long-call",
-      "candidate_key": "long-call|106|2026-12-18",
+      "candidate_key": "long-call|106|2027-09-17",
       "legs": [
         {
           "strike": 106.0,
@@ -62,9 +62,9 @@
           "quantity": 1
         }
       ],
-      "expiry": "2026-12-18",
+      "expiry": "2027-09-17",
       "target_month": "2027-09",
-      "buffer_days": -273,
+      "buffer_days": 0,
       "entry_cost": 5.6,
       "max_loss_per_contract": 560.0,
       "target_return": 1.5000000000000002,

@@ -26,6 +26,7 @@ from option_chaser.models import FetchError
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
 from tests._role_session import grant_role
 from tests._refresh_pass import cron
+from tests._chain import load_long_dated
 from tests._universe import set_custom_universe, set_watchlist
 
 ANALYST_FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
@@ -121,7 +122,7 @@ def test_six_statuses():
 
 class CountingFetch:
     def __init__(self, fail=()):
-        self.snap = load_snapshot(CHAIN_FIXTURE)
+        self.snap = load_long_dated(CHAIN_FIXTURE)
         self.calls: list[str] = []
         self.fail = set(fail)
 

@@ -20,6 +20,7 @@ from api_app.main import create_app
 from api_app.storage.memory import MemoryStorage
 from option_chaser.data.snapshot import load_snapshot
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
+from tests._chain import load_long_dated
 from tests._role_session import grant_role
 from tests._refresh_pass import cron
 from tests._universe import set_custom_universe
@@ -44,7 +45,7 @@ class Who:
 
 class CountingFetch:
     def __init__(self):
-        self.snap = load_snapshot(CHAIN_FIXTURE)
+        self.snap = load_long_dated(CHAIN_FIXTURE)
         self.calls: list[str] = []
 
     def __call__(self, symbol):

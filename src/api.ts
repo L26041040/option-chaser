@@ -2366,6 +2366,27 @@ export function suggestWatchSymbols(
 export type AnalysisStatus =
   "done" | "queued" | "pending" | "failed" | "stale" | "no_candidates" | "unavailable";
 
+/** 沒有最佳策略的原因（V3.1-T3／#424）：四種各自獨立，不混成「無合格策略」。 */
+export type FamilyStatusCode =
+  | "expiry_insufficient" | "no_profitable_strategy" | "direction_unclear"
+  | "no_candidates";
+
+export interface FamilyStatus {
+  code: FamilyStatusCode;
+  label: string;
+  message: string;
+}
+
+/** 每筆結果存的方向依據：所用現價、平均目標價、方向、目標漲跌幅（小數，0.2＝20%）。
+ *  `flipped`＝同一個平均目標價下，方向和上一次完成的分析不同（只標示，照常排名）。 */
+export interface DirectionInfo {
+  direction: "bullish" | "bearish" | "flat" | null;
+  spot: number | null;
+  target_price: number | null;
+  target_move: number | null;
+  flipped: boolean;
+}
+
 export interface LeaderboardEntry {
   symbol: string;
   name: string | null;
@@ -2383,6 +2404,9 @@ export interface LeaderboardEntry {
   consensus: (OpportunityRow["consensus"]) | null;
   /** 我的關注：`{picks_rank: {family: 名次}}`；系統推薦：`{watched: true}`。 */
   other_section: { picks_rank?: Record<string, number>; watched?: boolean } | null;
+  /** 這個策略類型沒有最佳策略的獨立原因（有最佳策略時 `null`）。 */
+  family_status?: FamilyStatus | null;
+  direction?: DirectionInfo | null;
 }
 
 export interface LeaderboardBoard {
@@ -2424,6 +2448,8 @@ export interface LeaderboardDetail {
   chain_source: string | null;
   error: string | null;
   no_candidates: { message?: string } | null;
+  family_status?: FamilyStatus | null;
+  direction?: DirectionInfo | null;
   /** 分析師資料來源（與排行榜頁首同一份）。 */
   analyst_source: { configured: boolean; name: string | null; is_fixture: boolean };
   consensus: {

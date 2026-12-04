@@ -30,6 +30,13 @@
 | `buffer_days` | `candidate_pool[key].buffer_days` |
 
 欄位名刻意不含 expected／probability／win（#389 §9 語意紀律）。
+
+V3.1-T3（#424）：「最佳策略」的選取改走 `store.opportunity_candidates_by_family()`——
+到期日不得早於目標月份（視窗內選離錨點最近、有資格的那期）、ROI 必須 > 0；沒有最佳
+策略的 family 各有獨立的狀態（`FAMILY_STATUSES`：選擇權到期日不足、目標價成立仍無獲利
+策略、方向不明確、沒有合格策略），不再全部混成「無合格策略」。排行榜讀取舊結果時用
+同一組規則（`row_problem()`）再防一次，不改寫資料。使用者劇本（卡片、詳細頁、headline）
+不受影響，仍是 baseline 規則。
 """
 from __future__ import annotations
 
@@ -48,7 +55,8 @@ from .opportunity_settings import SORTS
 DEFAULT_FETCH_CAP = 50
 
 FAILURE_REASONS = ("fetch_failed", "no_candidates", "invalid_month",
-                   "analysis_failed")
+                   "analysis_failed", "expiry_insufficient", "no_profitable_strategy",
+                   "direction_unclear")
 
 
 class SearchRequest(BaseModel):
@@ -85,14 +93,22 @@ def consensus_summary(item: dict) -> dict:
              "target_upside_pct", "target_upside_reason")}
 
 
+def selection(view: dict | None, *, scenario: dict) -> dict:
+    """這次分析每個 family 的最佳策略選取（`store.opportunity_candidates_by_family()`）。"""
+    return store.opportunity_candidates_by_family(
+        view, target_month=scenario["target_month"])
+
+
 def rows_for_symbol(view: dict, *, item: dict, scenario: dict) -> list[dict]:
-    """一檔股票一次分析的結果列（每個有代表候選的家族一列）。零合格候選
-    → 空清單。"""
+    """一檔股票一次分析的結果列（每個有最佳策略的家族一列）。沒有任何家族有最佳策略
+    → 空清單（原因看 `family_statuses()`）。"""
     # 「存成劇本」只帶這一列的家族（#408 AC：詳細頁＝被點的那一列）；單一家族
     # 劇本的冠軍就是這個代表候選——同一個候選池、同一個排序鍵，只是分組粒度
-    # 不同（`representative_candidates_by_family`）。
-    return [candidate_row(view, rep, item=item, scenario=scenario, family=family)
-            for family, rep in store.representative_candidates_by_family(view).items()]
+    # 不同。
+    return [candidate_row(view, sel["candidates"][0], item=item, scenario=scenario,
+                          family=family)
+            for family, sel in selection(view, scenario=scenario).items()
+            if sel["status"] == store.SELECTION_OK]
 
 
 def candidate_row(view: dict, rep: dict, *, item: dict, scenario: dict,
@@ -119,16 +135,102 @@ def candidate_row(view: dict, rep: dict, *, item: dict, scenario: dict,
 
 def family_rows(view: dict, *, item: dict, scenario: dict,
                 limit: int | None = None) -> dict[str, dict]:
-    """V3-03（#412）：每個 family 的候選列（報酬由高到低，第一列＝
-    `rows_for_symbol()` 那一列），`kept`＝引擎在 baseline 期保留的合格候選
-    數，`rows` 最多 `limit` 列。零合格候選 → 空 dict。"""
+    """V3-03（#412）：每個有最佳策略的 family 的候選列（報酬由高到低，第一列＝
+    `rows_for_symbol()` 那一列），`kept`＝引擎在選定到期日保留且 ROI > 0 的合格候選數，
+    `rows` 最多 `limit` 列。沒有任何 family 有最佳策略 → 空 dict。"""
     out = {}
-    for family, reps in store.baseline_candidates_by_family(view).items():
+    for family, sel in selection(view, scenario=scenario).items():
+        if sel["status"] != store.SELECTION_OK:
+            continue
+        reps = sel["candidates"]
         shown = reps if limit is None else reps[:limit]
         out[family] = {"kept": len(reps),
                        "rows": [candidate_row(view, rep, item=item, scenario=scenario,
                                               family=family) for rep in shown]}
     return out
+
+
+# ---------- 沒有最佳策略的原因（各自獨立的狀態，V3.1-T3／#424） ----------
+
+EXPIRY_INSUFFICIENT = store.SELECTION_EXPIRY_INSUFFICIENT
+NO_PROFITABLE = store.SELECTION_NO_PROFITABLE
+DIRECTION_UNCLEAR = "direction_unclear"
+NO_CANDIDATES = "no_candidates"
+FAMILY_STATUSES = (EXPIRY_INSUFFICIENT, NO_PROFITABLE, DIRECTION_UNCLEAR, NO_CANDIDATES)
+
+# 畫面文案由前端各有一份（`src/Leaderboard.tsx`），測試守住兩邊同一組字。
+FAMILY_STATUS_LABELS = {
+    EXPIRY_INSUFFICIENT: "選擇權到期日不足",
+    NO_PROFITABLE: "目標價成立仍無獲利策略",
+    DIRECTION_UNCLEAR: "方向不明確",
+    NO_CANDIDATES: "沒有合格策略",
+}
+
+
+def family_statuses(view: dict, *, scenario: dict, families: list[str]) -> dict[str, dict]:
+    """沒有最佳策略的 family → `{"code", "label", "message"}`（四種原因各自獨立，不混成
+    「無合格策略」）。有最佳策略的 family 不在其中。只讀 view 與選取結果，不重新判斷。
+
+    - 方向不明確：目標價＝現價（`direction == "flat"`），引擎的方向閘門擋下所有單腿
+      與價差——是方向沒有意義，不是沒有可用策略；
+    - 選擇權到期日不足：視窗內的合格候選到期日全部早於目標月份；
+    - 目標價成立仍無獲利策略：有資格的到期日有候選，但最佳的 ROI ≤ 0；
+    - 沒有合格策略：視窗內這個 family 完全沒有候選（引擎自己的原因在 `no_candidates`）。"""
+    sel = selection(view, scenario=scenario)
+    flat = (view or {}).get("direction") == "flat"
+    out: dict[str, dict] = {}
+    for family in families:
+        picked = sel.get(family)
+        if picked is not None and picked["status"] == store.SELECTION_OK:
+            continue
+        if flat:
+            code = DIRECTION_UNCLEAR
+            message = "目標價等於現價，看不出方向（Call／Put 都不適用）；不是沒有可用策略"
+        elif picked is None:
+            code = NO_CANDIDATES
+            message = "選擇權鏈在視窗內沒有符合流動性與報價條件的合約"
+        elif picked["status"] == EXPIRY_INSUFFICIENT:
+            code = EXPIRY_INSUFFICIENT
+            message = (f"可用的到期日（{'、'.join(picked['available_expiries'])}）都早於目標月份"
+                       f" {scenario['target_month']}，不能當 12 個月目標的策略")
+        else:
+            code = NO_PROFITABLE
+            best = picked["candidates"][0]["baseline_return"]
+            message = (f"到期日 {picked['expiry']} 的最佳策略在股價達到平均目標價時"
+                       f"報酬率 {best * 100:.1f}%（不大於 0），不列入推薦")
+        out[family] = {"code": code, "label": FAMILY_STATUS_LABELS[code], "message": message}
+    return out
+
+
+def direction_info(view: dict, *, item: dict) -> dict:
+    """每筆結果存並顯示的方向依據（V3.1-T3／#424）：所用現價、平均目標價、方向、目標
+    漲跌幅。不加任何漲跌幅門檻——方向沿用 `derive_direction`（只有完全相等才是 flat）。"""
+    meta = view.get("meta") or {}
+    return {"direction": view.get("direction"), "spot": meta.get("spot"),
+            "target_price": item.get("mean"), "target_move": meta.get("target_move"),
+            "flipped": False}
+
+
+def flipped(previous: dict | None, current: dict | None, *, same_mean: bool) -> bool:
+    """同一個平均目標價下，方向和上一次完成的分析不同（例如現價在目標價附近來回）。
+    只標示、**照常排名**（Owner 裁決 5：不設任何門檻）。"""
+    prev = (previous or {}).get("direction")
+    cur = (current or {}).get("direction")
+    return bool(same_mean and prev and cur and prev != cur)
+
+
+def row_problem(row: dict) -> str | None:
+    """讀取舊結果時的第二道防線：這一列不該當成最佳策略的原因，沒有問題回 `None`。
+    到期日早於目標月份第一天 → `expiry_insufficient`；ROI ≤ 0 → `no_profitable_strategy`。
+    與 `store.opportunity_candidates_by_family()` 同一組規則；只用來決定顯示，不改寫資料。"""
+    month = row.get("target_month")
+    expiry = row.get("expiry")
+    if month and expiry and expiry < f"{month}-01":
+        return EXPIRY_INSUFFICIENT
+    ret = row.get("target_return")
+    if ret is not None and ret <= 0:
+        return NO_PROFITABLE
+    return None
 
 
 def _engine_reasons(results) -> list[dict]:
@@ -176,11 +278,13 @@ FAMILY_LABELS = {"single-leg": "Call / Put", "vertical-spread": "Vertical Spread
 
 
 def missing_families(view: dict, *, symbol: str, families: list[str],
-                     rows: list[dict]) -> dict | None:
+                     rows: list[dict], scenario: dict | None = None) -> dict | None:
     """有結果的股票，某個選了的家族卻沒有列（LIVE-T4／#400：真實 chain 的
-    長天期流動性差、大型 chain 的 Butterfly 窮舉逾時）→ 說是哪個家族、引擎
-    怎麼說（`view["results"]` 原值）。方向不適用（`skipped_direction`，引擎
-    本來就不跑）不算缺。都齊了 → `None`。"""
+    長天期流動性差）→ 說是哪個家族、為什麼：引擎對每個策略的原話
+    （`view["results"]` 原值），以及（V3.1-T3／#424，給了 `scenario` 時）這個
+    家族沒有最佳策略的獨立原因——選擇權到期日不足、目標價成立仍無獲利策略、
+    沒有合格策略。方向不適用（`skipped_direction`，引擎本來就不跑）不算缺。
+    都齊了 → `None`。"""
     present = {r["family"] for r in rows}
     ran = [r for r in view.get("results") or ()
            if r["status"] != "skipped_direction"
@@ -190,11 +294,23 @@ def missing_families(view: dict, *, symbol: str, families: list[str],
     if not missing:
         return None
     strategies = _engine_reasons(ran)
-    why = "；".join(f"{_label(r['strategy'])}："
-                    f"{r['message'] or '基準到期日沒有合格候選'}" for r in strategies)
-    return {"symbol": symbol, "families": missing, "strategies": strategies,
-            "message": f"{symbol} 的 {'、'.join(FAMILY_LABELS[f] for f in missing)} "
-                       f"沒有結果：{why}"}
+    statuses = (family_statuses(view, scenario=scenario, families=missing)
+                if scenario is not None else {})
+    parts = []
+    for r in strategies:
+        family = STRATEGY_FAMILY[r["strategy"]]
+        st = statuses.get(family)
+        if st is not None and st["code"] != NO_CANDIDATES:
+            parts.append(f"{FAMILY_LABELS[family]}：{st['label']}（{st['message']}）")
+        else:
+            parts.append(f"{_label(r['strategy'])}："
+                         f"{r['message'] or '基準到期日沒有合格候選'}")
+    out = {"symbol": symbol, "families": missing, "strategies": strategies,
+           "message": f"{symbol} 的 {'、'.join(FAMILY_LABELS[f] for f in missing)} "
+                      f"沒有結果：{'；'.join(dict.fromkeys(parts))}"}
+    if statuses:
+        out["statuses"] = statuses
+    return out
 
 
 _SORT_KEYS = {

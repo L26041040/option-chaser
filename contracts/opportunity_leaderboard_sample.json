@@ -42,7 +42,7 @@
               "symbol": "AAA",
               "family": "single-leg",
               "subtype": "long-call",
-              "candidate_key": "long-call|106|2026-12-18",
+              "candidate_key": "long-call|106|2027-09-17",
               "legs": [
                 {
                   "strike": 106.0,
@@ -51,9 +51,9 @@
                   "quantity": 1
                 }
               ],
-              "expiry": "2026-12-18",
+              "expiry": "2027-09-17",
               "target_month": "2027-09",
-              "buffer_days": -273,
+              "buffer_days": 0,
               "entry_cost": 5.6,
               "max_loss_per_contract": 560.0,
               "target_return": 1.5000000000000002,
@@ -105,6 +105,14 @@
                 "single-leg": 1,
                 "vertical-spread": 1
               }
+            },
+            "family_status": null,
+            "direction": {
+              "direction": "bullish",
+              "spot": 100.0,
+              "target_price": 120.0,
+              "target_move": 0.2,
+              "flipped": false
             }
           },
           {
@@ -116,7 +124,7 @@
               "symbol": "DDD",
               "family": "single-leg",
               "subtype": "long-put",
-              "candidate_key": "long-put|112|2026-12-18",
+              "candidate_key": "long-put|112|2027-09-17",
               "legs": [
                 {
                   "strike": 112.0,
@@ -125,9 +133,9 @@
                   "quantity": 1
                 }
               ],
-              "expiry": "2026-12-18",
+              "expiry": "2027-09-17",
               "target_month": "2027-09",
-              "buffer_days": -273,
+              "buffer_days": 0,
               "entry_cost": 14.28,
               "max_loss_per_contract": 1428.0,
               "target_return": 0.26050420168067234,
@@ -155,7 +163,7 @@
                 ]
               }
             },
-            "kept": 10,
+            "kept": 5,
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
             "chain_source": "synthetic-butterfly-fixture",
@@ -174,7 +182,15 @@
               "target_upside_pct": null,
               "target_upside_reason": "price_stale"
             },
-            "other_section": null
+            "other_section": null,
+            "family_status": null,
+            "direction": {
+              "direction": "bearish",
+              "spot": 100.0,
+              "target_price": 94.0,
+              "target_move": -0.06,
+              "flipped": false
+            }
           }
         ],
         "total": 2,
@@ -192,7 +208,7 @@
               "symbol": "AAA",
               "family": "vertical-spread",
               "subtype": "bull-call-spread",
-              "candidate_key": "bull-call-spread|112|115|2026-12-18",
+              "candidate_key": "bull-call-spread|112|115|2027-09-17",
               "legs": [
                 {
                   "strike": 112.0,
@@ -207,9 +223,9 @@
                   "quantity": 1
                 }
               ],
-              "expiry": "2026-12-18",
+              "expiry": "2027-09-17",
               "target_month": "2027-09",
-              "buffer_days": -273,
+              "buffer_days": 0,
               "entry_cost": 0.81,
               "max_loss_per_contract": 81.0,
               "target_return": 2.7037037037037033,
@@ -261,6 +277,14 @@
                 "single-leg": 1,
                 "vertical-spread": 1
               }
+            },
+            "family_status": null,
+            "direction": {
+              "direction": "bullish",
+              "spot": 100.0,
+              "target_price": 120.0,
+              "target_move": 0.2,
+              "flipped": false
             }
           },
           {
@@ -272,7 +296,7 @@
               "symbol": "DDD",
               "family": "vertical-spread",
               "subtype": "bear-put-spread",
-              "candidate_key": "bear-put-spread|97|94|2026-12-18",
+              "candidate_key": "bear-put-spread|97|94|2027-09-17",
               "legs": [
                 {
                   "strike": 97.0,
@@ -287,9 +311,9 @@
                   "quantity": 1
                 }
               ],
-              "expiry": "2026-12-18",
+              "expiry": "2027-09-17",
               "target_month": "2027-09",
-              "buffer_days": -273,
+              "buffer_days": 0,
               "entry_cost": 1.3200000000000003,
               "max_loss_per_contract": 132.00000000000003,
               "target_return": 1.2727272727272723,
@@ -336,7 +360,15 @@
               "target_upside_pct": null,
               "target_upside_reason": "price_stale"
             },
-            "other_section": null
+            "other_section": null,
+            "family_status": null,
+            "direction": {
+              "direction": "bearish",
+              "spot": 100.0,
+              "target_price": 94.0,
+              "target_move": -0.06,
+              "flipped": false
+            }
           }
         ],
         "total": 2,
@@ -362,7 +394,7 @@
               "symbol": "AAA",
               "family": "single-leg",
               "subtype": "long-call",
-              "candidate_key": "long-call|106|2026-12-18",
+              "candidate_key": "long-call|106|2027-09-17",
               "legs": [
                 {
                   "strike": 106.0,
@@ -371,9 +403,9 @@
                   "quantity": 1
                 }
               ],
-              "expiry": "2026-12-18",
+              "expiry": "2027-09-17",
               "target_month": "2027-09",
-              "buffer_days": -273,
+              "buffer_days": 0,
               "entry_cost": 5.6,
               "max_loss_per_contract": 560.0,
               "target_return": 1.5000000000000002,
@@ -422,6 +454,14 @@
             },
             "other_section": {
               "watched": true
+            },
+            "family_status": null,
+            "direction": {
+              "direction": "bullish",
+              "spot": 100.0,
+              "target_price": 120.0,
+              "target_move": 0.2,
+              "flipped": false
             }
           },
           {
@@ -449,7 +489,9 @@
               "target_upside_pct": null,
               "target_upside_reason": "split_mismatch"
             },
-            "other_section": null
+            "other_section": null,
+            "family_status": null,
+            "direction": null
           }
         ],
         "total": 2,
@@ -467,7 +509,7 @@
               "symbol": "AAA",
               "family": "vertical-spread",
               "subtype": "bull-call-spread",
-              "candidate_key": "bull-call-spread|112|115|2026-12-18",
+              "candidate_key": "bull-call-spread|112|115|2027-09-17",
               "legs": [
                 {
                   "strike": 112.0,
@@ -482,9 +524,9 @@
                   "quantity": 1
                 }
               ],
-              "expiry": "2026-12-18",
+              "expiry": "2027-09-17",
               "target_month": "2027-09",
-              "buffer_days": -273,
+              "buffer_days": 0,
               "entry_cost": 0.81,
               "max_loss_per_contract": 81.0,
               "target_return": 2.7037037037037033,
@@ -533,6 +575,14 @@
             },
             "other_section": {
               "watched": true
+            },
+            "family_status": null,
+            "direction": {
+              "direction": "bullish",
+              "spot": 100.0,
+              "target_price": 120.0,
+              "target_move": 0.2,
+              "flipped": false
             }
           },
           {
@@ -560,7 +610,9 @@
               "target_upside_pct": null,
               "target_upside_reason": "split_mismatch"
             },
-            "other_section": null
+            "other_section": null,
+            "family_status": null,
+            "direction": null
           }
         ],
         "total": 2,

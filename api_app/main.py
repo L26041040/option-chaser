@@ -2545,6 +2545,21 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         families = opportunity_search.family_rows(
             view, item=item, scenario=scenario, limit=policy.rows_per_family)
         result: dict = {"families": families}
+        # V3.1-T3（#424）：沒有最佳策略的 family 各有獨立的狀態（到期日不足／無正報酬／
+        # 方向不明確／真正無合格策略），並存下方向依據；方向與上一次完成的分析不同（同一
+        # 個平均目標價）只標示「方向近期切換」，照常排名。
+        result["family_status"] = opportunity_search.family_statuses(
+            view, scenario=scenario, families=list(enabled))
+        direction = opportunity_search.direction_info(view, item=item)
+        prev_direction = ((prev.result or {}).get("direction")
+                          if prev is not None and prev.status in (
+                              opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES)
+                          else None)
+        direction["flipped"] = opportunity_search.flipped(
+            prev_direction, direction,
+            same_mean=(prev is not None and prev.target_price is not None
+                       and abs(prev.target_price - float(scenario["target_price"])) < 1e-9))
+        result["direction"] = direction
         if not families:
             detail = opportunity_search.no_candidates_detail(
                 view, symbol=symbol, target_month=month)
@@ -5188,6 +5203,23 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             found = opportunity_search.rows_for_symbol(view, item=item,
                                                        scenario=scenario)
             if not found:
+                # 沒有任何家族有最佳策略：原因各自獨立（V3.1-T3／#424）——方向不明確、
+                # 選擇權到期日不足、目標價成立仍無獲利策略、真正沒有合格策略，不混成同
+                # 一種「無合格策略」。
+                statuses = opportunity_search.family_statuses(
+                    view, scenario=scenario, families=families)
+                codes = {st["code"] for st in statuses.values()}
+                reason = next((c for c in (opportunity_search.DIRECTION_UNCLEAR,
+                                           opportunity_search.EXPIRY_INSUFFICIENT,
+                                           opportunity_search.NO_PROFITABLE) if c in codes),
+                              "no_candidates")
+                if reason != "no_candidates":
+                    why = "；".join(f"{opportunity_search.FAMILY_LABELS[f]}：{st['label']}"
+                                    f"（{st['message']}）" for f, st in statuses.items())
+                    fail(symbol, reason, f"{symbol} 沒有可推薦的最佳策略：{why}",
+                         statuses=statuses,
+                         direction=opportunity_search.direction_info(view, item=item))
+                    continue
                 # 引擎自己對每個策略的原因照實帶出（LIVE-T4／#400）：真實
                 # chain 的零候選多半是長天期流動性差或到期日稀疏，說清楚
                 # 卡在哪，不放寬過濾。
@@ -5197,7 +5229,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 continue
             rows.extend(found)
             missing = opportunity_search.missing_families(
-                view, symbol=symbol, families=families, rows=found)
+                view, symbol=symbol, families=families, rows=found, scenario=scenario)
             if missing is not None:
                 incomplete.append(missing)
         return {"rows": opportunity_search.sort_rows(rows, sort),
