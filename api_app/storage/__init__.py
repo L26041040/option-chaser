@@ -200,6 +200,11 @@ class ResultSummary:
     # T10（#227，Initial V2）：與 `ResultRecord.family_eligibility`
     # 同一個模式——編輯表單開啟時讀這裡，不打 detail 端點。
     family_eligibility: dict | None = None
+    # V3.1-T0（#430）：產生這份結果時的輸入（`ResultRecord` 同名欄位的複本）——
+    # 清單判斷「待重新分析」（`refresh_rules.analysis_state()`）用，不必為此把
+    # 整份 view 撈回來。舊列讀回是 `None`＝視為目前有效。
+    resolved_params: dict | None = None
+    requested_strategies: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)

@@ -498,6 +498,9 @@ export default function ScenarioDetail({
   // 刷新造成的重取不清空——那只是同一個劇本換一份較新的數字。
   useEffect(() => { setDetail(null); }, [id]);
 
+  // V3.1-T0（#430）：結果是舊參數算的——header 不放舊的 headline／現價摘要，
+  // 整份結果只在明確標示「舊參數結果」的區塊裡顯示。
+  const stale = detail?.analysis_state === "stale_params";
   return (
     <div className="screen">
       {isDesktop ? (
@@ -546,7 +549,7 @@ export default function ScenarioDetail({
               （artifact「右側冠軍報酬 800 大字」），跟手機版 `MobileHero`
               同一組既有欄位、同一套格式化函式——這裡刻意重複渲染同一個
               `championCandidate(view)`，不是另外重新選一次冠軍。 */}
-          {detail?.latest_result && (() => {
+          {detail?.latest_result && !stale && (() => {
             const champion = championCandidate(detail.latest_result);
             if (!champion) return null;
             const family = familyOf(champion.strategy);
@@ -583,7 +586,7 @@ export default function ScenarioDetail({
               兩張卡僅有的獨有欄位（啟用的策略類型；最高／最低，條件式，
               沿用 `hasPriceRange()` 既有「沒填就整個不畫」慣例）的唯一
               落點，不再是重複的第二份。 */}
-          {detail?.latest_result && (
+          {detail?.latest_result && !stale && (
             <div className="toolbar-row detail-identity-meta">
               <span className="cell-sub">
                 現價 {moneyOrDash(detail.latest_result.meta.spot)}
@@ -683,11 +686,40 @@ export default function ScenarioDetail({
         </section>
       )}
 
+      {/* V3.1-T0（#430）：編輯後尚未重新分析。 */}
+      {stale && (
+        <div className="notice warn stale-params-notice" role="status">
+          參數已修改，待重新分析。下方是舊參數的結果，不是目前設定的結果。
+          {!detail?.expired && (
+            <button className="pill secondary" onClick={onRefresh} disabled={busy}>
+              {busy ? "刷新中……" : "重新分析"}
+            </button>
+          )}
+        </div>
+      )}
+
       {detail && detail.latest_result && (
-        <DetailBody scenarioId={id} view={detail.latest_result}
-                    analyzedAt={detail.latest_analyzed_at}
-                    strategies={detail.strategies}
-                    daysToAnchor={detail.days_to_anchor} />
+        stale ? (
+          <section className="stale-result" aria-label="舊參數結果">
+            <h2 className="caption stale-result-title">
+              舊參數結果
+              {detail.previous_result?.inputs
+                && detail.previous_result.inputs.target_price !== null && (
+                <>（目標 {money(detail.previous_result.inputs.target_price)}
+                  {" · "}{detail.previous_result.inputs.target_month}）</>
+              )}
+            </h2>
+            <DetailBody scenarioId={id} view={detail.latest_result}
+                        analyzedAt={detail.latest_analyzed_at}
+                        strategies={detail.strategies}
+                        daysToAnchor={detail.days_to_anchor} />
+          </section>
+        ) : (
+          <DetailBody scenarioId={id} view={detail.latest_result}
+                      analyzedAt={detail.latest_analyzed_at}
+                      strategies={detail.strategies}
+                      daysToAnchor={detail.days_to_anchor} />
+        )
       )}
     </div>
   );

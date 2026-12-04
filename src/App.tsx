@@ -86,7 +86,9 @@ import {
   isTrashHash,
   scenarioIdFromHash,
 } from "./route";
-import { formatAnalyzedAt, formatRunSummary, scenarioRowDomId } from "./scenarios";
+import {
+  formatAnalyzedAt, formatBudgetStop, formatRunSummary, scenarioRowDomId,
+} from "./scenarios";
 
 /**
  * 桌面／手機兩套 responsive layout 的斷點判斷（#72 引入，OG-02／#318
@@ -181,11 +183,11 @@ export default function App() {
    * 層失敗後改用單一端點逐一重試。預設 `false`，呼叫端在真正的使用者
    * 點擊入口明確傳 `true`。
    */
-  const refreshOne = useCallback(async (id: string, manual = false):
-      Promise<boolean> => {
+  const refreshOne = useCallback(async (id: string, manual = false,
+                                        autoFill = false): Promise<boolean> => {
     markUpdating([id]);
     try {
-      const row = await refreshScenario(id, manual);
+      const row = await refreshScenario(id, manual, autoFill);
       setRows((prev) => prev.map((r) => (r.id === id ? row : r)));
       setFailures((prev) => {
         if (!(id in prev)) return prev;
@@ -227,18 +229,20 @@ export default function App() {
    * （`response.remaining` 非空時再打一次）與失敗隔離 fallback 都是
    * 同一輪 Run 的延續，沿用這一次呼叫進來的 `manual` 值，不重新判斷。
    */
-  const runBatch = useCallback(async (ids: string[], manual = false) => {
+  const runBatch = useCallback(async (ids: string[], manual = false,
+                                      autoFill = false) => {
     if (ids.length === 0) return;
     markUpdating(ids);
     setRunSummary(null);
     let succeeded = 0;
     let failed = 0;
+    let budgetStop: string | null = null;
     let pendingIds = ids;
     try {
       for (;;) {
         let response;
         try {
-          response = await refreshRun(pendingIds, manual);
+          response = await refreshRun(pendingIds, manual, autoFill);
         } catch {
           // 整趟 HTTP 呼叫本身失敗（504／timeout／其他 transport
           // failure，不是個別劇本的 partial failure——後者由下面
@@ -263,7 +267,7 @@ export default function App() {
           // retry 是刻意的，個別劇本仍可由使用者透過既有的卡片「重試」
           // 再次呼叫這同一支 `refreshOne()`。
           const outcomes = await Promise.allSettled(
-            pendingIds.map((id) => refreshOne(id, manual)));
+            pendingIds.map((id) => refreshOne(id, manual, autoFill)));
           for (const outcome of outcomes) {
             if (outcome.status === "fulfilled" && outcome.value) succeeded += 1;
             else failed += 1;
@@ -288,13 +292,23 @@ export default function App() {
           }
           clearUpdating(r.scenario_id);
         }
+        if (response.stopped_reason === "daily_cpu_budget") {
+          // V3.1-T0（#430）：今日 CPU 預算用完——停止續跑（不得無限重試）。已完成的
+          // 結果已經落地、待辦原樣留在後端（缺失仍是缺失），這些卡片解除「更新中」，
+          // 顯示恢復時間，等使用者在額度恢復後手動繼續。
+          for (const id of response.remaining) clearUpdating(id);
+          budgetStop = formatBudgetStop(response.budget);
+          break;
+        }
         if (response.remaining.length === 0) break;
         // Continuation（T07）：下一次呼叫改用 `remaining`，不是原始
         // `ids`——否則會把已經處理過的劇本重新排進去。
         pendingIds = response.remaining;
       }
     } finally {
-      setRunSummary(formatRunSummary(succeeded, failed));
+      setRunSummary(budgetStop
+        ? `${formatRunSummary(succeeded, failed)}。${budgetStop}`
+        : formatRunSummary(succeeded, failed));
       // SW-13（PR #344 P2）：一整輪結束才失效一次（不是每個結果各一次），
       // 而且至少有一個劇本真的拿到新結果才需要——全失敗代表後端沒變。
       // 失敗隔離 fallback 走 `refreshOne()` 時它自己也會失效，重複的
@@ -449,8 +463,9 @@ export default function App() {
     // 影響——不再把整份清單一起併進這一輪。PB-08（#300）：不傳
     // `manual=true`——建立這個動作本身已經在後端算過一次 activity
     // （`create_scenario()`），這裡只是它的自動後續，不是獨立的
-    // 第二次真人操作。
-    void runBatch([created.id]);
+    // 第二次真人操作。V3.1-T0（#430）：這是「新增當下的補齊」（`auto_fill`）——
+    // 後端只在這個劇本還沒有任何結果時才抓，已有結果一律 no-op（0 上游）。
+    void runBatch([created.id], false, true);
   }
 
   /**
@@ -465,7 +480,7 @@ export default function App() {
     setRows((prev) => [...prev, created]);
     setError(null);
     invalidateUsageSummary();
-    void runBatch([created.id]);
+    void runBatch([created.id], false, true);     // 新增當下的補齊（#430）
     return created;
   }
 
@@ -509,27 +524,18 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-    // ARCH-REVIEW-001（#343）：thesis 改了的話後端已經 `clear_results()`，
-    // 手上那份詳細頁快取講的是一組已經不存在的結果。這裡主動作廢它，
-    // 不靠 `getScenarioCached()` 的 `hintAnalyzedAt` 推斷——編輯後的
-    // hint 正好是 `null`，而 `null` 在那邊的語意是「還不知道版本，沿用
-    // 快取」，推斷不出「後端剛清空」，見 `fetchCache.invalidateScenario
-    // Cache()` 檔內說明。下面的 `refreshOne(id)` 成功時會把新結果帶回
-    // 來，但它失敗（quota／rate limit／vendor fuse）時就是這一行在擋。
+    // V3.1-T0（#430）：編輯只儲存設定——後端不清結果、不抓上游、不跑引擎，
+    // 回來的列是 `stale_params`（headline 已清空、舊結果在 `previous_result`）。
+    // 手上那份詳細頁快取仍是舊的一組，主動作廢它，下次開詳細頁才會帶到
+    // `analysis_state`；**不再自動重新分析**——使用者按單筆「刷新」才重算。
     invalidateScenarioCache(id);
-    // SW-13（PR #344 P2）：同一個理由，改 thesis 會清掉舊結果，「最佳
-    // 報酬」可能因此換人或變成空的——下面的重新分析失敗時也要對得上。
+    // SW-13（PR #344 P2）：「最佳報酬」摘要可能因為 headline 被清空而換人。
     invalidateUsageSummary();
     // 函式式更新：編輯這段期間刷新佇列很可能正在跑並且已經 setRows 過。
     setRows((prev) => prev.map((r) => (r.id === id ? updated : r)));
     setEditing(null);
     setShowCreateForm(false);
     setError(null);
-    // thesis 改了的話後端已經清掉舊結果（#132），這裡把它重新分析一次
-    // ——走單一劇本刷新端點，不是第四種刷新管道，也不是 Refresh Run。
-    // PB-08（#300）：不傳 `manual=true`——編輯本身已經在後端算過一次
-    // activity（`edit_scenario()`），理由同上方 `create()` 的後續刷新。
-    void refreshOne(id);
   }
 
   async function archive(id: string) {

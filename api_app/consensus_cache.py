@@ -3,9 +3,11 @@
 三件事，都只透過 `Storage` 與注入的 `AnalystSource`，數值一律交給
 `option_chaser.consensus`（本模組不做任何共識計算）：
 
-1. **更新**（`refresh_symbols()`，給 `GET /api/cron/consensus-refresh` 與
-   SU／SA 的 `POST /api/opportunity/consensus/update`，兩者同一套核心）：
-   - **成功**的 symbol 同一交易日不再抓；**失敗**的同一交易日內可以有限次
+1. **更新**（`refresh_symbols()`，給新增當下的補齊與 SU／SA 的
+   `POST /api/opportunity/consensus/update`，同一套核心；V3.1-T0／#430 起沒有
+   任何自動排程，更新只有補齊、手動單筆、手動「全部」三種觸發）：
+   - **成功**的 symbol 同一交易日不再抓（補齊與單筆重試）；手動「全部」
+     （`force_since`）則不因「今天已更新」而跳過，只有這一輪已處理過的不重抓；**失敗**的同一交易日內可以有限次
      重試（`RefreshPolicy`，LIVE-T3／#398 經 LIVE-TICKET-CORRECTION-001
      修正）：每次重試前要過冷卻；429 有 `Retry-After` 時取它和冷卻較長者，
      沒有就用 429 專用冷卻；重試用完改到下一個交易日（`trading_day()`：
@@ -21,12 +23,12 @@
    - **進度游標**＝每個 symbol 的嘗試紀錄：每次呼叫依**公平輪替**
      （`rotation_key()`：從沒嘗試過 → 最久沒嘗試 → 同日嘗試的資料最舊者，
      V2-02／#403）處理，受時間預算（與 SU 端點的每批檔數）約束；
-     跑不完的放 `remaining`，由下一次呼叫（前端自動續跑或明天的 cron）接續。
+     跑不完的放 `remaining`，由下一次呼叫（前端依 `remaining` 續跑，或使用者之後手動繼續）接續。
    狀態 API 用 `refresh_status()`。
 2. **清單**（`consensus_view()`，給 `GET /api/opportunity/consensus`）：只讀
    快取、不打上游；讀取時才以使用者的兩道門檻 `evaluate_gate()`——改門檻
    立即生效，不必重抓。
-3. **每日摘要統計**（`digest_counts()`）與**排程執行紀錄**（`cron_view()`）。
+3. **每日摘要統計**（`digest_counts()`）。實際發生過的更新看 `job_runs`。
 
 只採用**目前設定的來源**產生的快取（`source` 名稱比對）：來源換掉之後，
 舊來源（例如測試資料）的 Snapshot 不會被當成新來源的結果顯示。
@@ -242,7 +244,7 @@ DEFAULT_POLICY = RefreshPolicy()
 CRON_RUN_METRIC = "consensus_cron_run_count"
 NOT_RETRYABLE_STAGE = "consensus_not_retryable"
 DAILY_CAP_STAGE = "consensus_daily_cap"
-DAILY_CAP_MESSAGE = "今日分析師資料的上游呼叫已達每日上限，下一個交易日自動恢復"
+DAILY_CAP_MESSAGE = "今日分析師資料的上游呼叫已達每日上限，下一個交易日可再手動更新"
 RATE_LIMITED_STAGE = "consensus_rate_limited"
 RATE_LIMITED_MESSAGE = ("資料來源回應限流（429），所有分析師資料更新暫停到冷卻結束，"
                         "期間不會再呼叫來源")
@@ -261,7 +263,7 @@ RUN_LOCK_KEY = "!refresh_run"
 RUN_LOCK_MARGIN_SECONDS = 30
 DEFAULT_RUN_LOCK_SECONDS = 330
 RUN_ACTIVE_STAGE = "consensus_run_active"
-RUN_ACTIVE_MESSAGE = ("另一個分析師資料更新（排程或其他 SU）正在執行，這次沒有更新；"
+RUN_ACTIVE_MESSAGE = ("另一個分析師資料更新（其他使用者或另一次手動更新）正在執行，這次沒有更新；"
                       "請稍後再按「繼續更新」")
 _UPSTREAM_SCOPE = "consensus_upstream"
 _DAY_SECONDS = 86400
@@ -472,7 +474,8 @@ def refresh_symbols(storage: Storage, source: AnalystSource, symbols: Sequence[s
                     clock: Callable[[], float] = time.time,
                     sleep: Callable[[float], None] = time.sleep,
                     batch_limit: int | None = None,
-                    run_lock_seconds: float = DEFAULT_RUN_LOCK_SECONDS) -> dict:
+                    run_lock_seconds: float = DEFAULT_RUN_LOCK_SECONDS,
+                    force_since: float | None = None) -> dict:
     """全站單一執行鎖（`RUN_LOCK_KEY`，期限 `run_lock_seconds`）包住
     `_refresh_symbols_locked()`：別的更新正在跑時立刻回
     `stopped_reason: "another_run_active"`，不讀狀態、不打上游。"""
@@ -491,7 +494,7 @@ def refresh_symbols(storage: Storage, source: AnalystSource, symbols: Sequence[s
         return _refresh_symbols_locked(
             storage, source, symbols, today, budget_exhausted=budget_exhausted,
             rules=rules, policy=policy, clock=clock, sleep=sleep,
-            batch_limit=batch_limit)
+            batch_limit=batch_limit, force_since=force_since)
     finally:
         storage.release_consensus_refresh_lease(RUN_LOCK_KEY, holder)
 
@@ -502,7 +505,8 @@ def _refresh_symbols_locked(storage: Storage, source: AnalystSource,
                             rules: ConsensusRules, policy: RefreshPolicy,
                             clock: Callable[[], float],
                             sleep: Callable[[float], None],
-                            batch_limit: int | None) -> dict:
+                            batch_limit: int | None,
+                            force_since: float | None = None) -> dict:
     """處理 `symbols` 裡現在可以抓的（今天還沒試過，或失敗後冷卻已過、還有
     重試次數），最久沒嘗試的先；每處理完一檔檢查一次預算與 `batch_limit`
     （至少處理一檔）。
@@ -522,11 +526,21 @@ def _refresh_symbols_locked(storage: Storage, source: AnalystSource,
     wanted = list(dict.fromkeys(symbols))
     own = {s: _own(states.get(s), source) for s in wanted}
 
+    def classify(st: ConsensusRefreshState | None) -> str:
+        """手動「全部」模式（`force_since`，V3.1-T0／#430）：同一個交易日已成功的也要
+        再抓——只有「這一輪手動更新開始之後」才嘗試過的才算這一輪已處理。其餘狀態
+        （冷卻、重試用完、處理中、每日上限、429 暫停）規則照舊。"""
+        state = _classify(st, today, clock(), policy)
+        if (force_since is not None and state == "done" and st is not None
+                and _epoch(st.attempted_at) < force_since):
+            return "pending"
+        return state
+
     skipped: list[dict] = []
     pending: list[str] = []
     for symbol in wanted:
         state = ("in_progress" if symbol in leases
-                 else _classify(own[symbol], today, clock(), policy))
+                 else classify(own[symbol]))
         if state in _ELIGIBLE:
             pending.append(symbol)
         else:
@@ -559,7 +573,7 @@ def _refresh_symbols_locked(storage: Storage, source: AnalystSource,
         try:
             # 取得標記後重讀：別人可能在我們排隊時剛抓完（成功或失敗）。
             current = _own(storage.get_consensus_refresh_state(symbol), source)
-            state = _classify(current, today, clock(), policy)
+            state = classify(current)
             if state not in _ELIGIBLE:
                 skipped.append(_skip(symbol, state, current))
                 index += 1
@@ -612,7 +626,6 @@ def refresh_status(storage: Storage, source: AnalystSource | None,
     outside = out_of_scope(search_symbols, symbols) if source is not None else []
     base = {"today": today.isoformat(), "now": _iso(now), "policy": policy.view(),
             "daily_cap": policy.daily_upstream_cap,
-            "cron": cron_view(storage, today, metrics_enabled=metrics_enabled),
             "out_of_scope": len(outside), "out_of_scope_symbols": outside}
     if source is None:
         return {**base, "source": {"configured": False, "name": None,
@@ -650,29 +663,6 @@ def refresh_status(storage: Storage, source: AnalystSource | None,
                 _upstream_bucket(source, today, policy)),
             "rate_limited_until": (_iso(paused) if (paused := rate_limited_until(
                 storage, source, now=now)) is not None else None)}
-
-
-def cron_view(storage: Storage, today: date, *, metrics_enabled: bool = True) -> dict:
-    """排程實際執行的紀錄（V2-02／#403）：今天授權成功的執行次數、處理的檔數，
-    以及保留窗內（`metrics.RETENTION_DAYS`）最近一次執行的美東日。
-
-    只有 `GET /api/cron/consensus-refresh` 授權成功才會留紀錄（被 401 的呼叫
-    什麼都不寫），所以 `last_run_day: None` 就是「排程尚未執行」——正式站沒設
-    `CRON_SECRET` 時就是這樣，畫面與摘要照實顯示，不假裝排程正常。
-
-    `metrics_enabled=False`（`create_app(enable_metrics=False)`）時紀錄根本不會
-    寫，沒有紀錄不代表沒執行——回 `known: False`、數字為 `None`（「無法確認
-    排程狀態」），不說「尚未執行」。"""
-    if not metrics_enabled:
-        return {"known": False, "runs_today": None, "symbols_today": None,
-                "last_run_day": None, "lookback_days": metrics.RETENTION_DAYS}
-    entries = [e for e in storage.metric_summary()
-               if e.metric == CRON_RUN_METRIC and e.count > 0]
-    day = today.isoformat()
-    return {"known": True, "runs_today": sum(e.count for e in entries if e.bucket == day),
-            "symbols_today": int(sum(e.total for e in entries if e.bucket == day)),
-            "last_run_day": max((e.bucket for e in entries), default=None),
-            "lookback_days": metrics.RETENTION_DAYS}
 
 
 def _progress(rows: Sequence[dict]) -> dict:
@@ -937,8 +927,9 @@ def digest_counts(storage: Storage, source: AnalystSource | None,
     摘要只看全站。
 
     V2-02／#403：`universe`＝每日更新範圍（`refresh_universe()`）；
-    `not_reached`＝其中這個交易日還沒被嘗試過的檔數（公平輪替還沒輪到）；
-    `cron`＝排程實際執行的紀錄（`cron_view()`）。"""
+    `not_reached`＝其中這個交易日還沒被嘗試過的檔數（公平輪替還沒輪到）。
+    V3.1-T0（#430）：沒有任何自動排程，所以不再有排程執行紀錄（`cron`）；實際
+    發生過的更新看 `job_runs`。"""
     if source is None:
         return None
     states = storage.consensus_refresh_states()
@@ -961,5 +952,4 @@ def digest_counts(storage: Storage, source: AnalystSource | None,
             "insufficient": sum(1 for s in todays if s.status != "ok"),
             "selected": sum(1 for s in todays
                             if consensus.evaluate_gate(s, p_max, d_max).selected),
-            "universe": len(wanted), "not_reached": not_reached,
-            "cron": cron_view(storage, today, metrics_enabled=metrics_enabled)}
+            "universe": len(wanted), "not_reached": not_reached}

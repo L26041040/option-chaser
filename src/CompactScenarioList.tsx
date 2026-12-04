@@ -270,6 +270,11 @@ function CompactScenarioCard({
             {stale && <span className="tag warn">舊資料</span>}
             {/* #68：已過期優先於刷新失敗，同一套判斷沿用 `ScenarioList.tsx`。 */}
             {row.expired && <span className="tag">已過期，不再刷新</span>}
+            {/* V3.1-T0（#430）：編輯後結果還是舊參數算的——headline 已清空，
+                使用者按單筆「刷新」才重算。 */}
+            {row.analysis_state === "stale_params" && (
+              <span className="tag warn">參數已修改，待重新分析</span>
+            )}
             {/* V3.1-T1（#421）：存的策略全被全域政策停用——只保留歷史結果。 */}
             {row.strategy_policy?.all_disabled && (
               <span className="tag">策略已停用，僅保留歷史結果</span>

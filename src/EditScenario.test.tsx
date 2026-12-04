@@ -193,16 +193,17 @@ describe("儲存", () => {
       expect(screen.getByRole("listitem")).toHaveTextContent("120"));
   });
 
-  it("thesis 改了之後重新分析一次——不留著對不上的舊結果", async () => {
+  it("thesis 改了之後不自動重新分析——只儲存設定（V3.1-T0／#430，取代 #132）", async () => {
     const calls = mockApi();
     await openEditor();
     await userEvent.clear(screen.getByLabelText("目標價位"));
     await userEvent.type(screen.getByLabelText("目標價位"), "120");
     await userEvent.click(screen.getByRole("button", { name: "儲存變更" }));
 
-    await waitFor(() =>
-      expect(calls.some((c) => c.url.includes("/api/scenarios/s1/refresh")))
-        .toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    // 給任何（錯誤的）後續刷新一點時間出現，再斷言沒有。
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.some((c) => c.url.includes("/refresh"))).toBe(false);
   });
 });
 

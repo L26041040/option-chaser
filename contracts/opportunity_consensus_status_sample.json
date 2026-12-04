@@ -11,13 +11,6 @@
     "batch_size": 25
   },
   "daily_cap": 900,
-  "cron": {
-    "known": true,
-    "runs_today": 0,
-    "symbols_today": 0,
-    "last_run_day": null,
-    "lookback_days": 30
-  },
   "out_of_scope": 0,
   "out_of_scope_symbols": [],
   "source": {

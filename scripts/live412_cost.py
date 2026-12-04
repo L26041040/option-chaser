@@ -66,10 +66,7 @@ def main() -> int:
     started, cpu0 = time.monotonic(), time.process_time()
     processed: list[dict] = []
     for call in range(1, 6):
-        r = client.get("/api/cron/consensus-refresh",
-                       headers={"Authorization": f"Bearer {secret}"})
-        r.raise_for_status()
-        body = r.json()
+        body = client.app.state.refresh_pass()   # 內部 seam（沒有排程路由）
         analysis = body.get("option_analysis") or {}
         processed.extend(analysis.get("processed") or [])
         print(f"排程第 {call} 次：分析師 {body.get('processed')} 檔、停止={body.get('stopped_reason')}；"

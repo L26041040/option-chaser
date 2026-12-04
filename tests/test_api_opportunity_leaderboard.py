@@ -21,6 +21,8 @@ from api_app.storage.memory import MemoryStorage
 from option_chaser.data.snapshot import load_snapshot
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
 from tests._role_session import grant_role
+from tests._refresh_pass import cron
+from tests._universe import set_custom_universe
 
 ANALYST_FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
 CHAIN_FIXTURE = "tests/fixtures/xyz_v7_butterfly_moderate.json"
@@ -66,14 +68,11 @@ def _app(owners=("solo", "bob"), policy=None):
 
 
 def _ready(client, watch=("DDD",)):
-    r = client.put("/api/settings", json={
-        "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-        "opportunity_search": {"universe_id": "custom", "custom_symbols": FIXTURE_SYMBOLS}})
-    assert r.status_code == 200, r.text
+    set_custom_universe(client, FIXTURE_SYMBOLS)
     for s in watch:
         assert client.post("/api/opportunity/watchlist", json={"symbol": s}).status_code == 201
     for _ in range(10):
-        body = client.get("/api/cron/consensus-refresh", headers=CRON).json()
+        body = cron(client).json()
         if "option_analysis" in body and body["option_analysis"]["processed"] == []:
             break
 
@@ -237,10 +236,14 @@ def test_personal_scope_waits_as_pending_and_detail_names_the_analyst_source():
     for board in body["watch"]["boards"].values():
         assert all(e["status"] != oa.STATUS_PENDING for e in board["entries"])
 
-    assert client.post("/api/opportunity/watchlist", json={"symbol": waiting}).status_code == 201
+    # V3.1-T0（#430）：加入我的關注當下就補齊（缺選擇權分析 → 立刻算這一檔），不再
+    # 「排隊等排程」：同一筆回應之後這檔在排行榜上已經是算好的狀態。
+    added = client.post("/api/opportunity/watchlist", json={"symbol": waiting})
+    assert added.status_code == 201
+    assert added.json()["auto_fill"]["option"]["status"] == "done"
     entry = next(e for e in _board(client)["picks"]["boards"]["vertical-spread"]["entries"]
                  if e["symbol"] == waiting)
-    assert entry["status"] == oa.STATUS_QUEUED
+    assert entry["status"] == "done"
 
     d = client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"}).json()
     assert d["analyst_source"] == {"configured": True, "name": "fixture", "is_fixture": True}

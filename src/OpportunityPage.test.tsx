@@ -188,7 +188,8 @@ describe("機會頁：打開就是排行榜", () => {
     expect(await within(board).findByRole("list", { name: /^有效目標價/ })).toBeInTheDocument();
   });
 
-  it("還有計算中的列：頁面看得見時每 5 分鐘重讀排行榜（只讀、不打搜尋）", async () => {
+  it("沒有任何輪詢：即使還有計算中的列，頁面開著 30 分鐘排行榜 API 也不會再被打" +
+     "（V3.1-T0／#430）", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const entry = BOARD.picks.boards["vertical-spread"].entries[0];
@@ -197,9 +198,9 @@ describe("機會頁：打開就是排行榜", () => {
                      entries: [{ ...entry, status: "queued" as const, best: null }] } } } };
       const { spy } = await renderReady({ board });
       const before = calls(spy, "/api/opportunity/leaderboard?").length;
-      await vi.advanceTimersByTimeAsync(5 * 60_000);
-      await waitFor(() => expect(calls(spy, "/api/opportunity/leaderboard?").length)
-        .toBeGreaterThan(before));
+      expect(before).toBe(1);                              // 進入頁面：至多一次
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(calls(spy, "/api/opportunity/leaderboard?").length).toBe(before);
       expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
     } finally {
       vi.useRealTimers();

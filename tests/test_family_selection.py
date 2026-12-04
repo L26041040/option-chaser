@@ -145,10 +145,10 @@ def test_edit_family_change_takes_effect_on_the_next_refresh():
         "long-call", "long-put"}
 
 
-def test_changing_only_strategies_clears_the_stale_result():
-    """family 選擇改變視同 thesis 改變——舊結果是對著另一組 family
-    跑出來的，不該冒充新的。"""
-    client = _client()
+def test_changing_only_strategies_keeps_the_result_but_marks_it_stale():
+    """family 選擇改變：舊結果是對著另一組 family 跑出來的，不能冒充新的——
+    V3.1-T0（#430）起不再清掉它，而是保留並標成 `stale_params`（headline 清空、
+    舊結果只放 `previous_result`）；單筆刷新後回到 `current`。"""
     db = MemoryStorage()
     client = _client(db)
     sid = _create(client)["id"]
@@ -158,8 +158,15 @@ def test_changing_only_strategies_clears_the_stale_result():
     body = client.patch(f"/api/scenarios/{sid}", json={
         "target_price": 130.0, "target_month": "2026-09",
         "strategies": ["single-leg"]}).json()
-    assert db.latest_result(sid, owner="solo") is None
-    assert body["latest_analyzed_at"] is None
+    assert db.latest_result(sid, owner="solo") is not None     # 舊結果不刪
+    assert body["analysis_state"] == "stale_params"
+    assert body["best_return"] is None and body["representative_candidate"] is None
+    assert body["previous_result"]["inputs"]["families"] == ["vertical-spread"]   # 舊結果當時的選擇
+    assert body["latest_analyzed_at"] is not None              # 舊結果的時間仍在
+
+    again = client.post(f"/api/scenarios/{sid}/refresh").json()
+    assert again["analysis_state"] == "current"
+    assert again["previous_result"] is None
 
 
 def test_legacy_subtype_string_normalizes_before_comparing_for_thesis_change():

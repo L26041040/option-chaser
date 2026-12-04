@@ -561,12 +561,13 @@ export type FailureStage =
   | "fetch" | "analyze" | "params" | "archived" | "rate_limited"
   | "vendor_budget_exhausted" | "usage_limited"
   | "consensus_daily_cap" | "consensus_not_retryable"
-  | "strategies_disabled" | null;
+  | "strategies_disabled" | "daily_cpu_budget" | "autofill_cooldown" | null;
 
 const STAGES = ["fetch", "analyze", "params", "archived", "rate_limited",
                 "vendor_budget_exhausted", "usage_limited",
                 "consensus_daily_cap", "consensus_not_retryable",
-                "strategies_disabled"] as const;
+                "strategies_disabled", "daily_cpu_budget",
+                "autofill_cooldown"] as const;
 
 /**
  * SCALE-05（#260）：`stage === "rate_limited"` 時，後端額外揭露的
@@ -688,6 +689,21 @@ export function refreshFailureFromBatchResult(r: {
  * 端點一起帶回（後端 V3／#51），前端不必為每張卡再打一次 detail。
  * 兩者為 null ＝ 這個劇本還沒跑過分析，卡片顯示「—」。
  */
+export type AnalysisState = "current" | "stale_params" | "missing";
+
+/** 舊參數結果（只在明確標示「舊參數結果」的區塊才顯示）。 */
+export interface PreviousResult {
+  best_return: number | null;
+  representative_candidate: unknown;
+  inputs: {
+    target_price: number | null;
+    target_month: string | null;
+    best_price: number | null;
+    worst_price: number | null;
+    families: string[] | null;
+  } | null;
+}
+
 export interface ScenarioSummary {
   id: string;
   symbol: string;
@@ -701,6 +717,15 @@ export interface ScenarioSummary {
     disabled: string[];
     all_disabled: boolean;
   };
+  /**
+   * V3.1-T0（#430）：這份列的結果相對目前設定的狀態。`stale_params`＝結果是用
+   * 舊參數算的（例如編輯了目標價）：headline 欄位（`best_return`／
+   * `representative_candidate`）已被後端清成 `null`，舊結果只放在
+   * `previous_result`；畫面要標「參數已修改，待重新分析」，使用者按單筆
+   * 「刷新」才重算。`missing`＝沒有任何結果。後端沒帶時視為 `current`。
+   */
+  analysis_state?: AnalysisState;
+  previous_result?: PreviousResult | null;
   target_price: number;
   target_month: string;
   /**
@@ -1009,9 +1034,13 @@ export function createScenario(
  * 系統觸發的既有語意不變。
  */
 export function refreshScenario(
-  id: string, manual = false,
+  id: string, manual = false, autoFill = false,
 ): Promise<ScenarioSummary> {
-  const q = manual ? "?manual=true" : "";
+  // V3.1-T0（#430）：`autoFill` ＝「新增當下的補齊」——後端對已有結果的劇本一律
+  // no-op（0 上游），不信任前端；預設（沒帶）就是使用者明確要求的手動單筆刷新。
+  const params = [manual ? "manual=true" : "", autoFill ? "auto_fill=true" : ""]
+    .filter(Boolean).join("&");
+  const q = params ? `?${params}` : "";
   return request<ScenarioSummary>(
     `/api/scenarios/${encodeURIComponent(id)}/refresh${q}`,
     { method: "POST" },
@@ -1036,17 +1065,34 @@ export type RefreshRunResult =
     // additive metadata，見 `RateLimitInfo`／`refreshFailureFromBatchResult`。
     & Partial<RateLimitInfo>);
 
+/** 每日 CPU 預算守門的拒絕資訊（V3.1-T5／#422；`stage`／`stopped_reason` 都是
+ *  `"daily_cpu_budget"`）。數字都是「程式測得 CPU」，不是 Vercel 計費用量。 */
+export interface BudgetInfo {
+  reason: string;
+  used: number;
+  budget: number;
+  over_budget: number;
+  budget_day: string;
+  /** 額度恢復的時間（ISO UTC）。 */
+  resume_at: string;
+}
+
 export interface RefreshRunResponse {
   results: RefreshRunResult[];
   remaining: string[];
+  /** V3.1-T0（#430）：`"daily_cpu_budget"` ＝今日預算用完，這一輪沒有（或只做了一部分）
+   *  上游請求；`remaining` 原樣保留。前端必須停止續跑，等額度恢復後由使用者手動繼續。 */
+  stopped_reason?: string | null;
+  budget?: BudgetInfo;
+  message?: string;
 }
 
 export function refreshRun(
-  scenarioIds: string[] | null, manual = false,
+  scenarioIds: string[] | null, manual = false, autoFill = false,
 ): Promise<RefreshRunResponse> {
   return request<RefreshRunResponse>(
     "/api/scenarios/refresh-run",
-    POST_JSON({ scenario_ids: scenarioIds, manual }),
+    POST_JSON({ scenario_ids: scenarioIds, manual, auto_fill: autoFill }),
   );
 }
 
@@ -1436,23 +1482,8 @@ export interface ConsensusRefreshStatusResponse {
   /** 使用者母體裡超出每日更新範圍的檔數與代號（進度不含它們）。 */
   out_of_scope?: number;
   out_of_scope_symbols?: string[];
-  /** 排程（`GET /api/cron/consensus-refresh`）實際執行的紀錄（V2-02／#403）。
-   *  只有授權成功的執行才會留紀錄：`last_run_day: null`＝排程尚未執行。 */
-  cron?: ConsensusCronStatus;
 }
 
-export interface ConsensusCronStatus {
-  /** 後端能不能確認排程狀態：觀測指標關閉（`enable_metrics=False`）時根本沒有
-   *  執行紀錄，回 `false`、數字為 `null`——畫面說「無法確認」，不說「尚未
-   *  執行」。舊後端沒有這個鍵，視為 `true`。 */
-  known?: boolean;
-  /** 今天（美東）授權成功的執行次數與處理的檔數（`known: false` 時為 `null`）。 */
-  runs_today: number | null;
-  symbols_today: number | null;
-  /** 保留窗（`lookback_days` 天）內最近一次執行的美東日；沒有為 `null`。 */
-  last_run_day: string | null;
-  lookback_days: number;
-}
 
 /** `POST /api/opportunity/consensus/update`。形狀以
  *  `contracts/opportunity_consensus_update_sample.json` 為準。`remaining`
@@ -1471,10 +1502,17 @@ export interface ConsensusUpdateResponse {
              next_retry_at: string | null; message: string }[];
   /** `"another_run_active"`：另一個更新（排程或其他 SU）正在跑，這次什麼都
    *  沒做（`message` 說明），稍後再按「繼續更新」。 */
-  stopped_reason: "daily_cap" | "rate_limited" | "another_run_active" | null;
+  stopped_reason: "daily_cap" | "rate_limited" | "another_run_active"
+    | "daily_cpu_budget" | null;
   message: string | null;
   /** `stopped_reason: "rate_limited"` 時的全站暫停結束時間（ISO UTC）。 */
   rate_limited_until?: string | null;
+  /** V3.1-T0（#430）：手動「全部」這一輪的起點。續跑時原樣帶回
+   *  （`updateConsensus(undefined, run_since)`）——同一個交易日已成功的也會再抓，
+   *  但這一輪已處理過的不重抓。 */
+  run_since?: string;
+  /** `stopped_reason: "daily_cpu_budget"` 時的預算資訊（含可恢復時間）。 */
+  budget?: BudgetInfo;
   upstream_calls_today: number;
   daily_cap: number;
   progress: ConsensusRefreshProgress;
@@ -1489,9 +1527,12 @@ export function getConsensusRefreshStatus(
 
 /** 省略 `symbols`＝更新整個母體的下一批；給了＝只重試這幾檔（不能重試時
  *  丟 `ApiError`，stage 為 `consensus_not_retryable`／`consensus_daily_cap`）。 */
-export function updateConsensus(symbols?: string[]): Promise<ConsensusUpdateResponse> {
+export function updateConsensus(symbols?: string[], since?: string):
+    Promise<ConsensusUpdateResponse> {
+  const body: Record<string, unknown> = symbols ? { symbols } : {};
+  if (!symbols && since) body.since = since;      // 續跑同一輪手動「全部」（#430）
   return request<ConsensusUpdateResponse>("/api/opportunity/consensus/update",
-                                          POST_JSON(symbols ? { symbols } : {}));
+                                          POST_JSON(body));
 }
 
 /** LIVE-T2（#399）：有效集合的一筆——原始目標價與以資料日為基準的分割
@@ -2287,6 +2328,8 @@ export interface WatchlistResponse {
   items: WatchlistItem[];
   limit: number;
   source: { configured: boolean; name: string | null; is_fixture: boolean };
+  /** 只有「新增」的回應才有（V3.1-T0／#430）：缺的資料補得怎麼樣。 */
+  auto_fill?: import("./autoFill").AutoFillResult;
 }
 
 export interface WatchSuggestion {

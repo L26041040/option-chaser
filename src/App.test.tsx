@@ -1405,33 +1405,30 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
     expect(runManualFlags(spy)).toEqual([false]);
   });
 
-  it("編輯劇本儲存後自動觸發的重新分析，不帶 `?manual=true`——編輯本身" +
-     "已經在後端算過一次活動", async () => {
+  it("編輯劇本儲存後不自動重新分析——只儲存設定，列標成「參數已修改，待重新分析」" +
+     "（V3.1-T0／#430）", async () => {
     const original = card("s1", "TLT", { latest_analyzed_at: "2026-08-04T09:30:00+00:00",
                                           best_return: 1.5, strategies: ["vertical-spread"],
                                           family_eligibility: {
                                             "single-leg": { eligible: true, reason: null },
                                             "vertical-spread": { eligible: true, reason: null },
-                                            "butterfly": { eligible: true, reason: null },
                                           } });
     const refreshCalls: string[] = [];
     const spy = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/scenarios") {
         return { ok: true, status: 200, json: async () => [original] };
       }
-      if (url === "/api/scenarios/refresh-run" && init?.method === "POST") {
-        return { ok: true, status: 200, json: async () => ({
-          results: [{ scenario_id: "s1", ok: true, row: original }], remaining: [] }) };
-      }
       if (url === "/api/scenarios/s1" && init?.method === "PATCH") {
-        return { ok: true, status: 200,
-                 json: async () => ({ ...original, best_price: 130 }) };
-      }
-      if (url.startsWith("/api/scenarios/s1/refresh")) {
-        refreshCalls.push(url);
+        // 後端：只存設定；結果保留但標成 stale_params，headline 清空。
         return { ok: true, status: 200, json: async () => ({
-          ...original, best_return: 2.0,
-          latest_analyzed_at: "2026-08-04T10:00:00+00:00" }) };
+          ...original, best_price: 130, best_return: null,
+          representative_candidate: null, analysis_state: "stale_params",
+          previous_result: { best_return: 1.5, representative_candidate: null, inputs: null } }) };
+      }
+      if (url.startsWith("/api/scenarios/s1/refresh")
+          || url === "/api/scenarios/refresh-run") {
+        refreshCalls.push(url);
+        return { ok: true, status: 200, json: async () => ({ results: [], remaining: [] }) };
       }
       throw new Error(`測試沒有為 ${url} 準備回應`);
     });
@@ -1442,8 +1439,9 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
     await userEvent.click(screen.getByRole("button", { name: "編輯 TLT 2028-05" }));
     await userEvent.click(screen.getByRole("button", { name: "儲存變更" }));
 
-    await waitFor(() => expect(refreshCalls).toHaveLength(1));
-    expect(refreshCalls[0]).toBe("/api/scenarios/s1/refresh");   // 沒有 `?manual=true`
+    await screen.findByText("參數已修改，待重新分析");
+    expect(screen.queryByText("150.0%")).not.toBeInTheDocument();   // 不把舊 headline 當目前結果
+    expect(refreshCalls).toEqual([]);                               // 0 次刷新請求
   });
 });
 
@@ -2525,7 +2523,7 @@ describe("#416：只有「首次新增」與「刷新全部」會刷新", () => 
     const runBodies = () => upstream()
       .filter(([u]) => u === "/api/scenarios/refresh-run")
       .map(([, i]) => JSON.parse(String((i as RequestInit).body)) as
-        { scenario_ids: string[]; manual: boolean });
+        { scenario_ids: string[]; manual: boolean; auto_fill: boolean });
     return { spy, upstream, runBodies };
   }
 
@@ -2585,10 +2583,39 @@ describe("#416：只有「首次新增」與「刷新全部」會刷新", () => 
     await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
     await waitFor(() => expect(upstream()).toHaveLength(1));
-    expect(runBodies()).toEqual([{ scenario_ids: ["s9"], manual: false }]);
+    // V3.1-T0（#430）：建立後的補齊帶 `auto_fill`——後端對已有結果的劇本 no-op。
+    expect(runBodies()).toEqual([{ scenario_ids: ["s9"], manual: false, auto_fill: true }]);
     // 舊資料完整保留。
     expect(screen.getByText("150.0%")).toBeInTheDocument();
     expect(screen.getByText("40.0%")).toBeInTheDocument();
+  });
+
+  it("刷新全部遇到今日 CPU 預算用完：停止續跑、顯示恢復時間、待辦保留，不無限重試" +
+     "（V3.1-T0／#430）", async () => {
+    const { spy, upstream } = backend();
+    const base = spy.getMockImplementation()!;
+    spy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/scenarios/refresh-run" && init?.method === "POST") {
+        return { ok: true, status: 200, json: async () => ({
+          results: [], remaining: ["s1", "s2"], stopped_reason: "daily_cpu_budget",
+          budget: { reason: "daily_cpu_budget", used: 300.4, budget: 300,
+                    over_budget: 0.4, budget_day: "2026-09-28",
+                    resume_at: "2026-09-29T04:00:00Z" } }) };
+      }
+      return base(url, init);
+    });
+    render(<App />);
+    const button = await settled();
+
+    await userEvent.click(button);
+
+    await screen.findByText(/今日程式測得 CPU 已用 300\.4／300 秒，已停止/);
+    expect(screen.getByText(/待辦都保留，屆時請手動繼續/)).toBeInTheDocument();
+    expect(upstream()).toHaveLength(1);              // 只打了一次，沒有續跑迴圈
+    await new Promise((r) => setTimeout(r, 50));
+    expect(upstream()).toHaveLength(1);
+    expect(screen.getByText("150.0%")).toBeInTheDocument();   // 已保存的結果沒有遺失
+    await waitFor(() => expect(button).toBeEnabled());        // 卡片解除「更新中」
   });
 
   it("手動「刷新全部」：照常整批刷新全部未過期劇本，算真人操作", async () => {
@@ -2600,7 +2627,7 @@ describe("#416：只有「首次新增」與「刷新全部」會刷新", () => 
     await userEvent.click(button);
 
     await waitFor(() => expect(runBodies()).toEqual(
-      [{ scenario_ids: ["s1", "s2"], manual: true }]));
+      [{ scenario_ids: ["s1", "s2"], manual: true, auto_fill: false }]));
     expect(upstream()).toHaveLength(1);
   });
 });

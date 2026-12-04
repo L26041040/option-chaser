@@ -257,7 +257,9 @@ class MemoryStorage:
                     analyzed_at=rec.analyzed_at, best_return=rec.best_return,
                     representative_candidate=rec.representative_candidate,
                     spot=rec.spot, per_family=rec.per_family,
-                    family_eligibility=rec.family_eligibility)
+                    family_eligibility=rec.family_eligibility,
+                    resolved_params=rec.resolved_params,
+                    requested_strategies=rec.requested_strategies)
                 for sid, rec in self._current_results.items()
                 if rec.owner_id == owner}
 

@@ -433,6 +433,10 @@ export function failureLabel(stage: FailureStage): string {
       return "這一檔現在不能重試";
     case "strategies_disabled":
       return "這個劇本的策略已被停用，僅保留歷史結果";
+    case "daily_cpu_budget":
+      return "今日程式測得 CPU 預算已用完，額度恢復後請手動繼續";
+    case "autofill_cooldown":
+      return "上次補齊失敗，冷卻中；稍後可再試，或按「重新整理」手動重試";
     default:
       return "刷新失敗";
   }
@@ -503,6 +507,21 @@ export function isRetryDisabledByRateLimit(
  * 一輪刷新（T08／#196，P2）結束後的摘要——「N 成功／M 失敗」。全部
  * 成功時省略失敗那一半（沒有失敗可講時不必硬湊一個「0 失敗」）。
  */
+/** 每日 CPU 預算用完時的一句話（V3.1-T0／#430）：停止原因、已用／預算（程式測得
+ *  CPU，不是 Vercel 計費用量）、可恢復時間；結果與待辦都保留。 */
+export function formatBudgetStop(budget?: {
+  used: number; budget: number; resume_at: string;
+}): string {
+  if (!budget) return "今日程式測得 CPU 預算已用完，已完成的結果與待辦都保留，額度恢復後請手動繼續";
+  const when = new Date(budget.resume_at);
+  const at = Number.isNaN(when.getTime()) ? budget.resume_at
+    : when.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false,
+                                      month: "numeric", day: "numeric",
+                                      hour: "2-digit", minute: "2-digit" });
+  return `今日程式測得 CPU 已用 ${budget.used.toFixed(1)}／${budget.budget} 秒，已停止；`
+    + `${at}（台灣）額度恢復，已完成的結果與待辦都保留，屆時請手動繼續`;
+}
+
 export function formatRunSummary(succeeded: number, failed: number): string {
   return failed > 0 ? `${succeeded} 成功／${failed} 失敗` : `${succeeded} 成功`;
 }

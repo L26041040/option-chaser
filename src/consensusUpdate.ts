@@ -7,7 +7,6 @@
  * 仍會再判斷一次（冷卻、重試次數、每日上限、別人正在抓），不靠前端擋。
  */
 import type {
-  ConsensusCronStatus,
   ConsensusItem,
   ConsensusRefreshProgress,
   ConsensusRefreshStatusResponse,
@@ -45,7 +44,7 @@ export function formatWait(seconds: number): string {
   return `${m} 分 ${String(s).padStart(2, "0")} 秒`;
 }
 
-/** 美東「明天」是不是週末（排程只在平日跑）；讀不懂的日期當平日。 */
+/** 美東「明天」是不是週末（每日上限以交易日計）；讀不懂的日期當平日。 */
 function nextDayWord(today: string | undefined): "明天" | "下週一" {
   const at = today ? Date.parse(`${today}T00:00:00Z`) : NaN;
   if (Number.isNaN(at)) return "明天";
@@ -54,40 +53,14 @@ function nextDayWord(today: string | undefined): "明天" | "下週一" {
 }
 
 /**
- * 下一次自動更新是什麼時候（LIVE-T5／#401）。每日排程只在平日跑
- * （`vercel.json` 的 cron `1-5`），所以美東「明天」是週六／週日時說下週一。
- * `today` 是後端狀態 API 的美東日期；沒有或讀不懂時照樣說明天。
+ * 下一次可以再手動更新是什麼時候（LIVE-T5／#401；V3.1-T0／#430 改寫）。
  *
- * V2-02（#403）：`cron` 是排程實際執行的紀錄。沒有任何一次授權成功的執行
- * （`last_run_day: null`，例如正式站還沒設 `CRON_SECRET`）時不說「會自動
- * 更新」——照實說排程尚未執行、要手動繼續。後端無法確認排程狀態
- * （`known: false`）時同樣不承諾，說「無法確認排程狀態」。
+ * 沒有任何自動更新：每日上限、重試次數用完之後，都要等下一個交易日（週末順延到
+ * 下週一）由使用者再按「更新分析師資料」。這裡不能說「自動更新」。`today` 是後端
+ * 狀態 API 的美東日期；沒有或讀不懂時照樣說明天。
  */
-export function nextAutoUpdate(today: string | undefined,
-                               cron?: ConsensusCronStatus): string {
-  const day = nextDayWord(today);
-  if (cron && cron.known === false) {
-    return `${CRON_UNKNOWN}，${day}請手動「繼續更新」`;
-  }
-  if (cron && cron.last_run_day === null) {
-    return `排程尚未執行，不會自動更新，${day}請手動「繼續更新」`;
-  }
-  return `${day}自動更新`;
-}
-
-/** 後端沒有排程執行紀錄可查（觀測指標關閉，`known: false`）時的說法。 */
-const CRON_UNKNOWN = "無法確認排程狀態";
-
-/** 排程實際執行情形的一句話（V2-02／#403）；後端沒回報時不猜（`null`）；
- *  後端無法確認（`known: false`）時照實說無法確認。 */
-export function cronText(cron: ConsensusCronStatus | undefined): string | null {
-  if (!cron) return null;
-  if (cron.known === false) return CRON_UNKNOWN;
-  if ((cron.runs_today ?? 0) > 0) {
-    return `今天已執行 ${cron.runs_today} 次（處理 ${cron.symbols_today} 檔）`;
-  }
-  if (cron.last_run_day === null) return `排程尚未執行（近 ${cron.lookback_days} 天沒有紀錄）`;
-  return `今天尚未執行；最近一次在 ${cron.last_run_day}`;
+export function nextAutoUpdate(today: string | undefined): string {
+  return `${nextDayWord(today)}可再手動更新`;
 }
 
 export interface RetryContext {
@@ -98,8 +71,6 @@ export interface RetryContext {
   /** 來源回 429 後的全站暫停結束時間（`rate_limited_until`）；暫停中什麼都
    *  不會打上游。 */
   rateLimitedUntil?: string | null;
-  /** 排程實際執行的紀錄（V2-02／#403）：從沒執行過就不說「會自動更新」。 */
-  cron?: ConsensusCronStatus;
 }
 
 function rateLimitedReason(seconds: number): string {
@@ -109,7 +80,7 @@ function rateLimitedReason(seconds: number): string {
 export function retryGate(s: ConsensusRefreshSymbol, nowMs: number,
                           ctx: RetryContext = {}): RetryGate {
   if (ctx.capReached && (s.state === "pending" || isFailed(s))) {
-    return { enabled: false, reason: `今日上游呼叫已達每日上限，${nextAutoUpdate(ctx.today, ctx.cron)}`,
+    return { enabled: false, reason: `今日上游呼叫已達每日上限，${nextAutoUpdate(ctx.today)}`,
              remainingSeconds: null };
   }
   const paused = secondsUntil(ctx.rateLimitedUntil ?? null, nowMs);
@@ -128,7 +99,7 @@ export function retryGate(s: ConsensusRefreshSymbol, nowMs: number,
         : { enabled: true, reason: null, remainingSeconds: 0 };
     }
     case "exhausted":
-      return { enabled: false, reason: `今天的重試次數已用完，${nextAutoUpdate(ctx.today, ctx.cron)}`,
+      return { enabled: false, reason: `今天的重試次數已用完，${nextAutoUpdate(ctx.today)}`,
                remainingSeconds: null };
     case "in_progress":
       return { enabled: false, reason: "另一個更新正在處理這一檔", remainingSeconds: null };

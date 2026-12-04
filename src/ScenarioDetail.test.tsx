@@ -1019,3 +1019,41 @@ describe("SW-06（#335，Seed Warm）：手機詳細頁 60px header／Hero 白�
     }
   });
 });
+
+describe("V3.1-T0（#430）：編輯後待重新分析——舊結果不冒充目前結果", () => {
+  const stale = () => detail({
+    analysis_state: "stale_params", best_return: null, representative_candidate: null,
+    target_price: 140,
+    previous_result: { best_return: 5.67, representative_candidate: null,
+      inputs: { target_price: 130, target_month: view.params.target_month,
+                best_price: null, worst_price: null, families: ["vertical-spread"] } },
+  });
+
+  it("顯示「參數已修改，待重新分析」橫幅，舊結果只在標示「舊參數結果」的區塊裡", async () => {
+    mockDetail(stale());
+    render(<ScenarioDetail id="s1" />);
+
+    const notice = await screen.findByText(/參數已修改，待重新分析/);
+    expect(notice).toBeInTheDocument();
+    const block = screen.getByRole("region", { name: "舊參數結果" });
+    expect(within(block).getByRole("heading", { name: /舊參數結果.*目標.*130/ }))
+      .toBeInTheDocument();
+    expect(within(block).getByText(/劇本主圖/)).toBeInTheDocument();   // 舊結果完整還在
+  });
+
+  it("橫幅上的「重新分析」走單筆刷新（使用者明確操作）", async () => {
+    mockDetail(stale());
+    const onRefresh = vi.fn();
+    render(<ScenarioDetail id="s1" onRefresh={onRefresh} />);
+    await userEvent.click(await screen.findByRole("button", { name: "重新分析" }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("目前有效的結果沒有橫幅、也沒有「舊參數結果」區塊", async () => {
+    mockDetail(detail({ analysis_state: "current" }));
+    render(<ScenarioDetail id="s1" />);
+    await screen.findByText(/劇本主圖/);
+    expect(screen.queryByText(/參數已修改，待重新分析/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "舊參數結果" })).not.toBeInTheDocument();
+  });
+});

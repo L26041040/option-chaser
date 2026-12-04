@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import AnalystUpdatePanel from "./AnalystUpdatePanel";
+import { describeAutoFill } from "./autoFill";
 import {
   addToWatchlist,
   getAuthStatus,
@@ -43,7 +44,6 @@ export const RETURN_DISCLAIMER =
 
 // V3.1-T1（#421）：類型選項來自全域策略政策（`useEnabledFamilies()`），不再寫死。
 const PAGE = 10;
-const POLL_MS = 5 * 60_000;
 
 type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; data: T };
 
@@ -128,18 +128,9 @@ export default function OpportunityPage({
     return () => controller.abort();
   }, [allowed, families, sort, limit, version]);
 
-  // 「算好會自動出現」：還有計算中／待計算／過期的列時，頁面看得見就每 5 分鐘
-  // 重讀一次排行榜（只讀資料庫、不打上游；背景分析在排程時段才會產生新結果）。
-  const waiting = board.state === "ok" && [board.data.watch, board.data.picks].some(
-    (section) => Object.values(section.boards).some((b) => b.entries.some(
-      (e) => e.status === "queued" || e.status === "pending" || e.status === "stale")));
-  useEffect(() => {
-    if (!waiting) return;
-    const tick = setInterval(() => {
-      if (document.visibilityState === "visible") setVersion((v) => v + 1);
-    }, POLL_MS);
-    return () => clearInterval(tick);
-  }, [waiting]);
+  // V3.1-T0（#430）：沒有任何自動輪詢。排行榜只在進入頁面、改類型／排序／分頁、
+  // 或使用者明確操作（加入／移出關注、更新資料）之後讀一次——每次進入機會頁排行榜
+  // API 至多一次，頁面開著也不會自己再抓。
 
   // 分析師資料（進階）：只在展開時讀共識清單。
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -157,14 +148,16 @@ export default function OpportunityPage({
   const data = board.state === "ok" ? board.data : null;
   const watchSet = useMemo(() => new Set(data?.watch.symbols ?? []), [data]);
   const [watchError, setWatchError] = useState<string | null>(null);
+  const [watchNote, setWatchNote] = useState<string | null>(null);
 
   const refresh = () => setVersion((v) => v + 1);
   const save = async (row: OpportunityRow) => (await onSaveAsScenario(row.scenario)).id;
   const toggleWatch = async (symbol: string) => {
     setWatchError(null);
+    setWatchNote(null);
     try {
       if (watchSet.has(symbol)) await removeFromWatchlist(symbol);
-      else await addToWatchlist(symbol);
+      else setWatchNote(describeAutoFill((await addToWatchlist(symbol)).auto_fill));
       refresh();
     } catch (e) {
       setWatchError(errorMessage(e));
@@ -236,6 +229,7 @@ export default function OpportunityPage({
         </section>
       )}
       {watchError && <div className="notice error" role="alert">{watchError}</div>}
+      {watchNote && <div className="notice warn" role="status">{watchNote}</div>}
 
       <section className="card lb-section" aria-label="我的關注">
         <WatchlistPanel compact onChange={refresh} version={version} />

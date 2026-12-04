@@ -29,6 +29,8 @@ from option_chaser.data.snapshot import load_snapshot
 from option_chaser.models import FetchError
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
 from tests._role_session import grant_role
+from tests._refresh_pass import cron
+from tests._universe import set_custom_universe
 
 ANALYST_FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
 CHAIN_FIXTURE = "tests/fixtures/xyz_v7_butterfly_moderate.json"
@@ -71,13 +73,9 @@ def _app(storage=None, *, role="superuser", source="fixture", fetch=None,
 
 def _ready(client, symbols=FIXTURE_SYMBOLS, **extra):
     """母體設成自訂清單、跑一次共識更新——共識清單因此有入選股。"""
-    r = client.put("/api/settings", json={
-        "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-        "opportunity_search": {"universe_id": "custom", "custom_symbols": symbols,
-                               **extra}})
-    assert r.status_code == 200, r.text
-    while True:   # 預算調小的測試裡 cron 也是一次一檔，跑到完
-        r = client.get("/api/cron/consensus-refresh", headers=CRON)
+    set_custom_universe(client, symbols, **extra)
+    while True:   # 預算調小的測試裡一輪也是一次一檔，跑到完
+        r = cron(client)
         assert r.status_code == 200, r.text
         if not r.json()["remaining"]:
             break

@@ -4,7 +4,7 @@
 比照 `gen_contract_sample.py`：樣本是一次真實 `GET /api/opportunity/consensus`
 的完整回應——記憶體 storage、注入**測試資料來源**
 （`FixtureAnalystSource`，ticker AAA…GGG，`source.is_fixture = true`）、
-母體設成自訂清單 AAA…GGG、跑一次 `GET /api/cron/consensus-refresh`。
+母體設成自訂清單 AAA…GGG、跑一輪更新（V3.1-T0／#430 起沒有排程端點，走內部 seam `refresh_pass`）。
 樣本因此涵蓋 ok（兩關皆過／只過一關）、資料不足、無資料、來源失敗。
 
 **不連任何資料庫、不打任何外部網路**；評估日固定在 2026-09-28
@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 from api_app import main as main_module
 from api_app.analyst_source import FixtureAnalystSource
 from api_app.storage.memory import MemoryStorage
+from tests._universe import set_custom_universe
 
 FIXTURE = Path("tests/fixtures/analyst_targets_fixture.json")
 OUT = Path("contracts/opportunity_consensus_sample.json")
@@ -44,12 +45,8 @@ def build_sample(storage: MemoryStorage | None = None) -> dict:
         client = TestClient(main_module.create_app(
             identity_resolver=lambda: "solo", storage=storage,
             analyst_source=FixtureAnalystSource(FIXTURE), cron_secret="sample"))
-        client.put("/api/settings", json={
-            "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-            "opportunity_search": {"universe_id": "custom",
-                                   "custom_symbols": SYMBOLS}}).raise_for_status()
-        client.get("/api/cron/consensus-refresh",
-                   headers={"Authorization": "Bearer sample"}).raise_for_status()
+        set_custom_universe(client, SYMBOLS)   # 直接寫 storage：PUT 新增代號會補齊（#430）
+        client.app.state.refresh_pass()      # 舊每日排程的整輪核心（內部 seam，沒有路由）
         r = client.get("/api/opportunity/consensus")
         r.raise_for_status()
         return r.json()

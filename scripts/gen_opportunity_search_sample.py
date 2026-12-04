@@ -29,6 +29,7 @@ from api_app.storage.memory import MemoryStorage
 from option_chaser.data.snapshot import load_snapshot
 from option_chaser.models import FetchError
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
+from tests._universe import set_custom_universe
 
 ANALYST_FIXTURE = Path("tests/fixtures/analyst_targets_fixture.json")
 CHAIN_FIXTURE = Path("tests/fixtures/xyz_v7_butterfly_moderate.json")
@@ -58,12 +59,8 @@ def build_sample(storage: MemoryStorage | None = None) -> dict:
             rate_loader=_sample_rate_loader, dividend_loader=_sample_dividend_loader,
             analyst_source=FixtureAnalystSource(ANALYST_FIXTURE),
             cron_secret="sample", refresh_run_group_limit=10))
-        client.put("/api/settings", json={
-            "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-            "opportunity_search": {"universe_id": "custom",
-                                   "custom_symbols": SYMBOLS}}).raise_for_status()
-        client.get("/api/cron/consensus-refresh",
-                   headers={"Authorization": "Bearer sample"}).raise_for_status()
+        set_custom_universe(client, SYMBOLS)   # 直接寫 storage：PUT 新增代號會補齊（#430）
+        client.app.state.refresh_pass()      # 舊每日排程的整輪核心（內部 seam，沒有路由）
         r = client.post("/api/opportunity/search", json={})
         r.raise_for_status()
         return r.json()

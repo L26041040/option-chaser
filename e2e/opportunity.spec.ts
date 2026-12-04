@@ -23,7 +23,8 @@ const boardDetail = contract("opportunity_leaderboard_detail_sample.json");
 const sampleRow = contract("scenario_row_sample.json");
 const refreshStatus = contract("opportunity_consensus_status_sample.json");
 const refreshUpdate = contract("opportunity_consensus_update_sample.json");
-const ALL = ["single-leg", "vertical-spread", "butterfly"];
+// V3.1（#421）：Butterfly 全站停用，排行榜只剩全域政策啟用的兩個類型。
+const ALL = ["single-leg", "vertical-spread"];
 
 const isDesktop = () => test.info().project.name === "Desktop";
 
@@ -131,14 +132,14 @@ test("SU：導覽進頁 → 關注在上、推薦在下 → 每類型一張排�
   const wBox = (await watch.boundingBox())!;
   const pBox = (await picks.boundingBox())!;
   expect(wBox.y + wBox.height).toBeLessThanOrEqual(pBox.y + 1);
-  for (const name of ["Call / Put", "Spread", "Butterfly"]) {
+  for (const name of ["Call / Put", "Spread"]) {
     await expect(picks.getByRole("region", { name: `系統推薦：${name}` })).toBeVisible();
     await expect(watch.getByRole("region", { name: `我的關注：${name}` })).toBeVisible();
   }
 
-  const fly = picks.getByRole("region", { name: "系統推薦：Butterfly" });
+  const fly = picks.getByRole("region", { name: "系統推薦：Spread" });
   const aaa = fly.locator('li[data-symbol="AAA"]');
-  await expect(aaa.getByLabel("成本")).toContainText("$259.00／口");
+  await expect(aaa.getByLabel("成本")).toContainText("$81.00／口");
   await expect(aaa.getByLabel("最大損失")).toContainText("／口");
   await expect(aaa).not.toContainText("分歧");
   await expect(fly.locator('li[data-symbol="EEE"]')).toContainText("失敗");
@@ -158,7 +159,7 @@ test("SU：導覽進頁 → 關注在上、推薦在下 → 每類型一張排�
   await aaa.getByRole("button", { name: /^把 AAA .* 存成劇本$/ }).first().click();
   const link = aaa.getByRole("link", { name: "看劇本" });
   await expect(link).toBeVisible();
-  expect(posted).toEqual([board.picks.boards.butterfly.entries[0].best.scenario]);
+  expect(posted).toEqual([board.picks.boards["vertical-spread"].entries[0].best.scenario]);
   await link.click();
   await expect(page).toHaveURL(/#\/s\/opp-new$/);
   expect(hits.search).toBe(0);
@@ -168,21 +169,23 @@ test("取消勾選一個策略類型：那張排行榜消失、只要其他類�
   const hits = await routeBase(page, "superuser");
   await page.goto("/#/opportunity");
   const picks = page.getByRole("region", { name: "系統推薦", exact: true });
-  await expect(picks.getByRole("region", { name: "系統推薦：Butterfly" })).toBeVisible();
-  await page.getByRole("checkbox", { name: "Butterfly" }).click();
-  await expect(picks.getByRole("region", { name: "系統推薦：Butterfly" })).toHaveCount(0);
   await expect(picks.getByRole("region", { name: "系統推薦：Spread" })).toBeVisible();
-  expect(hits.leaderboard.at(-1)).toContain("families=single-leg%2Cvertical-spread");
+  await expect(page.getByRole("checkbox", { name: "Butterfly" })).toHaveCount(0);   // 全站停用
+  await page.getByRole("checkbox", { name: "Spread" }).click();
+  await expect(picks.getByRole("region", { name: "系統推薦：Spread" })).toHaveCount(0);
+  await expect(picks.getByRole("region", { name: "系統推薦：Call / Put" })).toBeVisible();
+  expect(hits.leaderboard.at(-1)).toContain("families=single-leg");
+  expect(hits.leaderboard.at(-1)).not.toContain("vertical-spread");
   await expect.poll(() => hits.settingsPut.length).toBe(1);
   expect((hits.settingsPut[0] as any).opportunity_search)
-    .toEqual({ strategies: ["single-leg", "vertical-spread"] });
+    .toEqual({ strategies: ["single-leg"] });
   await noHorizontalScroll(page);
 });
 
 test("系統推薦的星號：加入我的關注、重讀排行榜", async ({ page }) => {
   const hits = await routeBase(page, "superuser");
   await page.goto("/#/opportunity");
-  const fly = page.getByRole("region", { name: "系統推薦：Butterfly" });
+  const fly = page.getByRole("region", { name: "系統推薦：Spread" });
   const before = hits.leaderboard.length;
   await fly.getByRole("button", { name: "把 EEE 加入我的關注" }).click();
   await expect.poll(() => hits.watchPost).toEqual([{ symbol: "EEE" }]);
@@ -251,7 +254,8 @@ test("分析師資料（進階）：預設收起不讀共識；打開後更新�
     .getByRole("listitem", { name: "今日更新" })).toContainText("已完成 24／57 檔、失敗 1 檔");
   await panel.getByRole("button", { name: "更新分析師資料" }).click();
   await expect(panel.getByText("更新完成：已完成 56／57 檔、失敗 1 檔")).toBeVisible();
-  expect(bodies).toEqual([{}, {}]);
+  // 第二次（續跑）帶回第一次回應的 `run_since`（V3.1-T0／#430：同一輪手動「全部」）。
+  expect(bodies).toEqual([{}, { since: refreshUpdate.run_since }]);
   await noHorizontalScroll(page);
 });
 
@@ -298,7 +302,7 @@ test("指標說明：怎麼看那一列與展開區的 ⓘ 都打得開、在視
     await expectInsideViewport(page, await tooltipOf(page, b));
     await closeByPointer(page, b);
   }
-  const fly = picks.getByRole("region", { name: "系統推薦：Butterfly" });
+  const fly = picks.getByRole("region", { name: "系統推薦：Spread" });
   await fly.getByRole("button", { name: /展開 AAA/ }).click();
   const pr = fly.getByRole("button", { name: "分歧度歷史排序（PR）說明" });
   await pr.scrollIntoViewIfNeeded();

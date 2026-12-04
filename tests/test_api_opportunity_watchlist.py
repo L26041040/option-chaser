@@ -20,6 +20,7 @@ from api_app.analyst_source import FixtureAnalystSource
 from api_app.main import create_app
 from api_app.storage.memory import MemoryStorage
 from tests._role_session import grant_role
+from tests._refresh_pass import cron
 
 FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
 CRON = {"Authorization": "Bearer test-secret"}
@@ -162,9 +163,9 @@ def test_watchlist_and_custom_list_are_independent():
     assert _symbols(client.get(WATCH).json()) == ["NVDA"]
 
 
-def test_watched_symbols_join_the_refresh_scope_and_go_first_in_rotation():
-    """其他每一檔昨天都嘗試過時，新加入的關注股票（從沒嘗試過）是下一次排程
-    的第一檔。"""
+def test_watched_symbols_join_the_refresh_scope_and_are_filled_when_added():
+    """其他每一檔昨天都嘗試過時，新加入的關注股票（從沒抓過）在加入當下就只補它自己
+    一檔（V3.1-T0／#430）；之後的整輪核心不會再重抓它（今天已成功）。"""
     from datetime import timedelta
 
     from api_app.storage import ConsensusRefreshState
@@ -174,22 +175,25 @@ def test_watched_symbols_join_the_refresh_scope_and_go_first_in_rotation():
         storage.save_consensus_refresh_state(ConsensusRefreshState(
             symbol=symbol, source=source.name, attempted_day="2026-09-27",
             attempted_at="2026-09-27T15:00:00Z", error=None))
-    _add(client, "ZZQ")
+    added = client.post(WATCH, json={"symbol": "ZZQ"})
+    assert added.status_code == 201
     assert "ZZQ" in consensus_cache.refresh_universe(storage)
-    r = client.get("/api/cron/consensus-refresh", headers=CRON)
+    assert source.calls == ["ZZQ"]                     # 只補它自己，其他 0 次
+    assert added.json()["auto_fill"]["analyst"]["status"] in ("done", "failed")
+    r = cron(client)                                   # 整輪核心：下一檔是別人，不是 ZZQ
     assert r.status_code == 200, r.text
-    assert source.calls == ["ZZQ"]
+    assert source.calls.count("ZZQ") == 1
 
 
 def test_a_symbol_watched_by_two_owners_is_fetched_once():
     source = CountingSource(FixtureAnalystSource(FIXTURE))
     client, storage, owners = _app(source=source)
-    _add(client, "AAA")
+    _add(client, "AAA")                                 # 第一位加入：補齊（抓一次）
     owners.current = "bob"
-    _add(client, "AAA")
+    again = client.post(WATCH, json={"symbol": "AAA"})  # 第二位加入同一檔：已有資料，0 請求
+    assert again.status_code == 201
+    assert again.json()["auto_fill"]["analyst"]["status"] == "had"
     assert consensus_cache.refresh_universe(storage).count("AAA") == 1
-    r = client.post("/api/opportunity/consensus/update", json={"symbols": ["AAA"]})
-    assert r.status_code == 200, r.text
     r = client.post("/api/opportunity/consensus/update", json={"symbols": ["AAA"]})
     assert r.status_code == 409                         # 今天已成功：不重抓
     assert source.calls.count("AAA") == 1

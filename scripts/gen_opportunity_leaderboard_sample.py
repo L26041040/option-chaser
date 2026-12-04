@@ -26,6 +26,7 @@ from api_app.storage.memory import MemoryStorage
 from option_chaser.data.snapshot import load_snapshot
 from option_chaser.models import FetchError
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
+from tests._universe import set_custom_universe
 
 ANALYST_FIXTURE = Path("tests/fixtures/analyst_targets_fixture.json")
 CHAIN_FIXTURE = Path("tests/fixtures/xyz_v7_butterfly_moderate.json")
@@ -58,15 +59,11 @@ def build_samples() -> tuple[dict, dict]:
             rate_loader=_sample_rate_loader, dividend_loader=_sample_dividend_loader,
             analyst_source=FixtureAnalystSource(ANALYST_FIXTURE),
             cron_secret="sample", clock=lambda: NOW.timestamp()))
-        client.put("/api/settings", json={
-            "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-            "opportunity_search": {"universe_id": "custom",
-                                   "custom_symbols": SYMBOLS}}).raise_for_status()
+        set_custom_universe(client, SYMBOLS)   # 直接寫 storage：PUT 新增代號會補齊（#430）
         for symbol in ("DDD", "AAA"):
             client.post("/api/opportunity/watchlist", json={"symbol": symbol}).raise_for_status()
         for _ in range(10):
-            body = client.get("/api/cron/consensus-refresh",
-                              headers={"Authorization": "Bearer sample"}).json()
+            body = client.app.state.refresh_pass()   # 內部 seam（沒有排程路由）
             if "option_analysis" in body:
                 break
         board = client.get("/api/opportunity/leaderboard")

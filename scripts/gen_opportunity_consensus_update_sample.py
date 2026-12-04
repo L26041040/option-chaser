@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 from api_app import main as main_module
 from api_app.analyst_source import FixtureAnalystSource
 from api_app.storage.memory import MemoryStorage
+from tests._universe import set_custom_universe
 
 FIXTURE = Path("tests/fixtures/analyst_targets_fixture.json")
 UPDATE_OUT = Path("contracts/opportunity_consensus_update_sample.json")
@@ -52,10 +53,7 @@ def build_samples() -> tuple[dict, dict]:
             consensus_refresh_symbol_cap=57,
             consensus_refresh_policy=main_module.consensus_cache.RefreshPolicy(
                 batch_size=25)))   # 一批涵蓋到 GGG（依代號排序第 23 檔）
-        client.put("/api/settings", json={
-            "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-            "opportunity_search": {"universe_id": "custom",
-                                   "custom_symbols": SYMBOLS}}).raise_for_status()
+        set_custom_universe(client, SYMBOLS)   # 直接寫 storage：PUT 新增代號會補齊（#430）
         update = client.post("/api/opportunity/consensus/update", json={})
         update.raise_for_status()
         status = client.get("/api/opportunity/consensus/status")

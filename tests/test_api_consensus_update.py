@@ -31,6 +31,7 @@ from api_app.search_universe import REFRESH_PRIORITY
 from api_app.storage.memory import MemoryStorage
 from option_chaser.consensus import AnalystTargetRecord
 from tests._role_session import grant_role
+from tests._refresh_pass import cron
 
 # 每日更新上限固定成 50（`_client` 預設）時，更新母體＝優先更新的 50 檔大型股
 #（V2-01／#404：預設範圍改成 S&P 500 後，這些測試只關心更新機制本身）。
@@ -101,8 +102,13 @@ def _client(source, *, clock=None, policy=None, role="superuser", storage=None,
     return TestClient(app), storage
 
 
-def _update(client, symbols=None, status=200):
-    r = client.post(UPDATE, json={} if symbols is None else {"symbols": symbols})
+def _update(client, symbols=None, status=200, since=None):
+    """`since`：續跑時帶回上一次回應的 `run_since`（V3.1-T0／#430，手動「全部」的
+    一輪起點）；不帶＝新的一輪（同一交易日已成功的也會再抓）。"""
+    payload = {} if symbols is None else {"symbols": symbols}
+    if since is not None:
+        payload["since"] = since
+    r = client.post(UPDATE, json=payload)
     assert r.status_code == status, r.text
     return r.json()
 
@@ -190,7 +196,7 @@ def test_friday_success_is_not_refetched_over_the_weekend(monkeypatch):
         body = _update(client)
         assert body["processed_symbols"] == []
         assert _sym(_status(client), "AAPL")["state"] == "done"
-        assert client.get("/api/cron/consensus-refresh", headers=CRON).json()["processed"] == 0
+        assert cron(client).json()["processed"] == 0
     assert len(source.calls) == 50
     monkeypatch.setattr(main_module, "ny_today", lambda: date(2026, 9, 28))   # 週一
     _update(client)
@@ -316,12 +322,12 @@ def test_429_stops_the_run_at_once_and_pauses_every_later_call():
     assert len(body["remaining"]) == 47 and third not in body["remaining"]
 
     clock.t = T0 + 1799                                # 冷卻中：續跑、cron、重試都不打上游
-    again = _update(client)
+    again = _update(client, since=body["run_since"])
     assert again["processed_symbols"] == [] and again["stopped_reason"] == "rate_limited"
     assert again["rate_limited_until"] == _iso(T0 + 1800)
     assert len(again["remaining"]) == 47
-    cron = client.get("/api/cron/consensus-refresh", headers=CRON).json()
-    assert cron["processed"] == 0 and cron["stopped_reason"] == "rate_limited"
+    swept = cron(client).json()                        # 舊排程的整輪核心（內部 seam）
+    assert swept["processed"] == 0 and swept["stopped_reason"] == "rate_limited"
     r = client.post(UPDATE, json={"symbols": [body["remaining"][0]]})
     assert r.status_code == 429
     assert r.json()["detail"]["stage"] == "consensus_rate_limited"
@@ -330,7 +336,7 @@ def test_429_stops_the_run_at_once_and_pauses_every_later_call():
     assert len(source.calls) == 3
 
     clock.t = T0 + 1801                                # 冷卻結束：照常續跑
-    resumed = _update(client)
+    resumed = _update(client, since=body["run_since"])
     assert resumed["stopped_reason"] is None and resumed["rate_limited_until"] is None
     assert len(source.calls) == 3 + 48
     assert _status(client)["rate_limited_until"] is None
@@ -419,7 +425,7 @@ def test_overlapping_cron_run_returns_at_once_without_calling_upstream():
     source = ScriptedSource()
     client, storage = _client(source)
     _hold_run_lock(storage)
-    r = client.get("/api/cron/consensus-refresh", headers=CRON)
+    r = cron(client)
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["stopped_reason"] == "another_run_active"
@@ -547,11 +553,11 @@ def test_cron_obeys_the_same_retry_rules():
     clock = Clock()
     source = ScriptedSource({"AAPL": ["fail", "fail"]})
     client, _ = _client(source, clock=clock)
-    assert client.get("/api/cron/consensus-refresh", headers=CRON).json()["remaining"] == []
-    client.get("/api/cron/consensus-refresh", headers=CRON)
+    assert cron(client).json()["remaining"] == []
+    cron(client)
     assert source.calls.count("AAPL") == 1               # 冷卻內 cron 也不重打
     clock.t += 901
-    client.get("/api/cron/consensus-refresh", headers=CRON)
+    cron(client)
     assert source.calls.count("AAPL") == 2
     assert len(source.calls) == 51
     assert _status(client)["upstream_calls_today"] == 51
@@ -649,3 +655,75 @@ def test_update_and_status_samples_match_the_live_responses():
     assert json.loads(Path(UPDATE_OUT).read_text(encoding="utf-8")) == update
     assert json.loads(Path(STATUS_OUT).read_text(encoding="utf-8")) == status
     assert {"done", "cooling", "pending"} <= {s["state"] for s in status["symbols"]}
+
+
+# ---------- V3.1-T0（#430）：手動「全部」不因「今天已更新」而跳過 ----------
+
+def test_manual_all_is_not_skipped_because_it_already_succeeded_today():
+    clock = Clock()
+    source = ScriptedSource()
+    client, _ = _client(source, clock=clock,
+                        policy=RefreshPolicy(call_spacing_seconds=0, batch_size=len(SAMPLE)))
+    first = _update(client)
+    assert first["processed"] == len(SAMPLE) and first["remaining"] == []
+    assert len(source.calls) == len(SAMPLE)
+
+    clock.t += 5                                        # 同一天、使用者再按一次
+    second = _update(client)                            # 新的一輪：完整範圍再抓一次
+    assert second["processed"] == len(SAMPLE) and second["remaining"] == []
+    assert len(source.calls) == 2 * len(SAMPLE)
+
+
+def test_a_continued_manual_run_never_refetches_what_it_already_processed():
+    clock = Clock()
+    source = ScriptedSource()
+    client, _ = _client(source, clock=clock,
+                        policy=RefreshPolicy(call_spacing_seconds=0, batch_size=20))
+    _update(client)                                     # 先讓今天全部成功過一次
+    # 逐批把全部先標成今天已成功：連續呼叫（同一輪，帶回 since）直到沒有 remaining。
+    clock.t += 5
+    source.calls.clear()
+    body = _update(client)
+    since = body["run_since"]
+    assert body["processed"] == 20 and len(body["remaining"]) == len(SAMPLE) - 20
+    while body["remaining"]:
+        clock.t += 1
+        body = _update(client, since=since)
+    # 這一輪每一檔剛好被抓一次——已處理的不重抓，沒有無窮迴圈。
+    assert sorted(source.calls) == sorted(SAMPLE)
+    assert len(source.calls) == len(SAMPLE)
+
+
+def test_manual_all_still_obeys_the_daily_upstream_cap():
+    clock = Clock()
+    source = ScriptedSource()
+    cap = len(SAMPLE) + 10
+    client, _ = _client(source, clock=clock, policy=RefreshPolicy(
+        call_spacing_seconds=0, batch_size=len(SAMPLE), daily_upstream_cap=cap))
+    _update(client)
+    clock.t += 5
+    second = _update(client)
+    assert second["stopped_reason"] == "daily_cap"           # 直到每日上限為止
+    assert len(source.calls) == cap
+    assert second["upstream_calls_today"] == cap
+
+
+def test_the_daily_cpu_budget_gates_the_manual_update_without_touching_upstream():
+    clock = Clock()
+    source = ScriptedSource()
+    client, storage = _client(source, clock=clock, daily_cpu_budget_seconds=0.0001,
+                              policy=RefreshPolicy(call_spacing_seconds=0, batch_size=5))
+    first = _update(client)
+    assert first["processed"] == 5
+    ledger = storage.job_runs_ledger("2026-09-28", stale_before="1970-01-01T00:00:00+00:00")
+    assert ledger["cpu_finished"] > 0.0001
+    calls = len(source.calls)
+
+    again = _update(client)                                 # 新的一輪：被守門擋下
+    assert again["stopped_reason"] == "daily_cpu_budget" and again["processed"] == 0
+    assert again["budget"]["resume_at"].startswith("2026-09-29T")
+    assert again["message"] and len(again["remaining"]) == len(SAMPLE)    # 待辦原樣保留
+    retry = client.post(UPDATE, json={"symbols": [sorted(SAMPLE)[0]]})    # 單檔重試也一樣
+    assert retry.status_code == 429
+    assert retry.json()["detail"]["stage"] == "daily_cpu_budget"
+    assert len(source.calls) == calls                       # 0 上游

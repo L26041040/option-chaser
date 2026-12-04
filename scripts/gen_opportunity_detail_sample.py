@@ -27,6 +27,7 @@ from api_app.consensus_cache import RefreshPolicy
 from api_app.storage.memory import MemoryStorage
 from option_chaser.consensus import ConsensusRules
 from option_chaser.data.yahoo_analyst import FIRM_ALIASES
+from tests._universe import set_custom_universe
 
 OUT = Path("contracts/opportunity_detail_sample.json")
 AS_OF = date(2026, 11, 21)
@@ -47,12 +48,8 @@ def build_sample() -> dict:
             analyst_source=YahooAnalystSource(transport=ReplayTransport()),
             cron_secret="sample", consensus_rules=ConsensusRules(aliases=FIRM_ALIASES),
             consensus_refresh_policy=RefreshPolicy(call_spacing_seconds=0)))
-        client.put("/api/settings", json={
-            "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-            "opportunity_search": {"universe_id": "custom",
-                                   "custom_symbols": [SYMBOL]}}).raise_for_status()
-        client.get("/api/cron/consensus-refresh",
-                   headers={"Authorization": "Bearer sample"}).raise_for_status()
+        set_custom_universe(client, [SYMBOL])   # 直接寫 storage：PUT 新增代號會補齊（#430）
+        client.app.state.refresh_pass()      # 舊每日排程的整輪核心（內部 seam，沒有路由）
         r = client.get(f"/api/opportunity/consensus-detail/{SYMBOL}")
         r.raise_for_status()
         return r.json()

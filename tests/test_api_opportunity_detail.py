@@ -23,6 +23,8 @@ from option_chaser.consensus import ConsensusRules
 from option_chaser.data.yahoo_analyst import FIRM_ALIASES
 from tests._role_session import grant_role
 from tests.test_yahoo_analyst_source import ReplayTransport
+from tests._refresh_pass import cron
+from tests._universe import set_custom_universe
 
 CRON = {"Authorization": "Bearer test-secret"}
 _DEFAULT = {"mode": "default", "provider": None}
@@ -54,13 +56,8 @@ def cached(monkeypatch):
     monkeypatch.setattr(main_module, "ny_today", lambda: DAY)
     storage = MemoryStorage()
     client = _client(storage, YahooAnalystSource(transport=ReplayTransport()))
-    r = client.put("/api/settings", json={
-        "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-        "opportunity_search": {"universe_id": "custom",
-                               "custom_symbols": ["NVDA", "AAPL", "BABA",
-                                                  "WDFC", "TSM"]}})
-    assert r.status_code == 200, r.text
-    r = client.get("/api/cron/consensus-refresh", headers=CRON)
+    set_custom_universe(client, ["NVDA", "AAPL", "BABA", "WDFC", "TSM"])
+    r = cron(client)
     assert r.status_code == 200, r.text
     return storage
 
@@ -178,7 +175,7 @@ def test_fixture_source_detail_is_flagged_as_fixture():
     client.put("/api/settings", json={
         "market_data": _DEFAULT, "historical_iv": _DEFAULT,
         "opportunity_search": {"universe_id": "custom", "custom_symbols": ["AAA"]}})
-    client.get("/api/cron/consensus-refresh", headers=CRON)
+    cron(client)
     body = _detail(client, "AAA")
     assert body["source"] == {"configured": True, "name": "fixture", "is_fixture": True}
     assert body["detail_available"] is True
@@ -219,7 +216,7 @@ def test_daily_refresh_uses_the_fetched_weekly_closes_to_clear_false_split_flags
         "opportunity_search": {"universe_id": "custom",
                                "custom_symbols": ["AMD", "INTC"]}})
     assert r.status_code == 200, r.text
-    assert client.get("/api/cron/consensus-refresh", headers=CRON).status_code == 200
+    assert cron(client).status_code == 200
     assert sum("/chart/AMD" in u for u in transport.calls) == 1     # 不多打上游
     reader = _client(storage, NoUpstream())
     for symbol in ("AMD", "INTC"):
@@ -246,7 +243,7 @@ def test_share_class_custom_list_refreshes_from_yahoo_and_detail_accepts_both_sp
                                "custom_symbols": ["BRK-B", "BF.B", "GOOGL"]}})
     assert r.status_code == 200, r.text
     assert r.json()["opportunity_search"]["custom_symbols"] == ["BRK.B", "BF.B", "GOOGL"]
-    assert client.get("/api/cron/consensus-refresh", headers=CRON).status_code == 200
+    assert cron(client).status_code == 200
     upstream = [u for u in transport.calls if "quoteSummary" in u]
     assert any("/BRK-B?" in u for u in upstream) and any("/BF-B?" in u for u in upstream)
     assert not any("/BRK.B?" in u or "/BF.B?" in u for u in transport.calls)

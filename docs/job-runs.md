@@ -43,6 +43,21 @@ Vercel Hobby 的 runtime log 只保留 1 小時，過了就無法查證「那一
 - 超過函式上限（330 秒）仍沒結束的動作視為被平台中止，以預留成本入帳，不會永遠占著預算。
 - 分析師資料每日上游上限（900）與全站 vendor fuse（2000）是另外兩道保護，數字暫時不動。
 
+### 已接上守門的入口（V3.1-T0／#430）
+
+| 入口 | 被拒絕時的回應 | 已完成的結果／待辦 |
+|---|---|---|
+| 劇本庫單筆刷新（手動）`POST /api/scenarios/{id}/refresh` | 429，`stage: daily_cpu_budget`、`resume_at`、`used`、`budget` | 舊結果原樣；缺失仍是缺失 |
+| 劇本庫新增補齊（`auto_fill`） | 同上 | 同上 |
+| 劇本庫「刷新全部」／分批續跑 `POST /api/scenarios/refresh-run` | 200，`stopped_reason: daily_cpu_budget`、`budget`、原樣的 `remaining`（前端停止續跑並顯示恢復時間） | 已落地的保留、`remaining` 保留 |
+| 分析師資料手動更新（全部）`POST /api/opportunity/consensus/update` | 200，`stopped_reason: daily_cpu_budget`、`budget`、`remaining` | 同上 |
+| 分析師資料單檔重試 | 429，`stage: daily_cpu_budget` | 同上 |
+| 加入我的關注、自訂清單新增代號（補齊） | 加入／儲存本身成功，回應 `auto_fill.*.status: daily_cpu_budget` 與 `resume_at` | 缺失仍是缺失，額度恢復後手動更新 |
+| 機會「刷新全部」掃描、機會單筆刷新 | 由 #425 接上同一個守門 | — |
+
+拒絕不留執行紀錄、不吃預算；被拒絕的動作 0 上游請求（`tests/test_refresh_lifecycle.py`、
+`tests/test_api_consensus_update.py` 逐入口驗證）。
+
 ## 程式測得 CPU ≠ Vercel Active CPU
 
 `cpu_seconds` 是 `time.process_time()` 的差值：整個 Python 行程在那段時間用掉的 CPU。**它不是 Vercel 計費的 Active CPU**，

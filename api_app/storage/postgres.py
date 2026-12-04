@@ -1083,11 +1083,14 @@ class PostgresStorage:
             rows = conn.execute(
                 "SELECT scenario_id, analyzed_at, "
                 "best_return, representative_candidate, spot, per_family, "
-                "family_eligibility "
+                "family_eligibility, resolved_params, requested_strategies "
                 "FROM current_results WHERE owner_id = %s", (owner,)).fetchall()
         return {r[0]: ResultSummary(analyzed_at=r[1], best_return=r[2],
                                     representative_candidate=r[3], spot=r[4],
-                                    per_family=r[5], family_eligibility=r[6])
+                                    per_family=r[5], family_eligibility=r[6],
+                                    resolved_params=r[7],
+                                    requested_strategies=(tuple(r[8])
+                                                          if r[8] is not None else None))
                 for r in rows}
 
     def result_history(self, scenario_id: str, *,

@@ -7,6 +7,8 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 
+import { describeAutoFill } from "./autoFill";
+
 import {
   addToWatchlist,
   getWatchlist,
@@ -61,6 +63,7 @@ export default function WatchlistPanel({
   const [suggestions, setSuggestions] = useState<WatchSuggestion[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const inputId = useId();
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -103,8 +106,12 @@ export default function WatchlistPanel({
     if (!s || busy) return;
     setBusy(s);
     setError(null);
+    setNote(null);
     try {
-      apply(await addToWatchlist(s));
+      const added = await addToWatchlist(s);
+      apply(added);
+      // 加入已成功；補齊沒做完（失敗／冷卻／預算用完）要照實說，沒有背景重試。
+      setNote(describeAutoFill(added.auto_fill));
       setQuery("");
       setSuggestions([]);
     } catch (e) {
@@ -187,6 +194,7 @@ export default function WatchlistPanel({
       </form>}
 
       {error && <div className="notice error" role="alert">{error}</div>}
+      {note && <div className="notice warn" role="status">{note}</div>}
       {load.state === "loading" && <p className="caption">載入中……</p>}
       {load.state === "error" && <div className="notice error" role="alert">{load.message}</div>}
       {data && data.items.length === 0 && (

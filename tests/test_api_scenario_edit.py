@@ -126,17 +126,21 @@ def test_editing_something_that_does_not_exist_is_404(client):
 
 # ---------- 舊結果不得冒充新結果 ----------
 
-def test_changing_the_thesis_drops_the_stale_result(client, db):
-    """目標價餵進 baseline_return、目標月決定選哪些到期日——兩者一改，
-    舊結果的每個數字都是對著另一個問題算出來的。"""
+def test_changing_the_thesis_keeps_the_old_result_but_marks_it_stale(client, db):
+    """目標價餵進 baseline_return、目標月決定選哪些到期日——兩者一改，舊結果的每個
+    數字都是對著另一個問題算出來的，所以不能冒充新結果。V3.1-T0（#430）起不再清掉它
+    （取代 #132）：舊結果保留在資料庫，列標成 `stale_params`、headline 清空。"""
     sid = _create(client)["id"]
     client.post(f"/api/scenarios/{sid}/refresh")
-    assert db.latest_result(sid, owner="solo") is not None
+    before = db.latest_result(sid, owner="solo")
+    assert before is not None
 
     body = _edit(client, sid, target_price=140.0).json()
-    assert db.latest_result(sid, owner="solo") is None
-    assert body["latest_analyzed_at"] is None
-    assert body["best_return"] is None
+    assert db.latest_result(sid, owner="solo") is not None          # 舊結果不刪
+    assert body["analysis_state"] == "stale_params"
+    assert body["latest_analyzed_at"] == before.analyzed_at         # 舊結果的時間
+    assert body["best_return"] is None                              # 不把舊 headline 當目前結果
+    assert body["previous_result"]["best_return"] == before.best_return
 
 
 def test_saving_without_changing_anything_keeps_the_result(client, db):

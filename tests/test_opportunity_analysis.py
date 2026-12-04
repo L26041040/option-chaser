@@ -25,6 +25,8 @@ from option_chaser.data.snapshot import load_snapshot
 from option_chaser.models import FetchError
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
 from tests._role_session import grant_role
+from tests._refresh_pass import cron
+from tests._universe import set_custom_universe, set_watchlist
 
 ANALYST_FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
 CHAIN_FIXTURE = "tests/fixtures/xyz_v7_butterfly_moderate.json"
@@ -147,14 +149,11 @@ def _app(storage=None, *, fetch=None, policy=None, owners=("solo",), **kw):
 
 
 def _custom_universe(client, symbols=FIXTURE_SYMBOLS, **extra):
-    r = client.put("/api/settings", json={
-        "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-        "opportunity_search": {"universe_id": "custom", "custom_symbols": symbols, **extra}})
-    assert r.status_code == 200, r.text
+    set_custom_universe(client, symbols, **extra)
 
 
 def _cron(client):
-    r = client.get("/api/cron/consensus-refresh", headers=CRON)
+    r = cron(client)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -226,8 +225,7 @@ def test_a_changed_mean_makes_the_result_stale_and_it_is_recomputed(monkeypatch)
 def test_watched_symbols_are_analyzed_regardless_of_the_gate_and_first():
     client, storage, fetch = _app()
     _custom_universe(client)
-    for symbol in ("DDD", "BBB"):          # 都沒過門檻，但有平均目標價
-        assert client.post("/api/opportunity/watchlist", json={"symbol": symbol}).status_code == 201
+    set_watchlist(client, ["DDD", "BBB"])   # 都沒過門檻，但有平均目標價（直接寫入：不觸發補齊）
     body = _until_analysis(client)
     done = [p["symbol"] for p in body["option_analysis"]["processed"]]
     assert set(done[:2]) == {"DDD", "BBB"}   # 新關注先算（同一秒加入時依代號）
@@ -238,7 +236,7 @@ def test_a_failure_is_recorded_without_blocking_others_and_retried_after_cooldow
     fetch = CountingFetch(fail={"AAA"})
     client, storage, _ = _app(fetch=fetch)
     _custom_universe(client)
-    client.post("/api/opportunity/watchlist", json={"symbol": "EEE"})
+    set_watchlist(client, ["EEE"])
     body = _until_analysis(client)
     statuses = {p["symbol"]: p["status"] for p in body["option_analysis"]["processed"]}
     assert statuses["AAA"] == oa.FAILED and statuses["EEE"] == oa.DONE
@@ -251,8 +249,7 @@ def test_a_failure_is_recorded_without_blocking_others_and_retried_after_cooldow
 def test_the_daily_cap_stops_the_queue():
     client, storage, fetch = _app(policy=oa.AnalysisPolicy(daily_cap=1))
     _custom_universe(client)
-    for symbol in ("DDD", "BBB"):
-        client.post("/api/opportunity/watchlist", json={"symbol": symbol})
+    set_watchlist(client, ["DDD", "BBB"])
     _until_analysis(client)
     _cron(client)
     assert len(storage.opportunity_analyses()) == 1        # 今天只准 1 次
@@ -329,24 +326,3 @@ def test_personal_threshold_extras_show_pending_not_queued():
     assert oa.display_status(_rec("A"), 100.0, TD, NOW, scheduled=False) == oa.STATUS_DONE
 
 
-def test_each_cron_run_prints_a_one_line_summary_without_secrets(capsys):
-    """正式站驗收：每次排程在 runtime log 留一行 `cron-summary` JSON——分析師
-    資料這一輪的計數與停止原因、背景分析每檔的狀態、經過時間與 CPU 時間；
-    不含密鑰。"""
-    import json
-    client, _, _ = _app()
-    _custom_universe(client)
-    _until_analysis(client)
-    lines = [line for line in capsys.readouterr().out.splitlines()
-             if line.startswith("cron-summary ")]
-    assert lines, "每次排程都要印一行摘要"
-    summaries = [json.loads(line.removeprefix("cron-summary ")) for line in lines]
-    assert all("consensus" in s and "elapsed_seconds" in s for s in summaries)
-    first = summaries[0]["consensus"]
-    assert first["succeeded"] is not None and first["failed"] is not None
-    assert first["succeeded"] + first["failed"] == first["processed"]
-    analysed = [p for s in summaries for p in s.get("option_analysis", {}).get("processed", [])]
-    assert {p["symbol"] for p in analysed} >= {"AAA", "EEE"}
-    for p in analysed:
-        assert p["status"] and p["elapsed_seconds"] is not None and p["cpu_seconds"] is not None
-    assert "test-secret" not in "\n".join(lines) and "Bearer" not in "\n".join(lines)

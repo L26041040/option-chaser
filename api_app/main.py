@@ -43,7 +43,8 @@ from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
 from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
-from . import job_runs, leaderboard, opportunity_analysis, strategy_policy, watchlist
+from . import (job_runs, leaderboard, opportunity_analysis, refresh_rules,
+               strategy_policy, watchlist)
 from . import opportunity_search, search_universe
 from .analyst_source import AnalystSource
 from . import (anonymous_lifecycle, chain_backoff, diagnostics, metrics,
@@ -370,6 +371,11 @@ class ConsensusUpdateRequest(BaseModel):
     symbols: list[str] | None = Field(
         default=None, min_length=1,
         max_length=consensus_cache.DEFAULT_REFRESH_SYMBOL_CAP)
+    # V3.1-T0（#430）：手動「全部」（不帶 `symbols`）的一輪起點（ISO UTC）。第一次呼叫
+    # 不帶——伺服器以「現在」當起點並在回應的 `run_since` 帶回；續跑的每一次原樣帶回
+    # 它：同一個交易日已成功的也會被再抓一次（不因「今天已更新」跳過），但這一輪已經
+    # 處理過的不重抓。
+    since: str | None = Field(default=None, max_length=40)
 
 
 class WatchlistAddRequest(BaseModel):
@@ -462,6 +468,9 @@ class RefreshRunRequest(BaseModel):
     不是反過來）。"""
     scenario_ids: list[str] | None = None
     manual: bool = False
+    # V3.1-T0（#430）：這輪是「新增當下的補齊」——只處理還沒有任何結果的劇本，
+    # 已有結果的原樣不動（0 上游）；補齊失敗有冷卻。沒帶＝使用者明確要求的刷新。
+    auto_fill: bool = False
 
 
 class SuperUserDeleteOwnerRequest(BaseModel):
@@ -752,7 +761,9 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
               representative_candidate: dict | None,
               spot: float | None = None,
               family_eligibility: dict | None = None,
-              enabled: Sequence[str] | None = None) -> dict:
+              enabled: Sequence[str] | None = None,
+              analysis_state: str | None = None,
+              previous_result: dict | None = None) -> dict:
     """劇本在清單上的那一列。建立、列出、刷新三處共用同一個組裝函式——
     形狀只要差一個欄位，客戶端就得為同一個東西維護兩種型別。
 
@@ -777,6 +788,12 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
            "latest_analyzed_at": analyzed_at, "best_return": best_return,
            "representative_candidate": representative_candidate,
            "spot": spot, "family_eligibility": family_eligibility}
+    if analysis_state is not None:
+        # V3.1-T0（#430）：這份列的結果相對目前設定的狀態（current／stale_params／
+        # missing）。`stale_params` 時 headline 欄位已被清成 None，舊結果只放在
+        # `previous_result`（明確標示「舊參數結果」的區塊才讀它）。
+        row["analysis_state"] = analysis_state
+        row["previous_result"] = previous_result
     if enabled is not None:
         # V3.1-T1（#421）：這個劇本的策略在目前全域政策下的狀態——前端據此顯示
         # 「策略已停用，僅保留歷史結果」，不必自己重算一次交集。
@@ -833,6 +850,37 @@ def _summary_of(latest: ResultRecord | ResultSummary | None,
     if latest is not None and enabled is not None:
         out.update(_policy_filtered(latest, enabled))
     return out
+
+
+def _card(sc: Scenario, today: date, latest: ResultRecord | ResultSummary | None,
+          enabled: Sequence[str]) -> dict:
+    """劇本卡片列（列出、詳細、編輯、刷新短路共用）：`_row_json()` ＋ 政策過濾後的
+    摘要 ＋ `analysis_state`（V3.1-T0／#430）。
+
+    結果相對目前設定已過期（`stale_params`，例如編輯了目標價）時：headline 欄位
+    （`best_return`／`representative_candidate`／`family_eligibility`）清成
+    `None`——不把舊參數的數字當成目前結果；舊結果完整保留在資料庫，並只放進
+    `previous_result`（連同它當時的輸入），讓畫面在明確標示「舊參數結果」的區塊
+    才顯示。"""
+    active, _disabled = strategy_policy.split_families(sc.strategies, enabled)
+    resolved = getattr(latest, "resolved_params", None)
+    requested = getattr(latest, "requested_strategies", None)
+    state = refresh_rules.analysis_state(
+        target_price=sc.target_price, target_month=sc.target_month,
+        best_price=sc.best_price, worst_price=sc.worst_price,
+        active_families=active, has_result=latest is not None,
+        resolved_params=resolved, requested_strategies=requested,
+        enabled_families=enabled)
+    summary = _summary_of(latest, enabled)
+    previous = None
+    if state == refresh_rules.STALE_PARAMS:
+        previous = {"best_return": summary["best_return"],
+                    "representative_candidate": summary["representative_candidate"],
+                    "inputs": refresh_rules.previous_inputs(resolved, requested)}
+        summary = {**summary, "best_return": None, "representative_candidate": None,
+                   "family_eligibility": None}
+    return _row_json(sc, today, enabled=enabled, analysis_state=state,
+                     previous_result=previous, **summary)
 
 
 def _event_json(event: dict) -> dict:
@@ -2206,54 +2254,39 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     # ---------- 分析師共識每日更新（OS-03／#392） ----------
 
-    @app.get("/api/cron/consensus-refresh")
-    def cron_consensus_refresh(request: Request) -> dict:
-        """平日每天數個時段各觸發一次（`vercel.json` crons，時段數由實測容量
-        決定，見 docs/spec/options-scanner/daily-rotation.md；V3-01／#410
-        起每次預算 `cron_run_budget`）。Hobby 方案的 cron 在指定的那一小時內
-        任一時刻觸發。來源未設定時什麼都不做。
+    def _refresh_pass() -> dict:
+        """一個預算內的「分析師資料更新 → 選擇權背景分析」一輪（舊每日排程的本體）。
 
-        母體 = S&P 500 成分股 ∪ SU／SA 的自訂清單（總數有上限，#404）；與 SU 的「更新分析師
-        資料」同一套核心（`_refresh_consensus()`）：成功的同一交易日不再抓、
-        失敗的依重試規則、每日上游上限、處理中標記，以及全站同時只跑一個
-        更新（重疊的那次立刻回 `stopped_reason: "another_run_active"`，不打
-        上游）。一次呼叫受 `cron_run_budget` 約束，跑不完的由下一次觸發
-        接續：進度游標是每檔的嘗試紀錄，依公平輪替 `rotation_key()`（從沒
-        嘗試過 → 最久沒嘗試 → 資料最舊）挑下一批，見
-        `api_app/consensus_cache.py`。授權失敗先驗證再動作，比照其他 cron。"""
-        if not _cron_authorized(request):
-            raise HTTPException(status_code=401, detail="unauthorized")
+        V3.1-T0（#430）：**沒有任何路由、也沒有任何排程會呼叫它**——市場資料的更新只剩
+        新增補齊、手動單筆、手動全部三種（`refresh_rules`）。`vercel.json` 的 8 個
+        `consensus-refresh` 排程與 `/api/cron/consensus-refresh` 端點已移除；這裡只留
+        一個內部 seam（`app.state.refresh_pass`），給測試與 #425 手動掃描共用的核心
+        （`_refresh_consensus()`、`_run_opportunity_analysis()`）做整輪驗證。"""
         started = time.monotonic()
         if analyst_source is None:
-            result = {"skipped": "source_not_configured"}
-        else:
-            result = _refresh_consensus(_consensus_update_universe(), batch_limit=None,
-                                        budget=cron_run_budget)
-            # V3-03（#412）：分析師資料這一輪已經沒有要抓的（或今天的上限到了），
-            # 就用剩下的預算接著跑選擇權背景分析——同一個排程、同一份預算。
-            if ((not result.get("remaining") or result.get("stopped_reason") == "daily_cap")
-                    and result.get("stopped_reason") not in ("another_run_active",
-                                                             "rate_limited")):
-                result["option_analysis"] = _run_opportunity_analysis(
-                    deadline=started + cron_run_budget.total_seconds())
-        # V2-02（#403）：授權成功的每一次執行都留紀錄——狀態與每日摘要據此
-        # 照實回答「排程有沒有在跑」（被 401 的呼叫走不到這裡，不留紀錄）。
-        _record_metric(consensus_cache.CRON_RUN_METRIC, ny_today(), count=1,
-                       amount=float(result.get("processed", 0)))
-        # 正式站驗收（V3 上線）：每次執行在 runtime log 留一行摘要——每日摘要
-        # 信件沒設定 SMTP 時，這是唯一看得到「排程實際做了什麼」的紀錄。只有
-        # 代號、計數、狀態與耗時，沒有任何密鑰或使用者資料。
-        print("cron-summary " + json.dumps(
-            _cron_summary(result, time.monotonic() - started), ensure_ascii=False),
-            flush=True)
+            return {"skipped": "source_not_configured"}
+        result = _refresh_consensus(_consensus_update_universe(), batch_limit=None,
+                                    budget=cron_run_budget)
+        # 分析師資料這一輪已經沒有要抓的（或今天的上限到了），就用剩下的預算接著跑
+        # 選擇權背景分析。
+        if ((not result.get("remaining") or result.get("stopped_reason") == "daily_cap")
+                and result.get("stopped_reason") not in ("another_run_active",
+                                                         "rate_limited")):
+            result["option_analysis"] = _run_opportunity_analysis(
+                deadline=started + cron_run_budget.total_seconds())
         return result
+
+    app.state.refresh_pass = _refresh_pass
+    # 內部 seam（沒有路由）：測試直接寫入 storage 準備前提狀態，不必走會觸發補齊的 API。
+    app.state.db = lambda: _db()
 
     def _consensus_update_universe() -> list[str]:
         return consensus_cache.refresh_universe(
             _db(), cap=_effective_consensus_refresh_symbol_cap)
 
     def _refresh_consensus(symbols: list[str], *, batch_limit: int | None,
-                           budget: timedelta) -> dict:
+                           budget: timedelta,
+                           force_since: float | None = None) -> dict:
         """cron 與 SU 端點共用的唯一入口（LIVE-T3／#398）。`budget`：cron 用
         `cron_run_budget`（V3-01／#410），SU 用 `refresh_run_budget`。"""
         deadline = time.monotonic() + budget.total_seconds()
@@ -2263,10 +2296,139 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             rules=_effective_consensus_rules,
             policy=_effective_consensus_refresh_policy,
             clock=_clock, sleep=_consensus_refresh_sleep, batch_limit=batch_limit,
+            force_since=force_since,
             # 全站單一執行鎖的期限：函式上限＋餘裕（V3-01／#410）——不論
             # 這次的預算多短，函式被砍之前鎖都不會先過期。
             run_lock_seconds=(FUNCTION_MAX_DURATION_SECONDS
                               + consensus_cache.RUN_LOCK_MARGIN_SECONDS))
+
+    # ---------- 新增當下的補齊：關注與自訂清單（V3.1-T0／#430） ----------
+    #
+    # 規則：沒有資料才補、只補缺的那一部分、最多一次嘗試、沒有背景重試；補齊的結果
+    # 只放在回應的 `auto_fill`（加入本身已成功，補齊失敗不讓加入失敗）。同一個項目
+    # 併發只抓一次（全站單一執行鎖＋逐檔「處理中」標記），失敗冷卻沿用 #398 的
+    # 15 分鐘（`consensus_cache` 的每檔失敗狀態），並通過同一份每日 CPU 預算守門。
+
+    def _budget_status(refusal: job_runs.Refusal) -> dict:
+        info = refusal.to_json()
+        return {"status": job_runs.BUDGET_REASON,
+                **{k: v for k, v in info.items() if k != "reason"}}
+
+    def _fill_analyst(symbols: list[str]) -> dict:
+        """只補「還沒有分析師資料」的那幾檔。回傳這一步的結果（供回應的 `auto_fill`）。"""
+        if analyst_source is None:
+            return {"status": "not_configured", "symbols": []}
+        db = _db()
+        have = db.latest_consensus_snapshots(list(symbols), source=analyst_source.name)
+        missing = [s for s in dict.fromkeys(symbols) if s not in have]
+        if not missing:
+            return {"status": "had", "symbols": []}
+        in_scope = set(_consensus_update_universe())
+        outside = [s for s in missing if s not in in_scope]
+        missing = [s for s in missing if s in in_scope]
+        if not missing:
+            return {"status": "out_of_scope", "symbols": [], "outside": outside}
+        started = _job_gate.start("consensus_refresh", "auto_fill", scope="analyst_data")
+        if isinstance(started, job_runs.Refusal):
+            return {**_budget_status(started), "symbols": missing}
+        run = started
+        try:
+            with job_runs.activate(run):
+                result = _refresh_consensus(missing, batch_limit=None,
+                                            budget=refresh_run_budget)
+        except BaseException:       # noqa: BLE001 — 補齊失敗不讓「加入」失敗
+            run.stopped_reason = "error"
+            run.finish(outcome="failed")
+            _logger.error("auto_fill analyst failed", exc_info=True)
+            return {"status": "failed", "symbols": missing}
+        run.attempted = len(result.get("processed_symbols") or [])
+        run.succeeded = int(result.get("succeeded") or 0)
+        run.failed = int(result.get("failed") or 0)
+        run.skipped = len(result.get("skipped") or [])
+        rem = result.get("remaining")
+        run.remaining = len(rem) if isinstance(rem, (list, tuple)) else int(rem or 0)
+        run.stopped_reason = result.get("stopped_reason")
+        run.finish()
+        out: dict = {"symbols": missing, "succeeded": run.succeeded, "failed": run.failed}
+        if result.get("stopped_reason") in ("another_run_active", "rate_limited",
+                                             "daily_cap"):
+            out.update(status=result["stopped_reason"], message=result.get("message"))
+        elif run.failed and not run.succeeded:
+            out["status"] = "failed"
+        elif result.get("skipped"):
+            skip = result["skipped"][0]
+            out.update(status="cooldown", next_retry_at=skip.get("next_retry_at"),
+                       message=skip.get("message"))
+        else:
+            out["status"] = "done"
+        return out
+
+    def _fill_option_analysis(symbol: str) -> dict:
+        """只補「還沒有選擇權分析結果」的這一檔（已完成但沒有合格策略也算有）。"""
+        db = _db()
+        rec = db.opportunity_analyses().get(symbol)
+        if rec is not None and rec.status in (opportunity_analysis.DONE,
+                                              opportunity_analysis.NO_CANDIDATES):
+            return {"status": "had"}
+        today = ny_today()
+        item = next(iter(consensus_cache.watch_items(
+            db, analyst_source, [symbol], _opp_effective(None), today,
+            target_month_rule=_effective_target_month_rule)), None)
+        if item is None or item.get("mean") is None:
+            return {"status": "unavailable",
+                    "message": "沒有平均目標價，無法計算選擇權策略"}
+        retry_at = _autofill_next_retry("option", symbol)
+        if retry_at is not None:
+            return {"status": "cooldown", "next_retry_at": retry_at}
+        started = _job_gate.start("option_analysis", "auto_fill", scope="option_analysis")
+        if isinstance(started, job_runs.Refusal):
+            return _budget_status(started)
+        run = started
+        holder = f"autofill-option:{uuid.uuid4().hex}"
+        lock_ttl = FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS
+        if not db.acquire_consensus_refresh_lease(consensus_cache.RUN_LOCK_KEY, holder,
+                                                  now=_clock(), ttl_seconds=lock_ttl):
+            run.stopped_reason = "another_run_active"
+            run.finish(outcome="skipped")
+            return {"status": "another_run_active"}
+        token = _system_job.set(True)
+        try:
+            td = consensus_cache.trading_day(today).isoformat()
+            run.attempted = 1
+            with job_runs.activate(run):
+                outcome = _analyze_one(db, symbol, item, rec, td,
+                                       opportunity_analysis_policy)
+        except BaseException:        # noqa: BLE001 — 補齊失敗不讓「加入」失敗
+            run.failed, run.stopped_reason = 1, "error"
+            run.finish(outcome="failed")
+            _logger.error("auto_fill option analysis failed", exc_info=True)
+            _autofill_record_failure("option", symbol, "分析失敗")
+            return {"status": "failed"}
+        finally:
+            _system_job.reset(token)
+            db.release_consensus_refresh_lease(consensus_cache.RUN_LOCK_KEY, holder)
+        status = outcome.get("status")
+        if status in (opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
+            run.succeeded = 1
+            run.finish()
+            _autofill_clear("option", symbol)
+            return {"status": "done", "analysis": status}
+        run.failed = 1
+        run.stopped_reason = outcome.get("stop") or "failed"
+        run.finish(outcome="failed")
+        _autofill_record_failure("option", symbol, str(outcome.get("error") or "")[:200])
+        return {"status": "failed", "message": outcome.get("error")}
+
+    def _fill_watch(symbol: str) -> dict:
+        """加入我的關注當下的補齊：缺分析師資料補分析師資料、缺選擇權分析補選擇權分析，
+        兩者都有就 0 請求。"""
+        out: dict = {"analyst": _fill_analyst([symbol])}
+        if out["analyst"]["status"] in ("had", "done"):
+            out["option"] = _fill_option_analysis(symbol)
+        else:
+            out["option"] = {"status": "skipped",
+                             "message": "分析師資料還沒有，先不算選擇權策略"}
+        return out
 
     # ---------- 選擇權背景分析（V3-03／#412） ----------
 
@@ -2275,39 +2437,6 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return [i["symbol"] for i in consensus_cache.selected_items(
             db, analyst_source, _opp_effective(None), today,
             target_month_rule=_effective_target_month_rule)]
-
-    def _cron_summary(result: dict, elapsed: float) -> dict:
-        """`cron-summary` 那一行的內容（見 `cron_consensus_refresh()`）。"""
-        processed = result.get("processed")
-        summary = {
-            "elapsed_seconds": round(elapsed, 1),
-            "consensus": {
-                "processed": (len(processed) if isinstance(processed, list)
-                              else processed),
-                "succeeded": result.get("succeeded"),
-                "failed": result.get("failed"),
-                "skipped_count": len(result.get("skipped") or []),
-                "remaining": len(result.get("remaining") or []),
-                "stopped_reason": result.get("stopped_reason"),
-                "upstream_calls_today": result.get("upstream_calls_today"),
-                "daily_cap": result.get("daily_cap"),
-                "skipped": result.get("skipped") if isinstance(
-                    result.get("skipped"), str) else None,   # source_not_configured
-            },
-        }
-        analysis = result.get("option_analysis")
-        if analysis is not None:
-            summary["option_analysis"] = {
-                "queued": analysis.get("queued"),
-                "stopped_reason": analysis.get("stopped_reason"),
-                "processed": [
-                    {k: p.get(k) for k in ("symbol", "origin", "status",
-                                           "elapsed_seconds", "cpu_seconds",
-                                           "families")}
-                    | ({"error": str(p["error"])[:120]} if p.get("error") else {})
-                    for p in analysis.get("processed") or []],
-            }
-        return summary
 
     def _analysis_targets(db, today: date) -> dict:
         """要算的三組股票與每檔的共識項目（只讀快取）。"""
@@ -2986,8 +3115,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         scenarios = _db().list_scenarios(
             owner=owner_id, include_archived=include_archived)
         enabled = _enabled_families()
-        return [_row_json(sc, today, enabled=enabled,
-                          **_summary_of(summaries.get(sc.id), enabled))
+        return [_card(sc, today, summaries.get(sc.id), enabled)
                 for sc in scenarios]
 
     @app.get("/api/superuser/owners/{owner_id}/scenarios/{scenario_id}")
@@ -3004,8 +3132,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                 detail=f"劇本不存在：{scenario_id}")
         latest = _db().latest_result(scenario_id, owner=owner_id)
         enabled = _enabled_families()
-        return {**_row_json(sc, ny_today(), enabled=enabled,
-                            **_summary_of(latest, enabled)),
+        return {**_card(sc, ny_today(), latest, enabled),
                 "latest_result": (store.project_for_detail(latest.view)
                                   if latest else None)}
 
@@ -3441,7 +3568,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # 客戶端才不必為「剛建立的」與「列出來的」維護兩種型別。
         return _row_json(sc, ny_today(), analyzed_at=None, best_return=None,
                          representative_candidate=None, spot=None,
-                         family_eligibility=None, enabled=_enabled_families())
+                         family_eligibility=None, enabled=_enabled_families(),
+                         analysis_state=refresh_rules.MISSING)
 
     @app.patch("/api/scenarios/{scenario_id}")
     def edit_scenario(scenario_id: str, req: EditScenarioRequest) -> dict:
@@ -3450,10 +3578,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         **同一個 id**——不是刪除＋重建。重建會讓所有以 scenario_id 為鍵的
         東西變成孤兒，而使用者只是改了個目標價。標的與建立時間原樣帶回。
 
-        thesis 真的變了就清掉舊結果：目標價餵進 baseline_return、目標月
-        決定選哪些到期日，兩者一改，舊結果的每個數字都是對著另一個問題
-        算出來的。留著它們就是拿舊結果冒充新的。沒變就什麼都不清——使用者
-        可能只是打開表單又存了一次。
+        **只儲存設定**（V3.1-T0／#430，取代 #132 的「thesis 變了就清掉舊結果」）：
+        不呼叫上游、不呼叫引擎、不清結果。目標價餵進 baseline_return、目標月決定
+        選哪些到期日，兩者一改，舊結果的每個數字都是對著另一個問題算出來的——所以
+        它不能被當成目前結果：讀取時 `refresh_rules.analysis_state()` 判成
+        `stale_params`，卡片清掉 headline、舊結果只放在 `previous_result`。歷史
+        結果不刪；使用者按單筆「刷新」才重算。
         """
         sc = _require(scenario_id)
         # ARCH-REVIEW-001（#343）：垃圾桶劇本硬擋，跟 `refresh_scenario()`
@@ -3485,29 +3615,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             sc, target_price=req.target_price, target_month=req.target_month,
             notes=req.notes, best_price=req.best_price,
             worst_price=req.worst_price, strategies=new_strategies)
-        # T10：family 選擇改變也視同 thesis 改變——舊結果是對著另一組
-        # family 跑出來的，繼續顯示會讓使用者以為新勾選的 family 已經
-        # 有結果、或以為剛拿掉的 family 還在生效。舊劇本的 `sc.strategies`
-        # 可能仍是遷移前的 legacy subtype 字串（#221），兩邊都先正規化
-        # 成 family 再比較——否則「同一個 family、只是舊資料存的是
-        # subtype 字串」會被誤判成改變，白白清掉還沒過期的結果。
-        # ⚠ 兩側正規化不對稱是刻意、非巧合：`updated.strategies` 已經是
-        # `new_strategies`（上面已正規化過），這裡不必再正規化一次；
-        # 只有 `sc.strategies`（可能是遷移前的 legacy subtype 字串）
-        # 需要正規化才能跟已正規化的 `updated.strategies` 比對。若日後
-        # `updated.strategies` 的來源不再保證已正規化（例如 pydantic
-        # 白名單放寬），這裡也要同步補上正規化，否則這條不對稱假設會
-        # 悄悄失效。
-        thesis_changed = (
-            (sc.target_price, sc.target_month, sc.best_price, sc.worst_price,
-             normalize_families(sc.strategies))
-            != (updated.target_price, updated.target_month,
-                updated.best_price, updated.worst_price, updated.strategies))
-
         owner = identity_resolver()
         _db().update_scenario(updated, owner=owner)
-        if thesis_changed:
-            _db().clear_results(scenario_id, owner=owner)
+        # V3.1-T0（#430）：編輯只儲存設定——不呼叫上游、不呼叫引擎、**不清掉舊結果**
+        # （#132 的 clear_results 已取消）。結果相對新設定的狀態在讀取時由
+        # `refresh_rules.analysis_state()` 判斷（輸入不同就是 `stale_params`），
+        # 卡片與詳細頁因此顯示「參數已修改，待重新分析」，舊結果只出現在標示「舊參數
+        # 結果」的區塊；使用者按單筆「刷新」才重算，成功後回到 `current`。沒有任何
+        # 結果的劇本被編輯：只存設定，維持 `missing`，不因編輯而補齊。
         ts = now_utc_iso()
         _db().append_event(ts=ts, scenario_id=scenario_id,
                            event="SCENARIO_EDITED",
@@ -3515,11 +3630,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                            owner_id=owner)
         _touch_activity(owner)  # PB-08（#300）：編輯劇本＝真人明確操作
 
-        latest = (None if thesis_changed
-                 else _db().latest_result(scenario_id, owner=owner))
+        latest = _db().latest_result(scenario_id, owner=owner)
         enabled = _enabled_families()
-        return _row_json(updated, ny_today(), enabled=enabled,
-                         **_summary_of(latest, enabled))
+        return _card(updated, ny_today(), latest, enabled)
 
     @app.get("/api/scenarios")
     def list_scenarios(include_archived: bool = False) -> list[dict]:
@@ -3533,8 +3646,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         rows = []
         enabled = _enabled_families()
         for s in scenarios:
-            rows.append(_row_json(s, today, enabled=enabled,
-                                  **_summary_of(summaries.get(s.id), enabled)))
+            rows.append(_card(s, today, summaries.get(s.id), enabled))
         return rows
 
     @app.get("/api/scenarios/{scenario_id}")
@@ -3547,8 +3659,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # T13（#231，Initial V2）：回應走 `store.project_for_detail()`
         # 傳輸投影，不是落盤的那份原樣——儲存本身（`latest.view`）維持
         # 全保真，只有這個端點回給前端的那份瘦身。
-        return {**_row_json(sc, ny_today(), enabled=enabled,
-                            **_summary_of(latest, enabled)),
+        return {**_card(sc, ny_today(), latest, enabled),
                 "latest_result": (store.project_for_detail(latest.view)
                                   if latest else None)}
 
@@ -3653,8 +3764,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if month_is_over(TargetMonth.from_key(sc.target_month), today):
             owner = identity_resolver()
             latest = _db().latest_result(sc.id, owner=owner)
-            return _row_json(sc, today, enabled=enabled,
-                             **_summary_of(latest, enabled))
+            return _card(sc, today, latest, enabled)
         # V3.1-T1（#421）：劇本存的策略全部被全域政策停用——不抓鏈、不跑引擎、
         # 不入庫、不留事件，回既有的卡片列（帶 `strategy_policy.all_disabled`，
         # 前端顯示「策略已停用，僅保留歷史結果」）。批次與單筆都走這裡，所以
@@ -3663,8 +3773,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if not active_families:
             owner = identity_resolver()
             latest = _db().latest_result(sc.id, owner=owner)
-            return _row_json(sc, today, enabled=enabled,
-                             **_summary_of(latest, enabled))
+            return _card(sc, today, latest, enabled)
         # T06（#221）：`sc.strategies` 存的是 family 代碼（新資料）或
         # legacy subtype 字串（舊資料，無遷移）——這是**唯一**的展開點，
         # 把它換算成 `AnalysisRequest.strategies` 要的具體 subtype 清單。
@@ -3767,10 +3876,100 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             # 形狀——讀取時依全域策略政策過濾（V3.1-T1／#421）。
             family_eligibility=({f: v for f, v in family_elig.items() if f in enabled}
                                 if family_elig else family_elig),
-            enabled=enabled)
+            enabled=enabled, analysis_state=refresh_rules.CURRENT)
+
+    # ---------- 補齊（auto_fill）保護與每日 CPU 預算（V3.1-T0／#430） ----------
+
+    def _now_dt() -> datetime:
+        return datetime.fromtimestamp(_clock(), timezone.utc)
+
+    def _iso(dt: datetime) -> str:
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _autofill_key(kind: str, ident: str) -> str:
+        return f"autofill_failure:{kind}:{ident}"
+
+    def _autofill_next_retry(kind: str, ident: str) -> str | None:
+        """補齊失敗後的冷卻（沿用 #398 的 15 分鐘）：回可再補齊的時間，沒有冷卻回
+        `None`。沒有任何背景自動重試——冷卻只是擋「又一次補齊」。"""
+        entry = _db().get_system_setting(_autofill_key(kind, ident))
+        value = entry["value"] if entry else None
+        if not isinstance(value, dict) or not value.get("failed_at"):
+            return None
+        nxt = (datetime.fromisoformat(value["failed_at"].replace("Z", "+00:00"))
+               + timedelta(seconds=refresh_rules.AUTOFILL_COOLDOWN_SECONDS))
+        return _iso(nxt) if _now_dt() < nxt else None
+
+    def _autofill_record_failure(kind: str, ident: str, message: str) -> None:
+        _db().set_system_setting(
+            _autofill_key(kind, ident),
+            {"failed_at": _iso(_now_dt()), "error": str(message)[:200]},
+            now=now_utc_iso())
+
+    def _autofill_clear(kind: str, ident: str) -> None:
+        if _db().get_system_setting(_autofill_key(kind, ident)):
+            _db().set_system_setting(_autofill_key(kind, ident), {}, now=now_utc_iso())
+
+    def _budget_failure(refusal: job_runs.Refusal) -> HTTPException:
+        """每日 CPU 預算用完：429，帶可恢復時間；已完成的結果與未完成的工作原樣保留。"""
+        info = refusal.to_json()
+        message = info.pop("message")
+        return _fail(job_runs.BUDGET_REASON, 429, message, **info)
+
+    def _fill_scenario(sc: Scenario) -> dict:
+        """新增當下的補齊（`auto_fill`）：只在缺資料時補這一筆。已有結果一律 no-op
+        （0 上游、不留紀錄，不信任前端）；同一筆併發只抓一次；失敗有冷卻、且最多一次
+        嘗試（沒有背景重試）；通過同一份每日 CPU 預算守門。"""
+        today = ny_today()
+        owner = identity_resolver()
+        enabled = _enabled_families()
+        latest = _db().latest_result(sc.id, owner=owner)
+        if latest is not None:
+            return _card(sc, today, latest, enabled)
+        retry_at = _autofill_next_retry("scenario", sc.id)
+        if retry_at is not None:
+            raise _fail("autofill_cooldown", 429,
+                        f"這個劇本上次補齊失敗，{retry_at} 之後才能再自動補齊；"
+                        "也可以按「重新整理」手動重試",
+                        next_retry_at=retry_at)
+        holder = f"autofill:{uuid.uuid4().hex}"
+        lease_key = f"autofill:scenario:{sc.id}"
+        if not _db().acquire_consensus_refresh_lease(
+                lease_key, holder, now=_clock(),
+                ttl_seconds=FUNCTION_MAX_DURATION_SECONDS + 30):
+            return _card(sc, today, latest, enabled)         # 別人正在補，這次不重複抓
+        try:
+            started = _job_gate.start("scenario_refresh", "auto_fill", scope="scenario")
+            if isinstance(started, job_runs.Refusal):
+                raise _budget_failure(started)
+            run = started
+            run.attempted = 1
+            try:
+                with job_runs.activate(run):
+                    row = _refresh_and_save(sc, today, snap=None)
+            except HTTPException as e:
+                run.failed = 1
+                run.stopped_reason = (e.detail.get("stage") if isinstance(e.detail, dict)
+                                      else None) or "error"
+                run.finish(outcome="failed")
+                _autofill_record_failure(
+                    "scenario", sc.id,
+                    e.detail.get("message") if isinstance(e.detail, dict) else str(e.detail))
+                raise
+            except BaseException:
+                run.failed, run.stopped_reason = 1, "error"
+                run.finish(outcome="failed")
+                raise
+            run.succeeded = 1
+            run.finish()
+            _autofill_clear("scenario", sc.id)
+            return row
+        finally:
+            _db().release_consensus_refresh_lease(lease_key, holder)
 
     @app.post("/api/scenarios/{scenario_id}/refresh")
-    def refresh_scenario(scenario_id: str, manual: bool = False) -> dict:
+    def refresh_scenario(scenario_id: str, manual: bool = False,
+                         auto_fill: bool = False) -> dict:
         """單劇本刷新（V4／#52）：抓鏈→分析→結果與原始快照入庫。
 
         回傳的是**卡片列**而非整份 view：客戶端要依序刷新 N 個劇本、
@@ -3801,10 +4000,15 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             raise _fail("archived", 409, f"劇本已在垃圾桶，不再刷新：{scenario_id}")
         if manual:
             _touch_activity(identity_resolver())
-        # V3.1-T5（#422）：每次手動單筆刷新留一列執行紀錄（只記錄；預算守門的接線
-        # 由 #430 完成）。
-        run = _job_gate.start("scenario_refresh", "manual_single", scope="scenario",
-                              enforce=False)
+        if auto_fill:
+            # V3.1-T0（#430）：新增當下的補齊——只在缺資料時抓（見 `_fill_scenario`）。
+            return _fill_scenario(sc)
+        # 手動單筆：只處理這一筆。每次留一列執行紀錄，並通過同一份每日 CPU 預算守門
+        # （V3.1-T5／#422 提供守門，#430 接上所有入口）。
+        started = _job_gate.start("scenario_refresh", "manual_single", scope="scenario")
+        if isinstance(started, job_runs.Refusal):
+            raise _budget_failure(started)
+        run = started
         run.attempted = 1
         try:
             with job_runs.activate(run):
@@ -3823,13 +4027,69 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         run.finish()
         return row
 
+    def _run_targets(body: RefreshRunRequest) -> list[Scenario]:
+        """這一輪的範圍（只限這個 owner 的劇本）：省略 `scenario_ids` ＝全部未過期
+        劇本；帶 id ＝只這幾個（猜到別人的 id 與不存在的 id 同一種結果：被篩掉）。"""
+        today = ny_today()
+        owner = identity_resolver()
+        if body.scenario_ids is None:
+            return [sc for sc in _db().list_scenarios(owner=owner)
+                    if not month_is_over(TargetMonth.from_key(sc.target_month), today)]
+        return [sc for sc in (_db().get_scenario(sid, owner=owner)
+                              for sid in body.scenario_ids) if sc is not None]
+
+    def _fill_run(body: RefreshRunRequest) -> dict:
+        """新增當下的補齊那一輪（`auto_fill`）：逐一對還沒有結果的劇本補齊，已有結果
+        的原樣回傳目前的卡片列（0 上游）。預算用完就停，剩下的進 `remaining`。"""
+        if body.scenario_ids is None:
+            raise HTTPException(status_code=422,
+                                detail="auto_fill 必須指定要補齊的 scenario_ids")
+        if body.manual:
+            _touch_activity(identity_resolver())
+        results: list[dict] = []
+        remaining: list[str] = []
+        out: dict = {}
+        targets = _run_targets(body)
+        for i, sc in enumerate(targets):
+            if sc.archived_at is not None:
+                results.append({"scenario_id": sc.id, "ok": False, "stage": "archived",
+                                "message": f"劇本已在垃圾桶，不再刷新：{sc.id}"})
+                continue
+            try:
+                row = _fill_scenario(sc)
+            except HTTPException as e:
+                detail = e.detail if isinstance(e.detail, dict) else {}
+                results.append({"scenario_id": sc.id, "ok": False,
+                                **({"stage": detail.get("stage"),
+                                    "message": detail.get("message", str(e.detail))})})
+                if detail.get("stage") == job_runs.BUDGET_REASON:
+                    remaining = [t.id for t in targets[i + 1:]]
+                    out = {"stopped_reason": job_runs.BUDGET_REASON,
+                           "budget": {k: v for k, v in detail.items()
+                                      if k not in ("stage", "message")}}
+                    break
+            else:
+                results.append({"scenario_id": sc.id, "ok": True, "row": row})
+        return {"results": results, "remaining": remaining, **out}
+
     @app.post("/api/scenarios/refresh-run")
     def refresh_run(body: RefreshRunRequest) -> dict:
-        """一輪刷新；每一輪（含續跑的每一批）留一列執行紀錄（V3.1-T5／#422）。
+        """一輪刷新；每一輪（含續跑的每一批）留一列執行紀錄（V3.1-T5／#422），並通過
+        同一份每日 CPU 預算守門（V3.1-T0／#430，所有入口一視同仁）：預算用完就不啟動、
+        0 上游，回 `stopped_reason: "daily_cpu_budget"`、可恢復時間與原樣的 `remaining`
+        ——前端停止續跑，已完成的結果與待辦都保留，等使用者在額度恢復後手動繼續。
         實際邏輯在 `_refresh_run_core()`。"""
+        if body.auto_fill:
+            return _fill_run(body)
         trigger = "manual_all" if body.scenario_ids is None else "manual_single"
-        run = _job_gate.start("scenario_refresh", trigger, scope="scenario",
-                              enforce=False)
+        started = _job_gate.start("scenario_refresh", trigger, scope="scenario")
+        if isinstance(started, job_runs.Refusal):
+            info = started.to_json()
+            return {"results": [], "remaining": [sc.id for sc in _run_targets(body)],
+                    "stopped_reason": job_runs.BUDGET_REASON,
+                    "budget": {k: v for k, v in info.items() if k != "message"},
+                    "message": info["message"]}
+        run = started
         try:
             with job_runs.activate(run):
                 out = _refresh_run_core(body, run)
@@ -3915,14 +4175,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # 帶了 id 時逐一以 owner 授權查找，猜到的別人 id 直接回
         # `None` 被下面的 `if sc is not None` 篩掉，跟這個 id 根本
         # 不存在時同一種結果（AC-2 的批次版本）。
-        if body.scenario_ids is None:
-            targets = [sc for sc in _db().list_scenarios(owner=owner)
-                      if not month_is_over(TargetMonth.from_key(sc.target_month), today)]
-        else:
-            targets = [sc for sc in
-                      (_db().get_scenario(sid, owner=owner)
-                       for sid in body.scenario_ids)
-                      if sc is not None]
+        targets = _run_targets(body)
 
         groups: dict[str, list[Scenario]] = {}
         for sc in targets:
@@ -4537,7 +4790,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             raise _watch_error(e, 409) from None
         if not added["value"]:
             response.status_code = 200
-        return _watchlist_view(owner)
+            return _watchlist_view(owner)       # 已在清單裡：沒有新增，不補齊、0 請求
+        # V3.1-T0（#430）：新增當下才補齊（只補缺的、失敗不讓加入失敗）。
+        return {**_watchlist_view(owner), "auto_fill": _fill_watch(symbol)}
 
     @app.delete("/api/opportunity/watchlist/{symbol}")
     def opportunity_watchlist_remove(symbol: str) -> dict:
@@ -4687,7 +4942,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         後的全站暫停中 429（`consensus_rate_limited`，帶 `rate_limited_until`），其餘
         （今天已成功、冷卻中、重試用完、別人正在處理）409
         （`consensus_not_retryable`，帶第一檔的 `state`／`next_retry_at` 與
-        每一檔的 `skipped`）；另一個更新（排程或其他 SU）正在跑時 409
+        每一檔的 `skipped`）；另一個更新（其他使用者或另一次手動更新）正在跑時 409
         （`consensus_run_active`）。不指定 `symbols`（繼續更新）時則照常 200，
         `stopped_reason: "another_run_active"`、`message` 說明。代號先 canonical 化（去空白、轉大寫、`BRK-B` →
         `BRK.B`，#404）再比對更新母體。"""
@@ -4705,14 +4960,40 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 raise HTTPException(
                     status_code=400,
                     detail=f"這些代號不在分析師資料的更新範圍：{'、'.join(outside)}")
-        run = _job_gate.start("consensus_refresh",
-                              "manual_single" if body.symbols is not None else "manual_all",
-                              scope="analyst_data", enforce=False)
+        manual_all = body.symbols is None
+        force_since = None
+        since_iso = None
+        if manual_all:
+            # 手動「全部」：這一輪的起點。續跑帶回同一個起點；讀不懂就當第一次。
+            since_iso = body.since or _iso(_now_dt())
+            try:
+                force_since = datetime.fromisoformat(
+                    since_iso.replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                since_iso = _iso(_now_dt())
+                force_since = _now_dt().timestamp()
+        started = _job_gate.start("consensus_refresh",
+                                  "manual_all" if manual_all else "manual_single",
+                                  scope="analyst_data")
+        if isinstance(started, job_runs.Refusal):
+            # 每日 CPU 預算用完：0 上游。已更新的資料與待辦都保留，額度恢復後手動繼續。
+            info = started.to_json()
+            if not manual_all:
+                raise _budget_failure(started)
+            return {"source": analyst_source.name, "as_of": ny_today().isoformat(),
+                    "processed": 0, "processed_symbols": [], "succeeded": 0, "failed": 0,
+                    "already_attempted_today": 0, "remaining": list(symbols),
+                    "skipped": [], "stopped_reason": job_runs.BUDGET_REASON,
+                    "message": info["message"],
+                    "budget": {k: v for k, v in info.items() if k != "message"},
+                    "rate_limited_until": None, "run_since": since_iso,
+                    "progress": _consensus_status(universe)["progress"]}
+        run = started
         try:
             with job_runs.activate(run):
                 result = _refresh_consensus(
                     symbols, batch_limit=_effective_consensus_refresh_policy.batch_size,
-                    budget=refresh_run_budget)
+                    budget=refresh_run_budget, force_since=force_since)
         except BaseException:
             run.stopped_reason = "error"
             run.finish(outcome="failed")
@@ -4725,6 +5006,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         run.remaining = len(rem) if isinstance(rem, (list, tuple)) else int(rem or 0)
         run.stopped_reason = result.get("stopped_reason")
         run.finish()
+        if manual_all:
+            result = {**result, "run_since": since_iso}
         if body.symbols is not None and not result["processed_symbols"]:
             if result["stopped_reason"] == "another_run_active":
                 raise HTTPException(status_code=409, detail={
@@ -4972,9 +5255,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             _require_opportunity_role()
         owner = _persistent_owner()
 
+        custom_before: set[str] = set()
+        custom_after: set[str] = set()
+
         def merged(stored: DataSourceSettings | None) -> DataSourceSettings:
             previous = stored.opportunity_search if stored else None
             opportunity = previous
+            custom_before.clear()
+            custom_before.update((previous or {}).get("custom_symbols") or [])
             if req.opportunity_search is not None:
                 try:
                     opportunity = opportunity_settings.merge(
@@ -4987,6 +5275,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                         "loc": ("body", "opportunity_search", e.field),
                         "msg": f"Value error, {e}",
                         "input": None}]) from None
+            custom_after.clear()
+            custom_after.update((opportunity or {}).get("custom_symbols") or [])
             return DataSourceSettings(
                 market_data=UsageSetting(mode=req.market_data.mode,
                                          provider=req.market_data.provider),
@@ -5004,7 +5294,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # 寫進 append-only 紀錄會讓「token 絕不進事件紀錄」這條 AC 從
         # 「結構上不可能」退成「靠這裡沒寫錯」。設定是單一狀態、不是需要
         # 稽核序列的東西，不值得為此擴大 token 的暴露面。
-        return _settings_view()
+        view = _settings_view()
+        # V3.1-T0（#430）：自訂清單新增了代號——只補這些新代號缺少的分析師資料
+        # （其餘動作：改門檻、排序、策略、移除代號……一律不抓）。
+        new_symbols = sorted(custom_after - custom_before) if req.opportunity_search else []
+        if new_symbols:
+            view = {**view, "auto_fill": {"custom_list": _fill_analyst(new_symbols)}}
+        return view
 
     @app.put("/api/settings/credentials/{provider}")
     def put_credential(provider: str, req: CredentialRequest,
