@@ -47,6 +47,7 @@ import {
   signalLabel,
   sortScenarios,
 } from "./scenarios";
+import { statusLabel } from "./statusCatalogue";
 import { useCountdownSeconds } from "./useCountdown";
 
 function CompactScenarioCard({
@@ -277,7 +278,7 @@ function CompactScenarioCard({
             )}
             {/* V3.1-T1（#421）：存的策略全被全域政策停用——只保留歷史結果。 */}
             {row.strategy_policy?.all_disabled && (
-              <span className="tag">策略已停用，僅保留歷史結果</span>
+              <span className="tag">{statusLabel("strategy_disabled")}</span>
             )}
           </div>
 

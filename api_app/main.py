@@ -5591,7 +5591,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     if status_ in (opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
                         job.succeeded += 1
                         db.update_scan_item(run.scan_id, item.symbol, {
-                            "status": scan.DONE, "result_state": status_,
+                            "status": scan.DONE,
+                            "result_state": scan.result_state_of(
+                                status_, (record.result if record else None)),
                             "attempts": item.attempts + 1, "cpu_seconds": cpu,
                             "record": dataclasses.asdict(record), "updated_at": now_s})
                     elif status_ == opportunity_analysis.UNAVAILABLE:
@@ -5671,7 +5673,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             current = published.get(item.symbol)
             rec = item.record or {}
             if item.status == scan.DONE and item.result_state in (
-                    opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
+                    opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES,
+                    scan.TIMED_OUT):
                 new = OpportunityAnalysisRecord(**rec)
                 # 掃描期間別的操作（單筆刷新）已經寫入更新的結果就不倒退。
                 if current is None or current.computed_at is None or (

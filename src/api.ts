@@ -2406,10 +2406,10 @@ export interface LastAttempt {
   next_retry_at: string | null;
 }
 
-/** 沒有最佳策略的原因（V3.1-T3／#424）：四種各自獨立，不混成「無合格策略」。 */
+/** 沒有最佳策略的原因（V3.1-T3／#424；#428 加上計算逾時）：五種各自獨立，不混成「無合格策略」。 */
 export type FamilyStatusCode =
   | "expiry_insufficient" | "no_profitable_strategy" | "direction_unclear"
-  | "no_candidates";
+  | "no_candidates" | "timed_out";
 
 export interface FamilyStatus {
   code: FamilyStatusCode;
@@ -2442,6 +2442,9 @@ export interface LeaderboardEntry {
   times: DataTimes;
   last_attempt: LastAttempt | null;
   recency: Recency;
+  /** 這一列在統一狀態目錄裡的代碼（V3.1-T9／#428）：有最佳策略＝已完成；沒有時是該策略類型自己
+   *  的獨立原因（到期日不足／無正報酬／方向不明確／沒有合格策略／計算逾時）；其餘是記錄狀態。 */
+  result_state?: string;
   /** 這個狀態是否算「有效完成」（狀態目錄，#425 的完成率用）。 */
   valid_completion: boolean;
   error: string | null;

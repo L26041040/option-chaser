@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { describeAutoFill } from "./autoFill";
+import { statusLabel } from "./statusCatalogue";
 
 import {
   addToWatchlist,
@@ -27,7 +28,7 @@ export function watchStatus(
   const c = item.consensus;
   if (!c || c.status === "no_data") {
     return item.in_refresh_scope
-      ? { text: "已排入更新，下一次更新優先處理", tone: "pending" }
+      ? { text: `${statusLabel("no_data")}：請按「刷新我的關注」更新`, tone: "pending" }
       : { text: "不在每日更新範圍", tone: "error" };
   }
   if (c.status === "source_error") {

@@ -20,12 +20,13 @@ function renderBoard(entries: LeaderboardEntry[]) {
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe("沒有最佳策略的四種獨立原因（V3.1-T3／#424）", () => {
+describe("沒有最佳策略的獨立原因（V3.1-T3／#424；#428 加上計算逾時）", () => {
   const cases: [string, FamilyStatusCodeLike, string][] = [
     ["選擇權到期日不足", "expiry_insufficient", "可用的到期日都早於目標月份"],
     ["目標價成立仍無獲利策略", "no_profitable_strategy", "不大於 0"],
     ["方向不明確", "direction_unclear", "目標價等於現價"],
     ["沒有合格策略", "no_candidates", "沒有合格策略"],
+    ["計算逾時", "timed_out", "不是沒有合格策略"],
   ];
   type FamilyStatusCodeLike = keyof typeof FAMILY_STATUS_TEXT;
 
@@ -37,11 +38,11 @@ describe("沒有最佳策略的四種獨立原因（V3.1-T3／#424）", () => {
     expect(row.querySelector(".lb-empty")).toHaveTextContent(phrase);
   });
 
-  it("四種文案互不相同，也都不是舊的「無合格策略」混用", () => {
+  it("五種文案互不相同（含 #428 的計算逾時），也都不是舊的「無合格策略」混用", () => {
     const labels = Object.values(FAMILY_STATUS_TEXT).map((t) => t.label);
-    expect(new Set(labels).size).toBe(4);
+    expect(new Set(labels).size).toBe(5);
     const sentences = Object.values(FAMILY_STATUS_TEXT).map((t) => t.sentence);
-    expect(new Set(sentences).size).toBe(4);
+    expect(new Set(sentences).size).toBe(5);
   });
 
   it("整檔股票都沒有合格策略（no_candidates）但有獨立原因時，用獨立原因，不說「無合格策略」", () => {
@@ -109,5 +110,18 @@ describe("directionLine", () => {
   it("目標價＝現價：方向不明確", () => {
     expect(directionLine({ direction: "flat", spot: 100, target_price: 100, target_move: 0,
                            flipped: false })).toContain("不明確（目標價＝現價）");
+  });
+});
+
+describe("計算逾時絕不顯示成沒有合格策略（V3.1-T9／#428）", () => {
+  it("逾時的列：標籤是「計算逾時」，沒有「沒有合格策略」，也不算有效完成", () => {
+    const region = renderBoard([{ ...BASE, status: "no_candidates", result_state: "timed_out",
+      valid_completion: false,
+      family_status: { code: "timed_out", label: "計算逾時", message: "m" } }]);
+    const row = within(region).getByRole("listitem");
+    expect(row.querySelector(".lb-chip")).toHaveTextContent("計算逾時");
+    expect(row.querySelector(".lb-empty")).toHaveTextContent("計算逾時");
+    expect(row).not.toHaveTextContent("沒有合格策略：");
+    expect(row.querySelector(".lb-chip-timed_out")).not.toBeNull();
   });
 });

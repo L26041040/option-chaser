@@ -127,6 +127,7 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
     fam = _family_result(rec, family)
     best = fam["rows"][0] if fam and fam.get("rows") else None
     fam_status = _family_status(rec, family, fam)
+    result_state = _result_state(status, best, fam_status)
     times = times_of(rec)
     attempt = last_attempt_of(rec)
     recency = market_session.recency(times["option_quote_time"], _now(now_iso))
@@ -146,8 +147,9 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "last_attempt": attempt,
         # 相對最近一個常規時段的標示，只依選擇權報價時間（`market_session.recency`）。
         "recency": recency["kind"],
-        "valid_completion": status_catalogue.valid_completion(
-            _result_state(status, best, fam_status)),
+        # V3.1-T9（#428）：這一列在統一狀態目錄裡的代碼（`status_catalogue`），以及它算不算有效完成。
+        "result_state": result_state,
+        "valid_completion": status_catalogue.valid_completion(result_state),
         "error": (rec.error if rec is not None and status in (
             oa.STATUS_FAILED, oa.STATUS_QUOTE_INSUFFICIENT) else None),
         "consensus": consensus_summary(item) if item else None,

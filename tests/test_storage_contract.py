@@ -4174,9 +4174,13 @@ def test_no_table_with_an_owner_id_column_is_silently_left_out_of_the_lifecycle(
     # 綁定的 owner（可為 NULL）。`delete_owner()` 單獨把它去識別化（見
     # `test_delete_owner_anonymizes_that_owners_feedback`），但不隨
     # `migrate_owner()` 搬移——那是一次性的 solo 遷移，回饋不在其中。
+    #
+    # `scan_runs`（V3.1-T8／#425）：手動全量掃描的進度紀錄，是**全站唯一**的營運紀錄（同時至多一個未完成
+    # 掃描，結果統一發布給所有人看），`owner_id` 只記「是誰按的」，不是使用者資料；owner 被刪除時
+    # 不能連帶刪掉全站排行榜依賴的進度與發布紀錄（與 `job_runs` 同類，不含任何使用者資料）。
     EXPECTED_EXCEPTIONS = {
         "owners", "browser_identities", "role_sessions", "superuser_audit_log",
-        "feedback",
+        "feedback", "scan_runs",
     }
 
     from api_app.storage import postgres as pg

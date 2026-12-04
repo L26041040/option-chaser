@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 
 import { formatInstant } from "./dataTimes";
+import { statusLabel } from "./statusCatalogue";
 import {
   ABANDON_REMINDER,
   BANNER_TITLES,
@@ -92,9 +93,10 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
         <div className="scan-progress" role="status" aria-live="polite">
           <p className="scan-line">{progressText(open)}</p>
           <p className="caption">
-            {running
-              ? (driving ? "進行中" : "另一個分頁或裝置正在進行")
-              : "已中斷"}　已經過 {formatElapsed(elapsed)}
+            <span className={`lb-chip lb-chip-${running ? "queued" : "failed"}`}>
+              {statusLabel(running ? "scan_running" : "scan_interrupted")}
+            </span>
+            {running && !driving ? "　另一個分頁或裝置正在進行" : ""}　已經過 {formatElapsed(elapsed)}
           </p>
           {coolingText(open) && <p className="caption">{coolingText(open)}</p>}
         </div>

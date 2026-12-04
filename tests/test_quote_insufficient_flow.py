@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
+from api_app import consensus_cache
 from api_app import opportunity_analysis as oa
 from api_app.analyst_source import FixtureAnalystSource
 from api_app.main import create_app
@@ -57,6 +58,8 @@ class Env:
             analyst_source=FixtureAnalystSource(ANALYST_FIXTURE), cron_secret="test-secret",
             fetch=self.spy.fetch, rate_loader=_sample_rate_loader,
             dividend_loader=_sample_dividend_loader,
+            consensus_refresh_policy=consensus_cache.RefreshPolicy(
+                call_spacing_seconds=0, batch_size=600, daily_upstream_cap=10_000),
             clock=lambda: self.now.timestamp(), **app_kw))
         set_custom_universe(self.client, FIXTURE_SYMBOLS)
 
@@ -76,10 +79,16 @@ class Env:
     def record(self, symbol="DDD"):
         return self.storage.opportunity_analyses()[symbol]
 
-    def make_due(self, symbol="DDD"):
-        """讓這一檔在測試接縫的排程裡「該算」（測試接縫仍以交易日判斷；手動掃描見 #425）。"""
-        self.storage.save_opportunity_analysis(
-            dataclasses.replace(self.record(symbol), trading_day="2026-09-25"))
+    def rescan(self, scope="watch"):
+        """使用者手動按「刷新全部」並跑到走完或中斷（V3.1-T8／#425）。有結果之後，重新分析只有這條路
+        （沒有任何自動或依日期的重算）；`scope=watch` 只掃我的關注（這個環境只有 DDD）。"""
+        body = self.client.post("/api/opportunity/scan", json={"scope": scope}).json()
+        for _ in range(60):
+            if body["done"] or body.get("stopped_reason"):
+                break
+            body = self.client.post("/api/opportunity/scan",
+                                    json={"scan_id": body["scan"]["scan_id"]}).json()
+        return body
 
     def entry(self, symbol="DDD", family="vertical-spread", section="watch"):
         body = self.client.get(BOARD).json()
@@ -104,10 +113,9 @@ def test_all_zero_bids_is_quote_insufficient_and_keeps_the_previous_result_exact
     env = _watched_env()
     before = env.record()
     env.snap = _zero_bids(env.good)
-    env.make_due()
     fetched_before = env.fetches()
 
-    env.settle()
+    env.rescan()
 
     after = env.record()
     assert after.status == oa.QUOTE_INSUFFICIENT
@@ -138,14 +146,12 @@ def test_all_zero_bids_is_quote_insufficient_and_keeps_the_previous_result_exact
 def test_within_the_cooldown_a_second_attempt_makes_zero_upstream_requests():
     env = _watched_env()
     env.snap = _zero_bids(env.good)
-    env.make_due()
-    env.settle()
+    env.rescan()
     first = env.record()
     fetched = env.fetches()
 
     env.now = START + timedelta(minutes=5)        # 冷卻內
-    env.make_due()
-    env.settle()
+    env.rescan()
 
     assert env.fetches() == fetched                # 0 次上游
     second = env.record()
@@ -156,13 +162,11 @@ def test_within_the_cooldown_a_second_attempt_makes_zero_upstream_requests():
 def test_after_the_cooldown_a_good_chain_is_analysed_again_and_clears_the_flag():
     env = _watched_env()
     env.snap = _zero_bids(env.good)
-    env.make_due()
-    env.settle()
+    env.rescan()
     assert env.record().status == oa.QUOTE_INSUFFICIENT
     env.now = START + timedelta(minutes=16)       # 冷卻結束
     env.snap = env.good                            # 開盤了
-    env.make_due()
-    env.settle()
+    env.rescan()
     done = env.record()
     assert done.status == oa.DONE and done.error is None and done.next_retry_at is None
     assert done.computed_at is not None and done.result["families"]
@@ -311,8 +315,7 @@ def test_a_failed_update_keeps_the_original_five_times():
     original = env.entry()["times"]
     env.now = START + timedelta(hours=1)
     env.spy._fetch_fn = lambda symbol: (_ for _ in ()).throw(FetchError("上游暫時失敗"))
-    env.make_due()
-    env.settle()
+    env.rescan()
     entry = env.entry()
     assert entry["times"] == original                       # 不被本次嘗試的時間覆蓋
     assert entry["last_attempt"]["status"] == "failed"

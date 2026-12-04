@@ -139,6 +139,21 @@ def is_valid(result_state: str | None) -> bool:
     return result_state is not None and status_catalogue.valid_completion(result_state)
 
 
+TIMED_OUT = "timed_out"
+
+
+def result_state_of(status: str, result: Mapping | None) -> str:
+    """一檔分析完的結果狀態（記進 `scan_items.result_state`，完成率據此判斷有效與否）。
+
+    引擎逾時（V3.1-T9／#428）的股票：記錄狀態仍是已完成或無合格策略，但至少有一個策略類型是
+    「計算逾時」——結果不完整，**不算有效完成**（也不是「沒有合格策略」），所以狀態記成
+    `timed_out`，完成率分母不縮小、分子不計它。"""
+    family_status = (result or {}).get("family_status") or {}
+    if any((fs or {}).get("code") == TIMED_OUT for fs in family_status.values()):
+        return TIMED_OUT
+    return status
+
+
 def _rate(done: int, total: int) -> float | None:
     return None if total <= 0 else round(done / total, 4)
 

@@ -38,6 +38,7 @@ import { prLabel } from "./dispersionRank";
 import MetricInfo from "./MetricInfo";
 import { formatReturn, money } from "./scenarios";
 import { detailHash } from "./route";
+import { statusLabel } from "./statusCatalogue";
 import { upsideText } from "./targetUpside";
 
 /** 策略類型的白話名稱（#413／#414：Call / Put、Spread、Butterfly）。 */
@@ -47,15 +48,16 @@ export const BOARD_LABELS: Record<string, string> = {
   "butterfly": "Butterfly",
 };
 
+// 狀態名稱一律取自統一狀態目錄（`statusCatalogue.ts`，V3.1-T9／#428），不在這裡另寫字串。
 export const STATUS_LABELS: Record<AnalysisStatus, string> = {
-  done: "已完成",
-  queued: "計算中",
-  pending: "待計算",
-  failed: "失敗",
-  needs_reanalysis: "待重新分析",
-  quote_insufficient: "報價不足",
-  no_candidates: "無合格策略",
-  unavailable: "無法計算",
+  done: statusLabel("done"),
+  queued: statusLabel("queued"),
+  pending: statusLabel("pending"),
+  failed: statusLabel("failed"),
+  needs_reanalysis: statusLabel("needs_reanalysis"),
+  quote_insufficient: statusLabel("quote_insufficient"),
+  no_candidates: statusLabel("no_candidates"),
+  unavailable: statusLabel("unavailable"),
 };
 
 /**
@@ -65,20 +67,25 @@ export const STATUS_LABELS: Record<AnalysisStatus, string> = {
  */
 export const FAMILY_STATUS_TEXT: Record<FamilyStatusCode, { label: string; sentence: string }> = {
   expiry_insufficient: {
-    label: "選擇權到期日不足",
+    label: statusLabel("expiry_insufficient"),
     sentence: "選擇權到期日不足：可用的到期日都早於目標月份，不能當 12 個月目標的策略",
   },
   no_profitable_strategy: {
-    label: "目標價成立仍無獲利策略",
+    label: statusLabel("no_profitable_strategy"),
     sentence: "目標價成立仍無獲利策略：最佳策略在股價達到平均目標價時報酬不大於 0，不列入推薦",
   },
   direction_unclear: {
-    label: "方向不明確",
+    label: statusLabel("direction_unclear"),
     sentence: "方向不明確：目標價等於現價，看不出 Call 或 Put；不是沒有可用策略",
   },
   no_candidates: {
-    label: "沒有合格策略",
+    label: statusLabel("no_candidates"),
     sentence: "這個策略類型沒有合格策略",
+  },
+  // V3.1-T9（#428）：引擎超過安全上限，這個策略類型本輪沒算完——不是沒有合格策略。
+  timed_out: {
+    label: statusLabel("timed_out"),
+    sentence: "計算逾時：分析耗時超過安全上限，這個策略類型本輪沒有算完；不是沒有合格策略，請手動重新分析",
   },
 };
 
@@ -106,7 +113,7 @@ function statusSentence(e: LeaderboardEntry): string {
     case "pending":
       return "待計算：只符合你的個人條件，還沒有結果，更新後才會出現";
     case "failed":
-      return `失敗${e.error ? `：${e.error}` : ""}；沒有自動重試，請稍後手動更新`;
+      return `${statusLabel("failed")}${e.error ? `：${e.error}` : ""}；沒有自動重試，請稍後手動更新`;
     case "quote_insufficient":
       return `選擇權報價不足，這次沒有分析（不是沒有策略）${e.error ? `：${e.error}` : ""}`;
     case "no_candidates":

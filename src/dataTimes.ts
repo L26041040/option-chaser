@@ -9,8 +9,9 @@
  * 新舊標示（`Recency`）只依選擇權報價時間：報價時間未知時不宣稱最新、也不宣稱屬於最近時段。
  */
 import type { DataTimes, LastAttempt, Recency } from "./api";
+import { statusLabel } from "./statusCatalogue";
 
-export const OPTION_QUOTE_UNKNOWN = "選擇權報價時間未知";
+export const OPTION_QUOTE_UNKNOWN = statusLabel("option_quote_time_unknown");
 
 /** 台灣時間的「月/日 時:分」；日期型字串（YYYY-MM-DD）原樣顯示；看不懂的字串原樣顯示。 */
 export function formatInstant(iso: string | null | undefined): string {

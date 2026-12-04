@@ -96,6 +96,7 @@
             },
             "last_attempt": null,
             "recency": "unknown",
+            "result_state": "done",
             "valid_completion": true,
             "error": null,
             "consensus": {
@@ -188,6 +189,7 @@
             },
             "last_attempt": null,
             "recency": "unknown",
+            "result_state": "done",
             "valid_completion": true,
             "error": null,
             "consensus": {
@@ -288,6 +290,7 @@
             },
             "last_attempt": null,
             "recency": "unknown",
+            "result_state": "done",
             "valid_completion": true,
             "error": null,
             "consensus": {
@@ -386,6 +389,7 @@
             },
             "last_attempt": null,
             "recency": "unknown",
+            "result_state": "done",
             "valid_completion": true,
             "error": null,
             "consensus": {
@@ -488,6 +492,7 @@
             },
             "last_attempt": null,
             "recency": "unknown",
+            "result_state": "done",
             "valid_completion": true,
             "error": null,
             "consensus": {
@@ -540,6 +545,7 @@
               "next_retry_at": "2026-09-28T16:15:00Z"
             },
             "recency": "unknown",
+            "result_state": "failed",
             "valid_completion": false,
             "error": "抓不到 EEE 的報價：測試資料模擬上游失敗",
             "consensus": {
@@ -634,6 +640,7 @@
             },
             "last_attempt": null,
             "recency": "unknown",
+            "result_state": "done",
             "valid_completion": true,
             "error": null,
             "consensus": {
@@ -686,6 +693,7 @@
               "next_retry_at": "2026-09-28T16:15:00Z"
             },
             "recency": "unknown",
+            "result_state": "failed",
             "valid_completion": false,
             "error": "抓不到 EEE 的報價：測試資料模擬上游失敗",
             "consensus": {

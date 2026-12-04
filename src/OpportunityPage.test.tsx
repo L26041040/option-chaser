@@ -166,7 +166,7 @@ describe("機會頁：打開就是排行榜", () => {
     const rows = within(screen.getByRole("region", { name: "系統推薦：Spread" }))
       .getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector(".lb-chip")?.textContent)).toEqual(
-      ["計算中", "待計算", "待重新分析", "報價不足", "無合格策略", "無法計算"]);
+      ["計算中", "待計算", "待重新分析", "報價不足", "沒有合格策略", "無法計算"]);
     expect(rows[0]).toHaveTextContent("尚未分析：還沒有結果，更新後才會出現");
     expect(rows[1]).toHaveTextContent("只符合你的個人條件，還沒有結果");
     expect(rows[2]).toHaveTextContent("目標價、目標月份或啟用的策略類型已變，需手動更新");
@@ -319,6 +319,24 @@ describe("機會頁：打開就是排行榜", () => {
       .toBeGreaterThan(before));
     expect(within(board).getByRole("button", { name: "把 AAA 移出我的關注" }))
       .toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("加入關注的補齊期間顯示「補齊中」（統一狀態目錄的資料面），補齊完成後消失", async () => {
+    const { spy } = await renderReady();
+    const original = spy.getMockImplementation()!;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    spy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith("/api/opportunity/watchlist") && init?.method === "POST") {
+        await gate;
+      }
+      return original(url, init);
+    });
+    const board = screen.getByRole("region", { name: "系統推薦：Spread" });
+    await userEvent.click(within(board).getByRole("button", { name: "把 EEE 加入我的關注" }));
+    expect(await screen.findByText(/補齊中：正在補齊 EEE 的資料/)).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(screen.queryByText(/補齊中/)).not.toBeInTheDocument());
   });
 
   it("新增股票：按「＋ 新增股票」才出現表單", async () => {

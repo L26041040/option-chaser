@@ -9,6 +9,7 @@
  */
 import type { ScanBudget, ScanMetrics, ScanView } from "./api";
 import { formatInstant } from "./dataTimes";
+import { statusLabel } from "./statusCatalogue";
 
 export function formatElapsed(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -90,9 +91,9 @@ export function ratesText(m: ScanMetrics): string {
 }
 
 export const BANNER_TITLES: Record<"complete" | "partial" | "incomplete", string> = {
-  complete: "完整結果",
-  partial: "部分結果",
-  incomplete: "不完整",
+  complete: statusLabel("publish_complete"),
+  partial: statusLabel("publish_partial"),
+  incomplete: statusLabel("publish_incomplete"),
 };
 
 export const CLOSED_MARKET_REMINDER =

@@ -158,7 +158,10 @@ EXPIRY_INSUFFICIENT = store.SELECTION_EXPIRY_INSUFFICIENT
 NO_PROFITABLE = store.SELECTION_NO_PROFITABLE
 DIRECTION_UNCLEAR = "direction_unclear"
 NO_CANDIDATES = "no_candidates"
-FAMILY_STATUSES = (EXPIRY_INSUFFICIENT, NO_PROFITABLE, DIRECTION_UNCLEAR, NO_CANDIDATES)
+# V3.1-T9（#428）：引擎超過安全上限、這個策略類型本輪沒算完。**絕不**寫成「沒有合格策略」。
+TIMED_OUT = "timed_out"
+FAMILY_STATUSES = (EXPIRY_INSUFFICIENT, NO_PROFITABLE, DIRECTION_UNCLEAR, NO_CANDIDATES,
+                   TIMED_OUT)
 
 # 畫面文案由前端各有一份（`src/Leaderboard.tsx`），測試守住兩邊同一組字。
 FAMILY_STATUS_LABELS = {
@@ -166,6 +169,7 @@ FAMILY_STATUS_LABELS = {
     NO_PROFITABLE: "目標價成立仍無獲利策略",
     DIRECTION_UNCLEAR: "方向不明確",
     NO_CANDIDATES: "沒有合格策略",
+    TIMED_OUT: "計算逾時",
 }
 
 
@@ -177,15 +181,23 @@ def family_statuses(view: dict, *, scenario: dict, families: list[str]) -> dict[
       與價差——是方向沒有意義，不是沒有可用策略；
     - 選擇權到期日不足：視窗內的合格候選到期日全部早於目標月份；
     - 目標價成立仍無獲利策略：有資格的到期日有候選，但最佳的 ROI ≤ 0；
-    - 沒有合格策略：視窗內這個 family 完全沒有候選（引擎自己的原因在 `no_candidates`）。"""
+    - 沒有合格策略：視窗內這個 family 完全沒有候選（引擎自己的原因在 `no_candidates`）；
+    - 計算逾時（V3.1-T9／#428）：這個 family 有策略超過引擎安全上限、本輪沒算完——結果不完整，
+      所以不管其他原因，一律說「計算逾時」，**不是**沒有合格策略，也不算有效完成。"""
     sel = selection(view, scenario=scenario)
     flat = (view or {}).get("direction") == "flat"
+    timed_out = {STRATEGY_FAMILY.get(r.get("strategy"), r.get("strategy"))
+                 for r in (view or {}).get("results") or () if r.get("status") == "timed_out"}
     out: dict[str, dict] = {}
     for family in families:
         picked = sel.get(family)
         if picked is not None and picked["status"] == store.SELECTION_OK:
             continue
-        if flat:
+        if family in timed_out:
+            code = TIMED_OUT
+            message = ("分析耗時超過安全上限，這個策略類型本輪沒有算完；"
+                       "不是沒有合格策略，請手動重新分析")
+        elif flat:
             code = DIRECTION_UNCLEAR
             message = "目標價等於現價，看不出方向（Call／Put 都不適用）；不是沒有可用策略"
         elif picked is None:

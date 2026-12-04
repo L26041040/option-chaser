@@ -5225,6 +5225,7 @@ body {
 .lb-chip-queued { background: var(--soft); color: var(--warn-text); }
 .lb-chip-failed { background: var(--down-soft); color: var(--down); }
 .lb-chip-stale { background: var(--soft); color: var(--warn-text); }
+.lb-chip-timed_out { background: var(--soft); color: var(--warn-text); }
 .lb-chip-pending { background: var(--soft); color: var(--ink-2); }
 .lb-chip-no_candidates,
 .lb-chip-unavailable { background: var(--soft); color: var(--ink-2); }

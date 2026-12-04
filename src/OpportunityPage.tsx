@@ -40,6 +40,7 @@ import { Board, BOARD_LABELS, type RowActions } from "./Leaderboard";
 import MetricInfo from "./MetricInfo";
 import ScanPanel, { WatchScanButton } from "./ScanPanel";
 import { BANNER_TITLES } from "./scanUi";
+import { statusLabel } from "./statusCatalogue";
 import { formatInstant } from "./dataTimes";
 import { useEnabledFamilies } from "./strategyPolicy";
 import { roleAtLeast, type Role } from "./superuser";
@@ -166,7 +167,10 @@ export default function OpportunityPage({
     setWatchNote(null);
     try {
       if (watchSet.has(symbol)) await removeFromWatchlist(symbol);
-      else setWatchNote(describeAutoFill((await addToWatchlist(symbol)).auto_fill));
+      else {
+        setWatchNote(`${statusLabel("filling")}：正在補齊 ${symbol} 的資料……`);
+        setWatchNote(describeAutoFill((await addToWatchlist(symbol)).auto_fill));
+      }
       refresh();
     } catch (e) {
       setWatchError(errorMessage(e));

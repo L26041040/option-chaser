@@ -320,11 +320,9 @@ def test_background_work_skips_per_user_quota_but_obeys_the_global_fuse(monkeypa
     from api_app import main as main_module
     fused, storage2, fetch2 = _app()
     _custom_universe(fused)
-    for _ in range(10):                    # 分析師資料先跑完（它不經過抓鏈關卡）
-        if "option_analysis" in (body := _cron(fused)):
-            break
-    storage2.save_opportunity_analysis(dataclasses.replace(
-        storage2.opportunity_analyses()["AAA"], trading_day="2026-01-02"))
+    for _ in range(3):                     # 只跑分析師資料（它不經過抓鏈關卡）；選擇權分析還沒算
+        cron(fused, options=False)
+    assert storage2.opportunity_analyses() == {}
     fetch2.calls.clear()
     monkeypatch.setattr(main_module.vendor_fuse, "tripped", lambda *a, **k: True)
     body = _cron(fused)

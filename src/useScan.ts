@@ -20,6 +20,7 @@ import {
   type ScanStateResponse,
 } from "./api";
 import { NO_PROGRESS_LIMIT, progressSignature } from "./scanUi";
+import { statusLabel } from "./statusCatalogue";
 
 const POLL_MS = 5000;
 
@@ -173,7 +174,12 @@ export function useScan({ enabled, onPublished }: {
     if (load.state !== "ok" || load.data.scan === null) return;
     const id = load.data.scan.scan_id;
     setNotice(null);
-    void abandonScan(id).then(() => reload()).catch((e) => {
+    void abandonScan(id).then(async () => {
+      await reload();
+      if (alive.current) {
+        setNotice(`${statusLabel("scan_abandoned")}：這次掃描的暫存結果沒有發布，已發布的排行榜不變。`);
+      }
+    }).catch((e) => {
       if (alive.current) setNotice(errorMessage(e));
     });
   }, [load, reload]);
