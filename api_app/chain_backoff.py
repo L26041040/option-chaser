@@ -128,6 +128,13 @@ def status(storage: Storage, source: str) -> dict | None:
     }
 
 
+class BlockedByBackoff(FetchError):
+    """來源目前在 429 封鎖窗內，這次沒有送出任何上游請求（V3.1-T6／#426：讓批次迴圈分得出
+    「這是限流造成的跳過」而不是一般失敗，好把整輪停下來而不是逐檔重試）。刻意仍是
+    `FetchError`——既有 `except FetchError` 降級鏈相容性不變，也不是 `RateLimitedError`
+    （這次根本沒有問過上游）。"""
+
+
 def backoff_aware_fetch(storage: Storage, source: str,
                         underlying: Callable[[str], ChainSnapshot],
                         symbol: str, *,
@@ -151,7 +158,7 @@ def backoff_aware_fetch(storage: Storage, source: str,
     blocked_until = _parse_blocked_until(entry)
     now = _now()
     if _is_blocked(blocked_until, now):
-        raise FetchError(
+        raise BlockedByBackoff(
             f"{source} 目前處於限流封鎖窗（至 {entry.blocked_until} 前不"
             "重打上游）")
 
@@ -175,4 +182,78 @@ def backoff_aware_fetch(storage: Storage, source: str,
         consecutive_failures=0,
         observed_at=entry.observed_at if entry is not None else _now_iso(),
         last_success_at=_now_iso()))
+    return snap
+
+
+# ---------------------------------------------------------------------------
+# V3.1-T6（#426）：已知持續失敗的來源（例如 Cboe 被 Cloudflare 擋、回 403）
+# ---------------------------------------------------------------------------
+#
+# 上面的 429 封鎖窗只處理「上游明說限流」。Cboe 被 Cloudflare 擋下是另一種：每次都
+# 回一般 `FetchError`，不是 429，所以每一檔都白白先試一次 Cboe（本機每檔多花 0.3–
+# 0.6 秒，還多扣一次全站保護額度），最後才由 Yahoo 接手。這裡補上「連續失敗達門檻就
+# 冷卻」：冷卻期間直接跳過（上游 0 次、也不扣保護額度——跳過發生在 `_vendor_attempt`
+# 之前），冷卻結束後放行**一次**探測：成功就恢復原順序，失敗立刻再冷卻。
+#
+# 狀態存在同一張 `chain_backoff` 表，key 是 `"<source>:unavailable"`，與 429 封鎖窗
+# （key＝`"<source>"`）分開——兩者的使用者可見語意不同（限流會揭露 `blocked_until`
+# 等事實；這裡只是內部節流，不對使用者說「限流」）。讀寫失敗一律 fail-open。
+
+UNAVAILABLE_THRESHOLD = 3
+UNAVAILABLE_COOLDOWN = timedelta(minutes=30)
+
+
+class SkippedUnavailable(FetchError):
+    """來源近期連續失敗、目前在冷卻中，這次沒有送出任何上游請求。"""
+
+
+def _unavailable_key(source: str) -> str:
+    return f"{source}:unavailable"
+
+
+def unavailability_aware_fetch(storage: Storage, source: str,
+                               underlying: Callable[[str], ChainSnapshot],
+                               symbol: str, *,
+                               threshold: int = UNAVAILABLE_THRESHOLD,
+                               cooldown: timedelta = UNAVAILABLE_COOLDOWN,
+                               passthrough: tuple[type[BaseException], ...] = ()
+                               ) -> ChainSnapshot:
+    """包住 `underlying`：連續 `threshold` 次一般失敗後，冷卻 `cooldown` 期間直接丟
+    `SkippedUnavailable`（`underlying` 完全不呼叫）。
+
+    - `RateLimitedError`（429）不算在這裡——那是上面 `backoff_aware_fetch` 的事，原樣往外丟。
+    - `passthrough`：我們自己擋下的（全站 vendor fuse、使用額度）不是來源的錯，原樣往外丟、
+      不計入連續失敗。
+    - `threshold <= 0` 或 `cooldown <= 0`＝停用（rollback 開關）：完全不讀寫狀態。
+    - 冷卻結束後那一次探測若失敗，連續失敗數仍在門檻以上，會立刻再冷卻一輪。"""
+    if threshold <= 0 or cooldown <= timedelta(0):
+        return underlying(symbol)
+    key = _unavailable_key(source)
+    entry = _read(storage, key)
+    now = _now()
+    until = _parse_blocked_until(entry)
+    if _is_blocked(until, now):
+        raise SkippedUnavailable(
+            f"{source} 近期連續失敗，冷卻中（至 {entry.blocked_until} 前不再嘗試），本次跳過")
+    try:
+        snap = underlying(symbol)
+    except RateLimitedError:
+        raise
+    except FetchError as e:
+        if passthrough and isinstance(e, passthrough):
+            raise
+        consecutive = (entry.consecutive_failures + 1) if entry is not None else 1
+        _write(storage, ChainBackoffEntry(
+            source=key,
+            blocked_until=((now + cooldown).isoformat(timespec="seconds")
+                           if consecutive >= threshold else None),
+            retry_after_seconds=None, consecutive_failures=consecutive,
+            observed_at=_now_iso(),
+            last_success_at=entry.last_success_at if entry is not None else None))
+        raise
+    if entry is not None and (entry.consecutive_failures or entry.blocked_until):
+        _write(storage, ChainBackoffEntry(
+            source=key, blocked_until=None, retry_after_seconds=None,
+            consecutive_failures=0, observed_at=entry.observed_at,
+            last_success_at=_now_iso()))
     return snap

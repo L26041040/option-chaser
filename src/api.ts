@@ -1659,7 +1659,7 @@ export interface OpportunitySearchResponse {
   /** 超過 `fetch_cap` 而這次沒搜的檔（`truncated` ＝ 非空）。後端不自動
    *  續跑；使用者明確以它當 `symbols` 再搜尋一次（同樣受上限約束）。 */
   deferred: string[];
-  stopped_reason: "fused" | null;
+  stopped_reason: "fused" | "rate_limited" | null;
   message: string | null;
   sort: OpportunitySearchSettings["sort"];
   strategies: OpportunitySearchSettings["strategies"];

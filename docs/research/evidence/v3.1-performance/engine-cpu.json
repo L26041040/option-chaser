@@ -1,0 +1,61 @@
+{
+  "input": {
+    "symbol": "AMD(synthetic)",
+    "contracts_in_snapshot": 1452,
+    "expiries": 6,
+    "spot": 461.09,
+    "target_price": 598.0526,
+    "target_month": "2027-12"
+  },
+  "cpu_seconds": {
+    "six_subtypes": 27.213,
+    "four_subtypes": 1.372,
+    "serialize_result": 0.047,
+    "four_subtypes+serialize": 1.419
+  },
+  "butterfly_removed_pct": 95.0,
+  "strategies_six": {
+    "long-call": {
+      "status": "ok",
+      "candidates": 2
+    },
+    "long-put": {
+      "status": "skipped_direction",
+      "candidates": 0
+    },
+    "bull-call-spread": {
+      "status": "ok",
+      "candidates": 3
+    },
+    "bear-put-spread": {
+      "status": "skipped_direction",
+      "candidates": 0
+    },
+    "call-fly": {
+      "status": "ok",
+      "candidates": 3
+    },
+    "put-fly": {
+      "status": "skipped_direction",
+      "candidates": 0
+    }
+  },
+  "strategies_four": {
+    "long-call": {
+      "status": "ok",
+      "candidates": 2
+    },
+    "long-put": {
+      "status": "skipped_direction",
+      "candidates": 0
+    },
+    "bull-call-spread": {
+      "status": "ok",
+      "candidates": 3
+    },
+    "bear-put-spread": {
+      "status": "skipped_direction",
+      "candidates": 0
+    }
+  }
+}

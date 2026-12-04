@@ -2618,6 +2618,31 @@ describe("#416：只有「首次新增」與「刷新全部」會刷新", () => 
     await waitFor(() => expect(button).toBeEnabled());        // 卡片解除「更新中」
   });
 
+  it("刷新全部遇到報價來源限流：停止續跑、不逐檔重試轟炸，待辦與已存結果都保留" +
+     "（V3.1-T6／#426）", async () => {
+    const { spy, upstream } = backend();
+    const base = spy.getMockImplementation()!;
+    spy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/scenarios/refresh-run" && init?.method === "POST") {
+        return { ok: true, status: 200, json: async () => ({
+          results: [], remaining: ["s1", "s2"], stopped_reason: "rate_limited",
+          message: "報價來源目前限流，已暫停；稍後可再按「刷新全部」繼續，已完成的結果都保留。" }) };
+      }
+      return base(url, init);
+    });
+    render(<App />);
+    const button = await settled();
+
+    await userEvent.click(button);
+
+    await screen.findByText(/報價來源目前限流，已暫停/);
+    expect(upstream()).toHaveLength(1);              // 只打了一次，沒有續跑迴圈
+    await new Promise((r) => setTimeout(r, 50));
+    expect(upstream()).toHaveLength(1);
+    expect(screen.getByText("150.0%")).toBeInTheDocument();   // 已保存的結果沒有遺失
+    await waitFor(() => expect(button).toBeEnabled());        // 卡片解除「更新中」
+  });
+
   it("手動「刷新全部」：照常整批刷新全部未過期劇本，算真人操作", async () => {
     const { upstream, runBodies } = backend();
     render(<App />);

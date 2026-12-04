@@ -300,6 +300,14 @@ export default function App() {
           budgetStop = formatBudgetStop(response.budget);
           break;
         }
+        if (response.stopped_reason === "rate_limited") {
+          // V3.1-T6（#426）：報價來源限流——停止續跑、不逐檔重試轟炸。已完成的結果
+          // 保留；沒輪到的劇本解除「更新中」，稍後手動再按「刷新全部」就會接著做。
+          for (const id of response.remaining) clearUpdating(id);
+          budgetStop = response.message
+            ?? "報價來源目前限流，已暫停；稍後再按「刷新全部」繼續。";
+          break;
+        }
         if (response.remaining.length === 0) break;
         // Continuation（T07）：下一次呼叫改用 `remaining`，不是原始
         // `ids`——否則會把已經處理過的劇本重新排進去。

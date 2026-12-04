@@ -1,0 +1,151 @@
+{
+  "mode": "offline",
+  "note": "合成到期日（真實數量）；請求數與程式 CPU，不含網路等待。",
+  "target_month": "2027-12",
+  "rows": [
+    {
+      "symbol": "BAC",
+      "expiries_total": 19,
+      "full_requests": 19,
+      "full_cpu_seconds": 0.0076,
+      "full_contracts": 646,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.002,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "BLK",
+      "expiries_total": 17,
+      "full_requests": 17,
+      "full_cpu_seconds": 0.0064,
+      "full_contracts": 578,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.0027,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "DUK",
+      "expiries_total": 10,
+      "full_requests": 10,
+      "full_cpu_seconds": 0.0034,
+      "full_contracts": 340,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.0019,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "CLX",
+      "expiries_total": 8,
+      "full_requests": 8,
+      "full_cpu_seconds": 0.0025,
+      "full_contracts": 272,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.0018,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "APO",
+      "expiries_total": 15,
+      "full_requests": 15,
+      "full_cpu_seconds": 0.0048,
+      "full_contracts": 510,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.0023,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "BALL",
+      "expiries_total": 8,
+      "full_requests": 8,
+      "full_cpu_seconds": 0.0028,
+      "full_contracts": 272,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.0025,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "CAH",
+      "expiries_total": 13,
+      "full_requests": 13,
+      "full_cpu_seconds": 0.0044,
+      "full_contracts": 442,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.002,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "CFG",
+      "expiries_total": 11,
+      "full_requests": 11,
+      "full_cpu_seconds": 0.0047,
+      "full_contracts": 374,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.0021,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "COF",
+      "expiries_total": 14,
+      "full_requests": 14,
+      "full_cpu_seconds": 0.0049,
+      "full_contracts": 476,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.0019,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "CPT",
+      "expiries_total": 6,
+      "full_requests": 6,
+      "full_cpu_seconds": 0.0019,
+      "full_contracts": 204,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.0018,
+      "lean_contracts": 204
+    },
+    {
+      "symbol": "EG",
+      "expiries_total": 5,
+      "full_requests": 5,
+      "full_cpu_seconds": 0.0016,
+      "full_contracts": 170,
+      "lean_requests": 5,
+      "lean_cpu_seconds": 0.0015,
+      "lean_contracts": 170
+    },
+    {
+      "symbol": "AMD",
+      "expiries_total": 23,
+      "full_requests": 23,
+      "full_cpu_seconds": 0.0076,
+      "full_contracts": 782,
+      "lean_requests": 6,
+      "lean_cpu_seconds": 0.0021,
+      "lean_contracts": 204
+    }
+  ],
+  "requests": {
+    "sample_11": {
+      "avg_before": 11.455,
+      "avg_after": 5.909,
+      "reduction_pct": 48.4
+    },
+    "all_12": {
+      "avg_before": 12.417,
+      "avg_after": 5.917,
+      "reduction_pct": 52.3
+    }
+  },
+  "cpu": {
+    "sample_11": {
+      "avg_before": 0.004,
+      "avg_after": 0.002,
+      "reduction_pct": 50.0
+    },
+    "all_12": {
+      "avg_before": 0.004,
+      "avg_after": 0.002,
+      "reduction_pct": 50.0
+    }
+  }
+}

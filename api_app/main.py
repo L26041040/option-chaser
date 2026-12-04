@@ -957,12 +957,20 @@ def _classify_fetch_failure(storage: Storage, e: FetchError, symbol: str) -> HTT
         return _fail("vendor_budget_exhausted", 429,
                      "今日全站報價查詢預算已用完，畫面沿用既有資料，"
                      "請稍後或明天再試")
-    rl = chain_backoff.status(storage, "cboe")
-    if rl is not None:
-        return _fail("rate_limited", 429,
-                     f"{symbol} 的報價來源目前受限流（Cboe），請稍後再試",
-                     **rl)
+    for source, label in (("cboe", "Cboe"), ("yahoo", "Yahoo")):
+        rl = chain_backoff.status(storage, source)
+        if rl is not None:
+            return _fail("rate_limited", 429,
+                         f"{symbol} 的報價來源目前受限流（{label}），請稍後再試",
+                         **rl)
     return _fail("fetch", 502, f"抓不到 {symbol} 的報價：{e}")
+
+
+def is_rate_limit_stop(e: BaseException) -> bool:
+    """這次抓鏈失敗**本身**就是限流造成的（上游回 429，或來源在 429 封鎖窗內被跳過）——
+    批次迴圈（刷新全部、機會搜尋、背景分析）據此停下整輪、記 `rate_limited`，不逐檔重試轟炸
+    （V3.1-T6／#426）。一般失敗（找不到標的、連線失敗）不算。"""
+    return isinstance(e, (RateLimitedError, chain_backoff.BlockedByBackoff))
 
 
 def create_app(*, fetch: FetchChain = service.fetch_chain,
@@ -985,6 +993,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                analysis_deadline_seconds: float | None = ANALYSIS_DEADLINE_SECONDS,
                cboe_fetch: FetchChain | None = None,
                chain_backoff_default: timedelta = chain_backoff.DEFAULT_BACKOFF,
+               lean_chain_fetch: bool | None = None,
+               lean_scenario_fetch: bool | None = None,
+               cboe_skip_threshold: int = chain_backoff.UNAVAILABLE_THRESHOLD,
+               cboe_skip_cooldown: timedelta = chain_backoff.UNAVAILABLE_COOLDOWN,
                identity_resolver: IdentityResolver = cookie_identity_resolver,
                cron_secret: str | None = None,
                superuser_password: str | None = None,
@@ -1318,16 +1330,56 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             return snap
         return attempt
 
-    def _default_fetch(symbol: str) -> ChainSnapshot:
+    # V3.1-T6（#426）：精簡（兩段式）抓取的總開關——`None`＝讀環境變數
+    # `OPTION_CHAIN_LEAN_FETCH`（預設開；`0`／`false`／`off` 關），顯式傳入優先。關掉就回到
+    # 原本的完整抓取（rollback 手段）。
+    _effective_lean_fetch = (
+        lean_chain_fetch if lean_chain_fetch is not None
+        else os.environ.get("OPTION_CHAIN_LEAN_FETCH", "1").strip().lower()
+        not in ("0", "false", "off", "no"))
+
+    # 劇本（舊選擇權頁）的「原始資料」分頁與 CSV 把當次快照整份交給使用者稽核（「免得你亂掰
+    # 我卻查不到證據」，QA1-10／#37）。精簡抓取只留六點視窗的到期日，會改變那份輸出——票面
+    # 要求「詳細頁輸出不變」，所以劇本路徑**預設仍完整抓取**；機會掃描／背景分析／補齊（不存
+    # 原始快照）才精簡。要讓劇本路徑也精簡，設環境變數 `OPTION_CHAIN_LEAN_SCENARIOS=1`
+    # （Owner 決定「原始資料」分頁改成只含分析用到的到期日之後）。
+    _effective_lean_scenarios = (
+        lean_scenario_fetch if lean_scenario_fetch is not None
+        else os.environ.get("OPTION_CHAIN_LEAN_SCENARIOS", "0").strip().lower()
+        in ("1", "true", "on", "yes"))
+
+    def _scenario_months(months):
+        return months if _effective_lean_scenarios else None
+
+    def _anchors_for(target_months) -> tuple[date, ...] | None:
+        """目標月份 → 六點規則用的日曆錨點（去重、由早到晚）；沒有可用的月份＝`None`（完整抓取）。"""
+        if not _effective_lean_fetch or not target_months:
+            return None
+        anchors: set[date] = set()
+        for key in target_months:
+            try:
+                anchors.add(calendar_anchor(TargetMonth.from_key(key)))
+            except (ValueError, ParamError):
+                return None            # 有任何月份讀不懂就不精簡，寧可多抓也不漏
+        return tuple(sorted(anchors)) or None
+
+    def _default_fetch(symbol: str,
+                       anchors: tuple[date, ...] | None = None) -> ChainSnapshot:
         from option_chaser.data import cboe as cboe_module
 
         actual_cboe_fetch = _vendor_attempt(
             cboe_fetch if cboe_fetch is not None else cboe_module.fetch_chain,
             "cboe")
         try:
+            # 外層是 429 封鎖窗、內層是「連續失敗冷卻」：兩者都在 `_vendor_attempt` 之前
+            # 短路——跳過的來源不送上游請求、也不扣全站保護額度。
             return chain_backoff.backoff_aware_fetch(
-                _db(), "cboe", actual_cboe_fetch, symbol,
-                default_backoff=chain_backoff_default)
+                _db(), "cboe",
+                lambda sym: chain_backoff.unavailability_aware_fetch(
+                    _db(), "cboe", actual_cboe_fetch, sym,
+                    threshold=cboe_skip_threshold, cooldown=cboe_skip_cooldown,
+                    passthrough=_ATTEMPT_REFUSALS),
+                symbol, default_backoff=chain_backoff_default)
         except _ATTEMPT_REFUSALS:
             raise
         except FetchError:
@@ -1338,8 +1390,18 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # monkeypatch `yahoo_options.fetch_chain` 才吃得到。
         from option_chaser.data import yahoo_options, yf
 
+        def yahoo_fetch(sym: str) -> ChainSnapshot:
+            # 只有真的有錨點才多帶參數（沒有就是原本的呼叫形狀）。
+            if anchors:
+                return yahoo_options.fetch_chain(sym, anchors=anchors)
+            return yahoo_options.fetch_chain(sym)
+
         try:
-            return _vendor_attempt(yahoo_options.fetch_chain, "yahoo")(symbol)
+            # V3.1-T6（#426）：Yahoo 也有自己的 provider-global 429 封鎖窗——一次限流之後，
+            # 後面每一檔都直接短路（上游 0 次），不會逐檔重試轟炸；`Retry-After` 到期才放行。
+            return chain_backoff.backoff_aware_fetch(
+                _db(), "yahoo", _vendor_attempt(yahoo_fetch, "yahoo"), symbol,
+                default_backoff=chain_backoff_default)
         except _ATTEMPT_REFUSALS:
             raise
         except FetchError:
@@ -1350,9 +1412,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 raise
         return _vendor_attempt(yf.fetch_chain, "yfinance")(symbol)
 
-    _effective_fetch: FetchChain = (
-        _default_fetch if fetch is service.fetch_chain
-        else _vendor_attempt(fetch, "injected", meter=False))
+    _injected_fetch = _vendor_attempt(fetch, "injected", meter=False)
+
+    def _effective_fetch(symbol: str, target_months=None) -> ChainSnapshot:
+        """預設抓鏈路徑（`fetch` 沒被覆寫）會用 `target_months` 精簡抓取；DI 注入的 `fetch`
+        只認 `(symbol)`，照舊整份由注入端決定。"""
+        if fetch is service.fetch_chain:
+            return _default_fetch(symbol, _anchors_for(target_months))
+        return _injected_fetch(symbol)
 
     # SCALE-07（#257）：`None`＝呼叫端沒有覆寫，惰性讀真實環境變數；
     # 顯式傳入（含空字串）時完全採用那個值，測試才有決定性。
@@ -1995,8 +2062,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         raise ac.NewOwnerTierExhausted(
             f"新使用者今日共用的查詢預算已用完，暫停 {symbol} 的新抓鏈")
 
-    def _fetch_chain(symbol: str) -> ChainSnapshot:
+    def _fetch_chain(symbol: str, target_months=None) -> ChainSnapshot:
         """依設定挑抓鏈路徑（Settings／#125）。
+
+        `target_months`（V3.1-T6／#426）：這次要分析的目標月份（一或多個，同一檔多個劇本時給聯集）；
+        預設路徑據此只抓六點規則會用到的到期日。自訂 provider 路徑不受影響。
 
         Market Data 選「自訂」且該 Provider 有 credential 時先走自訂；
         **失敗就退回預設來源**（`_effective_fetch`，即既有的 Cboe →
@@ -2022,13 +2092,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         stored = db.get_settings(owner=owner)
         md = stored.market_data if stored else None
         if md is None or md.mode != providers.MODE_CUSTOM or not md.provider:
-            return _effective_fetch(symbol)
+            return _effective_fetch(symbol, target_months)
 
         cred = db.get_credential(md.provider, owner=owner)
         if cred is None:
             # 選了自訂卻沒有 token：不是錯誤，是還沒設定完——照常分析，
             # 設定頁那邊會顯示「尚未設定 token，改用預設來源」。
-            return _effective_fetch(symbol)
+            return _effective_fetch(symbol, target_months)
 
         try:
             snap = _vendor_attempt(
@@ -2042,7 +2112,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             db.save_verification(ProviderVerification(
                 provider=md.provider, ok=False, reason=str(e),
                 checked_at=now_utc_iso(), owner_id=owner))
-            return _effective_fetch(symbol)
+            return _effective_fetch(symbol, target_months)
         db.save_verification(ProviderVerification(
             provider=md.provider, ok=True, reason=None,
             checked_at=now_utc_iso(), owner_id=owner))
@@ -2128,7 +2198,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # 包在同一個 try 裡就只能事後靠例外型別猜是哪一段出的事。
         if snap is None:
             try:
-                snap = _fetch_chain(symbol)
+                snap = _fetch_chain(symbol, _scenario_months((target_month,)))
             except FetchError as e:
                 # 上游報價來源不可用（Cboe 與 yfinance 皆失敗）＝下游依賴
                 # 問題。只認 FetchError：把這裡寫成 `except Exception` 的話，
@@ -2517,12 +2587,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         scenario = opportunity_search.scenario_params(symbol, item, month, list(enabled))
         t0, c0 = time.monotonic(), time.process_time()
         try:
-            snap = _effective_fetch(symbol)
+            snap = _effective_fetch(symbol, (month,))
         except FetchError as e:
             stop = None
             if isinstance(e, vendor_fuse.GlobalVendorFuseTripped):
                 stop = "fused"
-            elif isinstance(e, RateLimitedError):
+            elif is_rate_limit_stop(e):
                 stop = "rate_limited"
             message = _classify_fetch_failure(db, e, symbol).detail["message"]
             db.save_opportunity_analysis(opportunity_analysis.failure_record(
@@ -2770,7 +2840,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         identity_renewals = _today_total("identity_renew_cookie")
 
         incident_sources = tuple(
-            src for src in ("cboe", "yfinance")
+            src for src in ("cboe", "yahoo", "yfinance")
             if (chain_backoff.status(_db(), src) or {}).get("incident"))
         table_stats = _db().table_size_metrics()
         storage_bytes = sum(
@@ -4201,9 +4271,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         remaining: list[str] = []
         deadline = time.monotonic() + refresh_run_budget.total_seconds()
         budget_exhausted = False
+        rate_limited = False
         groups_completed = 0
         for symbol, scenarios in groups.items():
-            if budget_exhausted or groups_completed >= refresh_run_group_limit:
+            if (budget_exhausted or rate_limited
+                    or groups_completed >= refresh_run_group_limit):
                 remaining.extend(sc.id for sc in scenarios)
                 continue
             # 這一組裡有沒有任何劇本真的需要一份 Chain——垃圾桶、過期的
@@ -4220,9 +4292,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             fetch_error: FetchError | None = None
             if needs_chain:
                 try:
-                    snap = _fetch_chain(symbol)
+                    # 同一檔的多個劇本可能目標月份不同：給聯集，一次抓夠。
+                    snap = _fetch_chain(symbol, _scenario_months(sorted({
+                        sc.target_month for sc in scenarios
+                        if sc.archived_at is None
+                        and not month_is_over(TargetMonth.from_key(sc.target_month), today)})))
                 except FetchError as e:
                     fetch_error = e
+                    # V3.1-T6（#426）：上游限流（或來源在封鎖窗內）→ 這一組照常記失敗，之後
+                    # 的組別不再打上游（留在 `remaining`），整輪記 `rate_limited`；不逐檔重試。
+                    if is_rate_limit_stop(e):
+                        rate_limited = True
             for sc in scenarios:
                 if budget_exhausted:
                     remaining.append(sc.id)
@@ -4252,10 +4332,16 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 if time.monotonic() >= deadline:
                     budget_exhausted = True
             groups_completed += 1
-        if remaining:
+        if rate_limited:
+            run.stopped_reason = "rate_limited"
+        elif remaining:
             # 續跑的原因：時間預算用完，或逐組漸進回應（每組完成就先送出）。
             run.stopped_reason = "time_budget" if budget_exhausted else "group_limit"
-        return {"results": results, "remaining": remaining}
+        out = {"results": results, "remaining": remaining}
+        if rate_limited:
+            out["stopped_reason"] = "rate_limited"
+            out["message"] = "報價來源目前限流，已暫停；稍後可再按「刷新全部」繼續，已完成的結果都保留。"
+        return out
 
     @app.get("/api/scenarios/{scenario_id}/results")
     def list_results(scenario_id: str) -> list[dict]:
@@ -5179,12 +5265,19 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             scenario = opportunity_search.scenario_params(symbol, item, month, families)
             fetches_used += 1
             try:
-                snap = _fetch_chain(symbol)
+                snap = _fetch_chain(symbol, (month,))
             except FetchError as e:
                 detail = _classify_fetch_failure(db, e, symbol).detail
                 if isinstance(e, vendor_fuse.GlobalVendorFuseTripped):
                     stopped_reason, message = "fused", detail["message"]
                     remaining = queue[index:]
+                    break
+                if is_rate_limit_stop(e):
+                    # V3.1-T6（#426）：限流 → 這一檔記失敗、之後的不再打上游，留給使用者稍後續跑。
+                    processed.append(symbol)
+                    fail(symbol, "fetch_failed", detail["message"], stage=detail["stage"])
+                    stopped_reason, message = "rate_limited", detail["message"]
+                    remaining = queue[index + 1:]
                     break
                 processed.append(symbol)
                 fail(symbol, "fetch_failed", detail["message"], stage=detail["stage"])
