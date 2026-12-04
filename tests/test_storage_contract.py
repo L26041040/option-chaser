@@ -16,7 +16,7 @@ import pytest
 from dataclasses import replace
 
 from api_app.diagnostics import RETENTION_LIMIT, DiagnosticEvent
-from api_app.storage import (RETIRED_TABLES, BrowserIdentity, ChainBackoffEntry,
+from api_app.storage import (RETIRED_TABLES, BrowserIdentity, ChainBackoffEntry, JobRun,
                          ConsensusDetailRecord,
                              ConsensusRefreshState, ConsensusSnapshotRecord,
                              ContractHistory, DataSourceSettings,
@@ -94,7 +94,7 @@ def storage(request):
                      "owners, browser_identities, superuser_audit_log, "
                      "role_sessions, rate_limits, feedback, identity_tombstones, "
                      "consensus_snapshots, consensus_refresh_state, consensus_refresh_leases, "
-                     "consensus_details "
+                     "consensus_details, system_settings, job_runs "
                      "RESTART IDENTITY")
     yield st
 
@@ -4304,3 +4304,125 @@ def test_add_browser_identity_refuses_a_revoked_token(storage):
         storage.add_browser_identity(BrowserIdentity(token=tok, owner_id="revoked-add-target",
                                                      issued_at=now, last_seen_at=now))
     assert storage.resolve_owner_by_token(tok) is None
+
+
+# ---------- V3.1-T1（#421）：全站層級設定 ----------
+
+def test_system_setting_is_none_until_written(storage):
+    assert storage.get_system_setting("enabled_strategy_families") is None
+
+
+def test_system_setting_roundtrips_and_overwrites(storage):
+    storage.set_system_setting("enabled_strategy_families",
+                               ["single-leg"], now="2026-12-03T00:00:00+00:00")
+    got = storage.get_system_setting("enabled_strategy_families")
+    assert got == {"value": ["single-leg"], "updated_at": "2026-12-03T00:00:00+00:00"}
+    storage.set_system_setting("enabled_strategy_families",
+                               ["single-leg", "vertical-spread"],
+                               now="2026-12-03T01:00:00+00:00")
+    got = storage.get_system_setting("enabled_strategy_families")
+    assert got["value"] == ["single-leg", "vertical-spread"]
+    assert got["updated_at"] == "2026-12-03T01:00:00+00:00"
+
+
+def test_system_settings_are_independent_per_key(storage):
+    storage.set_system_setting("a", {"x": 1}, now="t1")
+    storage.set_system_setting("b", [2], now="t2")
+    assert storage.get_system_setting("a")["value"] == {"x": 1}
+    assert storage.get_system_setting("b")["value"] == [2]
+
+
+# ---------- V3.1-T5（#422）：執行紀錄與每日 CPU 帳 ----------
+
+def _run(rid="r1", *, day="2026-12-03", started="2026-12-03T15:00:00+00:00", **kw):
+    return JobRun(run_id=rid, job=kw.pop("job", "scenario_refresh"),
+                  trigger=kw.pop("trigger", "manual_single"), budget_day=day,
+                  started_at=started, **kw)
+
+
+STALE = "2026-12-03T14:00:00+00:00"
+
+
+def test_job_run_roundtrip_and_finish(storage):
+    ok, ledger = storage.try_start_job_run(_run(reserved_cpu=2.0), budget=300.0,
+                                           stale_before=STALE)
+    assert ok and ledger["runs"] == 0
+    assert storage.finish_job_run("r1", {
+        "finished_at": "2026-12-03T15:00:05+00:00", "attempted": 3, "succeeded": 2,
+        "failed": 1, "outcome": "partial", "stopped_reason": "x",
+        "upstream_requests": 7, "upstream_detail": {"yahoo_options": 7},
+        "elapsed_seconds": 4.5, "cpu_seconds": 1.25, "cpu_over_budget": 0.0,
+        "detail": {"symbols": ["A", "B"]}}) is True
+    [row] = storage.list_job_runs(limit=5)
+    assert (row.job, row.trigger, row.attempted, row.failed, row.outcome) == (
+        "scenario_refresh", "manual_single", 3, 1, "partial")
+    assert row.upstream_detail == {"yahoo_options": 7}
+    assert row.detail == {"symbols": ["A", "B"]} and row.cpu_seconds == 1.25
+    assert storage.finish_job_run("missing", {"attempted": 1}) is False
+
+
+def test_job_runs_list_is_newest_first_and_filterable(storage):
+    for i, (job, trig) in enumerate([("scenario_refresh", "manual_single"),
+                                     ("consensus_refresh", "manual_all"),
+                                     ("scenario_refresh", "auto_fill")]):
+        storage.try_start_job_run(
+            _run(f"r{i}", job=job, trigger=trig, started=f"2026-12-03T15:0{i}:00+00:00"),
+            budget=None, stale_before=STALE)
+    assert [r.run_id for r in storage.list_job_runs()] == ["r2", "r1", "r0"]
+    assert [r.run_id for r in storage.list_job_runs(job="consensus_refresh")] == ["r1"]
+    assert [r.run_id for r in storage.list_job_runs(trigger="auto_fill")] == ["r2"]
+    assert len(storage.list_job_runs(limit=2)) == 2
+
+
+def test_ledger_adds_finished_cpu_and_reserves_running_ones(storage):
+    storage.try_start_job_run(_run("a"), budget=None, stale_before=STALE)
+    storage.finish_job_run("a", {"finished_at": "2026-12-03T15:00:01+00:00",
+                                 "cpu_seconds": 10.0, "cpu_over_budget": 1.5})
+    storage.try_start_job_run(_run("b", reserved_cpu=4.0,
+                                   started="2026-12-03T15:05:00+00:00"),
+                              budget=None, stale_before=STALE)
+    # another day does not count
+    storage.try_start_job_run(_run("c", day="2026-12-02", reserved_cpu=99.0),
+                              budget=None, stale_before=STALE)
+    led = storage.job_runs_ledger("2026-12-03", stale_before=STALE)
+    assert led == {"cpu_finished": 10.0, "cpu_reserved": 4.0,
+                   "cpu_over_budget": 1.5, "runs": 2}
+
+
+def test_gate_refuses_once_used_plus_reserved_reaches_budget_and_inserts_nothing(storage):
+    ok, _ = storage.try_start_job_run(_run("a", reserved_cpu=60.0), budget=100.0,
+                                      stale_before=STALE)
+    assert ok
+    ok, _ = storage.try_start_job_run(_run("b", reserved_cpu=60.0), budget=100.0,
+                                      stale_before=STALE)
+    assert ok                                   # 60 < 100: still room for one more unit
+    ok, ledger = storage.try_start_job_run(_run("c", reserved_cpu=1.0), budget=100.0,
+                                           stale_before=STALE)
+    assert ok is False and ledger["cpu_reserved"] == 120.0
+    assert {r.run_id for r in storage.list_job_runs()} == {"a", "b"}   # c was not inserted
+
+
+def test_only_one_of_two_requests_passes_when_a_single_unit_of_budget_is_left(storage):
+    storage.try_start_job_run(_run("a", reserved_cpu=99.0), budget=100.0, stale_before=STALE)
+    first, _ = storage.try_start_job_run(_run("b", reserved_cpu=50.0), budget=100.0,
+                                         stale_before=STALE)
+    second, _ = storage.try_start_job_run(_run("c", reserved_cpu=50.0), budget=100.0,
+                                          stale_before=STALE)
+    assert (first, second) == (True, False)
+
+
+def test_a_stale_unfinished_run_counts_as_finished_at_its_reserved_cost(storage):
+    storage.try_start_job_run(_run("old", reserved_cpu=7.0,
+                                   started="2026-12-03T10:00:00+00:00"),
+                              budget=None, stale_before=STALE)
+    led = storage.job_runs_ledger("2026-12-03", stale_before=STALE)
+    assert led["cpu_finished"] == 7.0 and led["cpu_reserved"] == 0.0
+
+
+def test_purge_job_runs_removes_only_rows_before_the_cutoff(storage):
+    storage.try_start_job_run(_run("old", started="2026-01-01T00:00:00+00:00"),
+                              budget=None, stale_before=STALE)
+    storage.try_start_job_run(_run("new", started="2026-12-01T00:00:00+00:00"),
+                              budget=None, stale_before=STALE)
+    assert storage.purge_job_runs("2026-06-01T00:00:00+00:00") == 1
+    assert [r.run_id for r in storage.list_job_runs()] == ["new"]

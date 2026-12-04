@@ -431,6 +431,8 @@ export function failureLabel(stage: FailureStage): string {
       return "今日分析師資料更新已達每日上限，下一個交易日再試";
     case "consensus_not_retryable":
       return "這一檔現在不能重試";
+    case "strategies_disabled":
+      return "這個劇本的策略已被停用，僅保留歷史結果";
     default:
       return "刷新失敗";
   }

@@ -20,7 +20,7 @@ from . import (RevokedCredential, identity_token_hash, require_tombstone_reason,
                ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
                ConsensusSnapshotRecord, ContractHistory,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
-               IvObservation, LineageReport, MetricEntry, Owner,
+               IvObservation, JobRun, LineageReport, MetricEntry, Owner,
                OwnerLifecycleFacts, OwnerMigrationConflict, OwnerSettingsBundle,
                OWNER_RATE_LIMIT_SCOPE, ProviderCredential, ProviderVerification,
                RateCacheEntry, RateLimitBucket,
@@ -116,6 +116,11 @@ class MemoryStorage:
         # CROSS-DEVICE-ACCOUNT-001：主帳號的持久對應（`main_account` 單列表），
         # 與併入時沒被採用的衝突列（`owner_merge_archive`）。
         self._main_account: str | None = None
+        # V3.1-T1（#421）：全站層級設定（`system_settings`）。
+        self._system_settings: dict[str, dict] = {}
+        # V3.1-T5（#422）：執行紀錄（`job_runs`）與每日 CPU 帳。
+        self._job_runs: dict[str, JobRun] = {}
+        self._job_runs_lock = threading.Lock()
         self._owner_merge_archive: list[dict] = []
         # `transaction()` 的巢狀深度——只有最外層負責快照／還原。
         self._txn_depth = 0
@@ -134,7 +139,8 @@ class MemoryStorage:
         Postgres-only 的 adapter 層測試）。"""
         yield
 
-    _NON_STATE_ATTRS = ("_claim_lock", "_settings_lock", "_txn_depth")
+    _NON_STATE_ATTRS = ("_claim_lock", "_settings_lock", "_txn_depth",
+                        "_job_runs_lock")
 
     @contextmanager
     def transaction(self):
@@ -891,6 +897,67 @@ class MemoryStorage:
             for h in dead:
                 del self._identity_tombstones[h]
         return len(dead)
+
+    # ---------- 執行紀錄與每日 CPU 帳（V3.1-T5／#422） ----------
+
+    def _ledger_locked(self, budget_day: str, stale_before: str) -> dict:
+        finished = reserved = over = 0.0
+        runs = 0
+        for r in self._job_runs.values():
+            if r.budget_day != budget_day:
+                continue
+            runs += 1
+            over += r.cpu_over_budget or 0.0
+            if r.finished_at is not None or r.started_at < stale_before:
+                finished += r.cpu_seconds if r.cpu_seconds is not None else r.reserved_cpu
+            else:
+                reserved += r.reserved_cpu
+        return {"cpu_finished": finished, "cpu_reserved": reserved,
+                "cpu_over_budget": over, "runs": runs}
+
+    def try_start_job_run(self, run, *, budget, stale_before):
+        with self._job_runs_lock:
+            ledger = self._ledger_locked(run.budget_day, stale_before)
+            if budget is not None and ledger["cpu_finished"] + ledger["cpu_reserved"] >= budget:
+                return False, ledger
+            self._job_runs[run.run_id] = run
+            return True, ledger
+
+    def finish_job_run(self, run_id, fields):
+        with self._job_runs_lock:
+            run = self._job_runs.get(run_id)
+            if run is None:
+                return False
+            self._job_runs[run_id] = dataclasses.replace(run, **fields)
+            return True
+
+    def list_job_runs(self, *, limit=20, job=None, trigger=None):
+        # 同一秒啟動的兩列以「插入順序」破平手（dict 保序），不靠隨機的
+        # run_id——否則「最新一列」在同一秒內是不確定的。
+        indexed = [(i, r) for i, r in enumerate(self._job_runs.values())
+                   if (job is None or r.job == job)
+                   and (trigger is None or r.trigger == trigger)]
+        indexed.sort(key=lambda ir: (ir[1].started_at, ir[0]), reverse=True)
+        return [r for _i, r in indexed[:limit]]
+
+    def job_runs_ledger(self, budget_day, *, stale_before):
+        with self._job_runs_lock:
+            return self._ledger_locked(budget_day, stale_before)
+
+    def purge_job_runs(self, before):
+        with self._job_runs_lock:
+            old = [k for k, r in self._job_runs.items() if r.started_at < before]
+            for k in old:
+                del self._job_runs[k]
+            return len(old)
+
+    def get_system_setting(self, key: str) -> dict | None:
+        entry = self._system_settings.get(key)
+        return None if entry is None else copy.deepcopy(entry)
+
+    def set_system_setting(self, key: str, value: object, *, now: str) -> None:
+        self._system_settings[key] = {"value": copy.deepcopy(value),
+                                      "updated_at": now}
 
     def get_main_account(self) -> str | None:
         return self._main_account

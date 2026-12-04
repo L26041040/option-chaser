@@ -61,7 +61,7 @@ function mockPage() {
     if (u.startsWith("/api/settings")) {
       return res(200, { market_data: { mode: "default", provider: null },
                         historical_iv: { mode: "default", provider: null },
-                        opportunity_search: { strategies: ["single-leg", "vertical-spread", "butterfly"],
+                        opportunity_search: { strategies: ["single-leg", "vertical-spread"],
                                               sort: "return" } });
     }
     if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, boardDetailSample);
@@ -89,7 +89,7 @@ describe("機會頁（V3-05／#414）：只用定稿名稱", () => {
     const user = userEvent.setup();
     const { container } = render(<OpportunityPage onSaveAsScenario={vi.fn()} />);
     const picks = await screen.findByRole("region", { name: "系統推薦" });
-    const board = within(picks).getByRole("region", { name: "系統推薦：Butterfly" });
+    const board = within(picks).getByRole("region", { name: "系統推薦：Spread" });
     await user.click(within(board).getByRole("button", { name: /展開 AAA/ }));
     await within(board).findByText(/顯示 \d+／保留 \d+/);
 
@@ -105,7 +105,7 @@ describe("機會頁（V3-05／#414）：只用定稿名稱", () => {
 
 const DEFAULTS: Opp = {
   universe_id: "sample-large-cap", custom_symbols: [], percentile_max: 20,
-  dispersion_max: 10, strategies: ["single-leg", "vertical-spread", "butterfly"],
+  dispersion_max: 10, strategies: ["single-leg", "vertical-spread"],
   sort: "return",
 };
 
@@ -119,7 +119,7 @@ const SETTINGS: SettingsView = {
   opportunity_search: DEFAULTS,
   opportunity_search_options: {
     universes: [{ id: "custom", label: "自訂清單", provisional: false, symbol_count: null }],
-    strategies: ["single-leg", "vertical-spread", "butterfly"],
+    strategies: ["single-leg", "vertical-spread"],
     sorts: [{ id: "return", label: "股價達標時的策略報酬（高→低）" }],
     custom_symbols_max: 50,
     defaults: DEFAULTS,

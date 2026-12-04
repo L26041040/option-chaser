@@ -560,11 +560,13 @@ export function resolveCandidate(
 export type FailureStage =
   | "fetch" | "analyze" | "params" | "archived" | "rate_limited"
   | "vendor_budget_exhausted" | "usage_limited"
-  | "consensus_daily_cap" | "consensus_not_retryable" | null;
+  | "consensus_daily_cap" | "consensus_not_retryable"
+  | "strategies_disabled" | null;
 
 const STAGES = ["fetch", "analyze", "params", "archived", "rate_limited",
                 "vendor_budget_exhausted", "usage_limited",
-                "consensus_daily_cap", "consensus_not_retryable"] as const;
+                "consensus_daily_cap", "consensus_not_retryable",
+                "strategies_disabled"] as const;
 
 /**
  * SCALE-05（#260）：`stage === "rate_limited"` 時，後端額外揭露的
@@ -689,6 +691,16 @@ export function refreshFailureFromBatchResult(r: {
 export interface ScenarioSummary {
   id: string;
   symbol: string;
+  /**
+   * V3.1-T1（#421）：這個劇本的策略在目前全域政策下的狀態。`all_disabled`
+   * ＝存的策略全被停用：只保留歷史結果、不再重新計算。後端沒帶時視為沒有
+   * 被停用（舊版回應）。
+   */
+  strategy_policy?: {
+    active: string[];
+    disabled: string[];
+    all_disabled: boolean;
+  };
   target_price: number;
   target_month: string;
   /**
@@ -1623,6 +1635,82 @@ export function searchOpportunities(
 export interface UsageChoice {
   mode: "default" | "custom";
   provider: string | null;
+}
+
+/** V3.1-T5（#422）：一次動作的執行紀錄（沒有任何使用者資料）。 */
+export interface JobRunRow {
+  run_id: string;
+  job: "consensus_refresh" | "option_analysis" | "scenario_refresh";
+  trigger: "auto_fill" | "manual_single" | "manual_all";
+  scan_run_id: string | null;
+  scope: string | null;
+  budget_day: string;
+  started_at: string;
+  finished_at: string | null;
+  complete: boolean;
+  attempted: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  remaining: number;
+  outcome: string | null;
+  stopped_reason: string | null;
+  upstream_requests: number;
+  upstream_detail: Record<string, number> | null;
+  elapsed_seconds: number | null;
+  /** 程式測得 CPU（process_time），**不是** Vercel 計費用量。 */
+  cpu_seconds: number | null;
+  cpu_over_budget: number;
+}
+
+export interface CpuLedger {
+  budget_day: string;
+  budget: number | null;
+  used: number;
+  over_budget: number;
+  resume_at: string;
+  label: string;
+}
+
+export interface JobRunsResponse {
+  runs: JobRunRow[];
+  cpu_today: CpuLedger;
+}
+
+/** SU／SA 的執行紀錄與今日 CPU 帳（唯讀）。 */
+export function getJobRuns(limit = 20, signal?: AbortSignal): Promise<JobRunsResponse> {
+  return request<JobRunsResponse>(`/api/superuser/job-runs?limit=${limit}`, { signal });
+}
+
+/** V3.1-T1（#421）：全域策略政策的目錄項。 */
+export interface StrategyCatalogEntry {
+  id: string;
+  label: string;
+  subtypes: string[];
+  locked: boolean;
+  locked_reason: string | null;
+}
+
+export interface StrategyPolicy {
+  catalog: StrategyCatalogEntry[];
+  /** 目前全站啟用的 family（正規順序）。 */
+  enabled: string[];
+  default: string[];
+  updated_at: string | null;
+}
+
+/** 全域策略政策（所有角色可讀）：可選清單都從這裡取，前端不自己寫一份。 */
+export function getStrategyPolicy(signal?: AbortSignal): Promise<StrategyPolicy> {
+  return request<StrategyPolicy>("/api/strategy-policy", { signal });
+}
+
+/** Super Admin 設定全域策略政策；只是儲存設定，不打上游、不重新分析。 */
+export function putStrategyPolicy(enabled: string[]): Promise<StrategyPolicy> {
+  return request<StrategyPolicy>("/api/superuser/strategy-policy", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
 }
 
 export function getSettings(signal?: AbortSignal): Promise<SettingsView> {

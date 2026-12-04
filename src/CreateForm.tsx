@@ -18,6 +18,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import type { FamilyEligibility } from "./api";
 import StockLogo from "./StockLogo";
+import { useEnabledFamilies } from "./strategyPolicy";
 
 export interface DraftScenario {
   symbol: string;
@@ -40,7 +41,7 @@ export interface DraftScenario {
  * 三個名字（"Call / Put"／"Vertical Spread"／"Butterfly"），不是自創
  * 譯名。順序即畫面呈現順序。
  */
-const FAMILY_OPTIONS: { code: string; label: string }[] = [
+const ALL_FAMILY_LABELS: { code: string; label: string }[] = [
   { code: "single-leg", label: "Call / Put" },
   { code: "vertical-spread", label: "Vertical Spread" },
   { code: "butterfly", label: "Butterfly" },
@@ -337,6 +338,11 @@ export default function CreateForm({
   // `string[]` 對固定三個 family 代碼）不值得抽成共用函式。
   // `allFamilyCodes` 直接沿用 `FAMILY_OPTIONS` 順序，不另外維護一份
   // 代碼清單。
+  // V3.1-T1（#421）：可選的策略類型來自全域策略政策（只列 Super Admin 目前
+  // 啟用的）；被停用的類型不出現在清單。已存在劇本裡的停用類型由後端保留，
+  // 這裡看不到、也不會被送出。
+  const enabledFamilies = useEnabledFamilies();
+  const FAMILY_OPTIONS = ALL_FAMILY_LABELS.filter((opt) => enabledFamilies.includes(opt.code));
   const allFamilyCodes = FAMILY_OPTIONS.map((opt) => opt.code);
   const allFamiliesSelected =
     allFamilyCodes.every((code) => families.includes(code));
@@ -364,7 +370,7 @@ export default function CreateForm({
     setMonth(editing.target_month);
     setBest(str(editing.best_price));
     setWorst(str(editing.worst_price));
-    setFamilies(editing.strategies);
+    setFamilies(editing.strategies.filter((f) => enabledFamilies.includes(f)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
 

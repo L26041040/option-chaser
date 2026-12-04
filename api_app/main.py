@@ -35,14 +35,15 @@ from option_chaser.data import treasury as treasury_data
 from option_chaser.data.snapshot import snapshot_from_dict, snapshot_to_csv
 from option_chaser.models import (AnalysisParams, ChainSnapshot, FAMILIES,
                                   FetchError, ParamError, RateLimitedError,
-                                  STRATEGIES, normalize_families, subtypes_of)
+                                  STRATEGIES, STRATEGY_FAMILY, normalize_families,
+                                  subtypes_of)
 from option_chaser.service import DividendLoader, RateCurveLoader
 from option_chaser.symbols import canonical_symbol
 from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
 from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
-from . import leaderboard, opportunity_analysis, watchlist
+from . import job_runs, leaderboard, opportunity_analysis, strategy_policy, watchlist
 from . import opportunity_search, search_universe
 from .analyst_source import AnalystSource
 from . import (anonymous_lifecycle, chain_backoff, diagnostics, metrics,
@@ -376,6 +377,12 @@ class WatchlistAddRequest(BaseModel):
     `watchlist.normalize()` 檢查，錯了回 400 並說明（不是 422）。"""
     model_config = ConfigDict(extra="forbid")
     symbol: str = Field(min_length=1, max_length=20)
+
+
+class StrategyPolicyRequest(BaseModel):
+    """Super Admin 設定全域策略政策（V3.1-T1／#421）。內容驗證在
+    `strategy_policy.validate()`（未知、鎖定、空集合都擋）。"""
+    enabled: list[str]
 
 
 class CreateScenarioRequest(BaseModel):
@@ -744,7 +751,8 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
               best_return: float | None,
               representative_candidate: dict | None,
               spot: float | None = None,
-              family_eligibility: dict | None = None) -> dict:
+              family_eligibility: dict | None = None,
+              enabled: Sequence[str] | None = None) -> dict:
     """劇本在清單上的那一列。建立、列出、刷新三處共用同一個組裝函式——
     形狀只要差一個欄位，客戶端就得為同一個東西維護兩種型別。
 
@@ -765,26 +773,66 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
 
     SW-12（#342）：`cost_sparkline`（OG-04／#323，Spread 淨成本走勢
     清單頁 sparkline 欄）隨該功能整個退休，已從回應形狀移除。"""
-    return {**_scenario_json(sc), **_timing_json(sc, today),
-            "latest_analyzed_at": analyzed_at, "best_return": best_return,
-            "representative_candidate": representative_candidate,
-            "spot": spot, "family_eligibility": family_eligibility}
+    row = {**_scenario_json(sc), **_timing_json(sc, today),
+           "latest_analyzed_at": analyzed_at, "best_return": best_return,
+           "representative_candidate": representative_candidate,
+           "spot": spot, "family_eligibility": family_eligibility}
+    if enabled is not None:
+        # V3.1-T1（#421）：這個劇本的策略在目前全域政策下的狀態——前端據此顯示
+        # 「策略已停用，僅保留歷史結果」，不必自己重算一次交集。
+        active, disabled = strategy_policy.split_families(sc.strategies, enabled)
+        row["strategy_policy"] = {"active": list(active),
+                                  "disabled": list(disabled),
+                                  "all_disabled": not active}
+    return row
 
 
-def _summary_of(latest: ResultRecord | ResultSummary | None) -> dict:
+def _policy_filtered(latest: ResultRecord | ResultSummary | None,
+                     enabled: Sequence[str]) -> dict:
+    """V3.1-T1（#421）：已存結果的卡片摘要在**讀取時**依目前的全域策略政策
+    過濾——被停用 family 的代表候選不能當成 headline，也不顯示它的可選／不可選
+    verdict。資料本身不改、不刪：政策切換回來時原樣還在。沒有 `per_family`
+    的舊結果，只看已存代表候選的策略屬不屬於啟用的 family。"""
+    on = set(enabled)
+    per_family = latest.per_family
+    elig = latest.family_eligibility
+    elig_out = ({f: v for f, v in elig.items() if f in on} if elig else elig)
+    if per_family and any(f not in on for f in per_family):
+        # 有 family 被停用：headline 只能從仍啟用的 family 裡取。
+        kept = {f: c for f, c in per_family.items() if f in on}
+        rep = (max(kept.values(), key=lambda c: c["baseline_return"])
+               if kept else None)
+        best = rep["baseline_return"] if rep else None
+    else:
+        # 沒有任何已存 family 被停用：原樣回已存的值，不重算（舊資料的
+        # `best_return` 與 `per_family` 不一定能逐位對上，這裡也不必對上）。
+        rep = latest.representative_candidate
+        if rep is not None and STRATEGY_FAMILY.get(rep.get("strategy")) not in on:
+            rep, best = None, None
+        else:
+            best = latest.best_return
+    return {"best_return": best, "representative_candidate": rep,
+            "family_eligibility": elig_out}
+
+
+def _summary_of(latest: ResultRecord | ResultSummary | None,
+                enabled: Sequence[str] | None = None) -> dict:
     """從一筆「最新結果」（`ResultRecord` 或 `ResultSummary`，兩者皆有
     `analyzed_at`／`best_return`／`representative_candidate`／
     `family_eligibility`）取出卡片要的欄位；沒有結果（`None`，劇本從未
     成功分析過）時皆為 `None`——卡片據此顯示「—」與「尚未分析」，不是
     0 或一組假的候選。列出、詳細頁、刷新（含過期短路）共用同一個形狀，
     不必各自重寫一次 `if x else None`。"""
-    return {"analyzed_at": latest.analyzed_at if latest else None,
-            "best_return": latest.best_return if latest else None,
-            "representative_candidate":
-                latest.representative_candidate if latest else None,
-            "spot": latest.spot if latest else None,
-            "family_eligibility":
-                latest.family_eligibility if latest else None}
+    out = {"analyzed_at": latest.analyzed_at if latest else None,
+           "best_return": latest.best_return if latest else None,
+           "representative_candidate":
+               latest.representative_candidate if latest else None,
+           "spot": latest.spot if latest else None,
+           "family_eligibility":
+               latest.family_eligibility if latest else None}
+    if latest is not None and enabled is not None:
+        out.update(_policy_filtered(latest, enabled))
+    return out
 
 
 def _event_json(event: dict) -> dict:
@@ -925,6 +973,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                consensus_refresh_symbol_cap: int | None = None,
                consensus_refresh_policy: consensus_cache.RefreshPolicy | None = None,
                consensus_refresh_sleep: Callable[[float], None] | None = None,
+               daily_cpu_budget_seconds: float | None = None,
                ) -> FastAPI:
     """`fetch`／`storage`／`rate_loader`／`dividend_loader` 皆可注入：
     測試傳入固定快照、記憶體假體與假來源，因此不打真網路、不碰真資料庫，
@@ -1200,6 +1249,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 raise vendor_fuse.GlobalVendorFuseTripped(
                     f"全站今日 vendor 呼叫預算已用完，暫停 {symbol} 的新抓鏈")
             _enforce_vendor_limits(symbol)
+            if source != "yahoo":            # Yahoo 的請求在 YahooClient 逐筆計數
+                job_runs.count_upstream(source)
             if not meter:
                 return fn(symbol)
             try:
@@ -1295,6 +1346,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
     _effective_opportunity_fetch_cap = max(1, (
         opportunity_fetch_cap if opportunity_fetch_cap is not None
         else _env_int("OPPORTUNITY_FETCH_CAP", opportunity_search.DEFAULT_FETCH_CAP)))
+    # V3.1-T5（#422）：每日程式測得 CPU 預算（共同預算，所有刷新與補齊入口共用）。
+    # `None`＝讀環境變數 DAILY_CPU_BUDGET_SECONDS 或落回 300；≤ 0＝只記錄、不擋。
+    _effective_daily_cpu_budget = (
+        daily_cpu_budget_seconds if daily_cpu_budget_seconds is not None
+        else _env_float("DAILY_CPU_BUDGET_SECONDS", job_runs.DEFAULT_DAILY_CPU_BUDGET))
     _effective_consensus_rules = consensus_rules or consensus_cache.DEFAULT_RULES
     _effective_target_month_rule = (target_month_rule
                                     or consensus_cache.DEFAULT_TARGET_MONTH_RULE)
@@ -1338,6 +1394,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
     # `abuse_control` 檔頭）——同一套「DI 顯式傳入優先、否則讀環境變數、
     # 再否則用常數」慣例，`<=0` 停用該視窗，不必改 code 就能調。
     _clock: Callable[[], float] = clock or time.time
+    _job_gate = job_runs.Gate(
+        lambda: _db(), budget=_effective_daily_cpu_budget, today=lambda: ny_today(),
+        now=lambda: datetime.fromtimestamp(_clock(), timezone.utc))
+    # 每個實際送出的 Yahoo HTTP 請求都計入「進行中那個動作」的 upstream_requests。
+    from option_chaser.data import yahoo_analyst as _yahoo_http
+    _yahoo_http.REQUEST_OBSERVER = lambda url: job_runs.count_upstream(
+        job_runs.classify_yahoo_url(url))
     ac = abuse_control
     _effective_owner_quota = owner_vendor_quota or (
         _env_int("OWNER_VENDOR_QUOTA_PER_MINUTE", ac.OWNER_VENDOR_QUOTA_PER_MINUTE),
@@ -1937,6 +2000,22 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             checked_at=now_utc_iso(), owner_id=owner))
         return snap
 
+    def _enabled_families() -> tuple[str, ...]:
+        """目前全域策略政策允許的 family（V3.1-T1／#421）——所有產品入口的唯一
+        取值點。沒有資料列時是預設值（單腿＋垂直價差）。"""
+        entry = _db().get_system_setting(strategy_policy.SETTING_KEY)
+        return strategy_policy.effective(entry["value"] if entry else None)
+
+    def _opp_effective(stored) -> dict:
+        return opportunity_settings.effective(stored, _enabled_families())
+
+    def _policy_refuse(families, enabled) -> None:
+        refused = [f for f in normalize_families(tuple(families)) if f not in enabled]
+        if refused:
+            raise HTTPException(
+                status_code=422,
+                detail=f"這些策略類型目前未啟用：{'、'.join(refused)}")
+
     def _require(scenario_id: str) -> Scenario:
         """SCALE-11（#262，Ownership A-1 Enforce）：這是幾乎全部
         scenario-derived 端點共用的唯一 chokepoint——存在但屬於別的
@@ -1955,7 +2034,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                  target_month: str, strategies: tuple[str, ...],
                  best_price: float | None = None,
                  worst_price: float | None = None,
-                 snap: ChainSnapshot | None = None) -> tuple[dict, dict]:
+                 snap: ChainSnapshot | None = None,
+                 apply_policy: bool = True) -> tuple[dict, dict]:
         """跑一次分析，回傳 (view dict, 原始快照 dict)。
 
         只吃分析真正需要的欄位——不要求一個完整的 `Scenario`，一次性
@@ -1978,6 +2058,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         批次路徑，抓鏈發生在呼叫這裡之前）時同樣適用——差別只是抓鏈
         那段已經花掉的時間發生在呼叫端，這裡起算的時間點本來就已經
         比那更早，涵蓋範圍不會漏掉。"""
+        if apply_policy:
+            # V3.1-T1（#421）：產品分析入口的最後一道防線——被停用 family 的
+            # subtype 在這裡一律濾掉，抓鏈與引擎都不會為它們做任何事。
+            strategies = strategy_policy.filter_subtypes(strategies, _enabled_families())
+            if not strategies:
+                raise _fail("strategies_disabled", 409,
+                            "這個分析要求的策略類型目前未啟用，不會計算")
         deadline = (time.monotonic() + analysis_deadline_seconds
                    if analysis_deadline_seconds is not None else None)
         # base_params.strategy 只是引擎逐策略覆寫前的起點（`_analyze` 會
@@ -2186,7 +2273,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
     def _default_recommended(db, today: date) -> list[str]:
         """系統推薦（預設門檻 PR ≥ 80、分歧率 ≤ 10%）的股票：背景排程每天都會算。"""
         return [i["symbol"] for i in consensus_cache.selected_items(
-            db, analyst_source, opportunity_settings.effective(None), today,
+            db, analyst_source, _opp_effective(None), today,
             target_month_rule=_effective_target_month_rule)]
 
     def _cron_summary(result: dict, elapsed: float) -> dict:
@@ -2224,13 +2311,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     def _analysis_targets(db, today: date) -> dict:
         """要算的三組股票與每檔的共識項目（只讀快取）。"""
-        default_opp = opportunity_settings.effective(None)
+        default_opp = _opp_effective(None)
         recommended = _default_recommended(db, today)
         watched = db.opportunity_watch_symbols()
         personal: list[str] = []
         for stored in db.privileged_opportunity_settings():
             personal.extend(i["symbol"] for i in consensus_cache.selected_items(
-                db, analyst_source, opportunity_settings.effective(stored), today,
+                db, analyst_source, _opp_effective(stored), today,
                 target_month_rule=_effective_target_month_rule))
         symbols = list(dict.fromkeys([*watched, *recommended, *personal]))
         items = {i["symbol"]: i for i in consensus_cache.watch_items(
@@ -2297,7 +2384,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 attempted_day=td, attempted_at=now_utc_iso(),
                 error="沒有平均目標價或目標月份無效"))
             return {"status": opportunity_analysis.UNAVAILABLE}
-        scenario = opportunity_search.scenario_params(symbol, item, month, list(FAMILIES))
+        enabled = _enabled_families()
+        scenario = opportunity_search.scenario_params(symbol, item, month, list(enabled))
         t0, c0 = time.monotonic(), time.process_time()
         try:
             snap = _effective_fetch(symbol)
@@ -2317,7 +2405,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             view, _snapshot = _analyze(
                 scenario_id=f"opportunity-analysis:{symbol}", symbol=symbol,
                 target_price=scenario["target_price"], target_month=month,
-                strategies=subtypes_of(normalize_families(list(FAMILIES))), snap=snap)
+                strategies=subtypes_of(enabled), snap=snap)
         except HTTPException as e:
             detail = e.detail if isinstance(e.detail, dict) else {}
             message = detail.get("message", str(e.detail))
@@ -2575,6 +2663,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 _db(), analyst_source, today,
                 _consensus_update_universe() if analyst_source is not None else (),
                 metrics_enabled=enable_metrics),
+            job_runs=job_runs.digest_summary(
+                [r for r in _db().list_job_runs(limit=200)
+                 if r.budget_day == job_runs.budget_day(today)]),
             option_analysis=(opportunity_analysis.digest_counts(
                 _db().opportunity_analyses(),
                 consensus_cache.trading_day(today).isoformat())
@@ -2894,7 +2985,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         today = ny_today()
         scenarios = _db().list_scenarios(
             owner=owner_id, include_archived=include_archived)
-        return [_row_json(sc, today, **_summary_of(summaries.get(sc.id)))
+        enabled = _enabled_families()
+        return [_row_json(sc, today, enabled=enabled,
+                          **_summary_of(summaries.get(sc.id), enabled))
                 for sc in scenarios]
 
     @app.get("/api/superuser/owners/{owner_id}/scenarios/{scenario_id}")
@@ -2910,7 +3003,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             raise HTTPException(status_code=404,
                                 detail=f"劇本不存在：{scenario_id}")
         latest = _db().latest_result(scenario_id, owner=owner_id)
-        return {**_row_json(sc, ny_today(), **_summary_of(latest)),
+        enabled = _enabled_families()
+        return {**_row_json(sc, ny_today(), enabled=enabled,
+                            **_summary_of(latest, enabled)),
                 "latest_result": (store.project_for_detail(latest.view)
                                   if latest else None)}
 
@@ -3003,6 +3098,49 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             _record_audit("reset_beta_data", target_owner_id=None,
                           detail={"deleted_rows": counts})
         return {"reset": True, "counts": counts}
+
+    @app.get("/api/strategy-policy")
+    def get_strategy_policy() -> dict:
+        """全域策略政策（V3.1-T1／#421）：策略目錄＋目前啟用的 family。所有角色
+        都能讀（建立表單、機會設定、排行榜的可選清單都從這裡取，前端不自己寫
+        一份）；只有 Super Admin 能改。"""
+        entry = _db().get_system_setting(strategy_policy.SETTING_KEY)
+        enabled = strategy_policy.effective(entry["value"] if entry else None)
+        return {"catalog": strategy_policy.catalog(), "enabled": list(enabled),
+                "default": list(strategy_policy.DEFAULT_ENABLED),
+                "updated_at": entry["updated_at"] if entry else None}
+
+    @app.put("/api/superuser/strategy-policy")
+    def put_strategy_policy(body: StrategyPolicyRequest) -> dict:
+        """Super Admin 設定全站可用的策略類型。只是儲存設定：0 次上游請求、
+        0 次重新分析；既有結果在讀取時依新政策過濾，資料不刪。鎖定的類型
+        （Butterfly）不能啟用。"""
+        superuser.require_role(superuser.Role.SUPERADMIN)
+        try:
+            enabled = strategy_policy.validate(body.enabled)
+        except strategy_policy.PolicyError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        _db().set_system_setting(strategy_policy.SETTING_KEY, list(enabled),
+                                 now=now_utc_iso())
+        _record_audit("set_strategy_policy", target_owner_id=None,
+                      detail={"enabled": list(enabled)})
+        return get_strategy_policy()
+
+    @app.get("/api/superuser/job-runs")
+    def superuser_job_runs(request: Request, limit: int = 20, job: str | None = None,
+                           trigger: str | None = None) -> dict:
+        """最近的執行紀錄與今日 CPU 帳（V3.1-T5／#422）。SU／SA 可讀；唯讀。
+        沒有任何使用者資料。`cpu_*` 都是程式測得 CPU（process_time），不是
+        Vercel 計費用量。"""
+        superuser.require_role(superuser.Role.SUPERUSER)
+        limit = max(1, min(limit, 200))
+        if job is not None and job not in job_runs.JOBS:
+            raise HTTPException(status_code=400, detail=f"不認得的 job：{job}")
+        if trigger is not None and trigger not in job_runs.TRIGGERS:
+            raise HTTPException(status_code=400, detail=f"不認得的 trigger：{trigger}")
+        return {"runs": [job_runs.run_json(r) for r in
+                         _db().list_job_runs(limit=limit, job=job, trigger=trigger)],
+                "cpu_today": _job_gate.ledger()}
 
     @app.put("/api/superuser/owners/{owner_id}/protected")
     def superuser_set_protected(owner_id: str,
@@ -3233,7 +3371,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         view, _snapshot = _analyze(
             scenario_id=_ADHOC_SCENARIO_ID, symbol=req.symbol,
             target_price=req.target_price, target_month=req.target_month,
-            strategies=tuple(req.strategies))
+            strategies=tuple(req.strategies),
+            # 沒有掛任何路由的內部 seam（契約樣本與引擎契約測試用）：不是產品
+            # 入口，仍可算 Butterfly 這類被停用的策略，HTTP 碰不到它。
+            apply_policy=False)
         return view
 
     app.state.analyze_request = _analyze_request
@@ -3280,6 +3421,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # 要看哪幾類策略——`_MVP_STRATEGIES` 這個寫死的預設值退場，
         # 改存使用者實際勾選的 family 集合（`normalize_families()` 去重
         # 保序，pydantic `Literal[FAMILIES]` 已經擋掉白名單外的字串）。
+        _policy_refuse(req.strategies, _enabled_families())
         sc = Scenario(id=uuid.uuid4().hex[:12], symbol=canonical_symbol(req.symbol),
                       direction=_MVP_DIRECTION, target_price=req.target_price,
                       target_month=req.target_month, notes=req.notes,
@@ -3299,7 +3441,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # 客戶端才不必為「剛建立的」與「列出來的」維護兩種型別。
         return _row_json(sc, ny_today(), analyzed_at=None, best_return=None,
                          representative_candidate=None, spot=None,
-                         family_eligibility=None)
+                         family_eligibility=None, enabled=_enabled_families())
 
     @app.patch("/api/scenarios/{scenario_id}")
     def edit_scenario(scenario_id: str, req: EditScenarioRequest) -> dict:
@@ -3333,7 +3475,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
         # T10（#227）：編輯表單永遠送出目前完整的 family 勾選集合，
         # 正規化去重保序後直接覆蓋——不是差異合併。
-        new_strategies = normalize_families(tuple(req.strategies))
+        try:
+            new_strategies = strategy_policy.merge_edit(
+                requested=req.strategies, stored=sc.strategies,
+                enabled=_enabled_families())
+        except strategy_policy.PolicyError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
         updated = dataclasses.replace(
             sc, target_price=req.target_price, target_month=req.target_month,
             notes=req.notes, best_price=req.best_price,
@@ -3370,7 +3517,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
         latest = (None if thesis_changed
                  else _db().latest_result(scenario_id, owner=owner))
-        return _row_json(updated, ny_today(), **_summary_of(latest))
+        enabled = _enabled_families()
+        return _row_json(updated, ny_today(), enabled=enabled,
+                         **_summary_of(latest, enabled))
 
     @app.get("/api/scenarios")
     def list_scenarios(include_archived: bool = False) -> list[dict]:
@@ -3382,20 +3531,24 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         today = ny_today()          # 整份清單共用同一個「今天」
         scenarios = _db().list_scenarios(owner=owner, include_archived=include_archived)
         rows = []
+        enabled = _enabled_families()
         for s in scenarios:
-            rows.append(_row_json(s, today, **_summary_of(summaries.get(s.id))))
+            rows.append(_row_json(s, today, enabled=enabled,
+                                  **_summary_of(summaries.get(s.id), enabled)))
         return rows
 
     @app.get("/api/scenarios/{scenario_id}")
     def get_scenario(scenario_id: str) -> dict:
         sc = _require(scenario_id)
         latest = _db().latest_result(scenario_id, owner=identity_resolver())
+        enabled = _enabled_families()
         # `best_return` 也要在——detail 少一個欄位的話，客戶端就沒辦法把
         # 同一個型別套用在清單列與詳細回應上（V5 的詳細頁會踩到）。
         # T13（#231，Initial V2）：回應走 `store.project_for_detail()`
         # 傳輸投影，不是落盤的那份原樣——儲存本身（`latest.view`）維持
         # 全保真，只有這個端點回給前端的那份瘦身。
-        return {**_row_json(sc, ny_today(), **_summary_of(latest)),
+        return {**_row_json(sc, ny_today(), enabled=enabled,
+                            **_summary_of(latest, enabled)),
                 "latest_result": (store.project_for_detail(latest.view)
                                   if latest else None)}
 
@@ -3496,14 +3649,26 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         取代節流的防禦架構——這輪不堆新機制，上線前另外排一次完整的
         安全掃描。
         """
+        enabled = _enabled_families()
         if month_is_over(TargetMonth.from_key(sc.target_month), today):
             owner = identity_resolver()
             latest = _db().latest_result(sc.id, owner=owner)
-            return _row_json(sc, today, **_summary_of(latest))
+            return _row_json(sc, today, enabled=enabled,
+                             **_summary_of(latest, enabled))
+        # V3.1-T1（#421）：劇本存的策略全部被全域政策停用——不抓鏈、不跑引擎、
+        # 不入庫、不留事件，回既有的卡片列（帶 `strategy_policy.all_disabled`，
+        # 前端顯示「策略已停用，僅保留歷史結果」）。批次與單筆都走這裡，所以
+        # 不會讓整個清單或批次刷新失敗。
+        active_families, _disabled = strategy_policy.split_families(sc.strategies, enabled)
+        if not active_families:
+            owner = identity_resolver()
+            latest = _db().latest_result(sc.id, owner=owner)
+            return _row_json(sc, today, enabled=enabled,
+                             **_summary_of(latest, enabled))
         # T06（#221）：`sc.strategies` 存的是 family 代碼（新資料）或
         # legacy subtype 字串（舊資料，無遷移）——這是**唯一**的展開點，
         # 把它換算成 `AnalysisRequest.strategies` 要的具體 subtype 清單。
-        subtypes = subtypes_of(normalize_families(sc.strategies))
+        subtypes = subtypes_of(active_families)
         # S0（SCALE-08／#258）指標 #5：從真正開始做事（抓鏈＋分析＋
         # 落盤，跳過上面 `month_is_over` 的無害短路）到全部寫完為止，
         # 這是對「一次刷新要花多久」最有用的定義——短路那條路徑不算
@@ -3597,7 +3762,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             sc, today, analyzed_at=analyzed_at,
             best_return=best_return,
             representative_candidate=representative_candidate,
-            spot=store.spot(view), family_eligibility=family_elig)
+            spot=store.spot(view),
+            # 落盤的 verdict 保留全部 family（歷史不改）；回給卡片的與清單同一個
+            # 形狀——讀取時依全域策略政策過濾（V3.1-T1／#421）。
+            family_eligibility=({f: v for f, v in family_elig.items() if f in enabled}
+                                if family_elig else family_elig),
+            enabled=enabled)
 
     @app.post("/api/scenarios/{scenario_id}/refresh")
     def refresh_scenario(scenario_id: str, manual: bool = False) -> dict:
@@ -3631,10 +3801,50 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             raise _fail("archived", 409, f"劇本已在垃圾桶，不再刷新：{scenario_id}")
         if manual:
             _touch_activity(identity_resolver())
-        return _refresh_and_save(sc, ny_today(), snap=None)
+        # V3.1-T5（#422）：每次手動單筆刷新留一列執行紀錄（只記錄；預算守門的接線
+        # 由 #430 完成）。
+        run = _job_gate.start("scenario_refresh", "manual_single", scope="scenario",
+                              enforce=False)
+        run.attempted = 1
+        try:
+            with job_runs.activate(run):
+                row = _refresh_and_save(sc, ny_today(), snap=None)
+        except HTTPException as e:
+            run.failed = 1
+            run.stopped_reason = (e.detail.get("stage") if isinstance(e.detail, dict)
+                                  else None) or "error"
+            run.finish(outcome="failed")
+            raise
+        except BaseException:
+            run.failed, run.stopped_reason = 1, "error"
+            run.finish(outcome="failed")
+            raise
+        run.succeeded = 1
+        run.finish()
+        return row
 
     @app.post("/api/scenarios/refresh-run")
     def refresh_run(body: RefreshRunRequest) -> dict:
+        """一輪刷新；每一輪（含續跑的每一批）留一列執行紀錄（V3.1-T5／#422）。
+        實際邏輯在 `_refresh_run_core()`。"""
+        trigger = "manual_all" if body.scenario_ids is None else "manual_single"
+        run = _job_gate.start("scenario_refresh", trigger, scope="scenario",
+                              enforce=False)
+        try:
+            with job_runs.activate(run):
+                out = _refresh_run_core(body, run)
+        except BaseException:
+            run.stopped_reason = run.stopped_reason or "error"
+            run.finish(outcome="failed")
+            raise
+        run.attempted = len(out["results"])
+        run.succeeded = sum(1 for r in out["results"] if r.get("ok"))
+        run.failed = run.attempted - run.succeeded
+        run.remaining = len(out["remaining"])
+        run.finish()
+        return out
+
+    def _refresh_run_core(body: RefreshRunRequest, run) -> dict:
         """一輪刷新（E1／#190，T06；Continuation／T07／#193）：批次版的
         `refresh_scenario`。
 
@@ -3717,6 +3927,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         groups: dict[str, list[Scenario]] = {}
         for sc in targets:
             groups.setdefault(sc.symbol, []).append(sc)
+        enabled_now = _enabled_families()
 
         results: list[dict] = []
         remaining: list[str] = []
@@ -3734,6 +3945,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             needs_chain = any(
                 sc.archived_at is None
                 and not month_is_over(TargetMonth.from_key(sc.target_month), today)
+                # V3.1-T1（#421）：策略全被停用的劇本不需要鏈（也不會被分析）。
+                and strategy_policy.split_families(sc.strategies, enabled_now)[0]
                 for sc in scenarios)
             snap: ChainSnapshot | None = None
             fetch_error: FetchError | None = None
@@ -3771,6 +3984,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 if time.monotonic() >= deadline:
                     budget_exhausted = True
             groups_completed += 1
+        if remaining:
+            # 續跑的原因：時間預算用完，或逐組漸進回應（每組完成就先送出）。
+            run.stopped_reason = "time_budget" if budget_exhausted else "group_limit"
         return {"results": results, "remaining": remaining}
 
     @app.get("/api/scenarios/{scenario_id}/results")
@@ -4208,9 +4424,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 usages[providers.HISTORICAL_IV], creds),
             # OS-02（#391）：沒存過就是預設；選項清單與預設值也由後端給，
             # 前端不自己寫一份母體文案或家族清單。
-            "opportunity_search": opportunity_settings.effective(
+            "opportunity_search": _opp_effective(
                 stored.opportunity_search if stored else None),
-            "opportunity_search_options": opportunity_settings.options(),
+            "opportunity_search_options": opportunity_settings.options(_enabled_families()),
             "updated_at": stored.updated_at if stored else None,
         }
 
@@ -4228,7 +4444,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         兩道門檻（`opportunity_search` 設定），改門檻立即生效。"""
         _require_opportunity_role()
         stored = _db().get_settings(owner=identity_resolver())
-        opportunity = opportunity_settings.effective(
+        opportunity = _opp_effective(
             stored.opportunity_search if stored else None)
         return consensus_cache.consensus_view(
             _db(), analyst_source, opportunity, ny_today(),
@@ -4246,7 +4462,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         stored = _db().get_settings(owner=owner)
         entries = list((stored.opportunity_watch if stored else None) or ())
         symbols = watchlist.symbols(entries)
-        opportunity = opportunity_settings.effective(
+        opportunity = _opp_effective(
             stored.opportunity_search if stored else None)
         consensus = ({i["symbol"]: i for i in consensus_cache.watch_items(
             _db(), analyst_source, symbols, opportunity, ny_today(),
@@ -4360,14 +4576,16 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 "is_fixture": bool(analyst_source.is_fixture)}
 
     def _parse_families(raw: str | None, default: Sequence[str]) -> list[str]:
+        enabled = _enabled_families()
         if raw is None or not raw.strip():
-            return [f for f in FAMILIES if f in default] or list(FAMILIES)
+            return [f for f in enabled if f in default] or list(enabled)
         picked = list(dict.fromkeys(p.strip() for p in raw.split(",") if p.strip()))
         unknown = [p for p in picked if p not in FAMILIES]
         if unknown or not picked:
             raise HTTPException(status_code=400,
                                 detail=f"不認得的策略類型：{'、'.join(unknown) or '（空白）'}")
-        return [f for f in FAMILIES if f in picked]
+        _policy_refuse(picked, enabled)        # V3.1-T1：停用的策略類型回 422
+        return [f for f in enabled if f in picked]
 
     @app.get("/api/opportunity/leaderboard")
     def opportunity_leaderboard(families: str | None = None, sort: str | None = None,
@@ -4380,7 +4598,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         owner = identity_resolver()
         db = _db()
         stored = db.get_settings(owner=owner)
-        opportunity = opportunity_settings.effective(
+        opportunity = _opp_effective(
             stored.opportunity_search if stored else None)
         picked = _parse_families(families, opportunity["strategies"])
         sort_key = sort or opportunity["sort"]
@@ -4435,11 +4653,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         _require_opportunity_role()
         if family not in FAMILIES:
             raise HTTPException(status_code=400, detail=f"不認得的策略類型：{family}")
+        _policy_refuse([family], _enabled_families())
         canonical = canonical_symbol(symbol)
         if analyst_source is None:
             raise HTTPException(status_code=409, detail=consensus_cache.NOT_CONFIGURED_MESSAGE)
         stored = _db().get_settings(owner=identity_resolver())
-        opportunity = opportunity_settings.effective(
+        opportunity = _opp_effective(
             stored.opportunity_search if stored else None)
         today = ny_today()
         db = _db()
@@ -4486,9 +4705,26 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 raise HTTPException(
                     status_code=400,
                     detail=f"這些代號不在分析師資料的更新範圍：{'、'.join(outside)}")
-        result = _refresh_consensus(
-            symbols, batch_limit=_effective_consensus_refresh_policy.batch_size,
-            budget=refresh_run_budget)
+        run = _job_gate.start("consensus_refresh",
+                              "manual_single" if body.symbols is not None else "manual_all",
+                              scope="analyst_data", enforce=False)
+        try:
+            with job_runs.activate(run):
+                result = _refresh_consensus(
+                    symbols, batch_limit=_effective_consensus_refresh_policy.batch_size,
+                    budget=refresh_run_budget)
+        except BaseException:
+            run.stopped_reason = "error"
+            run.finish(outcome="failed")
+            raise
+        run.attempted = len(result.get("processed_symbols") or [])
+        run.succeeded = int(result.get("succeeded") or 0)
+        run.failed = int(result.get("failed") or 0)
+        run.skipped = len(result.get("skipped") or [])
+        rem = result.get("remaining")
+        run.remaining = len(rem) if isinstance(rem, (list, tuple)) else int(rem or 0)
+        run.stopped_reason = result.get("stopped_reason")
+        run.finish()
         if body.symbols is not None and not result["processed_symbols"]:
             if result["stopped_reason"] == "another_run_active":
                 raise HTTPException(status_code=409, detail={
@@ -4527,7 +4763,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if analyst_source is None:
             return _consensus_status([])
         stored = _db().get_settings(owner=identity_resolver())
-        opportunity = opportunity_settings.effective(
+        opportunity = _opp_effective(
             stored.opportunity_search if stored else None)
         return _consensus_status(
             _consensus_update_universe(),
@@ -4551,7 +4787,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if not search_universe.is_valid_ticker(ticker):
             raise HTTPException(status_code=400, detail="股票代號格式不正確")
         stored = _db().get_settings(owner=identity_resolver())
-        opportunity = opportunity_settings.effective(
+        opportunity = _opp_effective(
             stored.opportunity_search if stored else None)
         return consensus_cache.detail_view(
             _db(), analyst_source, ticker, opportunity, ny_today(),
@@ -4591,9 +4827,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         db = _db()
         today = ny_today()
         stored = db.get_settings(owner=identity_resolver())
-        settings = opportunity_settings.effective(
+        settings = _opp_effective(
             stored.opportunity_search if stored else None)
-        families = [f for f in FAMILIES
+        enabled = _enabled_families()
+        if body.strategies:
+            _policy_refuse(body.strategies, enabled)
+        families = [f for f in enabled
                     if f in (body.strategies or settings["strategies"])]
         sort = body.sort or settings["sort"]
         selected = {i["symbol"]: i for i in consensus_cache.selected_items(
@@ -4738,8 +4977,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             opportunity = previous
             if req.opportunity_search is not None:
                 try:
-                    opportunity = opportunity_settings.merge(previous,
-                                                             req.opportunity_search)
+                    opportunity = opportunity_settings.merge(
+                        previous, req.opportunity_search, _enabled_families())
                 except opportunity_settings.OpportunitySearchInvalid as e:
                     # 跨欄位規則合併後才看得出來；組成與欄位驗證相同形狀的
                     # 422，前端只需要認一種錯誤格式。

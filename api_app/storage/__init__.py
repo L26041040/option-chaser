@@ -332,6 +332,41 @@ class ConsensusRefreshState:
 
 
 @dataclass(frozen=True)
+class JobRun:
+    """一次動作的執行紀錄（V3.1-T5／#422）：每次手動單筆、手動全部（含掃描的
+    每個批次）、缺失補齊各一列。沒有人操作時沒有任何一列——這就是「系統沒有
+    自動抓市場資料」的證據。全站共用、不含 owner 或任何使用者資料。
+
+    `cpu_seconds` 是程式自己量的 `time.process_time()`，**不是** Vercel 計費的
+    Active CPU（兩者的換算要靠 Owner 讀後台對帳，見 docs/job-runs.md）。
+    `reserved_cpu`：動作還在跑的時候先預留的預估成本——並行請求靠它在預算
+    只剩一個單位時只放行一個。`cpu_over_budget`：放行後實際超出預算的部分
+    （單檔成本容忍），必須記錄。"""
+    run_id: str
+    job: str                       # consensus_refresh | option_analysis | scenario_refresh
+    trigger: str                   # auto_fill | manual_single | manual_all
+    budget_day: str                # 每日預算的日界線（同每日上游上限）
+    started_at: str                # ISO 8601 UTC
+    scan_run_id: str | None = None
+    scope: str | None = None
+    finished_at: str | None = None
+    attempted: int = 0
+    succeeded: int = 0
+    failed: int = 0
+    skipped: int = 0
+    remaining: int = 0
+    outcome: str | None = None     # complete | partial | failed；None＝還在跑／被平台中止
+    stopped_reason: str | None = None
+    upstream_requests: int = 0
+    upstream_detail: dict | None = None
+    elapsed_seconds: float | None = None
+    cpu_seconds: float | None = None
+    reserved_cpu: float = 0.0
+    cpu_over_budget: float = 0.0
+    detail: dict | None = None
+
+
+@dataclass(frozen=True)
 class OpportunityAnalysisRecord:
     """一檔股票的選擇權背景分析（V3-03／#412），全站共用、每檔一筆。
 
@@ -1546,6 +1581,34 @@ class Storage(Protocol):
         """compare-and-set：目前的對應等於 `expected`（`None`＝還沒有）時才
         改成 `owner_id`。回傳寫入後**實際**的主帳號——並發下兩台裝置同時
         建立時只會有一個贏，輸的那邊拿到贏家，自己再併進去。"""
+
+    def get_system_setting(self, key: str) -> dict | None:
+        """全站層級設定（`system_settings`，V3.1-T1／#421）：不屬於任何 owner。
+        存在時回 `{"value": <JSON>, "updated_at": ISO}`，沒存過回 `None`。"""
+
+    def set_system_setting(self, key: str, value: object, *, now: str) -> None:
+        """覆寫一筆全站設定（單鍵單值，JSON 可序列化）。"""
+
+    def try_start_job_run(self, run: "JobRun", *, budget: float | None,
+                          stale_before: str) -> tuple[bool, dict]:
+        """原子地「檢查每日 CPU 預算＋插入一列」（V3.1-T5／#422）。`budget` 為
+        `None` 時只記錄、不擋；否則今日已用（含預留）≥ `budget` 就拒絕並**不**
+        插入。`stale_before`（ISO）之前開始卻沒結束的列視為已結束、以預留成本入帳
+        （函式被平台中止的動作不會永遠占著預算）。回傳 (是否放行, 帳)。"""
+
+    def finish_job_run(self, run_id: str, fields: dict) -> bool:
+        """更新一列的結果欄位並寫入 `finished_at`（`fields` 內給）。列不存在回 False。"""
+
+    def list_job_runs(self, *, limit: int = 20, job: str | None = None,
+                      trigger: str | None = None) -> list["JobRun"]:
+        """最近的執行紀錄，新到舊。"""
+
+    def job_runs_ledger(self, budget_day: str, *, stale_before: str) -> dict:
+        """某個 budget_day 的 CPU 帳：`cpu_finished`、`cpu_reserved`、
+        `cpu_over_budget`、`runs`。已用＝`cpu_finished + cpu_reserved`。"""
+
+    def purge_job_runs(self, before: str) -> int:
+        """刪掉 `started_at < before` 的列，回傳刪掉幾列（保留 180 天）。"""
 
     def owners_with_id_prefix(self, prefix: str) -> list[Owner]:
         """owner_id 以 `prefix` 開頭的 owner（字面比對，`_`／`%` 不是萬用

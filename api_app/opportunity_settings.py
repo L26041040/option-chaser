@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from option_chaser.models import FAMILIES
 from option_chaser.symbols import canonical_symbol
 
-from . import search_universe
+from . import search_universe, strategy_policy
 from .search_universe import (CUSTOM, CUSTOM_SYMBOLS_MAX, LEGACY_SAMPLE_LARGE_CAP,
                               UNIVERSE_IDS)
 
@@ -45,29 +45,36 @@ _THRESHOLD_LABELS = {"percentile_max": "分歧度歷史排序門檻",
                      "dispersion_max": "分析師分歧率上限"}
 
 
-def defaults() -> dict:
-    """未設定時的完整值（每次回新的 dict，呼叫端改了也不污染下一次）。"""
+def defaults(enabled=None) -> dict:
+    """未設定時的完整值（每次回新的 dict，呼叫端改了也不污染下一次）。
+    `enabled`（V3.1-T1／#421）：全域策略政策目前允許的 family；沒給就是預設值
+    （永遠不含被鎖定的 Butterfly）。"""
+    enabled = tuple(enabled) if enabled is not None else strategy_policy.DEFAULT_ENABLED
     return {
         "universe_id": search_universe.DEFAULT_UNIVERSE_ID,
         "custom_symbols": [],
         "percentile_max": DEFAULT_PERCENTILE_MAX,
         "dispersion_max": DEFAULT_DISPERSION_MAX,
-        "strategies": list(FAMILIES),
+        "strategies": list(enabled),
         "sort": DEFAULT_SORT,
     }
 
 
-def effective(stored: Mapping | None) -> dict:
+def effective(stored: Mapping | None, enabled=None) -> dict:
     """已存的值疊在預設上——讀取端（GET、後續的共識清單／搜尋）一律用
     這個，不各自處理「沒存過」的情況。不認得的鍵直接丟掉。
 
     遷移（V2-01／#404）：已退役的 `sample-large-cap` 讀成 `sp500`；舊的自訂
     清單裡的 `BRK-B` 讀成 canonical `BRK.B`。只在讀取時換、不回寫——下一次
     PUT 自然存成新值。"""
-    out = defaults()
+    enabled = tuple(enabled) if enabled is not None else strategy_policy.DEFAULT_ENABLED
+    out = defaults(enabled)
     for key, value in (stored or {}).items():
         if key in out:
             out[key] = value
+    # V3.1-T1（#421）：個人選擇永遠是全域允許集合的子集合。已存的停用值不刪
+    # （`merge()` 寫回時保留），只是不參與有效值；交集為空就用全部啟用的。
+    out["strategies"] = list(strategy_policy.personal_selection(out["strategies"], enabled))
     out["universe_id"] = search_universe.normalize_universe_id(out["universe_id"])
     out["custom_symbols"] = list(search_universe.canonical_symbols(out["custom_symbols"]))
     return out
@@ -77,14 +84,16 @@ def sort_options() -> list[dict]:
     return [{"id": key, "label": label} for key, label in _SORT_LABELS.items()]
 
 
-def options() -> dict:
-    """設定頁需要的選項清單與預設值——前端不自己寫一份。"""
+def options(enabled=None) -> dict:
+    """設定頁需要的選項清單與預設值——前端不自己寫一份。策略選項只列全域政策
+    目前啟用的 family（停用的不出現在可選清單）。"""
+    enabled = tuple(enabled) if enabled is not None else strategy_policy.DEFAULT_ENABLED
     return {
         "universes": search_universe.universe_options(),
-        "strategies": list(FAMILIES),
+        "strategies": list(enabled),
         "sorts": sort_options(),
         "custom_symbols_max": CUSTOM_SYMBOLS_MAX,
-        "defaults": defaults(),
+        "defaults": defaults(enabled),
     }
 
 
@@ -169,13 +178,24 @@ class OpportunitySearchInvalid(ValueError):
         self.field = field
 
 
-def merge(stored: Mapping | None, req: OpportunitySearchRequest) -> dict:
+def merge(stored: Mapping | None, req: OpportunitySearchRequest, enabled=None) -> dict:
     """把這次送的欄位疊到已存的值上，回傳要存的完整 dict。
 
     跨欄位規則在合併**之後**檢查——欄位是分開存的，「選 custom」與
     「清單有東西」可能來自不同次請求。"""
-    out = effective(stored)
-    out.update(req.model_dump(exclude_unset=True))
+    enabled = tuple(enabled) if enabled is not None else strategy_policy.DEFAULT_ENABLED
+    out = effective(stored, enabled)
+    sent = req.model_dump(exclude_unset=True)
+    if "strategies" in sent:
+        refused = [f for f in sent["strategies"] if f not in enabled]
+        if refused:
+            raise OpportunitySearchInvalid(
+                "strategies", f"這些策略類型目前未啟用：{'、'.join(refused)}")
+    out.update(sent)
     if out["universe_id"] == CUSTOM and not out["custom_symbols"]:
         raise OpportunitySearchInvalid("custom_symbols", "自訂清單至少要有一檔")
+    # 已存、現在被停用的策略值保留（不因為這次 PUT 沒看見它就被刪掉）。
+    kept = [f for f in ((stored or {}).get("strategies") or [])
+            if f in FAMILIES and f not in enabled]
+    out["strategies"] = [f for f in FAMILIES if f in {*out["strategies"], *kept}]
     return out

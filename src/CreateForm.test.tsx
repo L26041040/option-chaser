@@ -1,9 +1,12 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BANNED_JARGON } from "./bannedCopy";
+import { resetStrategyPolicyForTest, setStrategyPolicy } from "./strategyPolicy";
 import CreateForm, { validateDraft } from "./CreateForm";
+
+beforeEach(() => resetStrategyPolicyForTest());
 
 /** 走完整個選擇器互動：展開 → 直接輸入四碼年份 → 點月份鈕（收合）。 */
 async function pickMonth(year: number, month: number) {
@@ -215,13 +218,22 @@ describe("劇本區間兩端（V7／#55）", () => {
 });
 
 describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
-  it("三個 family 都看得到，沒有預設勾選", () => {
+  it("只列全域政策啟用的兩個 family（沒有 Butterfly），沒有預設勾選", () => {
     render(<CreateForm onCreate={vi.fn()} />);
-    for (const label of ["Call / Put", "Vertical Spread", "Butterfly"]) {
+    for (const label of ["Call / Put", "Vertical Spread"]) {
       const box = screen.getByRole("checkbox", { name: label });
       expect(box).toBeInTheDocument();
       expect(box).not.toBeChecked();
     }
+    // V3.1-T1（#421）：Butterfly 全站停用，不在可選清單。
+    expect(screen.queryByRole("checkbox", { name: /Butterfly/ })).not.toBeInTheDocument();
+  });
+
+  it("可選清單跟著全域政策走——Super Admin 只開單腿時，價差也從清單消失", () => {
+    setStrategyPolicy({ catalog: [], enabled: ["single-leg"], default: [], updated_at: null });
+    render(<CreateForm onCreate={vi.fn()} />);
+    expect(screen.getByRole("checkbox", { name: "Call / Put" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Vertical Spread" })).not.toBeInTheDocument();
   });
 
   it("可以同時勾選多個 family", async () => {
@@ -257,11 +269,11 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
         .not.toBeInTheDocument();
     });
 
-    it("點「全選」一次勾起全部三個 family", async () => {
+    it("點「全選」一次勾起全部（啟用中的）family", async () => {
       render(<CreateForm onCreate={vi.fn()} />);
       await userEvent.click(screen.getByRole("button", { name: "全選" }));
 
-      for (const label of ["Call / Put", "Vertical Spread", "Butterfly"]) {
+      for (const label of ["Call / Put", "Vertical Spread"]) {
         expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
       }
     });
@@ -276,7 +288,7 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
 
       await userEvent.click(toggle);
 
-      for (const label of ["Call / Put", "Vertical Spread", "Butterfly"]) {
+      for (const label of ["Call / Put", "Vertical Spread"]) {
         expect(screen.getByRole("checkbox", { name: label })).not.toBeChecked();
       }
       expect(screen.getByRole("button", { name: "全選" })).toBeInTheDocument();
@@ -285,11 +297,13 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
     it("只手動勾選部分 family 時，按鈕仍顯示「全選」——只有真的全部" +
        "勾選才算「已全選」", async () => {
       render(<CreateForm onCreate={vi.fn()} />);
+      // V3.1：Butterfly 全站停用，啟用中只剩兩個 family；兩個都手動勾
+      // 起來就等於「已全選」，所以「只勾部分」要只勾其中一個。
       await userEvent.click(screen.getByRole("checkbox", { name: "Call / Put" }));
-      await userEvent.click(
-        screen.getByRole("checkbox", { name: "Vertical Spread" }));
 
       expect(screen.getByRole("button", { name: "全選" })).toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: "Vertical Spread" }))
+        .not.toBeChecked();
     });
 
     it("既有「至少選一個才能送出」的驗證不受全選操作本身影響——全選後" +
@@ -307,7 +321,7 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("請至少勾選一個策略類型");
     });
 
-    it("全選後可以正常送出，onCreate 收到全部三個 family 代碼", async () => {
+    it("全選後可以正常送出，onCreate 收到全部（啟用中的）family 代碼", async () => {
       const onCreate = vi.fn().mockResolvedValue(undefined);
       render(<CreateForm onCreate={onCreate} />);
       await userEvent.type(screen.getByLabelText("標的代號"), "TLT");
@@ -317,7 +331,7 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
       await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
       expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
-        strategies: ["single-leg", "vertical-spread", "butterfly"],
+        strategies: ["single-leg", "vertical-spread"],
       }));
     });
 
@@ -339,12 +353,12 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
       await userEvent.click(screen.getByRole("button", { name: "儲存變更" }));
 
       expect(onSaveEdit).toHaveBeenCalledWith("s1", expect.objectContaining({
-        strategies: ["single-leg", "vertical-spread", "butterfly"],
+        strategies: ["single-leg", "vertical-spread"],
       }));
     });
 
-    it("編輯表單一開始就是全選（舊劇本三個都勾）時，按鈕顯示「取消" +
-       "全選」——不是恆講「全選」", () => {
+    it("編輯表單一開始就是全選（啟用中的都勾）時，按鈕顯示「取消" +
+       "全選」——不是恆講「全選」；劇本存著的 Butterfly 不在表單裡", () => {
       render(<CreateForm onCreate={vi.fn()} onSaveEdit={vi.fn()}
                          editing={{
                            id: "s1", symbol: "TLT", target_price: 120,
@@ -396,19 +410,17 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
                          worst_price: null,
                          strategies: ["vertical-spread"],
                          family_eligibility: {
-                           "single-leg": { family: "single-leg", eligible: true,
-                                          reason: null },
+                           "single-leg": { family: "single-leg", eligible: false,
+                                          reason: "這個策略家族目前沒有適用的具體結構。" },
                            "vertical-spread": { family: "vertical-spread",
                                                eligible: true, reason: null },
-                           "butterfly": { family: "butterfly", eligible: false,
-                                         reason: "這個策略家族目前還沒有任何已啟用的具體結構。" },
                          },
                        }} />);
     expect(screen.getByText(
-      "這個策略家族目前還沒有任何已啟用的具體結構。")).toBeInTheDocument();
-    const butterflyBox = screen.getByRole("checkbox", { name: /Butterfly/ });
-    expect(butterflyBox).toBeEnabled();
-    expect(butterflyBox).not.toBeChecked();
+      "這個策略家族目前沒有適用的具體結構。")).toBeInTheDocument();
+    const box = screen.getByRole("checkbox", { name: /Call \/ Put/ });
+    expect(box).toBeEnabled();
+    expect(box).not.toBeChecked();
   });
 
   it("編輯模式下可選的 family 不顯示任何原因文字", () => {

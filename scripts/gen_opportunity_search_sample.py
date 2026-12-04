@@ -4,7 +4,7 @@
 比照 `gen_opportunity_consensus_sample.py`：樣本是一次真實
 `POST /api/opportunity/search` 的完整回應——記憶體 storage、注入**測試資料
 來源**（`FixtureAnalystSource`，ticker AAA…GGG）、母體設成自訂清單、跑一次
-共識更新；選擇權鏈用固定 fixture（`xyz_v7_butterfly_moderate.json`，三個
+共識更新；選擇權鏈用固定 fixture（`xyz_v7_butterfly_moderate.json`，兩個啟用
 家族都有候選），利率／配息用 `gen_contract_sample.py` 的固定假資料。
 入選的兩檔裡 AAA 成功、EEE 模擬抓鏈失敗，樣本因此同時有 `rows` 與
 `failures`；一次呼叫處理完（`refresh_run_group_limit=10`）。

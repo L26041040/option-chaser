@@ -37,7 +37,7 @@ from tests.test_yahoo_analyst_source import ReplayTransport
 
 DAY = date(2026, 11, 22)   # 樣本錄製日（美東）＝ chain 的 fetched_at 當天
 REAL_CHAIN = "tests/fixtures/real_chain_JPM_2026-11-22.json"
-ALL_FAMILIES = ["single-leg", "vertical-spread", "butterfly"]
+ALL_FAMILIES = ["single-leg", "vertical-spread"]   # V3.1（#421）：Butterfly 全站停用
 _DEFAULT = {"mode": "default", "provider": None}
 
 

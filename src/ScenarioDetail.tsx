@@ -639,6 +639,15 @@ export default function ScenarioDetail({
         </header>
       )}
 
+      {/* V3.1-T1（#421）：這個劇本存著、但目前被全域策略政策停用的類型——
+          結果仍在（只讀），不再重新計算。 */}
+      {detail?.strategy_policy && detail.strategy_policy.disabled.length > 0 && (
+        <p className="caption strategy-disabled-note" role="note">
+          已停用：{detail.strategy_policy.disabled.map((f) => FAMILY_LABELS[f] ?? f).join("、")}
+          （僅保留歷史結果，不再重新計算）
+        </p>
+      )}
+
       {/* T08／#196 P1：正在被刷新（Refresh Run 或單一劇本刷新）——桌面
           右側常駐面板最容易讓使用者誤以為畫面已經更新完，所以放在最
           上面、搶在其他任何內容之前。純資訊性提示，不影響下面內容是否

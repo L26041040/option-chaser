@@ -1,14 +1,210 @@
 {
   "symbol": "AAA",
   "name": null,
-  "family": "butterfly",
+  "family": "vertical-spread",
   "status": "done",
   "rows": [
     {
       "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|103|112|115|2026-12-18",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|112|115|2026-12-18",
+      "legs": [
+        {
+          "strike": 112.0,
+          "option_type": "call",
+          "side": "buy",
+          "quantity": 1
+        },
+        {
+          "strike": 115.0,
+          "option_type": "call",
+          "side": "sell",
+          "quantity": 1
+        }
+      ],
+      "expiry": "2026-12-18",
+      "target_month": "2027-09",
+      "buffer_days": -273,
+      "entry_cost": 0.81,
+      "max_loss_per_contract": 81.0,
+      "target_return": 2.7037037037037033,
+      "breakeven": 112.81,
+      "consensus": {
+        "mean": 120.0,
+        "n_analysts": 7,
+        "dispersion": 0.09001028747788695,
+        "percentile": 0.13636363636363635,
+        "as_of": "2026-09-28",
+        "coverage": "partial",
+        "price": 100.0,
+        "price_date": "2026-09-25",
+        "price_at": "2026-09-25T20:00:01+00:00",
+        "price_kind": "close",
+        "target_upside_pct": 20.0,
+        "target_upside_reason": null
+      },
+      "scenario": {
+        "symbol": "AAA",
+        "target_price": 120.0,
+        "target_month": "2027-09",
+        "strategies": [
+          "vertical-spread"
+        ]
+      }
+    },
+    {
+      "symbol": "AAA",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|109|115|2026-12-18",
+      "legs": [
+        {
+          "strike": 109.0,
+          "option_type": "call",
+          "side": "buy",
+          "quantity": 1
+        },
+        {
+          "strike": 115.0,
+          "option_type": "call",
+          "side": "sell",
+          "quantity": 1
+        }
+      ],
+      "expiry": "2026-12-18",
+      "target_month": "2027-09",
+      "buffer_days": -273,
+      "entry_cost": 1.6900000000000004,
+      "max_loss_per_contract": 169.00000000000003,
+      "target_return": 2.5502958579881647,
+      "breakeven": 110.69,
+      "consensus": {
+        "mean": 120.0,
+        "n_analysts": 7,
+        "dispersion": 0.09001028747788695,
+        "percentile": 0.13636363636363635,
+        "as_of": "2026-09-28",
+        "coverage": "partial",
+        "price": 100.0,
+        "price_date": "2026-09-25",
+        "price_at": "2026-09-25T20:00:01+00:00",
+        "price_kind": "close",
+        "target_upside_pct": 20.0,
+        "target_upside_reason": null
+      },
+      "scenario": {
+        "symbol": "AAA",
+        "target_price": 120.0,
+        "target_month": "2027-09",
+        "strategies": [
+          "vertical-spread"
+        ]
+      }
+    },
+    {
+      "symbol": "AAA",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|106|115|2026-12-18",
+      "legs": [
+        {
+          "strike": 106.0,
+          "option_type": "call",
+          "side": "buy",
+          "quantity": 1
+        },
+        {
+          "strike": 115.0,
+          "option_type": "call",
+          "side": "sell",
+          "quantity": 1
+        }
+      ],
+      "expiry": "2026-12-18",
+      "target_month": "2027-09",
+      "buffer_days": -273,
+      "entry_cost": 2.7199999999999998,
+      "max_loss_per_contract": 272.0,
+      "target_return": 2.308823529411765,
+      "breakeven": 108.72,
+      "consensus": {
+        "mean": 120.0,
+        "n_analysts": 7,
+        "dispersion": 0.09001028747788695,
+        "percentile": 0.13636363636363635,
+        "as_of": "2026-09-28",
+        "coverage": "partial",
+        "price": 100.0,
+        "price_date": "2026-09-25",
+        "price_at": "2026-09-25T20:00:01+00:00",
+        "price_kind": "close",
+        "target_upside_pct": 20.0,
+        "target_upside_reason": null
+      },
+      "scenario": {
+        "symbol": "AAA",
+        "target_price": 120.0,
+        "target_month": "2027-09",
+        "strategies": [
+          "vertical-spread"
+        ]
+      }
+    },
+    {
+      "symbol": "AAA",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|109|112|2026-12-18",
+      "legs": [
+        {
+          "strike": 109.0,
+          "option_type": "call",
+          "side": "buy",
+          "quantity": 1
+        },
+        {
+          "strike": 112.0,
+          "option_type": "call",
+          "side": "sell",
+          "quantity": 1
+        }
+      ],
+      "expiry": "2026-12-18",
+      "target_month": "2027-09",
+      "buffer_days": -273,
+      "entry_cost": 0.9800000000000004,
+      "max_loss_per_contract": 98.00000000000004,
+      "target_return": 2.061224489795917,
+      "breakeven": 109.98,
+      "consensus": {
+        "mean": 120.0,
+        "n_analysts": 7,
+        "dispersion": 0.09001028747788695,
+        "percentile": 0.13636363636363635,
+        "as_of": "2026-09-28",
+        "coverage": "partial",
+        "price": 100.0,
+        "price_date": "2026-09-25",
+        "price_at": "2026-09-25T20:00:01+00:00",
+        "price_kind": "close",
+        "target_upside_pct": 20.0,
+        "target_upside_reason": null
+      },
+      "scenario": {
+        "symbol": "AAA",
+        "target_price": 120.0,
+        "target_month": "2027-09",
+        "strategies": [
+          "vertical-spread"
+        ]
+      }
+    },
+    {
+      "symbol": "AAA",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|103|115|2026-12-18",
       "legs": [
         {
           "strike": 103.0,
@@ -17,25 +213,19 @@
           "quantity": 1
         },
         {
-          "strike": 112.0,
-          "option_type": "call",
-          "side": "sell",
-          "quantity": 2
-        },
-        {
           "strike": 115.0,
           "option_type": "call",
-          "side": "buy",
+          "side": "sell",
           "quantity": 1
         }
       ],
       "expiry": "2026-12-18",
       "target_month": "2027-09",
       "buffer_days": -273,
-      "entry_cost": 2.59,
-      "max_loss_per_contract": 259.0,
-      "target_return": 1.3166023166023166,
-      "breakeven": 105.59,
+      "entry_cost": 3.9299999999999997,
+      "max_loss_per_contract": 393.0,
+      "target_return": 2.053435114503817,
+      "breakeven": 106.93,
       "consensus": {
         "mean": 120.0,
         "n_analysts": 7,
@@ -55,70 +245,15 @@
         "target_price": 120.0,
         "target_month": "2027-09",
         "strategies": [
-          "butterfly"
+          "vertical-spread"
         ]
       }
     },
     {
       "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|100|112|115|2026-12-18",
-      "legs": [
-        {
-          "strike": 100.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        },
-        {
-          "strike": 112.0,
-          "option_type": "call",
-          "side": "sell",
-          "quantity": 2
-        },
-        {
-          "strike": 115.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        }
-      ],
-      "expiry": "2026-12-18",
-      "target_month": "2027-09",
-      "buffer_days": -273,
-      "entry_cost": 3.990000000000001,
-      "max_loss_per_contract": 399.0000000000001,
-      "target_return": 1.2556390977443603,
-      "breakeven": 103.99,
-      "consensus": {
-        "mean": 120.0,
-        "n_analysts": 7,
-        "dispersion": 0.09001028747788695,
-        "percentile": 0.13636363636363635,
-        "as_of": "2026-09-28",
-        "coverage": "partial",
-        "price": 100.0,
-        "price_date": "2026-09-25",
-        "price_at": "2026-09-25T20:00:01+00:00",
-        "price_kind": "close",
-        "target_upside_pct": 20.0,
-        "target_upside_reason": null
-      },
-      "scenario": {
-        "symbol": "AAA",
-        "target_price": 120.0,
-        "target_month": "2027-09",
-        "strategies": [
-          "butterfly"
-        ]
-      }
-    },
-    {
-      "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|106|112|115|2026-12-18",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|106|112|2026-12-18",
       "legs": [
         {
           "strike": 106.0,
@@ -130,22 +265,16 @@
           "strike": 112.0,
           "option_type": "call",
           "side": "sell",
-          "quantity": 2
-        },
-        {
-          "strike": 115.0,
-          "option_type": "call",
-          "side": "buy",
           "quantity": 1
         }
       ],
       "expiry": "2026-12-18",
       "target_month": "2027-09",
       "buffer_days": -273,
-      "entry_cost": 1.38,
-      "max_loss_per_contract": 138.0,
-      "target_return": 1.173913043478261,
-      "breakeven": 107.38,
+      "entry_cost": 2.01,
+      "max_loss_per_contract": 200.99999999999997,
+      "target_return": 1.985074626865672,
+      "breakeven": 108.01,
       "consensus": {
         "mean": 120.0,
         "n_analysts": 7,
@@ -165,125 +294,15 @@
         "target_price": 120.0,
         "target_month": "2027-09",
         "strategies": [
-          "butterfly"
+          "vertical-spread"
         ]
       }
     },
     {
       "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|97|112|115|2026-12-18",
-      "legs": [
-        {
-          "strike": 97.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        },
-        {
-          "strike": 112.0,
-          "option_type": "call",
-          "side": "sell",
-          "quantity": 2
-        },
-        {
-          "strike": 115.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        }
-      ],
-      "expiry": "2026-12-18",
-      "target_month": "2027-09",
-      "buffer_days": -273,
-      "entry_cost": 5.590000000000001,
-      "max_loss_per_contract": 559.0000000000001,
-      "target_return": 1.1466905187835417,
-      "breakeven": 102.59,
-      "consensus": {
-        "mean": 120.0,
-        "n_analysts": 7,
-        "dispersion": 0.09001028747788695,
-        "percentile": 0.13636363636363635,
-        "as_of": "2026-09-28",
-        "coverage": "partial",
-        "price": 100.0,
-        "price_date": "2026-09-25",
-        "price_at": "2026-09-25T20:00:01+00:00",
-        "price_kind": "close",
-        "target_upside_pct": 20.0,
-        "target_upside_reason": null
-      },
-      "scenario": {
-        "symbol": "AAA",
-        "target_price": 120.0,
-        "target_month": "2027-09",
-        "strategies": [
-          "butterfly"
-        ]
-      }
-    },
-    {
-      "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|94|112|115|2026-12-18",
-      "legs": [
-        {
-          "strike": 94.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        },
-        {
-          "strike": 112.0,
-          "option_type": "call",
-          "side": "sell",
-          "quantity": 2
-        },
-        {
-          "strike": 115.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        }
-      ],
-      "expiry": "2026-12-18",
-      "target_month": "2027-09",
-      "buffer_days": -273,
-      "entry_cost": 7.38,
-      "max_loss_per_contract": 738.0,
-      "target_return": 1.032520325203252,
-      "breakeven": 101.38,
-      "consensus": {
-        "mean": 120.0,
-        "n_analysts": 7,
-        "dispersion": 0.09001028747788695,
-        "percentile": 0.13636363636363635,
-        "as_of": "2026-09-28",
-        "coverage": "partial",
-        "price": 100.0,
-        "price_date": "2026-09-25",
-        "price_at": "2026-09-25T20:00:01+00:00",
-        "price_kind": "close",
-        "target_upside_pct": 20.0,
-        "target_upside_reason": null
-      },
-      "scenario": {
-        "symbol": "AAA",
-        "target_price": 120.0,
-        "target_month": "2027-09",
-        "strategies": [
-          "butterfly"
-        ]
-      }
-    },
-    {
-      "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|100|109|112|2026-12-18",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|100|115|2026-12-18",
       "legs": [
         {
           "strike": 100.0,
@@ -292,190 +311,19 @@
           "quantity": 1
         },
         {
-          "strike": 109.0,
-          "option_type": "call",
-          "side": "sell",
-          "quantity": 2
-        },
-        {
-          "strike": 112.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        }
-      ],
-      "expiry": "2026-12-18",
-      "target_month": "2027-09",
-      "buffer_days": -273,
-      "entry_cost": 3.0000000000000004,
-      "max_loss_per_contract": 300.00000000000006,
-      "target_return": 0.9999999999999997,
-      "breakeven": 103.0,
-      "consensus": {
-        "mean": 120.0,
-        "n_analysts": 7,
-        "dispersion": 0.09001028747788695,
-        "percentile": 0.13636363636363635,
-        "as_of": "2026-09-28",
-        "coverage": "partial",
-        "price": 100.0,
-        "price_date": "2026-09-25",
-        "price_at": "2026-09-25T20:00:01+00:00",
-        "price_kind": "close",
-        "target_upside_pct": 20.0,
-        "target_upside_reason": null
-      },
-      "scenario": {
-        "symbol": "AAA",
-        "target_price": 120.0,
-        "target_month": "2027-09",
-        "strategies": [
-          "butterfly"
-        ]
-      }
-    },
-    {
-      "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|97|109|112|2026-12-18",
-      "legs": [
-        {
-          "strike": 97.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        },
-        {
-          "strike": 109.0,
-          "option_type": "call",
-          "side": "sell",
-          "quantity": 2
-        },
-        {
-          "strike": 112.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        }
-      ],
-      "expiry": "2026-12-18",
-      "target_month": "2027-09",
-      "buffer_days": -273,
-      "entry_cost": 4.6,
-      "max_loss_per_contract": 459.99999999999994,
-      "target_return": 0.9565217391304349,
-      "breakeven": 101.6,
-      "consensus": {
-        "mean": 120.0,
-        "n_analysts": 7,
-        "dispersion": 0.09001028747788695,
-        "percentile": 0.13636363636363635,
-        "as_of": "2026-09-28",
-        "coverage": "partial",
-        "price": 100.0,
-        "price_date": "2026-09-25",
-        "price_at": "2026-09-25T20:00:01+00:00",
-        "price_kind": "close",
-        "target_upside_pct": 20.0,
-        "target_upside_reason": null
-      },
-      "scenario": {
-        "symbol": "AAA",
-        "target_price": 120.0,
-        "target_month": "2027-09",
-        "strategies": [
-          "butterfly"
-        ]
-      }
-    },
-    {
-      "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|91|112|115|2026-12-18",
-      "legs": [
-        {
-          "strike": 91.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        },
-        {
-          "strike": 112.0,
-          "option_type": "call",
-          "side": "sell",
-          "quantity": 2
-        },
-        {
           "strike": 115.0,
           "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        }
-      ],
-      "expiry": "2026-12-18",
-      "target_month": "2027-09",
-      "buffer_days": -273,
-      "entry_cost": 9.379999999999999,
-      "max_loss_per_contract": 937.9999999999999,
-      "target_return": 0.9189765458422177,
-      "breakeven": 100.38,
-      "consensus": {
-        "mean": 120.0,
-        "n_analysts": 7,
-        "dispersion": 0.09001028747788695,
-        "percentile": 0.13636363636363635,
-        "as_of": "2026-09-28",
-        "coverage": "partial",
-        "price": 100.0,
-        "price_date": "2026-09-25",
-        "price_at": "2026-09-25T20:00:01+00:00",
-        "price_kind": "close",
-        "target_upside_pct": 20.0,
-        "target_upside_reason": null
-      },
-      "scenario": {
-        "symbol": "AAA",
-        "target_price": 120.0,
-        "target_month": "2027-09",
-        "strategies": [
-          "butterfly"
-        ]
-      }
-    },
-    {
-      "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|94|109|112|2026-12-18",
-      "legs": [
-        {
-          "strike": 94.0,
-          "option_type": "call",
-          "side": "buy",
-          "quantity": 1
-        },
-        {
-          "strike": 109.0,
-          "option_type": "call",
           "side": "sell",
-          "quantity": 2
-        },
-        {
-          "strike": 112.0,
-          "option_type": "call",
-          "side": "buy",
           "quantity": 1
         }
       ],
       "expiry": "2026-12-18",
       "target_month": "2027-09",
       "buffer_days": -273,
-      "entry_cost": 6.389999999999999,
-      "max_loss_per_contract": 638.9999999999999,
-      "target_return": 0.8779342723004698,
-      "breakeven": 100.39,
+      "entry_cost": 5.330000000000001,
+      "max_loss_per_contract": 533.0000000000001,
+      "target_return": 1.8142589118198869,
+      "breakeven": 105.33,
       "consensus": {
         "mean": 120.0,
         "n_analysts": 7,
@@ -495,15 +343,15 @@
         "target_price": 120.0,
         "target_month": "2027-09",
         "strategies": [
-          "butterfly"
+          "vertical-spread"
         ]
       }
     },
     {
       "symbol": "AAA",
-      "family": "butterfly",
-      "subtype": "call-fly",
-      "candidate_key": "call-fly|103|109|112|2026-12-18",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|103|112|2026-12-18",
       "legs": [
         {
           "strike": 103.0,
@@ -512,25 +360,19 @@
           "quantity": 1
         },
         {
-          "strike": 109.0,
-          "option_type": "call",
-          "side": "sell",
-          "quantity": 2
-        },
-        {
           "strike": 112.0,
           "option_type": "call",
-          "side": "buy",
+          "side": "sell",
           "quantity": 1
         }
       ],
       "expiry": "2026-12-18",
       "target_month": "2027-09",
       "buffer_days": -273,
-      "entry_cost": 1.5999999999999992,
-      "max_loss_per_contract": 159.99999999999991,
-      "target_return": 0.8750000000000009,
-      "breakeven": 104.6,
+      "entry_cost": 3.2199999999999998,
+      "max_loss_per_contract": 322.0,
+      "target_return": 1.7950310559006213,
+      "breakeven": 106.22,
       "consensus": {
         "mean": 120.0,
         "n_analysts": 7,
@@ -550,7 +392,105 @@
         "target_price": 120.0,
         "target_month": "2027-09",
         "strategies": [
-          "butterfly"
+          "vertical-spread"
+        ]
+      }
+    },
+    {
+      "symbol": "AAA",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|106|109|2026-12-18",
+      "legs": [
+        {
+          "strike": 106.0,
+          "option_type": "call",
+          "side": "buy",
+          "quantity": 1
+        },
+        {
+          "strike": 109.0,
+          "option_type": "call",
+          "side": "sell",
+          "quantity": 1
+        }
+      ],
+      "expiry": "2026-12-18",
+      "target_month": "2027-09",
+      "buffer_days": -273,
+      "entry_cost": 1.1499999999999995,
+      "max_loss_per_contract": 114.99999999999994,
+      "target_return": 1.6086956521739142,
+      "breakeven": 107.15,
+      "consensus": {
+        "mean": 120.0,
+        "n_analysts": 7,
+        "dispersion": 0.09001028747788695,
+        "percentile": 0.13636363636363635,
+        "as_of": "2026-09-28",
+        "coverage": "partial",
+        "price": 100.0,
+        "price_date": "2026-09-25",
+        "price_at": "2026-09-25T20:00:01+00:00",
+        "price_kind": "close",
+        "target_upside_pct": 20.0,
+        "target_upside_reason": null
+      },
+      "scenario": {
+        "symbol": "AAA",
+        "target_price": 120.0,
+        "target_month": "2027-09",
+        "strategies": [
+          "vertical-spread"
+        ]
+      }
+    },
+    {
+      "symbol": "AAA",
+      "family": "vertical-spread",
+      "subtype": "bull-call-spread",
+      "candidate_key": "bull-call-spread|97|115|2026-12-18",
+      "legs": [
+        {
+          "strike": 97.0,
+          "option_type": "call",
+          "side": "buy",
+          "quantity": 1
+        },
+        {
+          "strike": 115.0,
+          "option_type": "call",
+          "side": "sell",
+          "quantity": 1
+        }
+      ],
+      "expiry": "2026-12-18",
+      "target_month": "2027-09",
+      "buffer_days": -273,
+      "entry_cost": 6.930000000000001,
+      "max_loss_per_contract": 693.0000000000001,
+      "target_return": 1.5974025974025974,
+      "breakeven": 103.93,
+      "consensus": {
+        "mean": 120.0,
+        "n_analysts": 7,
+        "dispersion": 0.09001028747788695,
+        "percentile": 0.13636363636363635,
+        "as_of": "2026-09-28",
+        "coverage": "partial",
+        "price": 100.0,
+        "price_date": "2026-09-25",
+        "price_at": "2026-09-25T20:00:01+00:00",
+        "price_kind": "close",
+        "target_upside_pct": 20.0,
+        "target_upside_reason": null
+      },
+      "scenario": {
+        "symbol": "AAA",
+        "target_price": 120.0,
+        "target_month": "2027-09",
+        "strategies": [
+          "vertical-spread"
         ]
       }
     }

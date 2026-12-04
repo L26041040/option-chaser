@@ -260,7 +260,7 @@ def test_post_cutover_fact_row_never_carries_a_view_even_when_analysis_is_large(
     c = _client(storage=storage)
     sc = c.post("/api/scenarios", json={
         "symbol": "XYZ", "target_price": 110.0, "target_month": "2026-10",
-        "strategies": ["vertical-spread", "butterfly"]}).json()   # 多 family
+        "strategies": ["single-leg", "vertical-spread"]}).json()   # 多 family
 
     c.post(f"/api/scenarios/{sc['id']}/refresh")
 

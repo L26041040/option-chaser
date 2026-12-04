@@ -34,13 +34,14 @@ import {
 import { setAuthStatusCache, subscribeAuthStatus } from "./fetchCache";
 import { Board, BOARD_LABELS, type RowActions } from "./Leaderboard";
 import MetricInfo from "./MetricInfo";
+import { useEnabledFamilies } from "./strategyPolicy";
 import { roleAtLeast, type Role } from "./superuser";
 import WatchlistPanel from "./WatchlistPanel";
 
 export const RETURN_DISCLAIMER =
   "策略報酬是「到期時股價剛好等於分析師平均目標價」的試算，不是預期報酬，也不是勝率。";
 
-const FAMILY_ORDER = ["single-leg", "vertical-spread", "butterfly"] as const;
+// V3.1-T1（#421）：類型選項來自全域策略政策（`useEnabledFamilies()`），不再寫死。
 const PAGE = 10;
 const POLL_MS = 5 * 60_000;
 
@@ -57,6 +58,7 @@ export default function OpportunityPage({
    *  （例如既有的額度訊息），這頁照實顯示。 */
   onSaveAsScenario: (scenario: CreateScenarioRequest) => Promise<{ id: string }>;
 }) {
+  const enabledFamilies = useEnabledFamilies();
   // `null`＝還不知道角色——不能預設 Normal，否則 SU/SA 會先被導走。
   const [role, setRole] = useState<Role | null>(null);
   useEffect(() => {
@@ -97,7 +99,7 @@ export default function OpportunityPage({
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        setFamilies([...FAMILY_ORDER]);
+        setFamilies([...enabledFamilies]);
         setSort("return");
       });
     return () => controller.abort();
@@ -183,7 +185,7 @@ export default function OpportunityPage({
   const toggleFamily = (f: string) => {
     const next = shown.includes(f) ? shown.filter((x) => x !== f) : [...shown, f];
     if (next.length === 0) return;   // 至少留一個
-    const ordered = FAMILY_ORDER.filter((x) => next.includes(x));
+    const ordered = enabledFamilies.filter((x) => next.includes(x));
     setFamilies(ordered);
     persist({ strategies: ordered });
   };
@@ -205,7 +207,7 @@ export default function OpportunityPage({
       <div className="lb-controls" role="group" aria-label="排行榜設定">
         <fieldset className="lb-families">
           <legend className="lb-legend">策略類型</legend>
-          {FAMILY_ORDER.map((f) => (
+          {enabledFamilies.map((f) => (
             <label key={f} className="lb-check">
               <input type="checkbox" checked={shown.includes(f)}
                      onChange={() => toggleFamily(f)} />

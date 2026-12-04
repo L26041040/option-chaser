@@ -177,7 +177,8 @@ def test_the_cron_analyzes_after_the_analyst_pass_and_stores_per_family_rows():
     rec = storage.opportunity_analyses()["AAA"]
     assert rec.status == oa.DONE and rec.trading_day and rec.target_price
     families = rec.result["families"]
-    assert set(families) == {"single-leg", "vertical-spread", "butterfly"}
+    # V3.1（#421）：Butterfly 全站停用——背景分析只算啟用的兩個 family。
+    assert set(families) == {"single-leg", "vertical-spread"}
     for fam in families.values():
         returns = [r["target_return"] for r in fam["rows"]]
         assert returns == sorted(returns, reverse=True)      # 報酬由高到低

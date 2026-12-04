@@ -9,6 +9,7 @@
  * - 存成劇本原地顯示「已存成劇本」；星號加入／移出關注；顯示更多。
  * - Normal 導回首頁。
  */
+import { resetStrategyPolicyForTest } from "./strategyPolicy";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,22 +22,28 @@ import type { LeaderboardResponse } from "./api";
 import type { Role } from "./superuser";
 
 const BOARD = boardSample as unknown as LeaderboardResponse;
-const ALL = ["single-leg", "vertical-spread", "butterfly"];
+const ALL = ["single-leg", "vertical-spread"];
 
 function res(status: number, body: unknown): Response {
   return { ok: status < 400, status, headers: new Headers(),
            json: async () => body } as Response;
 }
 
-function mockApi({ role = "superuser" as Role, board = BOARD } = {}) {
+// V3.1-T1（#421）：類型選項來自 `/api/strategy-policy`；排行榜契約樣本只含兩個
+// 啟用類型（Butterfly 全站停用）。預設 mock 政策＝產品預設的兩個；政策擴充／
+// 縮減各有專屬案例（`policy` 參數）。
+function mockApi({ role = "superuser" as Role, board = BOARD, policy = ALL } = {}) {
   const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith("/api/auth/status")) return res(200, { role });
+    if (u.startsWith("/api/strategy-policy")) {
+      return res(200, { catalog: [], enabled: policy, default: policy, updated_at: null });
+    }
     if (u.startsWith("/api/settings")) {
       const body = init?.method === "PUT" ? JSON.parse(String(init.body)) : null;
       return res(200, { market_data: { mode: "default", provider: null },
                         historical_iv: { mode: "default", provider: null },
-                        opportunity_search: { strategies: body?.opportunity_search?.strategies ?? ALL,
+                        opportunity_search: { strategies: body?.opportunity_search?.strategies ?? policy,
                                               sort: body?.opportunity_search?.sort ?? "return" } });
     }
     if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, detailSample);
@@ -45,7 +52,7 @@ function mockApi({ role = "superuser" as Role, board = BOARD } = {}) {
                         item: { ...consensusDetailSample.item, symbol: "AAA" } });
     }
     if (u.startsWith("/api/opportunity/leaderboard")) {
-      const fam = new URL(u, "http://x").searchParams.get("families")?.split(",") ?? ALL;
+      const fam = new URL(u, "http://x").searchParams.get("families")?.split(",") ?? policy;
       return res(200, { ...board, families: fam,
                         watch: { ...board.watch, boards: Object.fromEntries(
                           fam.map((f) => [f, board.watch.boards[f]])) },
@@ -77,6 +84,7 @@ async function renderReady(opts: Parameters<typeof mockApi>[0] = {}, onSave = vi
 }
 
 beforeEach(() => {
+  resetStrategyPolicyForTest();
   window.location.hash = "#/opportunity";
 });
 
@@ -100,27 +108,38 @@ describe("機會頁：打開就是排行榜", () => {
   it("每個勾選的策略類型一張排行榜；取消勾選就只剩其他類型，並存回設定", async () => {
     const { spy } = await renderReady();
     const picks = screen.getByRole("region", { name: "系統推薦" });
-    for (const name of ["Call / Put", "Spread", "Butterfly"]) {
+    for (const name of ["Call / Put", "Spread"]) {
       expect(within(picks).getByRole("region", { name: `系統推薦：${name}` })).toBeInTheDocument();
     }
-    await userEvent.click(screen.getByRole("checkbox", { name: "Butterfly" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Spread" }));
     await waitFor(() => expect(within(screen.getByRole("region", { name: "系統推薦" }))
-      .queryByRole("region", { name: "系統推薦：Butterfly" })).not.toBeInTheDocument());
+      .queryByRole("region", { name: "系統推薦：Spread" })).not.toBeInTheDocument());
     const last = calls(spy, "/api/opportunity/leaderboard").at(-1)![0];
-    expect(String(last)).toContain("families=single-leg%2Cvertical-spread");
+    expect(String(last)).toContain("families=single-leg");
+    expect(String(last)).not.toContain("vertical-spread");
     const saved = calls(spy, "/api/settings", "PUT").at(-1)!;
     expect(JSON.parse(String(saved[1]!.body)).opportunity_search).toEqual(
-      { strategies: ["single-leg", "vertical-spread"] });
+      { strategies: ["single-leg"] });
+  });
+
+  it("只列全域政策啟用的類型：政策沒有 Butterfly 時，頁面沒有它的勾選也不請求它", async () => {
+    const { spy } = await renderReady({ policy: ["single-leg", "vertical-spread"] });
+    expect(screen.queryByRole("checkbox", { name: "Butterfly" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Call / Put" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "系統推薦：Butterfly" })).not.toBeInTheDocument();
+    for (const [u] of calls(spy, "/api/opportunity/leaderboard")) {
+      expect(String(u)).not.toContain("butterfly");   // 政策沒有它，就不該被請求
+    }
   });
 
   it("列上沒有 PR、分歧率、券商數；成本與最大損失以每口為主", async () => {
     await renderReady();
-    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    const board = screen.getByRole("region", { name: "系統推薦：Spread" });
     const row = within(board).getAllByRole("listitem")[0];
     expect(row).toHaveTextContent("AAA");
     expect(row.textContent).not.toMatch(/PR\d|分歧|券商/);
     const cost = within(row).getByLabelText("成本");
-    expect(cost.textContent).toMatch(/^成本\$259\.00／口\$2\.59／股$/);
+    expect(cost.textContent).toMatch(/^成本\$81\.00／口\$0\.81／股$/);
     expect(within(row).getByLabelText("最大損失").textContent).toContain("／口");
     expect(within(row).getByLabelText("策略報酬（目標價成立時）")).toHaveTextContent("%");
     expect(row).toHaveTextContent("也在我的關注");
@@ -128,7 +147,7 @@ describe("機會頁：打開就是排行榜", () => {
 
   it("失敗的股票照實顯示狀態與原因，排在有結果的後面", async () => {
     await renderReady();
-    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    const board = screen.getByRole("region", { name: "系統推薦：Spread" });
     const rows = within(board).getAllByRole("listitem");
     const eee = rows[rows.length - 1];
     expect(eee).toHaveTextContent("EEE");
@@ -137,13 +156,13 @@ describe("機會頁：打開就是排行榜", () => {
   });
 
   it("其他狀態各有清楚的文字", async () => {
-    const entry = BOARD.picks.boards.butterfly.entries[1];
+    const entry = BOARD.picks.boards["vertical-spread"].entries[1];
     const statuses = ["queued", "pending", "stale", "no_candidates", "unavailable"] as const;
     const board = { ...BOARD, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
-      butterfly: { ...BOARD.picks.boards.butterfly, entries: statuses.map((status, i) => ({
+      "vertical-spread": { ...BOARD.picks.boards["vertical-spread"], entries: statuses.map((status, i) => ({
         ...entry, symbol: `S${i}`, status, error: null, best: null })) } } } };
     await renderReady({ board });
-    const rows = within(screen.getByRole("region", { name: "系統推薦：Butterfly" }))
+    const rows = within(screen.getByRole("region", { name: "系統推薦：Spread" }))
       .getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector(".lb-chip")?.textContent)).toEqual(
       ["計算中", "待計算", "過期", "無合格策略", "無法計算"]);
@@ -154,7 +173,7 @@ describe("機會頁：打開就是排行榜", () => {
 
   it("展開：引擎已分析的合格策略（顯示／保留數）與共識明細，不稱「全部策略」", async () => {
     await renderReady();
-    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    const board = screen.getByRole("region", { name: "系統推薦：Spread" });
     await userEvent.click(within(board).getByRole("button", { name: /展開 AAA/ }));
     expect(await within(board).findByText(/引擎已分析的合格策略（顯示 10／保留 10）/))
       .toBeInTheDocument();
@@ -172,9 +191,9 @@ describe("機會頁：打開就是排行榜", () => {
   it("還有計算中的列：頁面看得見時每 5 分鐘重讀排行榜（只讀、不打搜尋）", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const entry = BOARD.picks.boards.butterfly.entries[0];
+      const entry = BOARD.picks.boards["vertical-spread"].entries[0];
       const board = { ...BOARD, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
-        butterfly: { ...BOARD.picks.boards.butterfly,
+        "vertical-spread": { ...BOARD.picks.boards["vertical-spread"],
                      entries: [{ ...entry, status: "queued" as const, best: null }] } } } };
       const { spy } = await renderReady({ board });
       const before = calls(spy, "/api/opportunity/leaderboard?").length;
@@ -190,10 +209,10 @@ describe("機會頁：打開就是排行榜", () => {
   it("存成劇本：送出該列的劇本參數（只含該類型），原地顯示已存成劇本與連結", async () => {
     const onSave = vi.fn(async () => ({ id: "new-1" }));
     await renderReady({}, onSave);
-    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    const board = screen.getByRole("region", { name: "系統推薦：Spread" });
     await userEvent.click(within(board).getAllByRole("button", { name: /存成劇本$/ })[0]);
-    expect(onSave).toHaveBeenCalledWith(BOARD.picks.boards.butterfly.entries[0].best!.scenario);
-    expect(BOARD.picks.boards.butterfly.entries[0].best!.scenario.strategies).toEqual(["butterfly"]);
+    expect(onSave).toHaveBeenCalledWith(BOARD.picks.boards["vertical-spread"].entries[0].best!.scenario);
+    expect(BOARD.picks.boards["vertical-spread"].entries[0].best!.scenario.strategies).toEqual(["vertical-spread"]);
     expect(await within(board).findByText(/已存成劇本/)).toBeInTheDocument();
     expect(within(board).getByRole("link", { name: "看劇本" })).toHaveAttribute(
       "href", "#/s/new-1");
@@ -201,7 +220,7 @@ describe("機會頁：打開就是排行榜", () => {
 
   it("系統推薦的星號：加入我的關注後重讀排行榜", async () => {
     const { spy } = await renderReady();
-    const board = screen.getByRole("region", { name: "系統推薦：Butterfly" });
+    const board = screen.getByRole("region", { name: "系統推薦：Spread" });
     const before = calls(spy, "/api/opportunity/leaderboard").length;
     await userEvent.click(within(board).getByRole("button", { name: "把 EEE 加入我的關注" }));
     await waitFor(() => expect(calls(spy, "/api/opportunity/watchlist", "POST")).toHaveLength(1));
@@ -223,7 +242,7 @@ describe("機會頁：打開就是排行榜", () => {
     const board = { ...BOARD, picks: { ...BOARD.picks, boards: Object.fromEntries(
       Object.entries(BOARD.picks.boards).map(([f, b]) => [f, { ...b, total: 15 }])) } };
     const { spy } = await renderReady({ board });
-    await userEvent.click(within(screen.getByRole("region", { name: "系統推薦：Butterfly" }))
+    await userEvent.click(within(screen.getByRole("region", { name: "系統推薦：Spread" }))
       .getByRole("button", { name: /顯示更多/ }));
     await waitFor(() => expect(String(calls(spy, "/api/opportunity/leaderboard").at(-1)![0]))
       .toContain("limit=20"));

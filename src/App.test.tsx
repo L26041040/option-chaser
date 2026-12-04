@@ -2387,7 +2387,7 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
       if (url === "/api/settings") {
         return ok({ market_data: { mode: "default", provider: null },
                     historical_iv: { mode: "default", provider: null },
-                    opportunity_search: { strategies: ["single-leg", "vertical-spread", "butterfly"],
+                    opportunity_search: { strategies: ["single-leg", "vertical-spread"],
                                           sort: "return" } });
       }
       if (url === "/api/scenarios" && init?.method === "POST") return ok(created);
@@ -2421,7 +2421,7 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
     expect(tab).toHaveAttribute("href", "#/opportunity");
     expect(tab).toHaveAttribute("aria-current", "page");
 
-    const board = await screen.findByRole("region", { name: "系統推薦：Butterfly" });
+    const board = await screen.findByRole("region", { name: "系統推薦：Spread" });
     await userEvent.click(within(board).getAllByRole("button", { name: /存成劇本$/ })[0]);
 
     const posts = spy.mock.calls.filter(
@@ -2433,7 +2433,7 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
     expect(sent).toHaveLength(1);
     const expected = (leaderboardSample as { picks: { boards: Record<string, {
       entries: { best: { scenario: unknown } | null }[] }> } })
-      .picks.boards.butterfly.entries[0].best!.scenario;
+      .picks.boards["vertical-spread"].entries[0].best!.scenario;
     expect(JSON.parse(String(sent[0][1]?.body))).toEqual(expected);
     expect(await within(board).findByRole("link", { name: "看劇本" }))
       .toHaveAttribute("href", "#/s/opp-new");

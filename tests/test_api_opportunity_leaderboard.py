@@ -25,7 +25,8 @@ from tests._role_session import grant_role
 ANALYST_FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
 CHAIN_FIXTURE = "tests/fixtures/xyz_v7_butterfly_moderate.json"
 FIXTURE_SYMBOLS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"]
-ALL = ["single-leg", "vertical-spread", "butterfly"]
+# V3.1（#421）：Butterfly 全站停用——排行榜只剩全域政策啟用的兩個家族。
+ALL = ["single-leg", "vertical-spread"]
 CRON = {"Authorization": "Bearer test-secret"}
 BOARD = "/api/opportunity/leaderboard"
 _DEFAULT = {"mode": "default", "provider": None}
@@ -88,7 +89,7 @@ def test_reading_the_leaderboard_never_hits_upstream():
     _ready(client)
     before = len(fetch.calls)
     _board(client)
-    client.get(f"{BOARD}/AAA", params={"family": "butterfly"})
+    client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"})
     assert len(fetch.calls) == before
 
 
@@ -139,10 +140,10 @@ def test_watch_and_picks_cross_mark_each_other_and_owners_are_isolated():
     client, _, _, who = _app()
     _ready(client, watch=("AAA",))
     body = _board(client)
-    watch_entry = body["watch"]["boards"]["butterfly"]["entries"][0]
+    watch_entry = body["watch"]["boards"]["vertical-spread"]["entries"][0]
     assert watch_entry["symbol"] == "AAA"
-    assert watch_entry["other_section"]["picks_rank"]["butterfly"] >= 1
-    pick = next(e for e in body["picks"]["boards"]["butterfly"]["entries"]
+    assert watch_entry["other_section"]["picks_rank"]["vertical-spread"] >= 1
+    pick = next(e for e in body["picks"]["boards"]["vertical-spread"]["entries"]
                 if e["symbol"] == "AAA")
     assert pick["other_section"] == {"watched": True}
     who.current = "bob"
@@ -152,7 +153,7 @@ def test_watch_and_picks_cross_mark_each_other_and_owners_are_isolated():
 def test_detail_lists_the_engine_kept_candidates_and_says_so():
     client, _, _, _ = _app()
     _ready(client)
-    r = client.get(f"{BOARD}/AAA", params={"family": "butterfly"})
+    r = client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"})
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["kept"] >= d["shown"] == len(d["rows"]) >= 1
@@ -178,7 +179,7 @@ def test_statuses_are_reported_and_stale_results_are_flagged():
     rec = storage.opportunity_analyses()["AAA"]
     storage.save_opportunity_analysis(dataclasses.replace(rec, trading_day="2026-01-02"))
     body = _board(client)
-    aaa = next(e for e in body["picks"]["boards"]["butterfly"]["entries"]
+    aaa = next(e for e in body["picks"]["boards"]["vertical-spread"]["entries"]
                if e["symbol"] == "AAA")
     assert aaa["status"] == oa.STATUS_STALE and aaa["stale"] is True and aaa["best"]
     # 推薦裡還沒算過的股票排在有結果的後面，狀態是計算中。
@@ -200,7 +201,7 @@ def test_pagination_applies_to_picks_only_and_bad_inputs_are_400():
 def test_normal_users_are_refused():
     client, _, _, _ = _app(owners=())
     assert client.get(BOARD).status_code == 403
-    assert client.get(f"{BOARD}/AAA", params={"family": "butterfly"}).status_code == 403
+    assert client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"}).status_code == 403
 
 
 def test_leaderboard_samples_match_the_live_responses():
@@ -231,15 +232,15 @@ def test_personal_scope_waits_as_pending_and_detail_names_the_analyst_source():
     for family, board in body["picks"]["boards"].items():
         statuses = sorted(e["status"] for e in board["entries"])
         assert statuses.count(oa.STATUS_PENDING) == 1, (family, statuses)
-    waiting = next(e["symbol"] for e in body["picks"]["boards"]["butterfly"]["entries"]
+    waiting = next(e["symbol"] for e in body["picks"]["boards"]["vertical-spread"]["entries"]
                    if e["status"] == oa.STATUS_PENDING)
     for board in body["watch"]["boards"].values():
         assert all(e["status"] != oa.STATUS_PENDING for e in board["entries"])
 
     assert client.post("/api/opportunity/watchlist", json={"symbol": waiting}).status_code == 201
-    entry = next(e for e in _board(client)["picks"]["boards"]["butterfly"]["entries"]
+    entry = next(e for e in _board(client)["picks"]["boards"]["vertical-spread"]["entries"]
                  if e["symbol"] == waiting)
     assert entry["status"] == oa.STATUS_QUEUED
 
-    d = client.get(f"{BOARD}/AAA", params={"family": "butterfly"}).json()
+    d = client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"}).json()
     assert d["analyst_source"] == {"configured": True, "name": "fixture", "is_fixture": True}

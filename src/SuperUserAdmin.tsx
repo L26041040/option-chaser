@@ -16,6 +16,7 @@
  * 只在 `Settings.tsx` 判定 `isSuperUser` 為真時掛載；掛載時立刻讀一次
  * owner 清單，不必額外按鈕觸發。
  */
+import JobRunsPanel from "./JobRunsPanel";
 import { useEffect, useState } from "react";
 
 import {
@@ -539,6 +540,7 @@ export default function SuperUserAdmin() {
     <section className="card settings-section" aria-label="Super User 管理面板">
       <h2 className="section-title">Super User 管理面板</h2>
       <OpsStats />
+      <JobRunsPanel />
       {error && (
         <p className="notice error" role="alert">
           {error}

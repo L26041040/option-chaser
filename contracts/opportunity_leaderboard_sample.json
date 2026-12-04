@@ -1,8 +1,7 @@
 {
   "families": [
     "single-leg",
-    "vertical-spread",
-    "butterfly"
+    "vertical-spread"
   ],
   "sort": "return",
   "sort_options": [
@@ -104,8 +103,7 @@
             "other_section": {
               "picks_rank": {
                 "single-leg": 1,
-                "vertical-spread": 1,
-                "butterfly": 1
+                "vertical-spread": 1
               }
             }
           },
@@ -261,8 +259,7 @@
             "other_section": {
               "picks_rank": {
                 "single-leg": 1,
-                "vertical-spread": 1,
-                "butterfly": 1
+                "vertical-spread": 1
               }
             }
           },
@@ -340,181 +337,6 @@
               "target_upside_reason": "price_stale"
             },
             "other_section": null
-          }
-        ],
-        "total": 2,
-        "offset": 0,
-        "limit": null
-      },
-      "butterfly": {
-        "entries": [
-          {
-            "symbol": "DDD",
-            "name": null,
-            "status": "done",
-            "stale": false,
-            "best": {
-              "symbol": "DDD",
-              "family": "butterfly",
-              "subtype": "put-fly",
-              "candidate_key": "put-fly|85|94|100|2026-12-18",
-              "legs": [
-                {
-                  "strike": 85.0,
-                  "option_type": "put",
-                  "side": "buy",
-                  "quantity": 1
-                },
-                {
-                  "strike": 94.0,
-                  "option_type": "put",
-                  "side": "sell",
-                  "quantity": 2
-                },
-                {
-                  "strike": 100.0,
-                  "option_type": "put",
-                  "side": "buy",
-                  "quantity": 1
-                }
-              ],
-              "expiry": "2026-12-18",
-              "target_month": "2027-09",
-              "buffer_days": -273,
-              "entry_cost": 0.3700000000000001,
-              "max_loss_per_contract": 337.0,
-              "target_return": 15.216216216216212,
-              "breakeven": 88.37,
-              "consensus": {
-                "mean": 94.0,
-                "n_analysts": 3,
-                "dispersion": 0.031914893617021274,
-                "percentile": null,
-                "as_of": "2026-09-28",
-                "coverage": "unknown",
-                "price": 100.0,
-                "price_date": "2026-09-21",
-                "price_at": "2026-09-21T20:00:01+00:00",
-                "price_kind": "close",
-                "target_upside_pct": null,
-                "target_upside_reason": "price_stale"
-              },
-              "scenario": {
-                "symbol": "DDD",
-                "target_price": 94.0,
-                "target_month": "2027-09",
-                "strategies": [
-                  "butterfly"
-                ]
-              }
-            },
-            "kept": 10,
-            "computed_at": "2026-09-28T16:00:00Z",
-            "chain_as_of": "2026-07-15T21:30:00-04:00",
-            "chain_source": "synthetic-butterfly-fixture",
-            "error": null,
-            "consensus": {
-              "mean": 94.0,
-              "n_analysts": 3,
-              "dispersion": 0.031914893617021274,
-              "percentile": null,
-              "as_of": "2026-09-28",
-              "coverage": "unknown",
-              "price": 100.0,
-              "price_date": "2026-09-21",
-              "price_at": "2026-09-21T20:00:01+00:00",
-              "price_kind": "close",
-              "target_upside_pct": null,
-              "target_upside_reason": "price_stale"
-            },
-            "other_section": null
-          },
-          {
-            "symbol": "AAA",
-            "name": null,
-            "status": "done",
-            "stale": false,
-            "best": {
-              "symbol": "AAA",
-              "family": "butterfly",
-              "subtype": "call-fly",
-              "candidate_key": "call-fly|103|112|115|2026-12-18",
-              "legs": [
-                {
-                  "strike": 103.0,
-                  "option_type": "call",
-                  "side": "buy",
-                  "quantity": 1
-                },
-                {
-                  "strike": 112.0,
-                  "option_type": "call",
-                  "side": "sell",
-                  "quantity": 2
-                },
-                {
-                  "strike": 115.0,
-                  "option_type": "call",
-                  "side": "buy",
-                  "quantity": 1
-                }
-              ],
-              "expiry": "2026-12-18",
-              "target_month": "2027-09",
-              "buffer_days": -273,
-              "entry_cost": 2.59,
-              "max_loss_per_contract": 259.0,
-              "target_return": 1.3166023166023166,
-              "breakeven": 105.59,
-              "consensus": {
-                "mean": 120.0,
-                "n_analysts": 7,
-                "dispersion": 0.09001028747788695,
-                "percentile": 0.13636363636363635,
-                "as_of": "2026-09-28",
-                "coverage": "partial",
-                "price": 100.0,
-                "price_date": "2026-09-25",
-                "price_at": "2026-09-25T20:00:01+00:00",
-                "price_kind": "close",
-                "target_upside_pct": 20.0,
-                "target_upside_reason": null
-              },
-              "scenario": {
-                "symbol": "AAA",
-                "target_price": 120.0,
-                "target_month": "2027-09",
-                "strategies": [
-                  "butterfly"
-                ]
-              }
-            },
-            "kept": 10,
-            "computed_at": "2026-09-28T16:00:00Z",
-            "chain_as_of": "2026-07-15T21:30:00-04:00",
-            "chain_source": "synthetic-butterfly-fixture",
-            "error": null,
-            "consensus": {
-              "mean": 120.0,
-              "n_analysts": 7,
-              "dispersion": 0.09001028747788695,
-              "percentile": 0.13636363636363635,
-              "as_of": "2026-09-28",
-              "coverage": "partial",
-              "price": 100.0,
-              "price_date": "2026-09-25",
-              "price_at": "2026-09-25T20:00:01+00:00",
-              "price_kind": "close",
-              "target_upside_pct": 20.0,
-              "target_upside_reason": null
-            },
-            "other_section": {
-              "picks_rank": {
-                "single-leg": 1,
-                "vertical-spread": 1,
-                "butterfly": 1
-              }
-            }
           }
         ],
         "total": 2,
@@ -687,123 +509,6 @@
                 "target_month": "2027-09",
                 "strategies": [
                   "vertical-spread"
-                ]
-              }
-            },
-            "kept": 10,
-            "computed_at": "2026-09-28T16:00:00Z",
-            "chain_as_of": "2026-07-15T21:30:00-04:00",
-            "chain_source": "synthetic-butterfly-fixture",
-            "error": null,
-            "consensus": {
-              "mean": 120.0,
-              "n_analysts": 7,
-              "dispersion": 0.09001028747788695,
-              "percentile": 0.13636363636363635,
-              "as_of": "2026-09-28",
-              "coverage": "partial",
-              "price": 100.0,
-              "price_date": "2026-09-25",
-              "price_at": "2026-09-25T20:00:01+00:00",
-              "price_kind": "close",
-              "target_upside_pct": 20.0,
-              "target_upside_reason": null
-            },
-            "other_section": {
-              "watched": true
-            }
-          },
-          {
-            "symbol": "EEE",
-            "name": null,
-            "status": "failed",
-            "stale": false,
-            "best": null,
-            "kept": 0,
-            "computed_at": null,
-            "chain_as_of": null,
-            "chain_source": null,
-            "error": "抓不到 EEE 的報價：測試資料模擬上游失敗",
-            "consensus": {
-              "mean": 110.0,
-              "n_analysts": 7,
-              "dispersion": 0.07855443270797406,
-              "percentile": 0.0,
-              "as_of": "2026-09-28",
-              "coverage": "partial",
-              "price": 440.0,
-              "price_date": "2025-05-30",
-              "price_at": "2025-05-30T20:00:01+00:00",
-              "price_kind": "close",
-              "target_upside_pct": null,
-              "target_upside_reason": "split_mismatch"
-            },
-            "other_section": null
-          }
-        ],
-        "total": 2,
-        "offset": 0,
-        "limit": 10
-      },
-      "butterfly": {
-        "entries": [
-          {
-            "symbol": "AAA",
-            "name": null,
-            "status": "done",
-            "stale": false,
-            "best": {
-              "symbol": "AAA",
-              "family": "butterfly",
-              "subtype": "call-fly",
-              "candidate_key": "call-fly|103|112|115|2026-12-18",
-              "legs": [
-                {
-                  "strike": 103.0,
-                  "option_type": "call",
-                  "side": "buy",
-                  "quantity": 1
-                },
-                {
-                  "strike": 112.0,
-                  "option_type": "call",
-                  "side": "sell",
-                  "quantity": 2
-                },
-                {
-                  "strike": 115.0,
-                  "option_type": "call",
-                  "side": "buy",
-                  "quantity": 1
-                }
-              ],
-              "expiry": "2026-12-18",
-              "target_month": "2027-09",
-              "buffer_days": -273,
-              "entry_cost": 2.59,
-              "max_loss_per_contract": 259.0,
-              "target_return": 1.3166023166023166,
-              "breakeven": 105.59,
-              "consensus": {
-                "mean": 120.0,
-                "n_analysts": 7,
-                "dispersion": 0.09001028747788695,
-                "percentile": 0.13636363636363635,
-                "as_of": "2026-09-28",
-                "coverage": "partial",
-                "price": 100.0,
-                "price_date": "2026-09-25",
-                "price_at": "2026-09-25T20:00:01+00:00",
-                "price_kind": "close",
-                "target_upside_pct": 20.0,
-                "target_upside_reason": null
-              },
-              "scenario": {
-                "symbol": "AAA",
-                "target_price": 120.0,
-                "target_month": "2027-09",
-                "strategies": [
-                  "butterfly"
                 ]
               }
             },

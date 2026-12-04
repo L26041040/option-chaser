@@ -71,7 +71,7 @@ def build_samples() -> tuple[dict, dict]:
                 break
         board = client.get("/api/opportunity/leaderboard")
         board.raise_for_status()
-        detail = client.get("/api/opportunity/leaderboard/AAA", params={"family": "butterfly"})
+        detail = client.get("/api/opportunity/leaderboard/AAA", params={"family": "vertical-spread"})
         detail.raise_for_status()
         return board.json(), detail.json()
     finally:

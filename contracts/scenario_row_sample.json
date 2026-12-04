@@ -7,11 +7,6 @@
   "direction": "bullish",
   "expired": false,
   "family_eligibility": {
-    "butterfly": {
-      "eligible": true,
-      "family": "butterfly",
-      "reason": null
-    },
     "single-leg": {
       "eligible": true,
       "family": "single-leg",
@@ -50,6 +45,13 @@
   "strategies": [
     "vertical-spread"
   ],
+  "strategy_policy": {
+    "active": [
+      "vertical-spread"
+    ],
+    "all_disabled": false,
+    "disabled": []
+  },
   "symbol": "XYZ",
   "target_anchor": "2026-09-18",
   "target_month": "2026-09",

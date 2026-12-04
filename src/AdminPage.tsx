@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { getAuthStatus } from "./api";
 import { setAuthStatusCache, subscribeAuthStatus } from "./fetchCache";
 import { settingsHash } from "./route";
+import StrategyPolicyPanel from "./StrategyPolicyPanel";
 import SuperUserAdmin from "./SuperUserAdmin";
 import { type Role } from "./superuser";
 
@@ -73,7 +74,10 @@ export default function AdminPage() {
       {role === null ? (
         <p className="caption">載入中……</p>
       ) : allowed ? (
-        <SuperUserAdmin />
+        <>
+          <StrategyPolicyPanel />
+          <SuperUserAdmin />
+        </>
       ) : null}
     </div>
   );

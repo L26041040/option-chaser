@@ -36,7 +36,8 @@ FIXTURE_SYMBOLS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"]
 # 測試資料在固定評估日（2026-09-28）下的入選集合（見
 # tests/test_api_opportunity_consensus.py 的設計表）：AAA mean 120、EEE mean 110。
 SELECTED = ["AAA", "EEE"]
-ALL_FAMILIES = ["single-leg", "vertical-spread", "butterfly"]
+# V3.1（#421）：Butterfly 全站停用——搜尋只跑全域政策啟用的兩個家族。
+ALL_FAMILIES = ["single-leg", "vertical-spread"]
 CRON = {"Authorization": "Bearer test-secret"}
 _DEFAULT = {"mode": "default", "provider": None}
 
@@ -120,7 +121,7 @@ def test_search_rows_equal_the_manually_created_scenario_field_by_field():
     body = _search(client, {"symbols": ["AAA"]})
     assert body["failures"] == [] and body["processed"] == ["AAA"]
     rows = {r["family"]: r for r in body["rows"]}
-    assert set(rows) == set(ALL_FAMILIES)   # 這份 chain 三個家族都有候選
+    assert set(rows) == set(ALL_FAMILIES)   # 這份 chain 兩個啟用家族都有候選
 
     # 每列只帶自己的家族（#408）；同一組參數換回全部家族＝搜尋本身跑的劇本。
     scenario = {**rows["single-leg"]["scenario"], "strategies": ALL_FAMILIES}
@@ -295,37 +296,41 @@ def test_one_fetch_failure_is_isolated_and_the_next_symbol_still_runs():
     assert {r["symbol"] for r in body["rows"]} == {"EEE"}
 
 
+def _without_quotes(snap):
+    """整條鏈沒有任何報價——任何家族都湊不出合格候選。"""
+    return dataclasses.replace(snap, contracts=tuple(
+        dataclasses.replace(c, bid=None, ask=None) for c in snap.contracts))
+
+
 def test_zero_candidates_is_a_failure_and_other_symbols_are_unaffected():
-    with_flies, without_flies = _chain(), load_snapshot(
-        "tests/fixtures/xyz_v4_six_expiries.json")   # 只有 call，湊不出蝶式
-    client, _ = _app(fetch=lambda s: with_flies if s == "AAA" else without_flies,
+    quoted, unquoted = _chain(), _without_quotes(_chain())
+    client, _ = _app(fetch=lambda s: quoted if s == "AAA" else unquoted,
                      refresh_run_group_limit=10)
     _ready(client)
-    body = _search(client, {"strategies": ["butterfly"]})
+    body = _search(client, {"strategies": ["vertical-spread"]})
     assert [(f["symbol"], f["reason"]) for f in body["failures"]] == [("EEE", "no_candidates")]
-    assert [(r["symbol"], r["family"]) for r in body["rows"]] == [("AAA", "butterfly")]
-    assert body["strategies"] == ["butterfly"]
+    assert [(r["symbol"], r["family"]) for r in body["rows"]] == [("AAA", "vertical-spread")]
+    assert body["strategies"] == ["vertical-spread"]
 
 
 def test_zero_candidates_failure_says_why_in_the_engine_s_own_words():
     """LIVE-T4（#400）：真實 chain 才常見的零候選要說清楚卡在哪——基準到期日
     （最接近目標月份、劇本頭條取的那一期）與引擎自己對每個策略的狀態與訊息
     （方向不適用而沒跑的策略不算原因）。**不放寬任何過濾規則**。"""
-    with_flies, without_flies = _chain(), load_snapshot(
-        "tests/fixtures/xyz_v4_six_expiries.json")
-    client, _ = _app(fetch=lambda s: with_flies if s == "AAA" else without_flies,
+    quoted, unquoted = _chain(), _without_quotes(_chain())
+    client, _ = _app(fetch=lambda s: quoted if s == "AAA" else unquoted,
                      refresh_run_group_limit=10)
     _ready(client)
-    failure = _search(client, {"strategies": ["butterfly"]})["failures"][0]
+    failure = _search(client, {"strategies": ["vertical-spread"]})["failures"][0]
     assert failure["symbol"] == "EEE" and failure["reason"] == "no_candidates"
     assert failure["baseline_expiry"] == "2026-12-18"
     assert failure["other_expiries"] == []
     assert failure["strategies"] == [{
-        "strategy": "call-fly", "status": "empty", "n_qualified": 0,
+        "strategy": "bull-call-spread", "status": "empty", "n_qualified": 0,
         "message": "目前沒有符合流動性與報價條件的合約。"}]
     assert failure["message"] == (
         "EEE 在基準到期日 2026-12-18（最接近目標月份 2027-09）沒有合格候選；"
-        "Call Butterfly：目前沒有符合流動性與報價條件的合約。")
+        "Bull Call Spread：目前沒有符合流動性與報價條件的合約。")
 
 
 def test_baseline_expiry_without_quotes_is_named_even_when_other_expiries_qualify():
@@ -358,22 +363,36 @@ def test_baseline_expiry_without_quotes_is_named_even_when_other_expiries_qualif
     assert refreshed.json()["representative_candidate"] is None
 
 
+def _one_quoted_strike_per_expiry(snap):
+    """每個到期日只剩一個有報價的 call 履約價：單腿有候選，但湊不出任何
+    價差（價差至少要同一到期日的兩個有報價履約價）。"""
+    keep: dict[str, float] = {}
+    for c in sorted(snap.contracts, key=lambda c: (c.expiry, c.strike)):
+        if c.option_type == "call" and c.bid is not None and c.ask is not None:
+            keep.setdefault(c.expiry, c.strike)
+    return dataclasses.replace(snap, contracts=tuple(
+        c if keep.get(c.expiry) == c.strike and c.option_type == "call"
+        else dataclasses.replace(c, bid=None, ask=None)
+        for c in snap.contracts))
+
+
 def test_a_family_missing_from_a_successful_symbol_is_explained_not_silently_dropped():
-    """有結果的股票，某個選了的家族卻沒有列（真實 chain：長天期流動性差、
-    Butterfly 窮舉逾時）→ `incomplete` 照實說是哪個家族、引擎怎麼說；方向
-    不適用（引擎本來就不跑）不算。"""
-    calls_only = load_snapshot("tests/fixtures/xyz_v4_six_expiries.json")   # 湊不出蝶式
-    client, _ = _app(fetch=lambda s: calls_only)
+    """有結果的股票，某個選了的家族卻沒有列（真實 chain：長天期流動性差）→
+    `incomplete` 照實說是哪個家族、引擎怎麼說；方向不適用（引擎本來就不跑）
+    不算。"""
+    singles_only = _one_quoted_strike_per_expiry(_chain())
+    client, _ = _app(fetch=lambda s: singles_only)
     _ready(client)
     body = _search(client, {"symbols": ["EEE"]})
     assert body["failures"] == []
-    assert sorted(r["family"] for r in body["rows"]) == ["single-leg", "vertical-spread"]
+    assert sorted(r["family"] for r in body["rows"]) == ["single-leg"]
     assert body["incomplete"] == [{
-        "symbol": "EEE", "families": ["butterfly"],
-        "strategies": [{"strategy": "call-fly", "status": "empty", "n_qualified": 0,
+        "symbol": "EEE", "families": ["vertical-spread"],
+        "strategies": [{"strategy": "bull-call-spread", "status": "empty", "n_qualified": 0,
                         "message": "目前沒有符合流動性與報價條件的合約。"}],
-        "message": "EEE 的 Butterfly 沒有結果：Call Butterfly：目前沒有符合流動性與報價條件的合約。"}]
-    # 三個家族都有列的股票不會出現在 incomplete。
+        "message": ("EEE 的 Vertical Spread 沒有結果：Bull Call Spread：目前沒有符合"
+                    "流動性與報價條件的合約。")}]
+    # 兩個啟用家族都有列的股票不會出現在 incomplete。
     assert _search(client, {"symbols": ["EEE"],
                             "strategies": ["single-leg"]})["incomplete"] == []
 
@@ -513,8 +532,7 @@ def test_mean_below_spot_yields_bearish_structures():
     _ready(client)
     rows = {r["family"]: r for r in _search(client, {"symbols": ["AAA"]})["rows"]}
     assert {f: r["subtype"] for f, r in rows.items()} == {
-        "single-leg": "long-put", "vertical-spread": "bear-put-spread",
-        "butterfly": "put-fly"}
+        "single-leg": "long-put", "vertical-spread": "bear-put-spread"}
 
 
 # ---------- 契約樣本（前端 mock 與後端共用） ----------

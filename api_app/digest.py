@@ -56,6 +56,8 @@ class DigestSnapshot:
     consensus: dict | None = None
     # V3-03（#412）：`opportunity_analysis.digest_counts()`；`None`＝沒有分析師資料來源。
     option_analysis: dict | None = None
+    # V3.1-T5（#422）：`job_runs.digest_summary()`；`None`＝沒有帶這一節（舊呼叫端）。
+    job_runs: dict | None = None
 
 
 def build_digest_text(snapshot: DigestSnapshot) -> str:
@@ -126,6 +128,21 @@ def build_digest_text(snapshot: DigestSnapshot) -> str:
         lines.append(f"  無法計算（沒有平均目標價）：{a['unavailable']}")
         lines.append(f"  耗時：經過時間 {a['elapsed_seconds']:g} 秒、CPU {a['cpu_seconds']:g} 秒")
     lines.append("")
+
+    if snapshot.job_runs is not None:
+        lines.append("市場資料更新紀錄（job_runs）——沒有人操作就不該有任何一筆")
+        j = snapshot.job_runs
+        if j["count"] == 0:
+            lines.append("  無市場資料更新")
+        else:
+            names = {"auto_fill": "新增補齊", "manual_single": "手動單筆",
+                     "manual_all": "手動全部"}
+            lines.append("  次數：" + "、".join(
+                f"{names.get(k, k)} {v}" for k, v in sorted(j["by_trigger"].items())))
+            lines.append(f"  沒有結束（被中止或仍在跑）：{j['unfinished']}")
+            lines.append(f"  程式測得 CPU（process_time，非 Vercel 計費用量）：{j['cpu_seconds']:g} 秒")
+            lines.append(f"  上游請求：{j['upstream_requests']}")
+        lines.append("")
 
     lines.append("系統健康 ／ vendor 用量 ／ 異常訊號（system health ＋ "
                  "vendor usage-quota ＋ security-abuse）——決定要不要介入")

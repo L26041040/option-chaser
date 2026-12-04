@@ -28,7 +28,7 @@ from . import (RevokedCredential, identity_token_hash, require_tombstone_reason,
                ConsensusSnapshotRecord, ContractHistory,
                ResolvedCredential,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
-               IvObservation, LineageReport, MetricEntry, Owner,
+               IvObservation, JobRun, LineageReport, MetricEntry, Owner,
                OwnerLifecycleFacts, OwnerMigrationConflict, OwnerSettingsBundle,
                OWNER_RATE_LIMIT_SCOPE, ProviderCredential, ProviderVerification,
                RateCacheEntry, RateLimitBucket,
@@ -518,6 +518,46 @@ CREATE TABLE IF NOT EXISTS main_account (
     id              INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
     main_owner_id   TEXT NOT NULL,
     established_at  TEXT NOT NULL
+);
+-- V3.1-T5（#422）：每次手動動作與補齊各一列的執行紀錄（沒有人操作時沒有列）。
+-- 全站共用、不含 owner 或使用者資料；保留 180 天。`cpu_seconds` 是程式測得的
+-- process_time，不是 Vercel 計費用量。`budget_day` 與每日上游上限同一個日界線，
+-- 是每日 CPU 帳的分組鍵；`reserved_cpu` 讓並行請求在預算只剩一個單位時只放行一個。
+CREATE TABLE IF NOT EXISTS job_runs (
+    run_id             TEXT PRIMARY KEY,
+    job                TEXT NOT NULL,
+    trigger_kind       TEXT NOT NULL,
+    scan_run_id        TEXT,
+    scope              TEXT,
+    budget_day         TEXT NOT NULL,
+    started_at         TEXT NOT NULL,
+    finished_at        TEXT,
+    attempted          INTEGER NOT NULL DEFAULT 0,
+    succeeded          INTEGER NOT NULL DEFAULT 0,
+    failed             INTEGER NOT NULL DEFAULT 0,
+    skipped            INTEGER NOT NULL DEFAULT 0,
+    remaining          INTEGER NOT NULL DEFAULT 0,
+    outcome            TEXT,
+    stopped_reason     TEXT,
+    upstream_requests  INTEGER NOT NULL DEFAULT 0,
+    upstream_detail    JSONB,
+    elapsed_seconds    DOUBLE PRECISION,
+    cpu_seconds        DOUBLE PRECISION,
+    reserved_cpu       DOUBLE PRECISION NOT NULL DEFAULT 0,
+    cpu_over_budget    DOUBLE PRECISION NOT NULL DEFAULT 0,
+    detail             JSONB
+);
+CREATE INDEX IF NOT EXISTS job_runs_budget_day_idx ON job_runs (budget_day);
+CREATE INDEX IF NOT EXISTS job_runs_started_idx ON job_runs (started_at);
+-- 同一秒啟動的兩列靠單調序號排序（不靠隨機的 run_id）。新增表，無資料遷移。
+ALTER TABLE job_runs ADD COLUMN IF NOT EXISTS seq BIGSERIAL;
+-- V3.1-T1（#421）：全站層級設定（例如 `enabled_strategy_families`）。單鍵
+-- 單值 JSONB，不屬於任何 owner；沒有資料列時由程式給預設值，所以升級不需
+-- 要資料遷移。
+CREATE TABLE IF NOT EXISTS system_settings (
+    key         TEXT PRIMARY KEY,
+    value       JSONB NOT NULL,
+    updated_at  TEXT NOT NULL
 );
 -- 裝置登入主帳號時併入的匿名資料裡，跟主帳號衝突（主帳號已經有同一項
 -- 設定／同一家 provider 的憑證）而沒被採用的那一列：完整留存，不遺失。
@@ -1604,7 +1644,8 @@ class PostgresStorage:
         "rate_cache", "dividend_cache", "treasury_year_cache", "chain_backoff",
         "main_account", "owner_merge_archive", "identity_tombstones",
         "consensus_snapshots", "consensus_refresh_state",
-        "consensus_refresh_leases", "consensus_details", "opportunity_analysis")
+        "consensus_refresh_leases", "consensus_details", "opportunity_analysis",
+        "system_settings", "job_runs")
 
     def table_row_counts(self) -> dict[str, dict]:
         out: dict[str, dict] = {}
@@ -1858,6 +1899,125 @@ class PostgresStorage:
                     (owner_id, now, expected))
             return conn.execute(
                 "SELECT main_owner_id FROM main_account WHERE id = 1").fetchone()[0]
+
+    # ---------- 執行紀錄與每日 CPU 帳（V3.1-T5／#422） ----------
+
+    _JOB_RUN_COLS = ("run_id, job, trigger_kind, scan_run_id, scope, budget_day, "
+                     "started_at, finished_at, attempted, succeeded, failed, skipped, "
+                     "remaining, outcome, stopped_reason, upstream_requests, "
+                     "upstream_detail, elapsed_seconds, cpu_seconds, reserved_cpu, "
+                     "cpu_over_budget, detail")
+
+    @staticmethod
+    def _job_run_from_row(row) -> JobRun:
+        return JobRun(
+            run_id=row[0], job=row[1], trigger=row[2], scan_run_id=row[3],
+            scope=row[4], budget_day=row[5], started_at=row[6], finished_at=row[7],
+            attempted=row[8], succeeded=row[9], failed=row[10], skipped=row[11],
+            remaining=row[12], outcome=row[13], stopped_reason=row[14],
+            upstream_requests=row[15], upstream_detail=row[16],
+            elapsed_seconds=row[17], cpu_seconds=row[18],
+            reserved_cpu=row[19] or 0.0, cpu_over_budget=row[20] or 0.0,
+            detail=row[21])
+
+    @staticmethod
+    def _ledger_in(conn, budget_day: str, stale_before: str) -> dict:
+        row = conn.execute(
+            "SELECT "
+            " COALESCE(SUM(CASE WHEN finished_at IS NOT NULL OR started_at < %s "
+            "    THEN COALESCE(cpu_seconds, reserved_cpu) ELSE 0 END), 0), "
+            " COALESCE(SUM(CASE WHEN finished_at IS NULL AND started_at >= %s "
+            "    THEN reserved_cpu ELSE 0 END), 0), "
+            " COALESCE(SUM(cpu_over_budget), 0), COUNT(*) "
+            "FROM job_runs WHERE budget_day = %s",
+            (stale_before, stale_before, budget_day)).fetchone()
+        return {"cpu_finished": float(row[0]), "cpu_reserved": float(row[1]),
+                "cpu_over_budget": float(row[2]), "runs": int(row[3])}
+
+    def try_start_job_run(self, run, *, budget, stale_before):
+        with self._connect() as conn:
+            with conn.transaction():
+                # 同一時間只有一個請求在「查帳＋插入」，並行請求才不會同時通過守門。
+                conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                             ("job_runs:budget",))
+                ledger = self._ledger_in(conn, run.budget_day, stale_before)
+                if budget is not None and (
+                        ledger["cpu_finished"] + ledger["cpu_reserved"] >= budget):
+                    return False, ledger
+                conn.execute(
+                    f"INSERT INTO job_runs ({self._JOB_RUN_COLS}) VALUES "
+                    "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (run.run_id, run.job, run.trigger, run.scan_run_id, run.scope,
+                     run.budget_day, run.started_at, run.finished_at, run.attempted,
+                     run.succeeded, run.failed, run.skipped, run.remaining,
+                     run.outcome, run.stopped_reason, run.upstream_requests,
+                     Jsonb(run.upstream_detail) if run.upstream_detail is not None else None,
+                     run.elapsed_seconds, run.cpu_seconds, run.reserved_cpu,
+                     run.cpu_over_budget,
+                     Jsonb(run.detail) if run.detail is not None else None))
+                return True, ledger
+
+    _JOB_RUN_UPDATABLE = {
+        "finished_at", "attempted", "succeeded", "failed", "skipped", "remaining",
+        "outcome", "stopped_reason", "upstream_requests", "upstream_detail",
+        "elapsed_seconds", "cpu_seconds", "reserved_cpu", "cpu_over_budget",
+        "detail", "scope", "scan_run_id"}
+
+    def finish_job_run(self, run_id, fields):
+        bad = set(fields) - self._JOB_RUN_UPDATABLE
+        if bad:
+            raise ValueError(f"不能更新的欄位：{sorted(bad)}")
+        if not fields:
+            return True
+        sets, args = [], []
+        for k, v in fields.items():
+            sets.append(f"{k} = %s")
+            args.append(Jsonb(v) if k in ("upstream_detail", "detail") and v is not None else v)
+        with self._connect() as conn:
+            cur = conn.execute(
+                f"UPDATE job_runs SET {', '.join(sets)} WHERE run_id = %s",
+                (*args, run_id))
+            return cur.rowcount > 0
+
+    def list_job_runs(self, *, limit=20, job=None, trigger=None):
+        where, args = [], []
+        if job is not None:
+            where.append("job = %s")
+            args.append(job)
+        if trigger is not None:
+            where.append("trigger_kind = %s")
+            args.append(trigger)
+        sql = f"SELECT {self._JOB_RUN_COLS} FROM job_runs"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY started_at DESC, seq DESC LIMIT %s"
+        with self._connect() as conn:
+            rows = conn.execute(sql, (*args, limit)).fetchall()
+        return [self._job_run_from_row(r) for r in rows]
+
+    def job_runs_ledger(self, budget_day, *, stale_before):
+        with self._connect() as conn:
+            return self._ledger_in(conn, budget_day, stale_before)
+
+    def purge_job_runs(self, before):
+        with self._connect() as conn:
+            return conn.execute(
+                "DELETE FROM job_runs WHERE started_at < %s", (before,)).rowcount
+
+    def get_system_setting(self, key: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT value, updated_at FROM system_settings WHERE key = %s",
+                (key,)).fetchone()
+        return None if row is None else {"value": row[0], "updated_at": row[1]}
+
+    def set_system_setting(self, key: str, value: object, *, now: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO system_settings (key, value, updated_at) "
+                "VALUES (%s, %s, %s) ON CONFLICT (key) DO UPDATE "
+                "SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at",
+                (key, Jsonb(value), now))
 
     def owners_with_id_prefix(self, prefix: str) -> list[Owner]:
         with self._connect() as conn:
