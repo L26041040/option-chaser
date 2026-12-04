@@ -127,9 +127,13 @@ def test_the_four_best_strategy_statuses_have_the_same_labels_on_both_sides():
     tsx = _read("src/Leaderboard.tsx")
     block = re.search(r"export const FAMILY_STATUS_TEXT.*?\n\};", tsx, re.S)
     assert block, "在 src/Leaderboard.tsx 找不到 FAMILY_STATUS_TEXT——這條測試的抓法過時了"
-    front = dict(re.findall(r"(\w+): \{\s*label: \"([^\"]+)\"", block.group(0)))
+    # V3.1-T9（#428）：前端文案取自統一狀態目錄（`statusLabel("<代碼>")`）——每個類型的標籤代碼就是它自己，
+    # 文字與後端 `FAMILY_STATUS_LABELS` 一致由 `src/statusCatalogue.test.ts`（對照契約 JSON）守住。
+    from api_app import status_catalogue
+    front = dict(re.findall(r"(\w+): \{\s*label: statusLabel\(\"(\w+)\"\)", block.group(0)))
     assert set(front) == set(FAMILY_STATUSES)
-    assert front == FAMILY_STATUS_LABELS
+    assert all(key == code for key, code in front.items())
+    assert FAMILY_STATUS_LABELS == {code: status_catalogue.label(code) for code in front}
 
 
 def test_every_record_status_has_a_front_end_label_and_the_catalogue_knows_it():
@@ -143,7 +147,10 @@ def test_every_record_status_has_a_front_end_label_and_the_catalogue_knows_it():
     tsx = _read("src/Leaderboard.tsx")
     block = re.search(r"export const STATUS_LABELS.*?\n\};", tsx, re.S)
     assert block, "在 src/Leaderboard.tsx 找不到 STATUS_LABELS——這條測試的抓法過時了"
-    front = set(re.findall(r"^\s+(\w+): \"", block.group(0), re.M))
+    # V3.1-T9（#428）：文案取自統一狀態目錄（`statusLabel("<代碼>")`），每個狀態的標籤代碼就是它自己。
+    pairs = re.findall(r"^\s+(\w+): statusLabel\(\"(\w+)\"\)", block.group(0), re.M)
+    assert all(key == code for key, code in pairs)
+    front = {key for key, _ in pairs}
     assert front == backend
     assert backend <= set(status_catalogue.CATALOGUE)            # 每個狀態都在目錄裡
     assert "stale" not in backend and "stale" not in front        # 沒有依日期判定的「過期」
