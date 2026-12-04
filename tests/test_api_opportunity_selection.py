@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from api_app import opportunity_analysis as oa
 from api_app.analyst_source import FixtureAnalystSource
+from api_app.consensus_cache import RefreshPolicy
 from api_app.main import create_app
 from api_app.storage import OpportunityAnalysisRecord
 from api_app.storage.memory import MemoryStorage
@@ -40,14 +41,14 @@ class Chain:
         return self.snap
 
 
-def _app(chain: Chain):
+def _app(chain: Chain, **app_kw):
     storage = MemoryStorage()
     grant_role(storage, "superuser", owner_id="solo")
     client = TestClient(create_app(
         identity_resolver=lambda: "solo", storage=storage, fetch=chain,
         analyst_source=FixtureAnalystSource(ANALYST_FIXTURE), cron_secret="test-secret",
         rate_loader=_sample_rate_loader, dividend_loader=_sample_dividend_loader,
-        refresh_run_group_limit=10))
+        refresh_run_group_limit=10, **app_kw))
     set_custom_universe(client, ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"])
     return client, storage
 
@@ -69,6 +70,18 @@ def _search(client, **body):
     r = client.post("/api/opportunity/search", json=body)
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def _rescan(client):
+    """手動「刷新全部」跑到發布（V3.1-T8／#425）：有結果之後，重新分析只有這條路（沒有任何
+    自動或日期輪替的重算）。"""
+    body = client.post("/api/opportunity/scan", json={"scope": "all"}).json()
+    for _ in range(80):
+        if body["done"] or body["stopped_reason"]:
+            break
+        body = client.post("/api/opportunity/scan",
+                           json={"scan_id": body["scan"]["scan_id"]}).json()
+    assert body["done"], body
 
 
 def _analyse(client):
@@ -210,14 +223,14 @@ def test_a_flat_target_is_direction_unclear_not_no_candidates():
 
 def test_a_direction_flip_under_the_same_mean_is_flagged_and_the_stock_stays_listed():
     chain = Chain(spot=119.96)                                       # 目標價 120 > 現價：Call
-    client, storage = _app(chain)
+    client, storage = _app(chain, consensus_refresh_policy=RefreshPolicy(
+        call_spacing_seconds=0, batch_size=600, daily_upstream_cap=10_000))
     _analyse(client)
     first = storage.opportunity_analyses()["AAA"]
     assert first.result["direction"]["direction"] == "bullish"
 
     chain.snap = dataclasses.replace(chain.snap, spot=120.04)        # 現價越過目標價：Put
-    storage.save_opportunity_analysis(dataclasses.replace(first, trading_day="2026-09-25"))
-    _analyse(client)
+    _rescan(client)                                                  # 手動刷新全部＝重新分析
     second = storage.opportunity_analyses()["AAA"]
     assert second.result["direction"]["direction"] == "bearish"
     assert second.result["direction"]["flipped"] is True             # 方向近期切換

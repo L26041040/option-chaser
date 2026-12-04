@@ -61,8 +61,6 @@ def _app(storage=None, *, role="superuser", source="fixture", fetch=None,
     # 利率曲線與配息用固定假資料（同 contracts 樣本）：不連外、結果決定性。
     # 這個檔測的是手動搜尋：排程裡的選擇權背景分析（V3-03／#412）關掉，
     # 不讓它先打抓鏈、吃掉全站預算或改變呼叫計數。
-    from api_app.opportunity_analysis import AnalysisPolicy
-    overrides.setdefault("opportunity_analysis_policy", AnalysisPolicy(daily_cap=0))
     overrides.setdefault("rate_loader", _sample_rate_loader)
     overrides.setdefault("dividend_loader", _sample_dividend_loader)
     client = TestClient(create_app(
@@ -76,7 +74,7 @@ def _ready(client, symbols=FIXTURE_SYMBOLS, **extra):
     """母體設成自訂清單、跑一次共識更新——共識清單因此有入選股。"""
     set_custom_universe(client, symbols, **extra)
     while True:   # 預算調小的測試裡一輪也是一次一檔，跑到完
-        r = cron(client)
+        r = cron(client, options=False)
         assert r.status_code == 200, r.text
         if not r.json()["remaining"]:
             break

@@ -157,6 +157,10 @@ class Run:
     def run_id(self) -> str:
         return self.row.run_id
 
+    def cpu_so_far(self) -> float:
+        """這個動作到目前為止用掉的程式測得 CPU（秒）。"""
+        return max(0.0, self.gate._process_time() - self.cpu0)
+
     def finish(self, *, outcome: str | None = None) -> None:
         if self._done:
             return
@@ -197,6 +201,17 @@ class Gate:
                 "over_budget": round(led["cpu_over_budget"], 3), "runs": led["runs"],
                 "resume_at": resume_at(day),
                 "label": "程式測得 CPU（process_time），非 Vercel 計費用量"}
+
+    def headroom(self, run: "Run") -> float | None:
+        """今天還剩多少預算可以開始下一個單位（秒）：預算 − （已完成的帳 ＋ **別的**進行中動作的預留 ＋
+        這個動作自己到目前為止的實際 CPU）。沒有預算（只記錄、不擋）時回 `None`。手動掃描在
+        處理下一檔之前用它對照該檔的預估成本：不足就中斷、保留進度。"""
+        if self.budget is None:
+            return None
+        led = self._storage().job_runs_ledger(
+            run.row.budget_day, stale_before=self._stale_before())
+        others_reserved = max(0.0, led["cpu_reserved"] - run.row.reserved_cpu)
+        return self.budget - (led["cpu_finished"] + others_reserved + run.cpu_so_far())
 
     # -- 開始 --
     def start(self, job: str, trigger: str, *, estimate: float | None = None,

@@ -7,7 +7,10 @@
  * - 勾選的策略類型（Call / Put、Spread、Butterfly）各自一張排行榜，依「股價達到
  *   平均目標價時的策略報酬」由高到低（成本最低、最大損失最小為次要排序）。
  * - 每檔只列該類型的最佳策略；其他合格策略與共識明細收在展開區。
- * - 不需要按「搜尋選擇權」：背景分析每天自動算（V3-03／#412），這頁只讀結果。
+ * - 不需要按「搜尋選擇權」，也沒有任何自動更新（V3.1-T0／#430）：資料只由兩種手動操作更新——
+ *   加入關注時算一次、以及機會頁的「刷新全部」（V3.1-T8／#425：依序更新分析師資料→篩選→
+ *   取得選擇權資料並計算→統一發布；中斷後手動「繼續上次掃描」）。進頁、改設定、排序只讀已
+ *   保存的結果，掃描期間排行榜維持上一版，發布後才換新。
  * - 分析師資料的狀態與「更新」控制仍保留給 Super User／Super Admin，收在頁尾
  *   的「分析師資料（進階）」裡，不佔首頁。
  *
@@ -35,8 +38,12 @@ import {
 import { setAuthStatusCache, subscribeAuthStatus } from "./fetchCache";
 import { Board, BOARD_LABELS, type RowActions } from "./Leaderboard";
 import MetricInfo from "./MetricInfo";
+import ScanPanel, { WatchScanButton } from "./ScanPanel";
+import { BANNER_TITLES } from "./scanUi";
+import { formatInstant } from "./dataTimes";
 import { useEnabledFamilies } from "./strategyPolicy";
 import { roleAtLeast, type Role } from "./superuser";
+import { useScan } from "./useScan";
 import WatchlistPanel from "./WatchlistPanel";
 
 export const RETURN_DISCLAIMER =
@@ -151,6 +158,8 @@ export default function OpportunityPage({
   const [watchNote, setWatchNote] = useState<string | null>(null);
 
   const refresh = () => setVersion((v) => v + 1);
+  // V3.1-T8（#425）：手動掃描。排行榜只在**發布之後**才重讀（掃描中 DOM 不動）。
+  const scan = useScan({ enabled: allowed, onPublished: refresh });
   const save = async (row: OpportunityRow) => (await onSaveAsScenario(row.scenario)).id;
   const toggleWatch = async (symbol: string) => {
     setWatchError(null);
@@ -189,7 +198,7 @@ export default function OpportunityPage({
         <a className="nav-back" href="#/">‹ 劇本庫</a>
         <h1 className="toolbar-title">機會</h1>
         <p className="caption opp-sub">
-          每檔股票都已經算好選擇權策略，直接挑就好。
+          排行榜顯示上次發布的結果；要更新請按「刷新全部」。
           {data?.trading_day && <span className="opp-asof"> 資料交易日 {data.trading_day}</span>}
         </p>
         {data?.source.is_fixture && (
@@ -226,18 +235,30 @@ export default function OpportunityPage({
         </label>
       </div>
 
+      <ScanPanel scan={scan} />
+
+      {data?.scan?.banner && (
+        <div className={`scan-banner scan-banner-${data.scan.banner.kind}`} role="status"
+             aria-label="排行榜結果完整度">
+          <strong>{BANNER_TITLES[data.scan.banner.kind]}</strong>
+          <span>{data.scan.banner.label}</span>
+          <span className="caption">發布於 {formatInstant(data.scan.published_at)}</span>
+        </div>
+      )}
+
       {board.state === "loading" && <p className="caption">載入中……</p>}
       {board.state === "error" && <div className="notice error" role="alert">{board.message}</div>}
       {data && !data.source.configured && (
         <section className="card" aria-label="資料來源">
           <h2 className="section-title">分析師資料來源已關閉</h2>
-          <p className="caption">緊急關閉開關生效中：暫停抓取分析師資料與背景分析。重新開啟後，這裡會恢復排行榜。</p>
+          <p className="caption">緊急關閉開關生效中：暫停抓取分析師資料與選擇權分析。重新開啟後，這裡會恢復排行榜。</p>
         </section>
       )}
       {watchError && <div className="notice error" role="alert">{watchError}</div>}
       {watchNote && <div className="notice warn" role="status">{watchNote}</div>}
 
       <section className="card lb-section" aria-label="我的關注">
+        <div className="scan-watch-row"><WatchScanButton scan={scan} /></div>
         <WatchlistPanel compact onChange={refresh} version={version} />
         {data && data.source.configured && data.watch.symbols.length > 0 && (
           <div className="lb-boards">

@@ -372,6 +372,54 @@ class JobRun:
 
 
 @dataclass(frozen=True)
+class ScanRun:
+    """一次手動全量掃描的進度紀錄（V3.1-T8／#425）。**進度紀錄，不是工作佇列**：
+    按「刷新全部」開一個、按「繼續上次掃描」接續同一個；全站同時至多一個未完成
+    （`running`／`interrupted`）。保留 180 天。
+
+    `status`：`running`／`interrupted`／`complete`／`partial`／`abandoned`；
+    `step`：`analyst`（分析師資料）→ `options`（選擇權資料與策略）→ `done`（已發布）；
+    `frozen_scope`：步驟（2）篩選完成時凍結的入選名單（續跑用它，不重新篩選）；
+    `metrics`：三個完成指標與各步驟的完成數／總數（分開記錄，防止灌水）。"""
+    scan_id: str
+    scope: str                       # all | watch
+    owner_id: str | None
+    owner_role: str                  # superuser | superadmin
+    started_at: str
+    updated_at: str
+    step: str
+    status: str
+    analyst_since: str               # 分析師資料「本次掃描已更新」的起點（ISO）
+    budget_day: str
+    interrupt_reason: str | None = None
+    resume_at: str | None = None
+    metrics: dict | None = None
+    frozen_scope: list | None = None
+    published_at: str | None = None
+    finished_at: str | None = None
+
+
+@dataclass(frozen=True)
+class ScanItem:
+    """掃描裡一檔股票在某個步驟的狀態與（暫存的）結果。每完成一檔就寫入——被平台
+    中止或使用者關頁時最多損失正在處理的那一檔。`record` 是還沒發布的暫存結果
+    （`OpportunityAnalysisRecord` 的欄位 dict）；掃描走完才一次發布。"""
+    scan_id: str
+    symbol: str
+    status: str                      # pending | done | failed | cooldown
+    origin: str                      # watched | recommended | personal
+    step: str = "options"
+    position: int = 0                # 凍結時的處理順序
+    result_state: str | None = None  # 狀態目錄代碼（done／no_candidates／quote_insufficient…）
+    attempts: int = 0
+    next_try_at: str | None = None
+    record: dict | None = None
+    cpu_seconds: float | None = None
+    error: str | None = None
+    updated_at: str | None = None
+
+
+@dataclass(frozen=True)
 class OpportunityAnalysisRecord:
     """一檔股票的選擇權背景分析（V3-03／#412），全站共用、每檔一筆。
 
@@ -1614,6 +1662,37 @@ class Storage(Protocol):
 
     def purge_job_runs(self, before: str) -> int:
         """刪掉 `started_at < before` 的列，回傳刪掉幾列（保留 180 天）。"""
+
+    # ---------- 手動全量掃描的進度（V3.1-T8／#425） ----------
+
+    def create_scan_run(self, run: "ScanRun") -> bool:
+        """開一個新掃描；全站已經有未完成（`running`／`interrupted`）的掃描時不建立並回
+        `False`（原子：並行的兩個「刷新全部」只有一個會成功）。"""
+
+    def get_scan_run(self, scan_id: str) -> "ScanRun | None":
+        """依 id 取一個掃描。"""
+
+    def open_scan_run(self) -> "ScanRun | None":
+        """目前未完成（`running`／`interrupted`）的掃描；沒有回 `None`。"""
+
+    def latest_published_scan(self) -> "ScanRun | None":
+        """最近一次發布（`complete`／`partial`，有 `published_at`）的掃描。"""
+
+    def update_scan_run(self, scan_id: str, fields: dict) -> bool:
+        """更新掃描的欄位（`status`／`step`／`metrics`…）；找不到回 `False`。"""
+
+    def put_scan_items(self, scan_id: str, items: "list[ScanItem]") -> None:
+        """凍結入選名單時一次寫入全部項目（已存在的 (scan, symbol, step) 不覆蓋）。"""
+
+    def update_scan_item(self, scan_id: str, symbol: str, fields: dict, *,
+                         step: str = "options") -> bool:
+        """每完成一檔就更新那一列。"""
+
+    def list_scan_items(self, scan_id: str) -> "list[ScanItem]":
+        """依 `position` 排序的全部項目。"""
+
+    def purge_scan_runs(self, before: str) -> int:
+        """刪掉 `started_at < before` 的掃描與它的項目，回傳刪掉幾個掃描（保留 180 天）。"""
 
     def owners_with_id_prefix(self, prefix: str) -> list[Owner]:
         """owner_id 以 `prefix` 開頭的 owner（字面比對，`_`／`%` 不是萬用

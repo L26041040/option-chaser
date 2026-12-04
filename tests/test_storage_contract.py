@@ -16,7 +16,7 @@ import pytest
 from dataclasses import replace
 
 from api_app.diagnostics import RETENTION_LIMIT, DiagnosticEvent
-from api_app.storage import (RETIRED_TABLES, BrowserIdentity, ChainBackoffEntry, JobRun,
+from api_app.storage import (RETIRED_TABLES, BrowserIdentity, ChainBackoffEntry, JobRun, ScanItem, ScanRun,
                          ConsensusDetailRecord,
                              ConsensusRefreshState, ConsensusSnapshotRecord,
                              ContractHistory, DataSourceSettings,
@@ -94,7 +94,8 @@ def storage(request):
                      "owners, browser_identities, superuser_audit_log, "
                      "role_sessions, rate_limits, feedback, identity_tombstones, "
                      "consensus_snapshots, consensus_refresh_state, consensus_refresh_leases, "
-                     "consensus_details, system_settings, job_runs "
+                     "consensus_details, system_settings, job_runs, "
+                     "scan_runs, scan_items "
                      "RESTART IDENTITY")
     yield st
 
@@ -4426,3 +4427,81 @@ def test_purge_job_runs_removes_only_rows_before_the_cutoff(storage):
                               budget=None, stale_before=STALE)
     assert storage.purge_job_runs("2026-06-01T00:00:00+00:00") == 1
     assert [r.run_id for r in storage.list_job_runs()] == ["new"]
+
+
+# ---------- V3.1-T8（#425）：手動全量掃描的進度（scan_runs／scan_items） ----------
+
+def _scan(sid="sc1", *, status="running", started="2026-12-03T15:00:00+00:00", **kw):
+    return ScanRun(scan_id=sid, scope=kw.pop("scope", "all"), owner_id="o1",
+                   owner_role="superuser", started_at=started, updated_at=started,
+                   step=kw.pop("step", "analyst"), status=status,
+                   analyst_since=started, budget_day="2026-12-03", **kw)
+
+
+def test_scan_run_roundtrip_and_update(storage):
+    assert storage.create_scan_run(_scan(metrics={"analyst_total": 3}))
+    got = storage.get_scan_run("sc1")
+    assert (got.scope, got.status, got.step, got.metrics) == (
+        "all", "running", "analyst", {"analyst_total": 3})
+    assert storage.update_scan_run("sc1", {
+        "step": "options", "status": "interrupted", "interrupt_reason": "daily_cpu",
+        "resume_at": "2026-12-04T05:00:00Z", "updated_at": "2026-12-03T15:01:00+00:00",
+        "metrics": {"options_done": 2}, "frozen_scope": [{"symbol": "AAA"}]}) is True
+    got = storage.get_scan_run("sc1")
+    assert (got.step, got.status, got.interrupt_reason, got.resume_at) == (
+        "options", "interrupted", "daily_cpu", "2026-12-04T05:00:00Z")
+    assert got.metrics == {"options_done": 2} and got.frozen_scope == [{"symbol": "AAA"}]
+    assert storage.update_scan_run("missing", {"status": "complete"}) is False
+    assert storage.get_scan_run("missing") is None
+
+
+def test_only_one_scan_can_be_open_at_a_time(storage):
+    assert storage.create_scan_run(_scan("a"))
+    assert storage.create_scan_run(_scan("b", started="2026-12-03T15:05:00+00:00")) is False
+    assert storage.open_scan_run().scan_id == "a"
+    storage.update_scan_run("a", {"status": "interrupted"})
+    assert storage.create_scan_run(_scan("c")) is False          # interrupted 也算未完成
+    storage.update_scan_run("a", {"status": "abandoned"})
+    assert storage.open_scan_run() is None
+    assert storage.create_scan_run(_scan("d", started="2026-12-03T16:00:00+00:00")) is True
+    assert storage.open_scan_run().scan_id == "d"
+
+
+def test_latest_published_scan_is_the_newest_published_one(storage):
+    storage.create_scan_run(_scan("a", status="complete", published_at="2026-12-01T10:00:00Z"))
+    storage.create_scan_run(_scan("b", status="partial", published_at="2026-12-02T10:00:00Z",
+                                  started="2026-12-02T09:00:00+00:00"))
+    storage.create_scan_run(_scan("c", status="abandoned", started="2026-12-03T09:00:00+00:00"))
+    assert storage.latest_published_scan().scan_id == "b"
+
+
+def test_scan_items_are_ordered_updated_one_at_a_time_and_not_overwritten(storage):
+    storage.create_scan_run(_scan())
+    items = [ScanItem(scan_id="sc1", symbol=sym, status="pending", origin="recommended",
+                      position=i) for i, sym in enumerate(["CCC", "AAA", "BBB"])]
+    storage.put_scan_items("sc1", items)
+    assert [i.symbol for i in storage.list_scan_items("sc1")] == ["CCC", "AAA", "BBB"]
+    assert storage.update_scan_item("sc1", "AAA", {
+        "status": "done", "result_state": "done", "attempts": 1, "cpu_seconds": 1.5,
+        "record": {"symbol": "AAA", "result": {"families": {}}},
+        "updated_at": "2026-12-03T15:02:00+00:00"}) is True
+    storage.put_scan_items("sc1", items)                    # 再寫一次不得覆蓋已完成的進度
+    by = {i.symbol: i for i in storage.list_scan_items("sc1")}
+    assert (by["AAA"].status, by["AAA"].result_state, by["AAA"].attempts) == ("done", "done", 1)
+    assert by["AAA"].record == {"symbol": "AAA", "result": {"families": {}}}
+    assert by["BBB"].status == "pending"
+    assert storage.update_scan_item("sc1", "ZZZ", {"status": "done"}) is False
+    assert storage.list_scan_items("other") == []
+
+
+def test_purge_scan_runs_removes_old_scans_and_their_items(storage):
+    storage.create_scan_run(_scan("old", status="complete",
+                                  started="2026-01-01T00:00:00+00:00"))
+    storage.put_scan_items("old", [ScanItem(scan_id="old", symbol="A", status="done",
+                                            origin="watched")])
+    storage.create_scan_run(_scan("new", status="complete", started="2026-12-01T00:00:00+00:00"))
+    storage.put_scan_items("new", [ScanItem(scan_id="new", symbol="A", status="done",
+                                            origin="watched")])
+    assert storage.purge_scan_runs("2026-06-01T00:00:00+00:00") == 1
+    assert storage.get_scan_run("old") is None and storage.list_scan_items("old") == []
+    assert storage.get_scan_run("new") is not None and len(storage.list_scan_items("new")) == 1

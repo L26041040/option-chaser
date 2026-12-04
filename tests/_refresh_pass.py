@@ -19,6 +19,7 @@ class PassResult:
         return self._body
 
 
-def cron(client) -> PassResult:
-    """跑一輪（受 `cron_run_budget` 約束），回傳跟舊排程端點同一份結果。"""
-    return PassResult(jsonable_encoder(client.app.state.refresh_pass()))
+def cron(client, **kw) -> PassResult:
+    """跑一輪（受 `cron_run_budget` 約束），回傳跟舊排程端點同一份結果。`options=False`＝只做
+    分析師資料那一半（不跑選擇權分析）。"""
+    return PassResult(jsonable_encoder(client.app.state.refresh_pass(**kw)))

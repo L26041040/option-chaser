@@ -43,7 +43,7 @@ from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
 from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
-from . import market_session, quote_quality, status_catalogue
+from . import market_session, quote_quality, scan, status_catalogue
 from . import (job_runs, leaderboard, opportunity_analysis, refresh_rules,
                strategy_policy, watchlist)
 from . import opportunity_search, search_universe
@@ -59,7 +59,7 @@ from .identity import (IdentityResolver, cookie_identity_resolver,
                        resolved_owner_scope, set_resolved_owner,
                        set_resolved_role)
 from .rate_cache import cached_loader
-from .storage import (RevokedCredential, BrowserIdentity, ContractHistory, DataSourceSettings,
+from .storage import (ScanItem, ScanRun, RevokedCredential, BrowserIdentity, ContractHistory, DataSourceSettings,
                       Feedback, IvBackfillRun, IvObservation, OWNER_RATE_LIMIT_SCOPE,
                       Owner, ProviderCredential, ProviderVerification,
                       RateCacheEntry, RateLimitBucket, ResultRecord,
@@ -152,8 +152,8 @@ _OWNER_EXEMPT_PREFIXES = ("/api/cron/",)
 _current_request: ContextVar[Request | None] = ContextVar("current_request", default=None)
 # V3-03（#412）：背景系統工作（選擇權背景分析）正在打上游。沒有使用者身分，
 # 所以不扣「每位使用者」與「新使用者」額度、也不看請求來源（那是 Vercel
-# 排程的機器）；全站供應商保護（global vendor fuse）照樣先檢查，另有背景
-# 分析自己的每日上限（`opportunity_analysis.AnalysisPolicy.daily_cap`）。
+# 排程的機器）；全站供應商保護（global vendor fuse）照樣先檢查，另受每日
+# 程式測得 CPU 預算（`job_runs`）約束——沒有任何固定的分析檔數上限（#425）。
 _system_job: ContextVar[bool] = ContextVar("system_job", default=False)
 
 # OPTION-CHASER-CROSS-DEVICE-ACCOUNT-001：這次請求的憑證狀態——middleware 建立
@@ -377,6 +377,19 @@ class ConsensusUpdateRequest(BaseModel):
     # 它：同一個交易日已成功的也會被再抓一次（不因「今天已更新」跳過），但這一輪已經
     # 處理過的不重抓。
     since: str | None = Field(default=None, max_length=40)
+
+
+class ScanRequest(BaseModel):
+    """`POST /api/opportunity/scan`（V3.1-T8／#425）。**兩個不同的動作**：不帶 `scan_id`＝
+    「刷新全部」開一個新掃描（`scope`：`all`＝完整範圍、`watch`＝只有我的關注）；帶 `scan_id`＝
+    「繼續上次掃描」接續同一個掃描（只處理剩餘待辦，已完成的股票 0 次重抓、0 次重算）。
+    全站同時至多一個未完成的掃描：已有未完成的卻要開新的，回 409 並附上那個掃描的狀態——
+    使用者要嘛繼續它、要嘛帶 `abandon_scan_id`（已確認）放棄它再開新的。"""
+    model_config = ConfigDict(extra="forbid")
+
+    scope: str = Field(default="all", pattern="^(all|watch)$")
+    scan_id: str | None = Field(default=None, max_length=64)
+    abandon_scan_id: str | None = Field(default=None, max_length=64)
 
 
 class WatchlistAddRequest(BaseModel):
@@ -2024,7 +2037,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
         背景系統工作（V3-03／#412 選擇權背景分析，`_system_job`）不是任何人的
         請求：沒有 owner、來源是排程呼叫端，三層都不適用；只受 global fuse
-        （呼叫端先擋）與它自己的每日上限（`AnalysisPolicy.daily_cap`）約束。
+        （呼叫端先擋）與每日 CPU 預算（`job_runs`）約束，沒有固定的分析檔數上限。
         被擋時丟出 `FetchError` 子類，交給既有 `_classify_fetch_failure()`
         分類。"""
         if _system_job.get():
@@ -2347,7 +2360,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     # ---------- 分析師共識每日更新（OS-03／#392） ----------
 
-    def _refresh_pass() -> dict:
+    def _refresh_pass(*, options: bool = True) -> dict:
         """一個預算內的「分析師資料更新 → 選擇權背景分析」一輪（舊每日排程的本體）。
 
         V3.1-T0（#430）：**沒有任何路由、也沒有任何排程會呼叫它**——市場資料的更新只剩
@@ -2362,7 +2375,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                     budget=cron_run_budget)
         # 分析師資料這一輪已經沒有要抓的（或今天的上限到了），就用剩下的預算接著跑
         # 選擇權背景分析。
-        if ((not result.get("remaining") or result.get("stopped_reason") == "daily_cap")
+        if (options and (not result.get("remaining")
+                         or result.get("stopped_reason") == "daily_cap")
                 and result.get("stopped_reason") not in ("another_run_active",
                                                          "rate_limited")):
             result["option_analysis"] = _run_opportunity_analysis(
@@ -2372,6 +2386,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
     app.state.refresh_pass = _refresh_pass
     # 內部 seam（沒有路由）：測試直接寫入 storage 準備前提狀態，不必走會觸發補齊的 API。
     app.state.db = lambda: _db()
+    app.state.job_gate = _job_gate            # 測試用：換掉 `_process_time` 就能決定性地模擬 CPU 消耗
 
     def _consensus_update_universe() -> list[str]:
         return consensus_cache.refresh_universe(
@@ -2557,10 +2572,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 "personal": list(dict.fromkeys(personal)), "items": items}
 
     def _run_opportunity_analysis(*, deadline: float) -> dict:
-        """依 `opportunity_analysis.plan()` 一檔一檔算，直到預算、每日上限、
-        429 或全站供應商保護叫停。抓鏈走既有預設路徑（Cboe → Yahoo 直連 →
-        yfinance），分析走既有 `_analyze()`；結果存成每個策略類型的候選列。
-        同一時間只跑一個（與分析師資料更新共用全站執行鎖）。"""
+        """內部接縫（沒有路由）：把「還沒有（對目前輸入的）結果」的目標逐檔分析一次，直接寫入
+        已發布的結果——單筆與補齊那一類操作的整輪版本，給測試用。**沒有任何檔數上限、不依日期
+        輪替**（V3.1-T8／#425）；順序沿用掃描的處理順序（`scan.order`），直到時間預算、429 或
+        全站供應商保護叫停。真正的「刷新全部」是 `POST /api/opportunity/scan`（暫存、統一發布、
+        可續跑）。同一時間只跑一個（與分析師資料更新共用全站執行鎖）。"""
         policy = opportunity_analysis_policy
         db = _db()
         holder = f"opportunity-analysis:{uuid.uuid4().hex}"
@@ -2577,18 +2593,26 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             targets = _analysis_targets(db, today)
             items = targets["items"]
             records = db.opportunity_analyses()
-            queue = opportunity_analysis.plan(
-                recommended=targets["recommended"], watched=targets["watched"],
-                personal=targets["personal"],
-                means={s: i["mean"] for s, i in items.items()},
-                records=records, trading_day=td, now_iso=now_utc_iso(), policy=policy)
-            for symbol, origin in queue:
+            enabled = _enabled_families()
+            now_iso = _iso(_now_dt())
+            watched, recommended = set(targets["watched"]), set(targets["recommended"])
+            queue = scan.order(
+                scan.Candidate(symbol=s, watched=s in watched, recommended=s in recommended,
+                               personal=s not in watched and s not in recommended,
+                               has_data=bool(records.get(s) and records[s].computed_at),
+                               est_cost=scan.estimate_cost(
+                                   records[s].cpu_seconds if records.get(s) else None))
+                for s in items
+                if opportunity_analysis.needs_analysis(
+                    records.get(s), items[s].get("mean"), items[s].get("target_month"),
+                    enabled, now_iso))
+            for cand in queue:
                 if deadline - time.monotonic() < policy.min_seconds_left:
                     stopped_reason = "budget"
                     break
-                outcome = _analyze_one(db, symbol, items[symbol], records.get(symbol),
-                                       td, policy)
-                processed.append({"symbol": symbol, "origin": origin, **outcome})
+                outcome = _analyze_one(db, cand.symbol, items[cand.symbol],
+                                       records.get(cand.symbol), td, policy)
+                processed.append({"symbol": cand.symbol, "origin": cand.origin, **outcome})
                 if outcome.get("stop"):
                     stopped_reason = outcome["stop"]
                     break
@@ -2602,18 +2626,24 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return {"processed": processed, "queued": len(queue),
                 "stopped_reason": stopped_reason}
 
-    def _analyze_one(db, symbol: str, item: dict,
-                     prev: OpportunityAnalysisRecord | None, td: str,
-                     policy: opportunity_analysis.AnalysisPolicy) -> dict:
+    def _analyze_core(db, symbol: str, item: dict,
+                      prev: OpportunityAnalysisRecord | None, td: str,
+                      policy: opportunity_analysis.AnalysisPolicy
+                      ) -> tuple[dict, OpportunityAnalysisRecord | None]:
+        """分析一檔：抓鏈（走既有預設路徑）→ `_analyze()` → 組成要存的記錄。**不寫資料庫**——
+        回傳 `(outcome, record)`：`outcome` 是結果摘要（`status`／`stop`／`next_retry_at`…），
+        `record` 是這次要存的記錄（成功的結果、或保留上一份結果的失敗／報價不足記錄；報價不足冷卻內
+        沒有送出任何請求＝`None`）。單筆與補齊（`_analyze_one`）直接存；手動掃描（#425）先把它
+        暫存在 `scan_items`，掃描走完才一次發布。"""
         now = datetime.fromtimestamp(_clock(), timezone.utc)
         month = item.get("target_month")
         if item.get("mean") is None or month is None or month_is_over(
                 TargetMonth.from_key(month), ny_today()):
-            db.save_opportunity_analysis(OpportunityAnalysisRecord(
-                symbol=symbol, status=opportunity_analysis.UNAVAILABLE,
-                attempted_day=td, attempted_at=now_utc_iso(),
-                error="沒有平均目標價或目標月份無效"))
-            return {"status": opportunity_analysis.UNAVAILABLE}
+            return ({"status": opportunity_analysis.UNAVAILABLE},
+                    OpportunityAnalysisRecord(
+                        symbol=symbol, status=opportunity_analysis.UNAVAILABLE,
+                        attempted_day=td, attempted_at=now_utc_iso(),
+                        error="沒有平均目標價或目標月份無效"))
         enabled = _enabled_families()
         scenario = opportunity_search.scenario_params(symbol, item, month, list(enabled))
         t0, c0 = time.monotonic(), time.process_time()
@@ -2621,8 +2651,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             _guard_quote_cooldown(symbol)        # 報價不足的冷卻內：0 次上游、不寫新紀錄
             snap = _effective_fetch(symbol, (month,))
         except quote_quality.QuoteCooldown as e:
-            return {"status": opportunity_analysis.QUOTE_INSUFFICIENT, "cooldown": True,
-                    "next_retry_at": e.next_retry_at, "error": e.reason}
+            return ({"status": opportunity_analysis.QUOTE_INSUFFICIENT, "cooldown": True,
+                     "next_retry_at": e.next_retry_at, "error": e.reason}, None)
         except FetchError as e:
             stop = None
             if isinstance(e, vendor_fuse.GlobalVendorFuseTripped):
@@ -2630,11 +2660,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             elif is_rate_limit_stop(e):
                 stop = "rate_limited"
             message = _classify_fetch_failure(db, e, symbol).detail["message"]
-            db.save_opportunity_analysis(opportunity_analysis.failure_record(
-                prev, symbol=symbol, trading_day=td, now=now, error=message,
-                policy=policy))
-            return {"status": opportunity_analysis.FAILED, "error": message,
-                    **({"stop": stop} if stop else {})}
+            return ({"status": opportunity_analysis.FAILED, "error": message,
+                     **({"stop": stop} if stop else {}),
+                     **({"retry_after_seconds": e.retry_after_seconds}
+                        if isinstance(e, RateLimitedError)
+                        and e.retry_after_seconds is not None else {})},
+                    opportunity_analysis.failure_record(
+                        prev, symbol=symbol, trading_day=td, now=now, error=message,
+                        policy=policy))
         try:
             view, _snapshot = _analyze(
                 scenario_id=f"opportunity-analysis:{symbol}", symbol=symbol,
@@ -2646,16 +2679,16 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             if detail.get("stage") == "quote_insufficient":
                 # V3.1-T2（#423）：報價不足——保留上一份結果與它的原始時間，另記這次嘗試
                 # （時間、原因）與可再試時間；請求已經發生，上游請求數照常計入。
-                db.save_opportunity_analysis(opportunity_analysis.failure_record(
-                    prev, symbol=symbol, trading_day=td, now=now, error=message,
-                    policy=policy, status=opportunity_analysis.QUOTE_INSUFFICIENT,
-                    next_retry_at=detail.get("next_retry_at")))
-                return {"status": opportunity_analysis.QUOTE_INSUFFICIENT, "error": message,
-                        "next_retry_at": detail.get("next_retry_at")}
-            db.save_opportunity_analysis(opportunity_analysis.failure_record(
-                prev, symbol=symbol, trading_day=td, now=now, error=message,
-                policy=policy))
-            return {"status": opportunity_analysis.FAILED, "error": message}
+                return ({"status": opportunity_analysis.QUOTE_INSUFFICIENT, "error": message,
+                         "next_retry_at": detail.get("next_retry_at")},
+                        opportunity_analysis.failure_record(
+                            prev, symbol=symbol, trading_day=td, now=now, error=message,
+                            policy=policy, status=opportunity_analysis.QUOTE_INSUFFICIENT,
+                            next_retry_at=detail.get("next_retry_at")))
+            return ({"status": opportunity_analysis.FAILED, "error": message},
+                    opportunity_analysis.failure_record(
+                        prev, symbol=symbol, trading_day=td, now=now, error=message,
+                        policy=policy))
         families = opportunity_search.family_rows(
             view, item=item, scenario=scenario, limit=policy.rows_per_family)
         result: dict = {"families": families}
@@ -2692,7 +2725,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         cpu = round(time.process_time() - c0, 3)
         meta = view.get("meta") or {}
         status = opportunity_analysis.DONE if families else opportunity_analysis.NO_CANDIDATES
-        db.save_opportunity_analysis(OpportunityAnalysisRecord(
+        record = OpportunityAnalysisRecord(
             symbol=symbol, status=status, attempted_day=td, attempted_at=now_utc_iso(),
             attempts=(prev.attempts + 1 if prev is not None and prev.attempted_day == td
                       else 1),
@@ -2700,9 +2733,19 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             target_price=float(scenario["target_price"]), target_month=month,
             consensus_as_of=item.get("as_of"), chain_source=meta.get("source"),
             chain_as_of=meta.get("fetched_at"), elapsed_seconds=elapsed, cpu_seconds=cpu,
-            result=result))
-        return {"status": status, "elapsed_seconds": elapsed, "cpu_seconds": cpu,
-                "families": {f: v["kept"] for f, v in families.items()}}
+            result=result)
+        return ({"status": status, "elapsed_seconds": elapsed, "cpu_seconds": cpu,
+                 "families": {f: v["kept"] for f, v in families.items()}}, record)
+
+    def _analyze_one(db, symbol: str, item: dict,
+                     prev: OpportunityAnalysisRecord | None, td: str,
+                     policy: opportunity_analysis.AnalysisPolicy) -> dict:
+        """單筆與補齊：分析一檔並**直接寫入已發布的結果**（使用者對單一項目的明確操作，
+        不經掃描的暫存區）。"""
+        outcome, record = _analyze_core(db, symbol, item, prev, td, policy)
+        if record is not None:
+            db.save_opportunity_analysis(record)
+        return outcome
 
     # ---------- 匿名擁有者生命週期清理（PB-08／#300） ----------
 
@@ -5100,6 +5143,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 # 美東現在是不是常規交易時段（只看時鐘，不是資料時間）：#425 在「刷新全部」開始前
                 # 提醒使用者休市時選擇權報價可能不足。
                 "market_open": market_session.market_open(_now_dt()),
+                # 最近一次發布的掃描：頂端標示「完整結果」「部分結果：N 檔已更新、M 檔沿用上次
+                # 結果」或「不完整：分析師資料未全部更新」，附發布時間（V3.1-T8／#425）。
+                "scan": _scan_view(db.latest_published_scan()),
                 "thresholds": {"percentile_max": opportunity["percentile_max"],
                                "dispersion_max": opportunity["dispersion_max"]},
                 "watch": {"boards": watch_boards, "symbols": watch_symbols},
@@ -5133,6 +5179,527 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             enabled=_enabled_families()),
             "market_open": market_session.market_open(_now_dt()),
             "analyst_source": _analyst_source_view()}
+
+    # ---------- 手動全量掃描（V3.1-T8／#425） ----------
+    #
+    # 「刷新全部」一次手動操作依序：(1) 更新分析師資料 (2) 依共識條件篩選並凍結名單
+    # (3)(4) 取得入選與關注股票的選擇權資料、計算有效策略 (5) 保存並統一發布。每次 HTTP 呼叫只
+    # 處理一批（單批時間預算），其餘放待辦，**前端依回應自動續跑**（沿用「更新分析師資料」的
+    # 既有模式）——沒有排程、沒有伺服器自我串接、沒有背景自動續跑；進度每完成一檔就寫入
+    # `scan_items`（進度紀錄，不是工作佇列）。掃描期間排行榜持續回上一版已發布的結果，掃描走完
+    # 才一次發布（中斷的掃描不發布）。沒有任何固定的分析檔數上限：做多少由每日 CPU 預算與上游
+    # 保護決定，做不完的留在待辦。規格：docs/spec/options-scanner/manual-scan.md。
+
+    def _scan_budget() -> dict:
+        led = _job_gate.ledger()
+        return {k: led[k] for k in ("used", "budget", "over_budget", "budget_day",
+                                     "resume_at", "label")}
+
+    def _parse_iso(value: str | None) -> datetime | None:
+        if not value:
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+
+    def _analyst_progress(symbols: Sequence[str], since_iso: str) -> dict:
+        """分析師資料步驟的進度：**本次掃描已成功更新**（最後成功時間 ≥ 掃描起點）的股票數；
+        來自逐檔狀態（每檔處理完就已經寫入），不是另外累加的計數器。"""
+        since = _parse_iso(since_iso) or _now_dt()
+        states = _db().consensus_refresh_states()
+        done = failed = 0
+        for symbol in symbols:
+            st = states.get(symbol)
+            if st is None:
+                continue
+            ok_at = _parse_iso(st.last_success_at)
+            if ok_at is not None and ok_at >= since:
+                done += 1
+            elif st.error and (_parse_iso(st.attempted_at) or since) >= since:
+                failed += 1
+        return {"total": len(symbols), "done": done, "failed": failed}
+
+    def _scan_symbols(run: ScanRun) -> list[str]:
+        """分析師資料步驟的範圍：完整掃描＝現有更新範圍；關注掃描＝這位使用者的我的關注。"""
+        universe = _consensus_update_universe()
+        if run.scope == "watch":
+            stored = _db().get_settings(owner=run.owner_id)
+            watch = watchlist.symbols(stored.opportunity_watch if stored else None)
+            allowed = set(universe)
+            return [s for s in watch if s in allowed]
+        return universe
+
+    def _item_rows(items: Sequence[ScanItem], frozen: list | None) -> list[dict]:
+        recommended = {e["symbol"] for e in (frozen or []) if e.get("recommended")}
+        return [{"symbol": i.symbol, "status": i.status, "result_state": i.result_state,
+                 "next_try_at": i.next_try_at, "recommended": i.symbol in recommended}
+                for i in items]
+
+    def _scan_metrics(run: ScanRun, items: Sequence[ScanItem]) -> dict:
+        progress = _analyst_progress(_scan_symbols(run), run.analyst_since)
+        return scan.compute_metrics(
+            analyst_total=progress["total"], analyst_done=progress["done"],
+            analyst_failed=progress["failed"], items=_item_rows(items, run.frozen_scope),
+            scope=run.scope)
+
+    def _scan_view(run: ScanRun | None, items: Sequence[ScanItem] | None = None) -> dict | None:
+        if run is None:
+            return None
+        if items is None:
+            items = _db().list_scan_items(run.scan_id)
+        metrics = _scan_metrics(run, items) if run.status in scan.OPEN else (run.metrics or {})
+        now = _now_dt()
+        started = _parse_iso(run.started_at) or now
+        end = _parse_iso(run.finished_at) if run.finished_at else now
+        rows = _item_rows(items, run.frozen_scope)
+        cooling = scan.cooling_items(rows, _iso(now))
+        return {
+            "scan_id": run.scan_id, "scope": run.scope, "status": run.status, "step": run.step,
+            "step_number": scan.STEP_NUMBER.get(run.step), "steps_total": 5,
+            "step_label": scan.STEP_LABELS.get(run.step),
+            "started_at": run.started_at, "updated_at": run.updated_at,
+            "published_at": run.published_at, "finished_at": run.finished_at,
+            "elapsed_seconds": round(max(0.0, (end - started).total_seconds()), 1),
+            "interrupt": ({"reason": run.interrupt_reason,
+                           "label": scan.INTERRUPT_LABELS.get(run.interrupt_reason),
+                           "resume_at": run.resume_at}
+                          if run.status == scan.INTERRUPTED else None),
+            "metrics": metrics,
+            "cooling": {"count": len(cooling),
+                        "earliest": scan.earliest(i.get("next_try_at") for i in cooling)},
+            "can_continue": run.status in scan.OPEN,
+            "banner": (scan.banner(run.status, metrics,
+                                   updated=int((run.metrics or {}).get("updated", 0)),
+                                   reused=int((run.metrics or {}).get("reused", 0)))
+                       if run.published_at else None),
+        }
+
+    def _scan_current() -> ScanRun | None:
+        """未完成的掃描；`running` 卻很久沒有進度（頁面已關閉或被平台中止）視為中斷——
+        **不自動續跑**，只標記，使用者回來按一次「繼續」。"""
+        run = _db().open_scan_run()
+        if (run is not None and run.status == scan.RUNNING
+                and scan.stale_running(run.updated_at, _now_dt())):
+            _db().update_scan_run(run.scan_id, {
+                "status": scan.INTERRUPTED, "interrupt_reason": scan.PAGE_CLOSED,
+                "resume_at": None, "updated_at": _iso(_now_dt())})
+            run = _db().get_scan_run(run.scan_id)
+        return run
+
+    def _scan_interrupt(run: ScanRun, reason: str, *, resume_at: str | None = None) -> None:
+        _db().update_scan_run(run.scan_id, {
+            "status": scan.INTERRUPTED, "interrupt_reason": reason, "resume_at": resume_at,
+            "updated_at": _iso(_now_dt())})
+
+    def _scan_response(run_id: str, *, stopped_reason: str | None = None,
+                       message: str | None = None, extra: dict | None = None) -> dict:
+        run = _db().get_scan_run(run_id)
+        return {"scan": _scan_view(run), "budget": _scan_budget(),
+                "market_open": market_session.market_open(_now_dt()),
+                "stopped_reason": stopped_reason, "message": message,
+                "done": run is not None and run.status not in scan.OPEN, **(extra or {})}
+
+    @app.get("/api/opportunity/scan")
+    def opportunity_scan_state() -> dict:
+        """掃描進度（**0 上游請求**，只讀資料庫）：目前未完成的掃描（若有）、最近一次發布的結果標示、
+        今日程式測得 CPU 用量、美東目前是否常規交易時段。前端只在掃描進行中輪詢它。"""
+        _require_opportunity_role()
+        run = _scan_current()
+        last = _db().latest_published_scan()
+        return {"scan": _scan_view(run), "last_published": _scan_view(last),
+                "budget": _scan_budget(),
+                "market_open": market_session.market_open(_now_dt()),
+                "can_start": run is None and analyst_source is not None,
+                "source": _analyst_source_view()}
+
+    @app.post("/api/opportunity/scan")
+    def opportunity_scan(body: ScanRequest) -> dict:
+        """「刷新全部」（不帶 `scan_id`，開新掃描）或「繼續上次掃描」（帶 `scan_id`）——每次呼叫
+        處理一批，前端依回應的 `done`／`scan.status` 自動續跑；中斷（預算、上限、限流、錯誤）時
+        停止並回報原因與可恢復時間，**不自動續跑**。只有 SU／SA。"""
+        _require_opportunity_role()
+        if analyst_source is None:
+            raise HTTPException(status_code=409, detail=consensus_cache.NOT_CONFIGURED_MESSAGE)
+        db = _db()
+        if body.scan_id is None:
+            if body.abandon_scan_id is not None:
+                target = db.get_scan_run(body.abandon_scan_id)
+                if target is None or target.status not in scan.OPEN:
+                    raise HTTPException(status_code=404,
+                                        detail="找不到可以放棄的未完成掃描")
+                db.update_scan_run(target.scan_id, {
+                    "status": scan.ABANDONED, "updated_at": _iso(_now_dt()),
+                    "finished_at": _iso(_now_dt())})          # 暫存結果不發布；已發布的排行榜不變
+            current = _scan_current()
+            if current is not None:
+                raise HTTPException(status_code=409, detail={
+                    "stage": "scan_open",
+                    "message": "已經有一個未完成的掃描：請繼續它，或放棄後重新刷新全部",
+                    "scan": _scan_view(current)})
+            now = _now_dt()
+            role = "superadmin" if superuser.current_role() >= superuser.Role.SUPERADMIN \
+                else "superuser"
+            run = ScanRun(
+                scan_id=uuid.uuid4().hex, scope=body.scope, owner_id=identity_resolver(),
+                owner_role=role, started_at=_iso(now), updated_at=_iso(now),
+                step=scan.STEP_ANALYST, status=scan.RUNNING, analyst_since=_iso(now),
+                budget_day=job_runs.budget_day(ny_today()))
+            if not db.create_scan_run(run):                   # 並行：另一個人剛開了
+                raise HTTPException(status_code=409, detail={
+                    "stage": "scan_open", "message": "已經有一個未完成的掃描",
+                    "scan": _scan_view(_scan_current())})
+        else:
+            run = db.get_scan_run(body.scan_id)
+            if run is None or run.status not in scan.OPEN:
+                raise HTTPException(status_code=404, detail="找不到這個未完成的掃描")
+            run = _scan_current() if run.status == scan.RUNNING else run
+            if run is None or run.scan_id != body.scan_id:
+                raise HTTPException(status_code=404, detail="找不到這個未完成的掃描")
+        return _scan_batch(run)
+
+    @app.post("/api/opportunity/scan/abandon")
+    def opportunity_scan_abandon(body: ScanRequest) -> dict:
+        """放棄一個未完成的掃描（前端已確認）：標 `abandoned`、暫存結果不發布、已發布的排行榜
+        不變。"""
+        _require_opportunity_role()
+        if body.scan_id is None:
+            raise HTTPException(status_code=400, detail="需要 scan_id")
+        target = _db().get_scan_run(body.scan_id)
+        if target is None or target.status not in scan.OPEN:
+            raise HTTPException(status_code=404, detail="找不到可以放棄的未完成掃描")
+        _db().update_scan_run(target.scan_id, {
+            "status": scan.ABANDONED, "updated_at": _iso(_now_dt()),
+            "finished_at": _iso(_now_dt())})
+        return {"scan": _scan_view(_db().get_scan_run(target.scan_id)),
+                "last_published": _scan_view(_db().latest_published_scan())}
+
+    def _scan_batch(run: ScanRun) -> dict:
+        """處理這個掃描的下一批。恢復前先檢查（不通過就 0 次上游請求、進度不動）：
+        (a) 全站執行鎖；(b) 今日 CPU 預算與上游保護；(c) 429 暫停與冷卻。"""
+        db = _db()
+        # (c) 因 429 限流中斷、恢復時間還沒到：拒絕，顯示可恢復時間；進度不動、0 次上游
+        if (run.status == scan.INTERRUPTED and run.interrupt_reason == scan.RATE_LIMITED
+                and run.resume_at and run.resume_at > _iso(_now_dt())):
+            return _scan_response(run.scan_id, stopped_reason=scan.RATE_LIMITED,
+                                  message="報價來源限流暫停中，恢復時間之前不會送出任何請求")
+        db.update_scan_run(run.scan_id, {"status": scan.RUNNING, "interrupt_reason": None,
+                                         "resume_at": None, "updated_at": _iso(_now_dt())})
+        run = db.get_scan_run(run.scan_id)
+        try:
+            if run.step == scan.STEP_ANALYST:
+                return _scan_analyst_batch(run)
+            return _scan_options_batch(run)
+        except BaseException:           # noqa: BLE001 — 任何錯誤都要讓掃描停在可繼續的狀態
+            _logger.error("scan batch failed", exc_info=True)
+            _scan_interrupt(run, scan.ERROR)
+            raise
+
+    def _scan_analyst_batch(run: ScanRun) -> dict:
+        db = _db()
+        symbols = _scan_symbols(run)
+        started = _job_gate.start("consensus_refresh", "manual_all", scope="scan",
+                                  scan_run_id=run.scan_id)
+        if isinstance(started, job_runs.Refusal):
+            info = started.to_json()
+            _scan_interrupt(run, scan.DAILY_CPU, resume_at=info["resume_at"])
+            return _scan_response(run.scan_id, stopped_reason=scan.DAILY_CPU,
+                                  message=info["message"])
+        job = started
+        since = _parse_iso(run.analyst_since)
+        try:
+            with job_runs.activate(job):
+                result = _refresh_consensus(
+                    symbols, batch_limit=_effective_consensus_refresh_policy.batch_size,
+                    budget=refresh_run_budget,
+                    force_since=since.timestamp() if since else None)
+        except BaseException:
+            job.stopped_reason = "error"
+            job.finish(outcome="failed")
+            raise
+        job.attempted = len(result.get("processed_symbols") or [])
+        job.succeeded = int(result.get("succeeded") or 0)
+        job.failed = int(result.get("failed") or 0)
+        rem = result.get("remaining")
+        job.remaining = len(rem) if isinstance(rem, (list, tuple)) else int(rem or 0)
+        job.stopped_reason = result.get("stopped_reason")
+        reason = result.get("stopped_reason")
+        progress = _analyst_progress(symbols, run.analyst_since)
+        job.detail = {"scan_id": run.scan_id, "step": "analyst", "analyst": progress}
+        job.finish()
+        if reason == "another_run_active":
+            db.update_scan_run(run.scan_id, {"updated_at": _iso(_now_dt())})
+            return _scan_response(run.scan_id, stopped_reason="another_run_active",
+                                  message=result.get("message"))
+        if reason == "rate_limited":
+            _scan_interrupt(run, scan.RATE_LIMITED, resume_at=result.get("rate_limited_until"))
+            return _scan_response(run.scan_id, stopped_reason=scan.RATE_LIMITED,
+                                  message=result.get("message"))
+        if reason == "daily_cap":
+            _scan_interrupt(run, scan.UPSTREAM_CAP,
+                            resume_at=job_runs.resume_at(job_runs.budget_day(ny_today())))
+            return _scan_response(run.scan_id, stopped_reason=scan.UPSTREAM_CAP,
+                                  message=result.get("message"))
+        db.update_scan_run(run.scan_id, {"updated_at": _iso(_now_dt())})
+        if not result.get("remaining"):
+            _scan_freeze(run)                       # 步驟（2）：篩選並凍結名單
+        return _scan_response(run.scan_id)
+
+    def _scan_freeze(run: ScanRun) -> None:
+        """步驟（2）：依按下按鈕者**目前**的兩道門檻篩選，凍結入選名單（續跑使用它，不重新篩選）。
+        系統推薦（系統預設門檻）∪ 我的關注 ∪ 個人門檻入選，**全部都分析**，沒有檔數上限；來源重疊的
+        合併成一筆；處理順序見 `scan.order`。"""
+        db = _db()
+        today = ny_today()
+        stored = db.get_settings(owner=run.owner_id)
+        watch = watchlist.symbols(stored.opportunity_watch if stored else None)
+        if run.scope == "watch":
+            recommended: list[str] = []
+            personal: list[str] = []
+        else:
+            recommended = _default_recommended(db, today)
+            personal = [i["symbol"] for i in consensus_cache.selected_items(
+                db, analyst_source, _opp_effective(stored.opportunity_search if stored else None),
+                today, target_month_rule=_effective_target_month_rule)]
+        symbols = list(dict.fromkeys([*watch, *recommended, *personal]))
+        items = {i["symbol"]: i for i in consensus_cache.watch_items(
+            db, analyst_source, symbols, _opp_effective(None), today,
+            target_month_rule=_effective_target_month_rule)}
+        records = db.opportunity_analyses()
+        watch_set, rec_set = set(watch), set(recommended)
+        enabled = _enabled_families()
+        ordered = scan.order(
+            scan.Candidate(
+                symbol=s, watched=s in watch_set, recommended=s in rec_set,
+                personal=s not in watch_set and s not in rec_set,
+                has_data=bool(records.get(s) and records[s].computed_at),
+                est_cost=scan.estimate_cost(records[s].cpu_seconds if records.get(s) else None))
+            for s in symbols if s in items)
+        frozen = [scan.frozen_entry(c, mean=items[c.symbol].get("mean"),
+                                    month=items[c.symbol].get("target_month"), enabled=enabled)
+                  for c in ordered]
+        now = _iso(_now_dt())
+        db.put_scan_items(run.scan_id, [
+            ScanItem(scan_id=run.scan_id, symbol=e["symbol"], status=scan.PENDING,
+                     origin=e["origin"], position=n, updated_at=now)
+            for n, e in enumerate(frozen)])
+        frozen_run = dataclasses.replace(run, frozen_scope=frozen)
+        db.update_scan_run(run.scan_id, {
+            "step": scan.STEP_OPTIONS, "frozen_scope": frozen, "updated_at": now,
+            "metrics": _scan_metrics(frozen_run, db.list_scan_items(run.scan_id))})
+
+    def _scan_options_batch(run: ScanRun) -> dict:
+        db = _db()
+        policy = opportunity_analysis_policy
+        frozen = {e["symbol"]: e for e in (run.frozen_scope or [])}
+        now_iso = _iso(_now_dt())
+        items = db.list_scan_items(run.scan_id)
+        rows = _item_rows(items, run.frozen_scope)
+        ready = [i for i in items if i.status in (scan.PENDING, scan.COOLDOWN)
+                 and not (i.next_try_at and i.next_try_at > now_iso)]
+        if not ready:
+            cooling = scan.cooling_items(rows, now_iso)
+            if cooling:                       # 剩餘的都在冷卻中：顯示最早可試時間，0 次上游
+                earliest = scan.earliest(i.get("next_try_at") for i in cooling)
+                _scan_interrupt(run, scan.COOLING, resume_at=earliest)
+                return _scan_response(run.scan_id, stopped_reason=scan.COOLING)
+            return _scan_publish(run, items)
+        # (c) 上游 429 暫停中：拒絕，顯示可恢復時間；0 次上游
+        for source in ("yahoo", "cboe"):
+            blocked = chain_backoff.status(db, source)
+            if blocked is not None and source == "yahoo":
+                _scan_interrupt(run, scan.RATE_LIMITED, resume_at=blocked["blocked_until"])
+                return _scan_response(run.scan_id, stopped_reason=scan.RATE_LIMITED)
+        records = db.opportunity_analyses()
+        first = records.get(ready[0].symbol)
+        first_cost = scan.estimate_cost(first.cpu_seconds if first else None)
+        started = _job_gate.start("option_analysis", "manual_all", scope="scan",
+                                  scan_run_id=run.scan_id, estimate=first_cost)
+        if isinstance(started, job_runs.Refusal):
+            info = started.to_json()
+            _scan_interrupt(run, scan.DAILY_CPU, resume_at=info["resume_at"])
+            return _scan_response(run.scan_id, stopped_reason=scan.DAILY_CPU,
+                                  message=info["message"])
+        job = started
+        holder = f"scan-options:{uuid.uuid4().hex}"
+        lock_ttl = FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS
+        if not db.acquire_consensus_refresh_lease(consensus_cache.RUN_LOCK_KEY, holder,
+                                                  now=_clock(), ttl_seconds=lock_ttl):
+            job.stopped_reason = "another_run_active"
+            job.finish(outcome="skipped")
+            db.update_scan_run(run.scan_id, {"updated_at": _iso(_now_dt())})
+            return _scan_response(run.scan_id, stopped_reason="another_run_active")
+        token = _system_job.set(True)
+        deadline = time.monotonic() + refresh_run_budget.total_seconds()
+        td = consensus_cache.trading_day(ny_today()).isoformat()
+        stop: str | None = None
+        resume_at: str | None = None
+        message: str | None = None
+        processed = 0
+        try:
+            with job_runs.activate(job):
+                for item in sorted(ready, key=lambda i: i.position):
+                    if time.monotonic() >= deadline and processed:
+                        break                       # 單批時間用完＝換下一批，不算中斷
+                    # 開始處理下一檔前：剩餘預算夠不夠這一檔的預估成本（進行中的那一檔不中斷）
+                    est = scan.estimate_cost((records.get(item.symbol).cpu_seconds
+                                              if records.get(item.symbol) else None))
+                    room = _job_gate.headroom(job)
+                    if room is not None and room < est:
+                        stop = scan.DAILY_CPU
+                        resume_at = job_runs.resume_at(job_runs.budget_day(ny_today()))
+                        message = (f"今日程式測得 CPU 預算不足以處理下一檔（剩 {max(room, 0):.1f} 秒、"
+                                   f"預估 {est:.1f} 秒），已停止；進度保留，額度恢復後請手動繼續")
+                        break
+                    entry = frozen.get(item.symbol) or {}
+                    cons = {"mean": entry.get("mean"), "target_month": entry.get("target_month")}
+                    live = {i["symbol"]: i for i in consensus_cache.watch_items(
+                        db, analyst_source, [item.symbol], _opp_effective(None), ny_today(),
+                        target_month_rule=_effective_target_month_rule)}
+                    consensus_item = live.get(item.symbol) or cons
+                    # 凍結的分析條件優先（同一次掃描、相同股票＋相同條件只分析一次）。
+                    consensus_item = {**consensus_item, **{k: v for k, v in cons.items()
+                                                           if v is not None}}
+                    prev = records.get(item.symbol)
+                    c0 = time.process_time()
+                    outcome, record = _analyze_core(db, item.symbol, consensus_item, prev, td,
+                                                    policy)
+                    cpu = round(time.process_time() - c0, 3)
+                    job.attempted += 1
+                    status_ = outcome.get("status")
+                    now_s = _iso(_now_dt())
+                    if outcome.get("stop") in ("fused", "rate_limited"):
+                        # 沒有真的算成：這一檔留在待辦，掃描中斷、等恢復
+                        stop = (scan.VENDOR_FUSE if outcome["stop"] == "fused"
+                                else scan.RATE_LIMITED)
+                        message = outcome.get("error")
+                        if stop == scan.RATE_LIMITED:
+                            for source in ("yahoo", "cboe"):
+                                blocked = chain_backoff.status(db, source)
+                                if blocked is not None:
+                                    resume_at = blocked["blocked_until"]
+                                    break
+                            if resume_at is None:        # 沒有封鎖窗（例如自訂來源）：用上游給的 Retry-After
+                                resume_at = _iso(_now_dt() + timedelta(
+                                    seconds=outcome.get("retry_after_seconds") or 60))
+                        else:
+                            resume_at = job_runs.resume_at(job_runs.budget_day(ny_today()))
+                        job.failed += 1
+                        break
+                    processed += 1
+                    if status_ in (opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
+                        job.succeeded += 1
+                        db.update_scan_item(run.scan_id, item.symbol, {
+                            "status": scan.DONE, "result_state": status_,
+                            "attempts": item.attempts + 1, "cpu_seconds": cpu,
+                            "record": dataclasses.asdict(record), "updated_at": now_s})
+                    elif status_ == opportunity_analysis.UNAVAILABLE:
+                        job.skipped += 1
+                        db.update_scan_item(run.scan_id, item.symbol, {
+                            "status": scan.DONE, "result_state": "unavailable",
+                            "attempts": item.attempts + 1, "cpu_seconds": cpu,
+                            "record": dataclasses.asdict(record) if record else None,
+                            "updated_at": now_s})
+                    elif status_ == opportunity_analysis.QUOTE_INSUFFICIENT:
+                        job.failed += 1
+                        cooldown_hit = bool(outcome.get("cooldown"))
+                        db.update_scan_item(run.scan_id, item.symbol, {
+                            # 冷卻內（這次沒有請求）：留待冷卻結束再試；剛剛才打過的：這次
+                            # 掃描的終局，列入「報價不足」由使用者稍後再按。
+                            "status": scan.COOLDOWN if cooldown_hit else scan.DONE,
+                            "result_state": "quote_insufficient",
+                            "attempts": item.attempts + (0 if cooldown_hit else 1),
+                            "next_try_at": outcome.get("next_retry_at"), "cpu_seconds": cpu,
+                            "error": outcome.get("error"),
+                            "record": ({"status": status_, "error": outcome.get("error"),
+                                        "next_retry_at": outcome.get("next_retry_at"),
+                                        "attempted_at": now_s} if not cooldown_hit else None),
+                            "updated_at": now_s})
+                    else:
+                        job.failed += 1
+                        db.update_scan_item(run.scan_id, item.symbol, {
+                            "status": scan.FAILED, "result_state": "failed",
+                            "attempts": item.attempts + 1, "cpu_seconds": cpu,
+                            "error": outcome.get("error"),
+                            "record": {"status": opportunity_analysis.FAILED,
+                                       "error": outcome.get("error"),
+                                       "attempted_at": now_s},
+                            "updated_at": now_s})
+                    db.update_scan_run(run.scan_id, {"updated_at": now_s})
+        except BaseException:
+            job.stopped_reason = "error"
+            job.finish(outcome="failed")
+            raise
+        finally:
+            _system_job.reset(token)
+            db.release_consensus_refresh_lease(consensus_cache.RUN_LOCK_KEY, holder)
+        items = db.list_scan_items(run.scan_id)
+        metrics = _scan_metrics(run, items)
+        job.remaining = sum(1 for i in items if i.status in (scan.PENDING, scan.COOLDOWN))
+        job.stopped_reason = stop
+        job.detail = {"scan_id": run.scan_id, "step": "options", "processed": processed,
+                      "metrics": metrics}
+        job.finish()
+        _record_metric("opportunity_analysis_count", ny_today(), count=processed)
+        if stop is not None:
+            db.update_scan_run(run.scan_id, {"metrics": metrics})
+            _scan_interrupt(run, stop, resume_at=resume_at)
+            return _scan_response(run.scan_id, stopped_reason=stop, message=message)
+        pending = [i for i in items if i.status in (scan.PENDING, scan.COOLDOWN)]
+        if not pending:
+            return _scan_publish(run, items)
+        ready_now = scan.ready_items(_item_rows(items, run.frozen_scope), _iso(_now_dt()))
+        if not ready_now:                       # 剩下的全在冷卻中
+            earliest = scan.earliest(i.get("next_try_at") for i in scan.cooling_items(
+                _item_rows(items, run.frozen_scope), _iso(_now_dt())))
+            db.update_scan_run(run.scan_id, {"metrics": metrics})
+            _scan_interrupt(run, scan.COOLING, resume_at=earliest)
+            return _scan_response(run.scan_id, stopped_reason=scan.COOLING)
+        db.update_scan_run(run.scan_id, {"metrics": metrics, "updated_at": _iso(_now_dt())})
+        return _scan_response(run.scan_id)
+
+    def _scan_publish(run: ScanRun, items: Sequence[ScanItem]) -> dict:
+        """步驟（5）：掃描走完範圍內所有項目時**一次**發布——有更新的股票換成新結果；失敗、逾時、
+        報價不足的股票保留上一版結果與各自的原始時間（只加上最近一次嘗試）。中斷的掃描不會走到這裡。"""
+        db = _db()
+        policy = opportunity_analysis_policy
+        td = consensus_cache.trading_day(ny_today()).isoformat()
+        published = db.opportunity_analyses()
+        updated = reused = 0
+        for item in items:
+            current = published.get(item.symbol)
+            rec = item.record or {}
+            if item.status == scan.DONE and item.result_state in (
+                    opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
+                new = OpportunityAnalysisRecord(**rec)
+                # 掃描期間別的操作（單筆刷新）已經寫入更新的結果就不倒退。
+                if current is None or current.computed_at is None or (
+                        new.computed_at is not None and current.computed_at <= new.computed_at):
+                    db.save_opportunity_analysis(new)
+                updated += 1
+            elif item.result_state == "unavailable":
+                if rec:
+                    db.save_opportunity_analysis(OpportunityAnalysisRecord(**rec))
+                reused += 1
+            else:
+                attempted = _parse_iso(rec.get("attempted_at")) or _now_dt()
+                db.save_opportunity_analysis(opportunity_analysis.failure_record(
+                    current, symbol=item.symbol, trading_day=td, now=attempted,
+                    error=rec.get("error") or item.error or "沒有更新", policy=policy,
+                    status=(opportunity_analysis.QUOTE_INSUFFICIENT
+                            if item.result_state == "quote_insufficient"
+                            else opportunity_analysis.FAILED),
+                    next_retry_at=rec.get("next_retry_at")))
+                reused += 1
+        metrics = {**_scan_metrics(run, items), "updated": updated, "reused": reused}
+        status = scan.finished_status(metrics, _item_rows(items, run.frozen_scope))
+        now = _iso(_now_dt())
+        db.update_scan_run(run.scan_id, {
+            "status": status, "step": scan.STEP_DONE, "metrics": metrics,
+            "published_at": now, "finished_at": now, "updated_at": now,
+            "interrupt_reason": None, "resume_at": None})
+        return _scan_response(run.scan_id)
 
     # ---------- 機會搜尋：更新分析師資料（LIVE-T3／#398） ----------
 

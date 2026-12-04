@@ -20,7 +20,7 @@ from . import (RevokedCredential, identity_token_hash, require_tombstone_reason,
                ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
                ConsensusSnapshotRecord, ContractHistory,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
-               IvObservation, JobRun, LineageReport, MetricEntry, Owner,
+               IvObservation, JobRun, LineageReport, MetricEntry, Owner, ScanItem, ScanRun,
                OwnerLifecycleFacts, OwnerMigrationConflict, OwnerSettingsBundle,
                OWNER_RATE_LIMIT_SCOPE, ProviderCredential, ProviderVerification,
                RateCacheEntry, RateLimitBucket,
@@ -121,6 +121,10 @@ class MemoryStorage:
         # V3.1-T5（#422）：執行紀錄（`job_runs`）與每日 CPU 帳。
         self._job_runs: dict[str, JobRun] = {}
         self._job_runs_lock = threading.Lock()
+        # V3.1-T8（#425）：手動全量掃描的進度（`scan_runs`／`scan_items`）。
+        self._scan_runs: dict[str, ScanRun] = {}
+        self._scan_items: dict[tuple[str, str, str], ScanItem] = {}
+        self._scan_lock = threading.Lock()
         self._owner_merge_archive: list[dict] = []
         # `transaction()` 的巢狀深度——只有最外層負責快照／還原。
         self._txn_depth = 0
@@ -140,7 +144,7 @@ class MemoryStorage:
         yield
 
     _NON_STATE_ATTRS = ("_claim_lock", "_settings_lock", "_txn_depth",
-                        "_job_runs_lock")
+                        "_job_runs_lock", "_scan_lock")
 
     @contextmanager
     def transaction(self):
@@ -951,6 +955,67 @@ class MemoryStorage:
             old = [k for k, r in self._job_runs.items() if r.started_at < before]
             for k in old:
                 del self._job_runs[k]
+            return len(old)
+
+    # ---------- 手動全量掃描的進度（V3.1-T8／#425） ----------
+
+    _OPEN_SCAN = ("running", "interrupted")
+
+    def create_scan_run(self, run):
+        with self._scan_lock:
+            if any(r.status in self._OPEN_SCAN for r in self._scan_runs.values()):
+                return False
+            self._scan_runs[run.scan_id] = run
+            return True
+
+    def get_scan_run(self, scan_id):
+        with self._scan_lock:
+            return self._scan_runs.get(scan_id)
+
+    def open_scan_run(self):
+        with self._scan_lock:
+            open_ = [r for r in self._scan_runs.values() if r.status in self._OPEN_SCAN]
+            return max(open_, key=lambda r: r.started_at) if open_ else None
+
+    def latest_published_scan(self):
+        with self._scan_lock:
+            done = [r for r in self._scan_runs.values() if r.published_at is not None]
+            return max(done, key=lambda r: (r.published_at, r.started_at)) if done else None
+
+    def update_scan_run(self, scan_id, fields):
+        with self._scan_lock:
+            run = self._scan_runs.get(scan_id)
+            if run is None:
+                return False
+            self._scan_runs[scan_id] = dataclasses.replace(run, **fields)
+            return True
+
+    def put_scan_items(self, scan_id, items):
+        with self._scan_lock:
+            for item in items:
+                self._scan_items.setdefault((scan_id, item.symbol, item.step), item)
+
+    def update_scan_item(self, scan_id, symbol, fields, *, step="options"):
+        with self._scan_lock:
+            key = (scan_id, symbol, step)
+            item = self._scan_items.get(key)
+            if item is None:
+                return False
+            self._scan_items[key] = dataclasses.replace(item, **fields)
+            return True
+
+    def list_scan_items(self, scan_id):
+        with self._scan_lock:
+            items = [i for (sid, _sym, _step), i in self._scan_items.items() if sid == scan_id]
+        return sorted(items, key=lambda i: (i.position, i.symbol))
+
+    def purge_scan_runs(self, before):
+        with self._scan_lock:
+            old = [k for k, r in self._scan_runs.items() if r.started_at < before]
+            for k in old:
+                del self._scan_runs[k]
+            for key in [k for k in self._scan_items if k[0] in old]:
+                del self._scan_items[key]
             return len(old)
 
     def get_system_setting(self, key: str) -> dict | None:

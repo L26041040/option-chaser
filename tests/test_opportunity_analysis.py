@@ -47,57 +47,44 @@ def _rec(symbol, **kw):
     return OpportunityAnalysisRecord(**base)
 
 
-def test_fresh_only_on_the_same_trading_day_with_the_same_mean():
-    assert oa.is_fresh(_rec("A"), 100.0, TD)
-    assert not oa.is_fresh(_rec("A"), 101.0, TD)                  # 目標價變了
-    assert not oa.is_fresh(_rec("A"), 100.0, "2026-09-29")        # 換交易日
-    assert not oa.is_fresh(None, 100.0, TD)
+MONTH = "2027-09"
+ENABLED = ["single-leg", "vertical-spread"]
 
 
-def test_plan_orders_new_watch_then_never_computed_then_oldest():
-    records = {"OLD": _rec("OLD", trading_day="2026-09-20", computed_at="2026-09-20T15:00:00Z"),
-               "NEWER": _rec("NEWER", trading_day="2026-09-25", computed_at="2026-09-25T15:00:00Z")}
-    means = {s: 100.0 for s in ("OLD", "NEWER", "NEVER", "WATCH", "FRESH")}
-    records["FRESH"] = _rec("FRESH")
-    out = oa.plan(recommended=["OLD", "NEWER", "NEVER", "FRESH"],
-                  watched={"WATCH": "2026-09-28T01:00:00Z"}, personal=[],
-                  means=means, records=records, trading_day=TD, now_iso=NOW)
-    assert out == [("WATCH", "watched"), ("NEVER", "recommended"),
-                   ("OLD", "recommended"), ("NEWER", "recommended")]
+def test_an_analysis_is_needed_only_when_there_is_no_result_for_the_current_inputs():
+    """單筆與補齊（沒有人按「刷新全部」時的內部接縫）：沒有結果、或算結果時的輸入變了才需要；
+    **不依日期**（換交易日不需要）、**沒有任何檔數上限**。"""
+    rec = _rec("A", target_month=MONTH,
+               result={"families": {"single-leg": {}}, "enabled_families": ENABLED})
+    assert not oa.needs_analysis(rec, 100.0, MONTH, ENABLED, NOW)        # 輸入沒變
+    assert not oa.needs_analysis(dataclasses.replace(rec, trading_day="2026-01-02"),
+                                 100.0, MONTH, ENABLED, NOW)             # 換交易日也不需要
+    assert oa.needs_analysis(rec, 101.0, MONTH, ENABLED, NOW)            # 目標價變了
+    assert oa.needs_analysis(rec, 100.0, "2027-10", ENABLED, NOW)        # 目標月份變了
+    assert oa.needs_analysis(rec, 100.0, MONTH, ENABLED + ["butterfly"], NOW)   # 策略類型增加
+    assert oa.needs_analysis(None, 100.0, MONTH, ENABLED, NOW)           # 從沒算過
+    assert not oa.needs_analysis(None, None, MONTH, ENABLED, NOW)        # 沒有平均目標價
 
 
-def test_plan_respects_the_daily_cap_and_the_personal_cap():
-    policy = oa.AnalysisPolicy(daily_cap=5, personal_daily_cap=2)
-    records = {"DONE1": _rec("DONE1", attempts=2),
-               "P0": _rec("P0", trading_day="2026-09-27", attempted_day="2026-09-27")}
-    means = {s: 100.0 for s in ("R1", "R2", "P1", "P2", "P3", "P0", "DONE1")}
-    out = oa.plan(recommended=["R1", "R2"], watched={}, personal=["P1", "P2", "P3", "R1"],
-                  means=means, records=records, trading_day=TD, now_iso=NOW, policy=policy)
-    # 今天已用 2 次 → 剩 3；個人門檻每天最多 2 檔（P0 今天沒算過，不佔額度）。
-    # 推薦先、個人門檻後。
-    assert out == [("R1", "recommended"), ("R2", "recommended"), ("P1", "personal")]
-
-
-def test_no_mean_is_never_planned_and_shows_unavailable():
-    assert oa.plan(recommended=["X"], watched={}, personal=[], means={"X": None},
-                   records={}, trading_day=TD, now_iso=NOW) == []
-    assert oa.display_status(None, None, TD, NOW) == oa.STATUS_UNAVAILABLE
-
-
-def test_failures_cool_down_retry_and_stop_for_the_day():
-    policy = oa.AnalysisPolicy(max_retries=1, retry_cooldown_seconds=900)
+def test_a_failure_or_a_quote_shortfall_in_cooldown_is_not_retried_until_the_cooldown_ends():
     now = datetime(2026, 9, 28, 15, 0, tzinfo=timezone.utc)
-    first = oa.failure_record(None, symbol="X", trading_day=TD, now=now,
-                              error="抓取失敗", policy=policy)
-    assert first.attempts == 1 and first.next_retry_at == "2026-09-28T15:15:00Z"
-    assert not oa.is_due(first, 100.0, TD, "2026-09-28T15:10:00Z", policy)   # 冷卻中
-    assert oa.display_status(first, 100.0, TD, "2026-09-28T15:10:00Z", policy) == oa.STATUS_FAILED
-    assert oa.is_due(first, 100.0, TD, "2026-09-28T15:16:00Z", policy)
-    second = oa.failure_record(first, symbol="X", trading_day=TD, now=now, error="抓取失敗",
-                               policy=policy)
-    assert second.attempts == 2 and second.next_retry_at is None           # 用完
-    assert not oa.is_due(second, 100.0, TD, "2026-09-28T23:00:00Z", policy)
-    assert oa.is_due(second, 100.0, "2026-09-29", "2026-09-29T15:00:00Z", policy)  # 下一個交易日
+    failed = oa.failure_record(None, symbol="X", trading_day=TD, now=now, error="抓取失敗")
+    assert failed.next_retry_at == "2026-09-28T15:15:00Z"
+    assert not oa.needs_analysis(failed, 100.0, MONTH, ENABLED, "2026-09-28T15:10:00Z")
+    assert oa.needs_analysis(failed, 100.0, MONTH, ENABLED, "2026-09-28T15:16:00Z")
+    quote = oa.failure_record(None, symbol="X", trading_day=TD, now=now, error="報價不足",
+                              status=oa.QUOTE_INSUFFICIENT, next_retry_at="2026-09-28T15:15:00Z")
+    assert not oa.needs_analysis(quote, 100.0, MONTH, ENABLED, "2026-09-28T15:10:00Z")
+
+
+def test_there_is_no_cap_on_how_many_symbols_need_analysis():
+    needing = [s for s in (f"S{i:03d}" for i in range(500))
+               if oa.needs_analysis(None, 100.0, MONTH, ENABLED, NOW)]
+    assert len(needing) == 500
+
+
+def test_no_mean_shows_unavailable():
+    assert oa.display_status(None, None, TD, NOW) == oa.STATUS_UNAVAILABLE
 
 
 def test_a_failure_keeps_the_previous_result_and_its_original_times():
@@ -297,13 +284,12 @@ def test_a_failure_is_recorded_without_blocking_others_and_retried_after_cooldow
     assert "AAA" not in [p["symbol"] for p in again["option_analysis"]["processed"]]
 
 
-def test_the_daily_cap_stops_the_queue():
-    client, storage, fetch = _app(policy=oa.AnalysisPolicy(daily_cap=1))
+def test_every_target_is_analysed_there_is_no_daily_cap():
+    client, storage, fetch = _app()
     _custom_universe(client)
     set_watchlist(client, ["DDD", "BBB"])
     _until_analysis(client)
-    _cron(client)
-    assert len(storage.opportunity_analyses()) == 1        # 今天只准 1 次
+    assert {"AAA", "EEE", "DDD", "BBB"} <= set(storage.opportunity_analyses())
 
 
 def test_the_analysis_is_skipped_while_another_run_holds_the_lock():

@@ -190,7 +190,7 @@ export default function WatchlistPanel({
             ))}
           </ul>
         )}
-        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入後會自動算好策略，不用再按任何按鈕。</p>
+        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入時會算一次選擇權策略；之後要更新，按「刷新我的關注」或「刷新全部」。</p>
       </form>}
 
       {error && <div className="notice error" role="alert">{error}</div>}
@@ -198,7 +198,7 @@ export default function WatchlistPanel({
       {load.state === "loading" && <p className="caption">載入中……</p>}
       {load.state === "error" && <div className="notice error" role="alert">{load.message}</div>}
       {data && data.items.length === 0 && (
-        <p className="caption">加入你想追的股票，系統會自動算好它們的選擇權策略。</p>
+        <p className="caption">加入你想追的股票，加入時會算一次它們的選擇權策略；之後要更新請手動刷新。</p>
       )}
       {compact && data && data.items.length > 0 && (
         <ul className="watch-chips" aria-label="關注的股票">

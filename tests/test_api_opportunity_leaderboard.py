@@ -231,32 +231,19 @@ def test_leaderboard_samples_match_the_live_responses():
                                 .read_text(encoding="utf-8"))
 
 
-def test_personal_scope_waits_as_pending_and_detail_names_the_analyst_source():
-    """系統排程本來就會算的是「系統推薦」（S&P 500＋預設門檻）與大家的「我的
-    關注」；只因個人掃描範圍／門檻才入選的股票走有每日額度的待計算流程。測試
-    資料的股票不在 S&P 500，所以這位使用者自訂範圍入選的 AAA、EEE 都屬於個人
-    範圍：個人額度一天 1 檔 → 一檔算好、另一檔顯示「待計算」（不是「計算中」，
-    也不是沒有機會）。把它加進我的關注，就變成排程會算的「計算中」。"""
-    client, _, _, _ = _app(policy=oa.AnalysisPolicy(personal_daily_cap=1))
+def test_personal_scope_stocks_are_analysed_too_and_detail_names_the_analyst_source():
+    """V3.1-T8（#425）：沒有「個人門檻額外股票每次最多 5 檔」的額度了——只因個人掃描範圍／門檻入選的
+    股票（測試資料不在 S&P 500，所以 AAA、EEE 都屬於個人範圍）和系統推薦、我的關注一樣**全部都分析**，
+    沒有任何一檔被留成「待計算」等額度。"""
+    client, _, _, _ = _app()
     _ready(client, watch=("BBB",))
     body = _board(client)
     assert body["picks"]["symbols"] == ["AAA", "EEE"]
     for family, board in body["picks"]["boards"].items():
-        statuses = sorted(e["status"] for e in board["entries"])
-        assert statuses.count(oa.STATUS_PENDING) == 1, (family, statuses)
-    waiting = next(e["symbol"] for e in body["picks"]["boards"]["vertical-spread"]["entries"]
-                   if e["status"] == oa.STATUS_PENDING)
+        statuses = {e["status"] for e in board["entries"]}
+        assert statuses <= {oa.STATUS_DONE, oa.STATUS_NO_CANDIDATES}, (family, statuses)
     for board in body["watch"]["boards"].values():
         assert all(e["status"] != oa.STATUS_PENDING for e in board["entries"])
-
-    # V3.1-T0（#430）：加入我的關注當下就補齊（缺選擇權分析 → 立刻算這一檔），不再
-    # 「排隊等排程」：同一筆回應之後這檔在排行榜上已經是算好的狀態。
-    added = client.post("/api/opportunity/watchlist", json={"symbol": waiting})
-    assert added.status_code == 201
-    assert added.json()["auto_fill"]["option"]["status"] == "done"
-    entry = next(e for e in _board(client)["picks"]["boards"]["vertical-spread"]["entries"]
-                 if e["symbol"] == waiting)
-    assert entry["status"] == "done"
 
     d = client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"}).json()
     assert d["analyst_source"] == {"configured": True, "name": "fixture", "is_fixture": True}

@@ -1,29 +1,18 @@
-"""選擇權背景分析（V3-03／#412）：誰該算、先算誰、結果現在是什麼狀態。
+"""選擇權分析的結果狀態與單檔記錄（V3-03／#412；V3.1-T8／#425 起不再有每日輪替與檔數上限）。
 
-只有純函式——抓鏈與引擎都在 `api_app/main.py` 的既有路徑（`_effective_fetch`
+只有純函式——抓鏈與引擎都在 `api_app/main.py` 的既有路徑（`_fetch_chain`／`_effective_fetch`
 → `_analyze()`），這裡不打上游、不改任何計算口徑。
 
-**要算的股票（每個交易日）**
-- 系統推薦：S&P 500 裡通過**系統預設門檻**（PR ≥ 80、分析師分歧率 ≤ 10%）
-  的股票。
-- 我的關注：目前權限為 SU／SA 的使用者關注的全部股票，不受門檻限制（有平均
-  目標價就算）。
-- 個人門檻：使用者自己的門檻比預設寬，因此多出來的股票——進**有額度限制**
-  的待計算流程（每個交易日最多 `personal_daily_cap` 檔，全站共用），不是
-  直接當成沒有機會，也不會因為多人改設定而讓上游呼叫無限增加。
+**誰要算、先算誰、做多少**由手動掃描決定（`api_app/scan.py`）：系統推薦（預設門檻 PR ≥ 80、
+分析師分歧率 ≤ 10%）∪ 使用者的我的關注 ∪ 個人門檻入選，**全部都分析**——沒有「每日／每次最多
+N 檔」的上限，能做多少由每日 CPU 預算與上游保護決定，做不完的留在待辦。這個模組只回答：一份結果現在
+是什麼狀態（`display_status`）、算結果時的輸入和現在不同嗎（`inputs_changed`）、需不需要（再）分析
+（`needs_analysis`，單筆與補齊用）。
 
-**不再有「過期」**（V3.1-T2／#423）：沒有任何自動動作會因為「過期」而重算（排程已取消，#430），
-所以畫面不再用「同一個美東交易日」判定新舊——每天美東 00:00 全部結果同時變「過期」是不誠實的。
-改成兩種誠實標示：**待重新分析**（算這份結果時的輸入——平均目標價、目標月份、啟用的策略
-類型——和現在不同；只有使用者手動刷新才會重算）與**資料時間較舊**（純標籤，依選擇權報價時間與
-最近一個常規時段比較，見 `market_session.recency`；報價時間未知時只顯示抓取時間，不做新舊判斷）。
-下面的 `is_fresh()`／`plan()` 只剩手動掃描（#425）接手前的測試接縫在用，**不影響畫面狀態**。
-
-**先算誰**：新加入關注、從沒算過的 → 其他從沒算過的 → 結果最舊的；個人門檻多出來的
-排在推薦與關注之後。
-
-**上限**：每個交易日的分析嘗試數有上限（`daily_cap`，一次嘗試＝一次抓鏈）；
-失敗冷卻後重試，同一交易日最多重試 `max_retries` 次，用完等下一個交易日。
+**不再有「過期」**（V3.1-T2／#423）：沒有任何自動動作會因為「過期」而重算（排程已取消，#430），所以畫面
+不再用「同一個美東交易日」判定新舊。改成兩種誠實標示：**待重新分析**（算這份結果時的輸入——平均目標價、
+目標月份、啟用的策略類型——和現在不同；只有使用者手動刷新才會重算）與**資料時間較舊**（純標籤，依選擇權
+報價時間與最近一個常規時段比較，見 `market_session.recency`；報價時間未知時只顯示抓取時間，不做新舊判斷）。
 """
 from __future__ import annotations
 
@@ -59,16 +48,9 @@ ORIGIN_PERSONAL = "personal"
 
 @dataclass(frozen=True)
 class AnalysisPolicy:
-    """背景分析的額度與節奏。數字待實測調整（#412 成本評估）。"""
-    # 每個交易日的分析嘗試上限（全站）。2026-11-30 本機實測每檔平均行程 CPU
-    # 11.1 秒（大型 chain 41–54 秒）：每天 25 檔 ≈ 280 秒 CPU，每月約 21 個交易日
-    # ≈ 1.6 小時，留在 Vercel Hobby 每月 4 小時 Active CPU 的一半以內（#412 規格
-    # 修訂：超過一半就停止擴張、回報 Owner）。推薦股約 43 檔，所以大約每 2 個
-    # 交易日輪一次，沒輪到的照實標「過期」。見 docs/spec/options-scanner/background-analysis.md。
-    daily_cap: int = 25
-    personal_daily_cap: int = 5     # 個人門檻多出來的股票，每個交易日最多算幾檔（在總上限內）
-    max_retries: int = 2            # 同一交易日失敗後最多再試幾次
-    retry_cooldown_seconds: int = 900
+    """單檔分析的節奏。**沒有任何「每日／每次最多 N 檔」的分析上限**（#425：不得用固定檔數，
+    也不得用別的固定檔數取代）；能做多少由每日 CPU 預算（`job_runs`）與上游保護決定。"""
+    retry_cooldown_seconds: int = 900   # 失敗後多久可再手動試（顯示用的 `next_retry_at`）
     # 剩餘預算不到這個數就不開始下一檔：實測最慢一檔（META）66 秒，240 秒預算
     # ＋最後一檔仍在函式上限 300 秒之內。
     min_seconds_left: float = 75.0
@@ -82,77 +64,20 @@ def _same_price(a: float | None, b: float | None) -> bool:
     return a is not None and b is not None and abs(a - b) <= 1e-9 * max(1.0, abs(b))
 
 
-def is_fresh(rec: OpportunityAnalysisRecord | None, mean: float | None,
-             trading_day: str) -> bool:
-    return (rec is not None and rec.computed_at is not None
-            and rec.trading_day == trading_day and _same_price(rec.target_price, mean))
-
-
-def _retry_blocked(rec: OpportunityAnalysisRecord, trading_day: str, now_iso: str,
-                   policy: AnalysisPolicy) -> bool:
-    """今天失敗過、而且還不能再試（冷卻中或重試用完）。"""
-    if rec.status != FAILED or rec.attempted_day != trading_day:
+def needs_analysis(rec: OpportunityAnalysisRecord | None, mean: float | None,
+                   month: str | None, enabled: Iterable[str] | None,
+                   now_iso: str) -> bool:
+    """單筆與補齊（沒有人按「刷新全部」時的內部接縫）：這一檔需不需要（再）分析——沒有（對目前
+    輸入的）結果，或算結果時的輸入變了。沒有平均目標價的不算；失敗與報價不足還在冷卻中的不算
+    （冷卻內不再打上游）。沒有任何檔數上限、不依日期輪替。"""
+    if mean is None:
         return False
-    if rec.attempts >= 1 + policy.max_retries:
+    if rec is not None and rec.status in (FAILED, QUOTE_INSUFFICIENT) and rec.next_retry_at \
+            and now_iso < rec.next_retry_at:
+        return False
+    if rec is None or rec.computed_at is None:
         return True
-    return rec.next_retry_at is not None and now_iso < rec.next_retry_at
-
-
-def is_due(rec: OpportunityAnalysisRecord | None, mean: float | None,
-           trading_day: str, now_iso: str, policy: AnalysisPolicy = DEFAULT_POLICY) -> bool:
-    """這一檔現在該不該排進計算。沒有平均目標價的不算（狀態是無法計算）。"""
-    if mean is None or is_fresh(rec, mean, trading_day):
-        return False
-    return rec is None or not _retry_blocked(rec, trading_day, now_iso, policy)
-
-
-def priority_key(symbol: str, rec: OpportunityAnalysisRecord | None,
-                 watched: Mapping[str, str]) -> tuple:
-    never = rec is None or rec.computed_at is None
-    return (0 if (never and symbol in watched) else 1,
-            watched.get(symbol, "") if never and symbol in watched else "",
-            0 if never else 1,
-            "" if never else rec.computed_at,
-            symbol)
-
-
-def plan(*, recommended: Iterable[str], watched: Mapping[str, str],
-         personal: Iterable[str], means: Mapping[str, float | None],
-         records: Mapping[str, OpportunityAnalysisRecord], trading_day: str,
-         now_iso: str, policy: AnalysisPolicy = DEFAULT_POLICY) -> list[tuple[str, str]]:
-    """這次要算的股票與來源，依優先順序；已扣掉今天的總額度與個人門檻額度。"""
-    origin: dict[str, str] = {}
-    for symbol in watched:
-        origin.setdefault(symbol, ORIGIN_WATCHED)
-    for symbol in recommended:
-        origin.setdefault(symbol, ORIGIN_RECOMMENDED)
-    personal_set = [s for s in dict.fromkeys(personal) if s not in origin]
-    for symbol in personal_set:
-        origin[symbol] = ORIGIN_PERSONAL
-
-    attempts_today = sum(r.attempts for r in records.values()
-                         if r.attempted_day == trading_day)
-    remaining = max(0, policy.daily_cap - attempts_today)
-    personal_used = sum(1 for s in personal_set
-                        if (r := records.get(s)) is not None and r.attempted_day == trading_day)
-    personal_left = max(0, policy.personal_daily_cap - personal_used)
-
-    due = [s for s in origin
-           if is_due(records.get(s), means.get(s), trading_day, now_iso, policy)]
-    # 新加入關注的永遠最前面；其餘之中，個人門檻多出來的排在推薦與關注之後。
-    due.sort(key=lambda s: (priority_key(s, records.get(s), watched)[0],
-                            origin[s] == ORIGIN_PERSONAL,
-                            priority_key(s, records.get(s), watched)[1:]))
-    out: list[tuple[str, str]] = []
-    for symbol in due:
-        if len(out) >= remaining:
-            break
-        if origin[symbol] == ORIGIN_PERSONAL:
-            if personal_left <= 0:
-                continue
-            personal_left -= 1
-        out.append((symbol, origin[symbol]))
-    return out
+    return inputs_changed(rec, mean, month, enabled)
 
 
 def failure_record(prev: OpportunityAnalysisRecord | None, *, symbol: str,
@@ -165,12 +90,11 @@ def failure_record(prev: OpportunityAnalysisRecord | None, *, symbol: str,
     `status`、`error`）。冷卻後可再試，用完等下一個交易日。
 
     `status`／`next_retry_at`：報價不足（`QUOTE_INSUFFICIENT`）傳入冷卻結束時間；預設是一般失敗，
-    冷卻由 `policy` 決定。"""
+    可再試的時間由 `policy.retry_cooldown_seconds` 決定（顯示用，沒有任何自動重試）。"""
     attempts = (prev.attempts + 1 if prev is not None and prev.attempted_day == trading_day
                 else 1)
     if next_retry_at is None and status == FAILED:
-        retry_at = _iso(now + timedelta(seconds=policy.retry_cooldown_seconds))
-        next_retry_at = None if attempts >= 1 + policy.max_retries else retry_at
+        next_retry_at = _iso(now + timedelta(seconds=policy.retry_cooldown_seconds))
     keep = {} if prev is None else {
         k: getattr(prev, k) for k in (
             "computed_at", "trading_day", "target_price", "target_month",

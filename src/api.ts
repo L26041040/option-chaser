@@ -2476,6 +2476,8 @@ export interface LeaderboardResponse {
   /** 美東現在是不是常規交易時段（只看時鐘，不是資料時間；假日以平日近似）。 */
   market_open?: boolean;
   thresholds?: { percentile_max: number; dispersion_max: number };
+  /** V3.1-T8（#425）：最近一次**已發布**的掃描（排行榜頂端標示用）；從沒掃描過是 `null`。 */
+  scan?: ScanView | null;
   watch: LeaderboardSection;
   picks: LeaderboardSection;
 }
@@ -2523,6 +2525,103 @@ export function getLeaderboard(
   const qs = q.toString();
   return request<LeaderboardResponse>(`/api/opportunity/leaderboard${qs ? `?${qs}` : ""}`,
                                       { signal });
+}
+
+// ---- 手動全量掃描（V3.1-T8／#425）----
+
+export type ScanStatus = "running" | "interrupted" | "complete" | "partial" | "abandoned";
+export type ScanStep = "analyst" | "options" | "done";
+
+export interface ScanMetrics {
+  analyst: { total: number; done: number; failed: number; rate: number | null };
+  options: {
+    population: number; valid: number; rate: number | null;
+    /** 分析師資料尚未全部更新：推薦母體還沒確定，選擇權有效分析完成率暫以現有資料計算。 */
+    provisional: boolean;
+    items_total: number; items_done: number; pending: number;
+    by_state: Record<string, number>;
+  };
+  analyst_incomplete: boolean;
+  updated?: number;
+  reused?: number;
+}
+
+export interface ScanView {
+  scan_id: string;
+  scope: "all" | "watch";
+  status: ScanStatus;
+  step: ScanStep;
+  step_number: number | null;
+  steps_total: number;
+  step_label: string | null;
+  started_at: string;
+  updated_at: string;
+  published_at: string | null;
+  finished_at: string | null;
+  elapsed_seconds: number;
+  interrupt: { reason: string | null; label: string | null; resume_at: string | null } | null;
+  metrics: ScanMetrics;
+  cooling: { count: number; earliest: string | null };
+  can_continue: boolean;
+  banner: { kind: "complete" | "partial" | "incomplete"; label: string } | null;
+}
+
+export interface ScanBudget {
+  /** 程式內以 `time.process_time()` 量測的 CPU 秒數——**不是** Vercel 計費的 Active CPU。 */
+  used: number;
+  budget: number;
+  over_budget: boolean;
+  budget_day: string;
+  resume_at: string | null;
+  label: string;
+}
+
+export interface ScanStateResponse {
+  scan: ScanView | null;
+  last_published: ScanView | null;
+  budget: ScanBudget;
+  market_open: boolean;
+  can_start: boolean;
+  source: { configured: boolean; name: string | null; is_fixture: boolean };
+}
+
+export interface ScanBatchResponse {
+  scan: ScanView | null;
+  budget: ScanBudget;
+  market_open: boolean;
+  stopped_reason: string | null;
+  message: string | null;
+  done: boolean;
+}
+
+/** 掃描進度（0 上游請求，只讀資料庫）。 */
+export function getScanState(signal?: AbortSignal): Promise<ScanStateResponse> {
+  return request<ScanStateResponse>("/api/opportunity/scan", { signal });
+}
+
+/** 「刷新全部」：開一個新掃描（新 id、完整範圍）並處理第一批。`abandonScanId`：先放棄那個
+ *  未完成的掃描（使用者已確認）。已有未完成掃描時後端回 409（`stage: scan_open`）。 */
+export function startScan(
+  scope: "all" | "watch", abandonScanId?: string, signal?: AbortSignal,
+): Promise<ScanBatchResponse> {
+  return request<ScanBatchResponse>("/api/opportunity/scan", {
+    ...POST_JSON({ scope, ...(abandonScanId ? { abandon_scan_id: abandonScanId } : {}) }),
+    signal,
+  });
+}
+
+/** 「繼續上次掃描」：接續同一個掃描，只處理剩餘待辦（已完成的股票 0 次重抓、0 次重算）。 */
+export function continueScan(scanId: string, signal?: AbortSignal): Promise<ScanBatchResponse> {
+  return request<ScanBatchResponse>("/api/opportunity/scan", {
+    ...POST_JSON({ scan_id: scanId }), signal,
+  });
+}
+
+/** 放棄未完成的掃描：暫存結果不發布，已發布的排行榜不變。 */
+export function abandonScan(scanId: string, signal?: AbortSignal): Promise<{
+  scan: ScanView | null; last_published: ScanView | null;
+}> {
+  return request("/api/opportunity/scan/abandon", { ...POST_JSON({ scan_id: scanId }), signal });
 }
 
 export function getLeaderboardDetail(

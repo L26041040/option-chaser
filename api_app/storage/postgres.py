@@ -33,7 +33,7 @@ from . import (RevokedCredential, identity_token_hash, require_tombstone_reason,
                OWNER_RATE_LIMIT_SCOPE, ProviderCredential, ProviderVerification,
                RateCacheEntry, RateLimitBucket,
                ResultFactContext, ResultRecord, ResultSummary, RoleSession,
-               Scenario, ScenarioExists, SuperUserAuditEvent,
+               ScanItem, ScanRun, Scenario, ScenarioExists, SuperUserAuditEvent,
                TreasuryYearCacheEntry, UsageSetting, require_owner,
                settings_bundle_merge_plan)
 from ..clock import now_utc_iso
@@ -551,6 +551,47 @@ CREATE INDEX IF NOT EXISTS job_runs_budget_day_idx ON job_runs (budget_day);
 CREATE INDEX IF NOT EXISTS job_runs_started_idx ON job_runs (started_at);
 -- 同一秒啟動的兩列靠單調序號排序（不靠隨機的 run_id）。新增表，無資料遷移。
 ALTER TABLE job_runs ADD COLUMN IF NOT EXISTS seq BIGSERIAL;
+-- V3.1-T8（#425）：手動全量掃描的進度紀錄（只新增兩張小表，是進度紀錄、不是工作佇列）。
+-- 全站同時至多一個未完成（running／interrupted）的掃描由部分唯一索引保證；每完成一檔就
+-- 寫一列 scan_items（被平台中止時最多損失正在處理的那一檔）；暫存結果在 record，掃描走完
+-- 才一次發布。保留 180 天。新增表，無資料遷移。
+CREATE TABLE IF NOT EXISTS scan_runs (
+    scan_id          TEXT PRIMARY KEY,
+    scope            TEXT NOT NULL,
+    owner_id         TEXT,
+    owner_role       TEXT NOT NULL,
+    started_at       TEXT NOT NULL,
+    updated_at       TEXT NOT NULL,
+    step             TEXT NOT NULL,
+    status           TEXT NOT NULL,
+    interrupt_reason TEXT,
+    resume_at        TEXT,
+    analyst_since    TEXT NOT NULL,
+    budget_day       TEXT NOT NULL,
+    metrics          JSONB,
+    frozen_scope     JSONB,
+    published_at     TEXT,
+    finished_at      TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS scan_runs_one_open_idx
+    ON scan_runs ((1)) WHERE status IN ('running', 'interrupted');
+CREATE INDEX IF NOT EXISTS scan_runs_started_idx ON scan_runs (started_at);
+CREATE TABLE IF NOT EXISTS scan_items (
+    scan_id       TEXT NOT NULL,
+    symbol        TEXT NOT NULL,
+    step          TEXT NOT NULL DEFAULT 'options',
+    position      INTEGER NOT NULL DEFAULT 0,
+    status        TEXT NOT NULL,
+    origin        TEXT NOT NULL,
+    result_state  TEXT,
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    next_try_at   TEXT,
+    record        JSONB,
+    cpu_seconds   DOUBLE PRECISION,
+    error         TEXT,
+    updated_at    TEXT,
+    PRIMARY KEY (scan_id, symbol, step)
+);
 -- V3.1-T1（#421）：全站層級設定（例如 `enabled_strategy_families`）。單鍵
 -- 單值 JSONB，不屬於任何 owner；沒有資料列時由程式給預設值，所以升級不需
 -- 要資料遷移。
@@ -1648,7 +1689,7 @@ class PostgresStorage:
         "main_account", "owner_merge_archive", "identity_tombstones",
         "consensus_snapshots", "consensus_refresh_state",
         "consensus_refresh_leases", "consensus_details", "opportunity_analysis",
-        "system_settings", "job_runs")
+        "system_settings", "job_runs", "scan_runs", "scan_items")
 
     def table_row_counts(self) -> dict[str, dict]:
         out: dict[str, dict] = {}
@@ -2006,6 +2047,140 @@ class PostgresStorage:
         with self._connect() as conn:
             return conn.execute(
                 "DELETE FROM job_runs WHERE started_at < %s", (before,)).rowcount
+
+    # ---------- 手動全量掃描的進度（V3.1-T8／#425） ----------
+
+    _SCAN_RUN_COLS = ("scan_id, scope, owner_id, owner_role, started_at, updated_at, step, "
+                      "status, interrupt_reason, resume_at, analyst_since, budget_day, "
+                      "metrics, frozen_scope, published_at, finished_at")
+
+    @staticmethod
+    def _scan_run_from_row(row) -> ScanRun:
+        return ScanRun(
+            scan_id=row[0], scope=row[1], owner_id=row[2], owner_role=row[3],
+            started_at=row[4], updated_at=row[5], step=row[6], status=row[7],
+            interrupt_reason=row[8], resume_at=row[9], analyst_since=row[10],
+            budget_day=row[11], metrics=row[12], frozen_scope=row[13],
+            published_at=row[14], finished_at=row[15])
+
+    def create_scan_run(self, run):
+        with self._connect() as conn:
+            try:
+                with conn.transaction():
+                    conn.execute(
+                        f"INSERT INTO scan_runs ({self._SCAN_RUN_COLS}) VALUES "
+                        "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (run.scan_id, run.scope, run.owner_id, run.owner_role,
+                         run.started_at, run.updated_at, run.step, run.status,
+                         run.interrupt_reason, run.resume_at, run.analyst_since,
+                         run.budget_day,
+                         Jsonb(run.metrics) if run.metrics is not None else None,
+                         Jsonb(run.frozen_scope) if run.frozen_scope is not None else None,
+                         run.published_at, run.finished_at))
+            except psycopg.errors.UniqueViolation:
+                return False          # 全站已經有未完成的掃描（部分唯一索引）
+        return True
+
+    def get_scan_run(self, scan_id):
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {self._SCAN_RUN_COLS} FROM scan_runs WHERE scan_id = %s",
+                (scan_id,)).fetchone()
+        return None if row is None else self._scan_run_from_row(row)
+
+    def open_scan_run(self):
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {self._SCAN_RUN_COLS} FROM scan_runs "
+                "WHERE status IN ('running', 'interrupted') "
+                "ORDER BY started_at DESC LIMIT 1").fetchone()
+        return None if row is None else self._scan_run_from_row(row)
+
+    def latest_published_scan(self):
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {self._SCAN_RUN_COLS} FROM scan_runs "
+                "WHERE published_at IS NOT NULL "
+                "ORDER BY published_at DESC, started_at DESC LIMIT 1").fetchone()
+        return None if row is None else self._scan_run_from_row(row)
+
+    _SCAN_RUN_UPDATABLE = {
+        "step", "status", "interrupt_reason", "resume_at", "metrics", "frozen_scope",
+        "published_at", "finished_at", "updated_at", "analyst_since"}
+
+    def update_scan_run(self, scan_id, fields):
+        bad = set(fields) - self._SCAN_RUN_UPDATABLE
+        if bad:
+            raise ValueError(f"不能更新的欄位：{sorted(bad)}")
+        if not fields:
+            return True
+        sets, args = [], []
+        for k, v in fields.items():
+            sets.append(f"{k} = %s")
+            args.append(Jsonb(v) if k in ("metrics", "frozen_scope") and v is not None else v)
+        with self._connect() as conn:
+            cur = conn.execute(
+                f"UPDATE scan_runs SET {', '.join(sets)} WHERE scan_id = %s",
+                (*args, scan_id))
+            return cur.rowcount > 0
+
+    def put_scan_items(self, scan_id, items):
+        if not items:
+            return
+        with self._connect() as conn:
+            with conn.transaction():
+                for i in items:
+                    conn.execute(
+                        "INSERT INTO scan_items (scan_id, symbol, step, position, status, "
+                        "origin, result_state, attempts, next_try_at, record, cpu_seconds, "
+                        "error, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                        "ON CONFLICT (scan_id, symbol, step) DO NOTHING",
+                        (scan_id, i.symbol, i.step, i.position, i.status, i.origin,
+                         i.result_state, i.attempts, i.next_try_at,
+                         Jsonb(i.record) if i.record is not None else None,
+                         i.cpu_seconds, i.error, i.updated_at))
+
+    _SCAN_ITEM_UPDATABLE = {"status", "result_state", "attempts", "next_try_at", "record",
+                            "cpu_seconds", "error", "updated_at", "origin", "position"}
+
+    def update_scan_item(self, scan_id, symbol, fields, *, step="options"):
+        bad = set(fields) - self._SCAN_ITEM_UPDATABLE
+        if bad:
+            raise ValueError(f"不能更新的欄位：{sorted(bad)}")
+        if not fields:
+            return True
+        sets, args = [], []
+        for k, v in fields.items():
+            sets.append(f"{k} = %s")
+            args.append(Jsonb(v) if k == "record" and v is not None else v)
+        with self._connect() as conn:
+            cur = conn.execute(
+                f"UPDATE scan_items SET {', '.join(sets)} "
+                "WHERE scan_id = %s AND symbol = %s AND step = %s",
+                (*args, scan_id, symbol, step))
+            return cur.rowcount > 0
+
+    def list_scan_items(self, scan_id):
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT scan_id, symbol, step, position, status, origin, result_state, "
+                "attempts, next_try_at, record, cpu_seconds, error, updated_at "
+                "FROM scan_items WHERE scan_id = %s ORDER BY position, symbol",
+                (scan_id,)).fetchall()
+        return [ScanItem(scan_id=r[0], symbol=r[1], step=r[2], position=r[3], status=r[4],
+                         origin=r[5], result_state=r[6], attempts=r[7], next_try_at=r[8],
+                         record=r[9], cpu_seconds=r[10], error=r[11], updated_at=r[12])
+                for r in rows]
+
+    def purge_scan_runs(self, before):
+        with self._connect() as conn:
+            old = [r[0] for r in conn.execute(
+                "SELECT scan_id FROM scan_runs WHERE started_at < %s", (before,)).fetchall()]
+            if not old:
+                return 0
+            conn.execute("DELETE FROM scan_items WHERE scan_id = ANY(%s)", (old,))
+            conn.execute("DELETE FROM scan_runs WHERE scan_id = ANY(%s)", (old,))
+        return len(old)
 
     def get_system_setting(self, key: str) -> dict | None:
         with self._connect() as conn:
