@@ -173,19 +173,31 @@ def test_save_params_carry_only_that_row_s_family():
                 assert e["best"]["scenario"]["strategies"] == [family]
 
 
-def test_statuses_are_reported_and_stale_results_are_flagged():
+def test_statuses_are_reported_and_changed_inputs_are_flagged():
     client, storage, _, _ = _app()
     _ready(client)
     rec = storage.opportunity_analyses()["AAA"]
+
+    def aaa():
+        body = _board(client)
+        return next(e for e in body["picks"]["boards"]["vertical-spread"]["entries"]
+                    if e["symbol"] == "AAA"), body
+
+    # 美東日期換了：不再因此變「過期」（V3.1-T2／#423）——沒有任何自動動作會因為過期而重算。
     storage.save_opportunity_analysis(dataclasses.replace(rec, trading_day="2026-01-02"))
-    body = _board(client)
-    aaa = next(e for e in body["picks"]["boards"]["vertical-spread"]["entries"]
-               if e["symbol"] == "AAA")
-    assert aaa["status"] == oa.STATUS_STALE and aaa["stale"] is True and aaa["best"]
+    entry, body = aaa()
+    assert entry["status"] == oa.STATUS_DONE and entry["best"] and entry["valid_completion"]
+    assert "stale" not in entry
+    # 算這份結果時的平均目標價和現在不同 → 待重新分析（舊結果仍在）。
+    storage.save_opportunity_analysis(dataclasses.replace(rec, target_price=rec.target_price + 5))
+    entry, body = aaa()
+    assert entry["status"] == oa.STATUS_NEEDS_REANALYSIS and entry["best"] is not None
+    assert entry["valid_completion"] is False
     # 推薦裡還沒算過的股票排在有結果的後面，狀態是計算中。
     statuses = {e["status"] for b in body["picks"]["boards"].values() for e in b["entries"]}
-    assert statuses <= {oa.STATUS_DONE, oa.STATUS_STALE, oa.STATUS_QUEUED,
-                        oa.STATUS_NO_CANDIDATES, oa.STATUS_FAILED, oa.STATUS_UNAVAILABLE}
+    assert statuses <= {oa.STATUS_DONE, oa.STATUS_NEEDS_REANALYSIS, oa.STATUS_QUEUED,
+                        oa.STATUS_NO_CANDIDATES, oa.STATUS_FAILED, oa.STATUS_UNAVAILABLE,
+                        oa.STATUS_QUOTE_INSUFFICIENT}
 
 
 def test_pagination_applies_to_picks_only_and_bad_inputs_are_400():

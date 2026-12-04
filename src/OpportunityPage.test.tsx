@@ -152,12 +152,13 @@ describe("機會頁：打開就是排行榜", () => {
     const eee = rows[rows.length - 1];
     expect(eee).toHaveTextContent("EEE");
     expect(eee).toHaveTextContent("失敗");
-    expect(eee).toHaveTextContent("會自動重試");
+    expect(eee).toHaveTextContent("沒有自動重試");
   });
 
   it("其他狀態各有清楚的文字", async () => {
     const entry = BOARD.picks.boards["vertical-spread"].entries[1];
-    const statuses = ["queued", "pending", "stale", "no_candidates", "unavailable"] as const;
+    const statuses = ["queued", "pending", "needs_reanalysis", "quote_insufficient",
+                      "no_candidates", "unavailable"] as const;
     const board = { ...BOARD, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
       "vertical-spread": { ...BOARD.picks.boards["vertical-spread"], entries: statuses.map((status, i) => ({
         ...entry, symbol: `S${i}`, status, error: null, best: null })) } } } };
@@ -165,10 +166,99 @@ describe("機會頁：打開就是排行榜", () => {
     const rows = within(screen.getByRole("region", { name: "系統推薦：Spread" }))
       .getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector(".lb-chip")?.textContent)).toEqual(
-      ["計算中", "待計算", "過期", "無合格策略", "無法計算"]);
-    expect(rows[0]).toHaveTextContent("算好會自動出現");
-    expect(rows[1]).toHaveTextContent("只符合你的個人條件，排隊等每日額度");
-    expect(rows[4]).toHaveTextContent("沒有平均目標價");
+      ["計算中", "待計算", "待重新分析", "報價不足", "無合格策略", "無法計算"]);
+    expect(rows[0]).toHaveTextContent("尚未分析：還沒有結果，更新後才會出現");
+    expect(rows[1]).toHaveTextContent("只符合你的個人條件，還沒有結果");
+    expect(rows[2]).toHaveTextContent("目標價、目標月份或啟用的策略類型已變，需手動更新");
+    expect(rows[3]).toHaveTextContent("選擇權報價不足，這次沒有分析（不是沒有策略）");
+    expect(rows[5]).toHaveTextContent("沒有平均目標價");
+    // 沒有「過期」這個狀態，也沒有任何「會自動出現／會自動重試」的說法
+    for (const r of rows) expect(r.textContent).not.toMatch(/過期|會自動/);
+  });
+
+  describe("資料時間與新舊標示（V3.1-T2／#423）", () => {
+    const FIRST = BOARD.picks.boards["vertical-spread"].entries[0];
+    const withEntry = (patch: Record<string, unknown>, top: Record<string, unknown> = {}) => ({
+      ...BOARD, ...top, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
+        "vertical-spread": { ...BOARD.picks.boards["vertical-spread"],
+          entries: [{ ...FIRST, ...patch }] } } } }) as unknown as LeaderboardResponse;
+    const TIMES = { target_published_latest: "2026-09-20", target_published_median: "2026-09-01",
+                    spot_time: "2026-09-28T14:58:30+00:00", option_quote_time: null as string | null,
+                    fetched_at: "2026-09-28T14:59:00+00:00", computed_at: "2026-09-28T15:00:00Z" };
+    const row = () => within(screen.getByRole("region", { name: "系統推薦：Spread" }))
+      .getAllByRole("listitem")[0];
+
+    it("選擇權報價時間未知：列上標「抓取 …／選擇權報價時間未知」，不宣稱最新，股票現價時間只標在股價旁",
+       async () => {
+      await renderReady({ board: withEntry({ times: TIMES, recency: "unknown" }) });
+      expect(row()).toHaveTextContent(/抓取 .*／選擇權報價時間未知/);
+      expect(row()).toHaveTextContent("上次抓取結果（選擇權報價時間未知）");
+      // 股票現價時間只在股價旁（title），不出現在選擇權結果的標籤上
+      expect(row().querySelector(".lb-price")?.getAttribute("title")).toMatch(/^股票現價時間 /);
+      expect(row().querySelector(".lb-times")?.textContent).not.toMatch(/股票現價/);
+    });
+
+    it("報價時間已知：列上標選擇權報價時間；休市時是「上次有效結果」，較舊是「資料時間較舊」；"
+       + "最新（市場開著、屬目前時段）不加註", async () => {
+      const known = { ...TIMES, option_quote_time: "2026-09-28T14:45:00+00:00" };
+      await renderReady({ board: withEntry({ times: known, recency: "last_valid" }) });
+      expect(row()).toHaveTextContent(/選擇權報價 .*\/?/);
+      expect(row()).toHaveTextContent("上次有效結果（選擇權報價時間");
+      expect(row().textContent).not.toContain("選擇權報價時間未知");
+    });
+
+    it("資料時間較舊只是標籤（沒有任何刷新動作）", async () => {
+      const known = { ...TIMES, option_quote_time: "2026-09-20T19:00:00+00:00" };
+      const { spy } = await renderReady({ board: withEntry({ times: known, recency: "older" }) });
+      expect(row()).toHaveTextContent("資料時間較舊（選擇權報價時間");
+      expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
+    });
+
+    it("最新時段的結果不加新舊註記", async () => {
+      const known = { ...TIMES, option_quote_time: "2026-09-28T14:45:00+00:00" };
+      await renderReady({ board: withEntry({ times: known, recency: "latest_session" }) });
+      expect(row().querySelector(".lb-recency")).toBeNull();
+    });
+
+    it("更新失敗／報價不足：舊結果照常顯示，另標「最近嘗試…」", async () => {
+      await renderReady({ board: withEntry({
+        times: TIMES, recency: "unknown",
+        last_attempt: { at: "2026-09-28T16:00:00Z", status: "quote_insufficient",
+                        error: "報價不足", next_retry_at: "2026-09-28T16:15:00Z" } }) });
+      expect(row()).toHaveTextContent("最近嘗試於");
+      expect(row()).toHaveTextContent("因選擇權報價不足沒有更新（沿用上次結果）");
+      expect(row()).toHaveTextContent("之後可再試");
+      expect(row().querySelector(".lb-return")).not.toBeNull();    // 舊結果還在
+    });
+
+    it("更新失敗：標「最近嘗試失敗於…：原因」，同樣沿用舊結果", async () => {
+      await renderReady({ board: withEntry({
+        times: TIMES, last_attempt: { at: "2026-09-28T16:00:00Z", status: "failed",
+                                      error: "上游暫時失敗", next_retry_at: null } }) });
+      expect(row()).toHaveTextContent("最近嘗試失敗於");
+      expect(row()).toHaveTextContent("上游暫時失敗（沿用上次結果）");
+      expect(row().querySelector(".lb-return")).not.toBeNull();
+    });
+
+    it("休市：頁首說明顯示的是上次抓取的結果、不會自動更新", async () => {
+      await renderReady({ board: withEntry({}, { market_open: false }) });
+      expect(screen.getByText(/美股目前休市：顯示的是上次抓取的結果，不會自動更新/))
+        .toBeInTheDocument();
+      expect(screen.getByText(/不會寫成「沒有策略」/)).toBeInTheDocument();
+    });
+
+    it("展開區：五種時間各自標示名稱，選擇權報價時間未知照實說", async () => {
+      await renderReady();
+      const board = screen.getByRole("region", { name: "系統推薦：Spread" });
+      await userEvent.click(within(board).getByRole("button", { name: /展開 AAA/ }));
+      const times = await within(board).findByLabelText("資料時間");
+      for (const label of ["分析師目標價發布時間", "股票現價時間", "選擇權報價時間",
+                           "資料抓取時間", "分析完成時間"]) {
+        expect(within(times).getByText(label)).toBeInTheDocument();
+      }
+      expect(times).toHaveTextContent("選擇權報價時間未知");
+      expect(board.textContent).not.toContain("報價日期");
+    });
   });
 
   it("展開：引擎已分析的合格策略（顯示／保留數）與共識明細，不稱「全部策略」", async () => {

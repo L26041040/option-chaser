@@ -32,6 +32,7 @@ V3.1-T6（#426）：**兩段式（精簡）抓取**。引擎只會用「六點�
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import threading
@@ -44,6 +45,7 @@ from urllib.parse import quote
 from ..models import ChainSnapshot, FetchError, RateLimitedError
 from ..symbols import canonical_symbol, yahoo_symbol
 from ..timeframe import select_expiries, tradable_expiries
+from .quote_time import reliable_time
 from .snapshot import snapshot_today
 from .yahoo_analyst import Transport, YahooClient, YahooError
 from .yf import map_rows
@@ -60,6 +62,9 @@ class OptionsPage:
     spot: float | None                      # quote.regularMarketPrice
     expiration_dates: tuple[int, ...]       # 全部到期日 epoch
     rows: dict[int, list[dict]]             # 到期日 epoch → yfinance 形狀的列
+    # V3.1-T2（#423）：quote.regularMarketTime——**股票**現價的時間戳（epoch 秒），不是選擇權
+    # 報價時間。選擇權列的 `lastTradeDate` 是最後成交時間，同樣不是報價時間，不解析。
+    spot_time: int | None = None
 
 
 def expiry_string(epoch: int) -> str:
@@ -156,7 +161,8 @@ def parse_options_page(body: str) -> OptionsPage:
                 r = _row(raw, option_type, expiry)
                 if r is not None:
                     out.append(r)
-    return OptionsPage(_finite_positive(quote_.get("regularMarketPrice")), dates, rows)
+    return OptionsPage(_finite_positive(quote_.get("regularMarketPrice")), dates, rows,
+                       spot_time=_epoch(quote_.get("regularMarketTime")))
 
 
 class YahooOptionsClient:
@@ -225,7 +231,12 @@ class YahooOptionsClient:
             raise FetchError(f"Yahoo 選擇權回傳資料不足（{symbol}）：無現價或無合約")
         if fetched_at is None:
             fetched_at = clock().isoformat(timespec="seconds")
-        return map_rows(symbol, first.spot, fetched_at, flat, source=SOURCE)
+        snap = map_rows(symbol, first.spot, fetched_at, flat, source=SOURCE)
+        # 股票現價時間（Yahoo `quote.regularMarketTime`）；選擇權報價時間：Yahoo 的選擇權列
+        # 沒有 bid／ask 的時間戳（只有最後成交時間 `lastTradeDate`，不是報價時間），所以
+        # 一律 None——不拿股票現價時間或最後成交時間頂替。
+        return dataclasses.replace(
+            snap, spot_as_of=reliable_time(first.spot_time, fetched_at))
 
 
 # 同一個 serverless instance 內共用 cookie＋crumb（warm 呼叫省掉 2 個請求）。

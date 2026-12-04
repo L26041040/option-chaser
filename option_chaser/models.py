@@ -90,6 +90,14 @@ class ChainSnapshot:
     spot: float
     source: str
     contracts: tuple[OptionContract, ...]
+    # V3.1-T2（#423）：上游行情時間，**各自獨立、都可能是 None**（UTC ISO 8601）。
+    # `fetched_at` 是抓取時間，不是任何一種行情時間。見 `data/quote_time.py`。
+    #  - `spot_as_of`：標的（股票）現價的時間戳。
+    #  - `option_quote_time`：選擇權合約 bid／ask 報價的實際時間；上游沒有可靠的值就是
+    #    None（目前 Yahoo 直連與 Cboe 的真實回應都沒有）。不得用 `spot_as_of`、最後成交時間
+    #    或 `fetched_at` 填入。
+    spot_as_of: str | None = None
+    option_quote_time: str | None = None
 
 
 @dataclass(frozen=True)

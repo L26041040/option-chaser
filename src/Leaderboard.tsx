@@ -7,8 +7,12 @@
  * - 列上只放決策資訊：股票、股價→平均目標價（目標漲跌幅）、策略與到期日、
  *   策略報酬、成本與最大損失（**每口為主**，每股為輔）、狀態。
  * - PR、分析師分歧率、有效券商數只在展開明細裡。
- * - 狀態各自清楚：已完成、計算中、待計算（個人條件、有額度）、失敗、過期、
- *   無合格策略、無法計算。
+ * - 狀態各自清楚：已完成、計算中、待計算（個人條件、有額度）、失敗、待重新分析、
+ *   報價不足、無合格策略、無法計算。**沒有依日期判定的「過期」**（V3.1-T2／#423）：沒有
+ *   任何自動動作會因為過期而重算，所以新舊改成兩種誠實標示——「待重新分析」（輸入變了）與
+ *   「資料時間較舊」（純標籤，只依選擇權報價時間）。
+ * - 時間（V3.1-T2／#423）：列上只放「抓取 …／選擇權報價時間未知」；五種時間（分析師目標價
+ *   發布、股票現價、選擇權報價、抓取、分析完成）在展開區各自標示，不互相冒充。
  * - 手機：同一份標記，CSS 把一列收成三行，不用大卡片。
  *
  * 只讀排行榜 API（不打上游），不重新計算任何損益。
@@ -28,6 +32,7 @@ import {
 } from "./api";
 import ConsensusDetailToggle from "./ConsensusDetail";
 import { costAndMaxLoss } from "./contractUnits";
+import { lastAttemptText, recencyLabel, rowTimeLabel, spotTitle, timeRows } from "./dataTimes";
 import { strategyLabel } from "./detail";
 import { prLabel } from "./dispersionRank";
 import MetricInfo from "./MetricInfo";
@@ -47,7 +52,8 @@ export const STATUS_LABELS: Record<AnalysisStatus, string> = {
   queued: "計算中",
   pending: "待計算",
   failed: "失敗",
-  stale: "過期",
+  needs_reanalysis: "待重新分析",
+  quote_insufficient: "報價不足",
   no_candidates: "無合格策略",
   unavailable: "無法計算",
 };
@@ -96,17 +102,19 @@ function statusSentence(e: LeaderboardEntry): string {
   }
   switch (e.status) {
     case "queued":
-      return "計算中，算好會自動出現";
+      return "尚未分析：還沒有結果，更新後才會出現";
     case "pending":
-      return "待計算：只符合你的個人條件，排隊等每日額度，算好會自動出現";
+      return "待計算：只符合你的個人條件，還沒有結果，更新後才會出現";
     case "failed":
-      return `失敗，會自動重試${e.error ? `：${e.error}` : ""}`;
+      return `失敗${e.error ? `：${e.error}` : ""}；沒有自動重試，請稍後手動更新`;
+    case "quote_insufficient":
+      return `選擇權報價不足，這次沒有分析（不是沒有策略）${e.error ? `：${e.error}` : ""}`;
     case "no_candidates":
       return "這個策略類型沒有合格策略";
     case "unavailable":
       return "沒有平均目標價，無法計算";
-    case "stale":
-      return "結果過期，等待重新計算";
+    case "needs_reanalysis":
+      return "待重新分析：目標價、目標月份或啟用的策略類型已變，需手動更新";
     default:
       return "這個策略類型沒有合格策略";
   }
@@ -183,6 +191,11 @@ function EntryRow({
   const best = entry.best;
   const units = best ? costAndMaxLoss(best) : null;
   const watched = actions.watched?.(entry.symbol) ?? false;
+  // 列上：抓取時間＋選擇權報價時間（未知就說未知）；新舊標示只依選擇權報價時間；
+  // 更新失敗／報價不足時舊結果照常顯示，另標「最近嘗試…」。
+  const timeLabel = best ? rowTimeLabel(entry.times) : null;
+  const recencyNote = best ? recencyLabel(entry.recency, entry.times) : null;
+  const attemptNote = lastAttemptText(entry.last_attempt);
   const crossNote = entry.other_section?.watched
     ? "也在我的關注"
     : entry.other_section?.picks_rank?.[family]
@@ -196,7 +209,7 @@ function EntryRow({
           <strong className="lb-symbol">{entry.symbol}</strong>
           {entry.name && <span className="lb-name">{entry.name}</span>}
         </div>
-        <div className="lb-price">{priceLine(entry)}</div>
+        <div className="lb-price" title={spotTitle(entry.times)}>{priceLine(entry)}</div>
         {best && units ? (
           <>
             <div className="lb-strategy">
@@ -233,6 +246,13 @@ function EntryRow({
           )}
           {crossNote && <span className="lb-cross">{crossNote}</span>}
         </div>
+        {(timeLabel || recencyNote || attemptNote) && (
+          <div className="lb-times">
+            {timeLabel && <span className="lb-time">{timeLabel}</span>}
+            {recencyNote && <span className="lb-time lb-recency">{recencyNote}</span>}
+            {attemptNote && <span className="lb-time lb-attempt">{attemptNote}</span>}
+          </div>
+        )}
         <div className="lb-actions">
           {actions.onToggleWatch && (
             <button type="button" className="pbtn sm line lb-star"
@@ -360,10 +380,21 @@ function EntryDetail({ symbol, family, actions }: {
           <div><dt>分析師資料日期</dt><dd>{c.as_of ?? "—"}</dd></div>
           <div><dt>分析師資料來源</dt>
             <dd>{d.analyst_source?.name ?? "—"}{d.analyst_source?.is_fixture ? "（測試資料）" : ""}</dd></div>
-          <div><dt>報價日期</dt><dd>{d.chain_as_of ?? "—"}{d.chain_source ? `（${d.chain_source}）` : ""}</dd></div>
           <div><dt>資料品質</dt><dd>{c.status === "ok" ? "合格" : c.reasons[0] ?? c.status}</dd></div>
         </dl>
       )}
+      <dl className="lb-times-detail" aria-label="資料時間">
+        {timeRows(d.times).map((r) => (
+          <div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>
+        ))}
+        {d.chain_source && <div><dt>資料來源</dt><dd>{d.chain_source}</dd></div>}
+        {recencyLabel(d.recency, d.times) && (
+          <div><dt>新舊</dt><dd>{recencyLabel(d.recency, d.times)}</dd></div>
+        )}
+        {lastAttemptText(d.last_attempt) && (
+          <div><dt>最近嘗試</dt><dd>{lastAttemptText(d.last_attempt)}</dd></div>
+        )}
+      </dl>
       <div className="lb-full-consensus">
         <ConsensusDetailToggle symbol={symbol} label="完整共識資料（各家目標價、每月變化）" />
       </div>

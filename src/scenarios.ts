@@ -437,6 +437,9 @@ export function failureLabel(stage: FailureStage): string {
       return "今日程式測得 CPU 預算已用完，額度恢復後請手動繼續";
     case "autofill_cooldown":
       return "上次補齊失敗，冷卻中；稍後可再試，或按「重新整理」手動重試";
+    case "quote_insufficient":
+      // V3.1-T2（#423）：休市／盤前／上游暫時沒有報價——沿用上次結果，不是「沒有策略」。
+      return "選擇權報價不足（休市或上游暫時沒有報價），沿用上次結果；稍後再試";
     default:
       return "刷新失敗";
   }

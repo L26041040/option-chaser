@@ -159,6 +159,9 @@ class ConsensusSnapshot:
     reasons: tuple[str, ...]
     freshness_share: Decimal | None = None
     median_published_on: date | None = None
+    # V3.1-T2（#423）：有效目標價裡最近一筆的發布日（與 `median_published_on` 同一份 `dates`，
+    # 只是取最晚的）——「分析師目標價發布時間」的最新一筆；純衍生欄位，不改任何共識計算。
+    latest_published_on: date | None = None
     coverage: str = "unknown"
     source: str = ""
     rules_version: str = ""
@@ -536,6 +539,7 @@ def compute_snapshot(records: Iterable[AnalystTargetRecord],
         freshness_share=freshness,
         # 偶數筆取較早的中間值，保證是一個真實的發布日
         median_published_on=dates[(len(dates) - 1) // 2] if dates else None,
+        latest_published_on=dates[-1] if dates else None,
         coverage=coverage, source=source, rules_version=rules.version,
         cross_check=cross_check, computed_at=computed_at,
         effective=effective, series=tuple(series))

@@ -281,6 +281,9 @@ class SnapshotMeta:
     source: str
     snapshot_path: str
     target_move: float
+    # V3.1-T2（#423）：上游行情時間（可能 None）；`fetched_at` 是抓取時間，不是行情時間。
+    spot_as_of: str | None = None
+    option_quote_time: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1317,7 +1320,9 @@ def _analyze(request: AnalysisRequest, snap: ChainSnapshot,
         meta=SnapshotMeta(symbol=snap.symbol, spot=snap.spot,
                           fetched_at=snap.fetched_at, source=snap.source,
                           snapshot_path=snapshot_path,
-                          target_move=(base.target_price - snap.spot) / snap.spot),
+                          target_move=(base.target_price - snap.spot) / snap.spot,
+                          spot_as_of=snap.spot_as_of,
+                          option_quote_time=snap.option_quote_time),
         snapshot=snap, today=today, results=tuple(results),
         comparison=comparison, best_strategy=best,
         expiry_groups=expiry_groups, hidden_expiries=hidden_expiries,

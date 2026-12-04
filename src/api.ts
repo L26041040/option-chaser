@@ -17,9 +17,14 @@ import type { Role } from "./superuser";
 export interface AnalysisMeta {
   symbol: string;
   spot: number;
+  /** 抓取時間（不是行情時間）。 */
   fetched_at: string;
   source: string;
   target_move: number;
+  /** V3.1-T2（#423）：上游行情時間，各自獨立、可能是 `null`（舊結果沒有這兩欄）。
+   *  `option_quote_time` 為空＝「選擇權報價時間未知」，不得用其他時間頂替。 */
+  spot_as_of?: string | null;
+  option_quote_time?: string | null;
 }
 
 export interface Leg {
@@ -561,13 +566,14 @@ export type FailureStage =
   | "fetch" | "analyze" | "params" | "archived" | "rate_limited"
   | "vendor_budget_exhausted" | "usage_limited"
   | "consensus_daily_cap" | "consensus_not_retryable"
-  | "strategies_disabled" | "daily_cpu_budget" | "autofill_cooldown" | null;
+  | "strategies_disabled" | "daily_cpu_budget" | "autofill_cooldown"
+  | "quote_insufficient" | null;
 
 const STAGES = ["fetch", "analyze", "params", "archived", "rate_limited",
                 "vendor_budget_exhausted", "usage_limited",
                 "consensus_daily_cap", "consensus_not_retryable",
                 "strategies_disabled", "daily_cpu_budget",
-                "autofill_cooldown"] as const;
+                "autofill_cooldown", "quote_insufficient"] as const;
 
 /**
  * SCALE-05（#260）：`stage === "rate_limited"` 時，後端額外揭露的
@@ -1625,9 +1631,13 @@ export interface OpportunityRow {
 
 export interface OpportunitySearchFailure {
   symbol: string;
-  reason: "fetch_failed" | "no_candidates" | "invalid_month" | "analysis_failed";
+  reason: "fetch_failed" | "no_candidates" | "invalid_month" | "analysis_failed"
+    | "quote_insufficient";
   message: string;
   stage?: string | null;
+  /** `quote_insufficient`（V3.1-T2／#423）：選擇權報價不足（休市、盤前、上游暫時沒有報價），
+   *  這一檔沒有寫結果；這個時間之後才可再試（冷卻內再搜 0 次上游）。 */
+  next_retry_at?: string | null;
   /** `no_candidates` 時：引擎自己對每個策略的狀態與訊息（方向不適用的
    *  策略不列；LIVE-T4／#400）。`message` 已把它們寫成一句話。 */
   strategies?: { strategy: string; status: string; message: string;
@@ -2362,9 +2372,39 @@ export function suggestWatchSymbols(
 // ---------- 機會頁排行榜（V3-04／#413） ----------
 // 形狀以 `contracts/opportunity_leaderboard_sample.json` 為準。
 
-/** 背景分析的六種狀態：已完成、計算中、失敗、過期、無合格策略、無法計算。 */
+/** 結果的狀態（V3.1-T2／#423：沒有依日期判定的「過期」）：已完成、計算中、待計算、失敗、
+ *  待重新分析（算結果時的輸入與現在不同）、報價不足、無合格策略、無法計算。 */
 export type AnalysisStatus =
-  "done" | "queued" | "pending" | "failed" | "stale" | "no_candidates" | "unavailable";
+  | "done" | "queued" | "pending" | "failed" | "needs_reanalysis" | "quote_insufficient"
+  | "no_candidates" | "unavailable";
+
+/** 五種時間，各自獨立、不互相冒充（V3.1-T2／#423）。ISO 字串（日期型的是 YYYY-MM-DD），
+ *  沒有值就是 `null`。`option_quote_time` 多半是 `null`＝「選擇權報價時間未知」：不得用股票現價
+ *  時間、最後成交時間或抓取時間填入。 */
+export interface DataTimes {
+  /** 分析師目標價發布日：最新一筆與中位數（來自共識，不是抓取日）。 */
+  target_published_latest: string | null;
+  target_published_median: string | null;
+  /** 股票（標的）現價的時間戳。 */
+  spot_time: string | null;
+  /** 選擇權合約 bid／ask 報價的實際時間。 */
+  option_quote_time: string | null;
+  /** 向上游抓取的時間（不是任何一種行情時間）。 */
+  fetched_at: string | null;
+  /** 引擎算完、結果寫入的時間。 */
+  computed_at: string | null;
+}
+
+/** 結果相對最近一個常規時段的標示，只依選擇權報價時間（`market_session.recency`）。 */
+export type Recency = "latest_session" | "last_valid" | "older" | "unknown";
+
+/** 最近一次沒有成功的更新嘗試；舊結果與它的五種時間不受影響。 */
+export interface LastAttempt {
+  at: string | null;
+  status: "failed" | "quote_insufficient";
+  error: string | null;
+  next_retry_at: string | null;
+}
 
 /** 沒有最佳策略的原因（V3.1-T3／#424）：四種各自獨立，不混成「無合格策略」。 */
 export type FamilyStatusCode =
@@ -2391,15 +2431,19 @@ export interface LeaderboardEntry {
   symbol: string;
   name: string | null;
   status: AnalysisStatus;
-  /** 顯示的是舊結果（過期或這次失敗）。 */
-  stale: boolean;
   /** 該策略類型的最佳策略；沒有結果時 `null`。 */
   best: OpportunityRow | null;
   /** 引擎在基準到期日保留的合格候選數。 */
   kept: number;
   computed_at: string | null;
+  /** 抓取時間（舊欄位名，值是**抓取時間**，不是行情時間）。 */
   chain_as_of: string | null;
   chain_source: string | null;
+  times: DataTimes;
+  last_attempt: LastAttempt | null;
+  recency: Recency;
+  /** 這個狀態是否算「有效完成」（狀態目錄，#425 的完成率用）。 */
+  valid_completion: boolean;
   error: string | null;
   consensus: (OpportunityRow["consensus"]) | null;
   /** 我的關注：`{picks_rank: {family: 名次}}`；系統推薦：`{watched: true}`。 */
@@ -2429,6 +2473,8 @@ export interface LeaderboardResponse {
   source: { configured: boolean; name: string | null; is_fixture: boolean };
   message?: string;
   trading_day?: string;
+  /** 美東現在是不是常規交易時段（只看時鐘，不是資料時間；假日以平日近似）。 */
+  market_open?: boolean;
   thresholds?: { percentile_max: number; dispersion_max: number };
   watch: LeaderboardSection;
   picks: LeaderboardSection;
@@ -2446,6 +2492,10 @@ export interface LeaderboardDetail {
   computed_at: string | null;
   chain_as_of: string | null;
   chain_source: string | null;
+  times: DataTimes;
+  last_attempt: LastAttempt | null;
+  recency: Recency;
+  market_open?: boolean;
   error: string | null;
   no_candidates: { message?: string } | null;
   family_status?: FamilyStatus | null;

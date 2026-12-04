@@ -398,6 +398,9 @@ def raw_snapshot_json(snap: ChainSnapshot) -> dict:
     return {
         "meta": {"symbol": snap.symbol, "spot": snap.spot,
                  "fetched_at": snap.fetched_at, "source": snap.source,
+                 # V3.1-T2（#423）：`fetched_at` 是抓取時間；這兩個是上游行情時間（可能 None）。
+                 "spot_as_of": snap.spot_as_of,
+                 "option_quote_time": snap.option_quote_time,
                  "contract_count": len(snap.contracts)},
         "contracts": [dataclasses.asdict(c) for c in snap.contracts],
     }
@@ -867,7 +870,10 @@ def serialize_result(result: AnalysisResult, scenario_id: str,
         "meta": {"symbol": m.symbol, "spot": m.spot,
                  "fetched_at": m.fetched_at, "source": m.source,
                  "snapshot_path": m.snapshot_path,
-                 "target_move": m.target_move},
+                 "target_move": m.target_move,
+                 # V3.1-T2（#423）：上游行情時間（股票現價時間／選擇權報價時間，可能 None）。
+                 "spot_as_of": m.spot_as_of,
+                 "option_quote_time": m.option_quote_time},
         "capital_assumed": capital,
         "data_quality": {"fetched_at": m.fetched_at,
                          "all_quotes_filtered": all_quotes_filtered},

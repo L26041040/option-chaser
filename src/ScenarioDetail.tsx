@@ -71,6 +71,7 @@ import {
   rateLimitHeadline, type DirectionTag,
 } from "./scenarios";
 import { perContract } from "./contractUnits";
+import { OPTION_QUOTE_UNKNOWN } from "./dataTimes";
 import { useCountdownSeconds } from "./useCountdown";
 import { useIsDesktop } from "./useIsDesktop";
 
@@ -288,7 +289,12 @@ function MobileHero({ view, candidate, analyzedAt, daysToAnchor, strategies }: {
         <Stat label="來源">
           <span className="mobile-hero-source">
             <span>{view.meta.source}</span>
-            <span className="row-note">{formatAnalyzedAt(analyzedAt)}</span>
+            {/* 這個時間是向上游**抓取**的時間，不是行情時間（V3.1-T2／#423）；選擇權報價
+                時間上游沒有可靠值時照實說未知，不拿抓取時間或股票現價時間頂替。 */}
+            <span className="row-note" title="資料抓取時間">{formatAnalyzedAt(analyzedAt)}</span>
+            {!view.meta.option_quote_time && (
+              <span className="row-note">{OPTION_QUOTE_UNKNOWN}</span>
+            )}
           </span>
         </Stat>
         {hasPriceRange(view.params) && (

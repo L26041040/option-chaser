@@ -54,9 +54,11 @@ from .opportunity_settings import SORTS
 # 與環境變數 `OPPORTUNITY_FETCH_CAP` 可覆寫。
 DEFAULT_FETCH_CAP = 50
 
+# `quote_insufficient`（V3.1-T2／#423）：選擇權報價不足（休市、盤前、上游暫時沒有報價）——
+# 不是沒有策略；這一檔沒有寫結果，稍後再按（`next_retry_at` 之後）。
 FAILURE_REASONS = ("fetch_failed", "no_candidates", "invalid_month",
                    "analysis_failed", "expiry_insufficient", "no_profitable_strategy",
-                   "direction_unclear")
+                   "direction_unclear", "quote_insufficient")
 
 
 class SearchRequest(BaseModel):

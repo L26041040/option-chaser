@@ -162,6 +162,27 @@ describe("手機頭條 Hero 卡（SW-10／#340 起併吞 `Summary` 摘要卡的�
     expect(hero.getByText(view.meta.source)).toBeInTheDocument();
   });
 
+  it("資料時間是抓取時間（不是行情時間）：選擇權報價時間沒有可靠值就照實說未知" +
+     "（V3.1-T2／#423）", async () => {
+    mockDetail(detail({ latest_result: {
+      ...view, meta: { ...view.meta, spot_as_of: "2026-09-28T14:58:30+00:00",
+                       option_quote_time: null } } }));
+    const first = render(<ScenarioDetail id="s1" />);
+    await screen.findByText(/劇本主圖/);
+    const hero = heroSection();
+    expect(hero.getByText("選擇權報價時間未知")).toBeInTheDocument();
+    // 抓取時間那一行標明是「資料抓取時間」，股票現價時間不會被拿去頂替
+    expect(first.container.querySelector('[title="資料抓取時間"]')).not.toBeNull();
+  });
+
+  it("選擇權報價時間有可靠值時，不再說未知（V3.1-T2／#423）", async () => {
+    mockDetail(detail({ latest_result: {
+      ...view, meta: { ...view.meta, option_quote_time: "2026-09-28T14:45:00+00:00" } } }));
+    render(<ScenarioDetail id="s1" />);
+    await screen.findByText(/劇本主圖/);
+    expect(screen.queryByText("選擇權報價時間未知")).not.toBeInTheDocument();
+  });
+
   it("最高／最低（原 `Summary` 唯一的獨有欄位）條件式顯示——它們是" +
      "Heatmap 價格軸上下限的來源（QA 修正既有裁示，沿用到新位置）",
      async () => {

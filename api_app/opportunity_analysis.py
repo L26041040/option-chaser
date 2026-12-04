@@ -12,9 +12,12 @@
   的待計算流程（每個交易日最多 `personal_daily_cap` 檔，全站共用），不是
   直接當成沒有機會，也不會因為多人改設定而讓上游呼叫無限增加。
 
-**新鮮與過期**：結果在「同一個美東交易日、用同一個平均目標價」算出來的才算
-新鮮（報價有效期限 1 個交易日，#412 規格修訂）；否則過期，舊結果保留到
-新結果覆蓋。
+**不再有「過期」**（V3.1-T2／#423）：沒有任何自動動作會因為「過期」而重算（排程已取消，#430），
+所以畫面不再用「同一個美東交易日」判定新舊——每天美東 00:00 全部結果同時變「過期」是不誠實的。
+改成兩種誠實標示：**待重新分析**（算這份結果時的輸入——平均目標價、目標月份、啟用的策略
+類型——和現在不同；只有使用者手動刷新才會重算）與**資料時間較舊**（純標籤，依選擇權報價時間與
+最近一個常規時段比較，見 `market_session.recency`；報價時間未知時只顯示抓取時間，不做新舊判斷）。
+下面的 `is_fresh()`／`plan()` 只剩手動掃描（#425）接手前的測試接縫在用，**不影響畫面狀態**。
 
 **先算誰**：新加入關注、從沒算過的 → 其他從沒算過的 → 結果最舊的；個人門檻多出來的
 排在推薦與關注之後。
@@ -34,15 +37,20 @@ DONE = "done"
 NO_CANDIDATES = "no_candidates"
 FAILED = "failed"
 UNAVAILABLE = "unavailable"
+# V3.1-T2（#423）：抓到的鏈報價不足（買價大多為 0，例如休市或上游暫時沒有報價）——不是「沒有
+# 策略」，也不是一般失敗：保留上一份結果、記下這次嘗試、設重試冷卻（`quote_quality`）。
+QUOTE_INSUFFICIENT = "quote_insufficient"
 
-# 畫面上的六種狀態（`display_status()`）。
+# 畫面上的狀態（`display_status()`）。是否算「有效完成」見 `status_catalogue`。
 STATUS_DONE = "done"            # 已完成
 STATUS_QUEUED = "queued"        # 計算中（排隊或正在算）
-STATUS_FAILED = "failed"        # 失敗（附原因，會自動重試）
-STATUS_STALE = "stale"          # 過期（舊結果仍在，等新結果）
+STATUS_FAILED = "failed"        # 失敗（附原因；手動再試）
+STATUS_NEEDS_REANALYSIS = "needs_reanalysis"   # 待重新分析（輸入與算結果時不同，舊結果仍在）
 STATUS_NO_CANDIDATES = "no_candidates"   # 無合格策略
 STATUS_UNAVAILABLE = "unavailable"       # 無法計算（沒有平均目標價）
 STATUS_PENDING = "pending"      # 待計算（只符合個人門檻、走有額度的待計算流程）
+STATUS_QUOTE_INSUFFICIENT = "quote_insufficient"   # 報價不足（沒有結果可顯示時；有舊結果時
+#                                                    舊結果照常顯示、另帶 last_attempt）
 
 ORIGIN_RECOMMENDED = "recommended"
 ORIGIN_WATCHED = "watched"
@@ -149,43 +157,78 @@ def plan(*, recommended: Iterable[str], watched: Mapping[str, str],
 
 def failure_record(prev: OpportunityAnalysisRecord | None, *, symbol: str,
                    trading_day: str, now: datetime, error: str,
-                   policy: AnalysisPolicy = DEFAULT_POLICY) -> OpportunityAnalysisRecord:
-    """失敗的嘗試：沿用上一份完成的結果；冷卻後可再試，用完等下一個交易日。"""
+                   policy: AnalysisPolicy = DEFAULT_POLICY,
+                   status: str = FAILED,
+                   next_retry_at: str | None = None) -> OpportunityAnalysisRecord:
+    """失敗的嘗試：**沿用上一份完成的結果與它的原始時間**（`computed_at`、`chain_as_of`、
+    `result` 裡的五種時間都不動，不被這次嘗試的時間覆蓋），另記這次嘗試（`attempted_at`、
+    `status`、`error`）。冷卻後可再試，用完等下一個交易日。
+
+    `status`／`next_retry_at`：報價不足（`QUOTE_INSUFFICIENT`）傳入冷卻結束時間；預設是一般失敗，
+    冷卻由 `policy` 決定。"""
     attempts = (prev.attempts + 1 if prev is not None and prev.attempted_day == trading_day
                 else 1)
-    retry_at = _iso(now + timedelta(seconds=policy.retry_cooldown_seconds))
+    if next_retry_at is None and status == FAILED:
+        retry_at = _iso(now + timedelta(seconds=policy.retry_cooldown_seconds))
+        next_retry_at = None if attempts >= 1 + policy.max_retries else retry_at
     keep = {} if prev is None else {
         k: getattr(prev, k) for k in (
             "computed_at", "trading_day", "target_price", "target_month",
             "consensus_as_of", "chain_source", "chain_as_of", "elapsed_seconds",
             "cpu_seconds", "result")}
     return OpportunityAnalysisRecord(
-        symbol=symbol, status=FAILED, attempted_day=trading_day,
+        symbol=symbol, status=status, attempted_day=trading_day,
         attempted_at=_iso(now), attempts=attempts,
-        next_retry_at=None if attempts >= 1 + policy.max_retries else retry_at,
-        error=error, **keep)
+        next_retry_at=next_retry_at, error=error, **keep)
 
 
 def _iso(now: datetime) -> str:
     return now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def inputs_changed(rec: OpportunityAnalysisRecord, mean: float | None,
+                   month: str | None = None,
+                   enabled: Iterable[str] | None = None) -> bool:
+    """算這份結果時的輸入和現在不同嗎（＝**待重新分析**）：平均目標價、目標月份、啟用的策略類型。
+    舊結果沒存的輸入（`enabled_families`）不判斷，不誤標。"""
+    if mean is not None and not _same_price(rec.target_price, mean):
+        return True
+    if month is not None and rec.target_month is not None and rec.target_month != month:
+        return True
+    stored = (rec.result or {}).get("enabled_families")
+    if enabled is not None and stored is not None and not set(enabled) <= set(stored):
+        return True
+    return False
+
+
 def display_status(rec: OpportunityAnalysisRecord | None, mean: float | None,
                    trading_day: str, now_iso: str,
                    policy: AnalysisPolicy = DEFAULT_POLICY, *,
-                   scheduled: bool = True) -> str:
-    """畫面上的狀態。還沒有任何結果、也不是失敗用完的：系統排程本來就會算的
-    （系統推薦、我的關注，`scheduled=True`）是「計算中」；只因為使用者的個人
-    門檻才入選、走有每日額度的待計算流程的（`scheduled=False`）是「待計算」
-    ——兩者都不是「沒有機會」。"""
+                   scheduled: bool = True, month: str | None = None,
+                   enabled: Iterable[str] | None = None) -> str:
+    """畫面上的狀態（V3.1-T2／#423：不再有依日期判定的「過期」）。
+
+    - 沒有平均目標價 → 無法計算；
+    - 有結果（含「這次更新失敗、舊結果保留」）：輸入變了 → 待重新分析，否則已完成／無合格策略。
+      這次嘗試失敗或報價不足**不改變**這份結果的狀態——另由 `last_attempt` 照實標示；
+    - 沒有結果：報價不足、失敗各自照實顯示；從沒算過的，系統推薦與我的關注是「計算中」，只因個人
+      門檻入選的是「待計算」——都不是「沒有機會」。`trading_day`／`now_iso`／`policy` 只為相容
+      舊的呼叫形狀，不再參與判斷。"""
     if mean is None:
         return STATUS_UNAVAILABLE
-    if is_fresh(rec, mean, trading_day):
-        return STATUS_NO_CANDIDATES if rec.status == NO_CANDIDATES else STATUS_DONE
-    if rec is not None and _retry_blocked(rec, trading_day, now_iso, policy):
-        return STATUS_FAILED
     if rec is not None and rec.computed_at is not None:
-        return STATUS_STALE
+        if inputs_changed(rec, mean, month, enabled):
+            return STATUS_NEEDS_REANALYSIS
+        if rec.status == NO_CANDIDATES:
+            return STATUS_NO_CANDIDATES
+        if rec.status == DONE:
+            return STATUS_DONE
+        # 失敗／報價不足但保留了上一份結果：狀態跟著那份結果
+        return STATUS_DONE if (rec.result or {}).get("families") else STATUS_NO_CANDIDATES
+    if rec is not None and rec.status == QUOTE_INSUFFICIENT:
+        return STATUS_QUOTE_INSUFFICIENT
+    if rec is not None and rec.status == FAILED:
+        return STATUS_FAILED
     return STATUS_QUEUED if scheduled else STATUS_PENDING
 
 
@@ -200,6 +243,7 @@ def digest_counts(records: Mapping[str, OpportunityAnalysisRecord],
         "done": sum(1 for r in today if r.status == DONE),
         "no_candidates": sum(1 for r in today if r.status == NO_CANDIDATES),
         "failed": sum(1 for r in today if r.status == FAILED),
+        "quote_insufficient": sum(1 for r in today if r.status == QUOTE_INSUFFICIENT),
         "unavailable": sum(1 for r in today if r.status == UNAVAILABLE),
         "elapsed_seconds": round(sum(r.elapsed_seconds or 0 for r in finished), 1),
         "cpu_seconds": round(sum(r.cpu_seconds or 0 for r in finished), 1),

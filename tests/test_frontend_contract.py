@@ -130,3 +130,20 @@ def test_the_four_best_strategy_statuses_have_the_same_labels_on_both_sides():
     front = dict(re.findall(r"(\w+): \{\s*label: \"([^\"]+)\"", block.group(0)))
     assert set(front) == set(FAMILY_STATUSES)
     assert front == FAMILY_STATUS_LABELS
+
+
+def test_every_record_status_has_a_front_end_label_and_the_catalogue_knows_it():
+    """V3.1-T2（#423）：畫面上的記錄狀態（`AnalysisStatus`）——後端 `opportunity_analysis` 的
+    `STATUS_*`、狀態目錄（有效完成旗標）與前端 `STATUS_LABELS` 是同一組代碼；少一邊就是畫面、
+    API 與完成率對不上。"""
+    from api_app import opportunity_analysis as oa
+    from api_app import status_catalogue
+
+    backend = {getattr(oa, name) for name in dir(oa) if name.startswith("STATUS_")}
+    tsx = _read("src/Leaderboard.tsx")
+    block = re.search(r"export const STATUS_LABELS.*?\n\};", tsx, re.S)
+    assert block, "在 src/Leaderboard.tsx 找不到 STATUS_LABELS——這條測試的抓法過時了"
+    front = set(re.findall(r"^\s+(\w+): \"", block.group(0), re.M))
+    assert front == backend
+    assert backend <= set(status_catalogue.CATALOGUE)            # 每個狀態都在目錄裡
+    assert "stale" not in backend and "stale" not in front        # 沒有依日期判定的「過期」

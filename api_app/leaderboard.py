@@ -13,14 +13,21 @@ Spread＝`vertical-spread`、Butterfly＝`butterfly`）一張獨立排行榜，�
 **如實標示範圍**：展開看到的是**引擎已分析並保留**的合格候選（`kept` 是引擎在
 基準到期日保留的數量、`shown` 是這裡顯示的數量），不是全市場無限制窮舉。
 
-沒有最佳策略可以排的股票（計算中、待計算、失敗、無合格策略、無法計算）排在有結果的
+沒有最佳策略可以排的股票（計算中、待計算、報價不足、失敗、無合格策略、無法計算）排在有結果的
 後面，依代號排列，各自帶狀態。
+
+**時間與新舊**（V3.1-T2／#423）：每一列帶五種時間（`times`，各自獨立、不互相冒充）、最近一次
+失敗的嘗試（`last_attempt`）與相對最近一個常規時段的標示（`recency`，只依選擇權報價時間）。
+不再有依日期判定的「過期」——「待重新分析」（輸入變了）與「資料時間較舊」（純標籤）取代它。
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Container, Iterable, Mapping, Sequence
 
+from . import market_session
 from . import opportunity_analysis as oa
+from . import status_catalogue
 from .opportunity_search import (EXPIRY_INSUFFICIENT, FAMILY_STATUS_LABELS, NO_PROFITABLE,
                                  consensus_summary, row_problem, sort_rows)
 from .storage import OpportunityAnalysisRecord
@@ -66,28 +73,88 @@ def _family_status(rec: OpportunityAnalysisRecord | None, family: str,
     return None
 
 
+def times_of(rec: OpportunityAnalysisRecord | None) -> dict:
+    """這份結果的五種時間，**各自獨立、不互相冒充**（V3.1-T2／#423）。
+
+    - `target_published_latest`／`target_published_median`：分析師目標價發布日（最新一筆與中位
+      數），算這份結果時的共識；
+    - `spot_time`：股票現價時間（上游沒給就是 None）；
+    - `option_quote_time`：選擇權 bid／ask 報價的實際時間（多半是 None＝「選擇權報價時間未知」）；
+    - `fetched_at`：向上游抓取的時間（`chain_as_of`），**不是**任何一種行情時間；
+    - `computed_at`：引擎算完、結果寫入的時間。
+
+    全部取自這份**有效結果**自己存下的值：更新失敗時 `failure_record` 沿用舊的 `computed_at`／
+    `chain_as_of`／`result`，所以五種時間維持原樣，不被本次嘗試的時間覆蓋（本次嘗試另見
+    `last_attempt`）。沒有結果＝全是 None。"""
+    if rec is None or rec.computed_at is None:
+        return {"target_published_latest": None, "target_published_median": None,
+                "spot_time": None, "option_quote_time": None,
+                "fetched_at": None, "computed_at": None}
+    stored = (rec.result or {}).get("times") or {}
+    return {"target_published_latest": stored.get("target_published_latest"),
+            "target_published_median": stored.get("target_published_median"),
+            "spot_time": stored.get("spot_time"),
+            "option_quote_time": stored.get("option_quote_time"),
+            "fetched_at": rec.chain_as_of, "computed_at": rec.computed_at}
+
+
+def last_attempt_of(rec: OpportunityAnalysisRecord | None) -> dict | None:
+    """最近一次**沒有成功**的更新嘗試（時間、結果、原因、可再試時間）；最近一次成功、或從沒
+    嘗試過＝None。顯示為「最近嘗試失敗於…」；舊結果不受影響。"""
+    if rec is None or rec.status not in (oa.FAILED, oa.QUOTE_INSUFFICIENT):
+        return None
+    return {"at": rec.attempted_at, "status": rec.status, "error": rec.error,
+            "next_retry_at": rec.next_retry_at}
+
+
+def _now(now_iso: str) -> datetime:
+    return datetime.fromisoformat(now_iso.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def _result_state(status: str, best: dict | None, fam_status: dict | None) -> str:
+    """這一列在狀態目錄裡的代碼：有最佳策略＝已完成；沒有時用該策略類型自己的獨立原因
+    （到期日不足／無正報酬／方向不明確／沒有合格策略）；其餘用記錄狀態。"""
+    if best is not None:
+        return oa.STATUS_DONE if status == oa.STATUS_DONE else status
+    if status in (oa.STATUS_DONE, oa.STATUS_NO_CANDIDATES) and fam_status is not None:
+        return fam_status["code"]
+    return status
+
+
 def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
            item: dict | None, status: str, names: Mapping[str, str],
-           other: dict | None) -> dict:
+           other: dict | None, now_iso: str) -> dict:
     fam = _family_result(rec, family)
     best = fam["rows"][0] if fam and fam.get("rows") else None
-    # 無法計算／計算中且從沒算過時沒有結果；過期與失敗沿用舊結果，照實標示。
+    fam_status = _family_status(rec, family, fam)
+    times = times_of(rec)
+    attempt = last_attempt_of(rec)
+    recency = market_session.recency(times["option_quote_time"], _now(now_iso))
+    # 無法計算／計算中且從沒算過時沒有結果；待重新分析與更新失敗沿用舊結果，照實標示。
     return {
         "symbol": symbol,
         "name": names.get(symbol),
         "status": status,
-        "stale": status in (oa.STATUS_STALE, oa.STATUS_FAILED) and best is not None,
         "best": best,
         "kept": fam["kept"] if fam else 0,
+        # `computed_at`＝分析完成時間；`chain_as_of`＝抓取時間（舊欄位名，值是**抓取時間**，
+        # 不是行情時間，畫面標「抓取」）。五種時間完整見 `times`。
         "computed_at": rec.computed_at if rec else None,
         "chain_as_of": rec.chain_as_of if rec else None,
         "chain_source": rec.chain_source if rec else None,
-        "error": rec.error if rec is not None and status == oa.STATUS_FAILED else None,
+        "times": times,
+        "last_attempt": attempt,
+        # 相對最近一個常規時段的標示，只依選擇權報價時間（`market_session.recency`）。
+        "recency": recency["kind"],
+        "valid_completion": status_catalogue.valid_completion(
+            _result_state(status, best, fam_status)),
+        "error": (rec.error if rec is not None and status in (
+            oa.STATUS_FAILED, oa.STATUS_QUOTE_INSUFFICIENT) else None),
         "consensus": consensus_summary(item) if item else None,
         "other_section": other,
         # V3.1-T3（#424）：沒有最佳策略的獨立原因（到期日不足／無正報酬／方向不明確／
         # 沒有合格策略）與方向依據（現價、平均目標價、方向、目標漲跌幅、方向近期切換）。
-        "family_status": _family_status(rec, family, fam),
+        "family_status": fam_status,
         "direction": ((rec.result or {}).get("direction") if rec is not None else None),
     }
 
@@ -103,9 +170,11 @@ def _order(entries: list[dict], sort: str) -> list[dict]:
 
 def _status(symbol: str, *, rec: OpportunityAnalysisRecord | None, item: dict | None,
             trading_day: str, now_iso: str, policy: oa.AnalysisPolicy,
-            scheduled: Container[str]) -> str:
-    return oa.display_status(rec, item.get("mean") if item else None, trading_day,
-                             now_iso, policy, scheduled=symbol in scheduled)
+            scheduled: Container[str], enabled: Sequence[str] | None = None) -> str:
+    return oa.display_status(
+        rec, item.get("mean") if item else None, trading_day, now_iso, policy,
+        scheduled=symbol in scheduled,
+        month=item.get("target_month") if item else None, enabled=enabled)
 
 
 def boards(symbols: Sequence[str], families: Iterable[str], *,
@@ -113,10 +182,11 @@ def boards(symbols: Sequence[str], families: Iterable[str], *,
            items: Mapping[str, dict], trading_day: str, now_iso: str, sort: str,
            names: Mapping[str, str], policy: oa.AnalysisPolicy,
            scheduled: Container[str],
-           other: Mapping[str, dict] | None = None) -> dict[str, dict]:
+           other: Mapping[str, dict] | None = None,
+           enabled: Sequence[str] | None = None) -> dict[str, dict]:
     """每個策略類型一張完整排行榜：`{family: {"entries", "total"}}`（分頁由
-    呼叫端切）。`scheduled` 是系統排程本來就會算的股票（系統推薦、我的關注），
-    其餘還沒算過的顯示「待計算」。"""
+    呼叫端切）。`scheduled` 是系統本來就會算的股票（系統推薦、我的關注），其餘還沒算過的
+    顯示「待計算」。`enabled`＝目前全域啟用的策略類型，算結果時啟用的類型比現在少＝待重新分析。"""
     out: dict[str, dict] = {}
     for family in families:
         entries = []
@@ -124,9 +194,11 @@ def boards(symbols: Sequence[str], families: Iterable[str], *,
             item = items.get(symbol)
             rec = records.get(symbol)
             status = _status(symbol, rec=rec, item=item, trading_day=trading_day,
-                             now_iso=now_iso, policy=policy, scheduled=scheduled)
+                             now_iso=now_iso, policy=policy, scheduled=scheduled,
+                             enabled=enabled)
             entries.append(_entry(symbol, family, rec=rec, item=item, status=status,
-                                  names=names, other=(other or {}).get(symbol)))
+                                  names=names, other=(other or {}).get(symbol),
+                                  now_iso=now_iso))
         ordered = _order(entries, sort)
         out[family] = {"entries": ordered, "total": len(ordered)}
     return out
@@ -148,12 +220,14 @@ def ranks(board: Mapping[str, dict]) -> dict[str, dict]:
 def detail(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
            item: dict | None, trading_day: str, now_iso: str,
            names: Mapping[str, str], policy: oa.AnalysisPolicy,
-           scheduled: Container[str]) -> dict:
-    """展開一檔：該策略類型引擎保留的其他合格候選，以及共識明細。"""
+           scheduled: Container[str], enabled: Sequence[str] | None = None) -> dict:
+    """展開一檔：該策略類型引擎保留的其他合格候選、共識明細，以及**五種時間**（各自標示、
+    不互相冒充）與最近一次失敗的嘗試。"""
     fam = _family_result(rec, family) or {"kept": 0, "rows": []}
     status = _status(symbol, rec=rec, item=item, trading_day=trading_day,
-                     now_iso=now_iso, policy=policy, scheduled=scheduled)
+                     now_iso=now_iso, policy=policy, scheduled=scheduled, enabled=enabled)
     no_candidates = (rec.result or {}).get("no_candidates") if rec else None
+    times = times_of(rec)
     return {
         "symbol": symbol,
         "name": names.get(symbol),
@@ -167,8 +241,11 @@ def detail(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "family_status": _family_status(rec, family, fam),
         "direction": (rec.result or {}).get("direction") if rec else None,
         "computed_at": rec.computed_at if rec else None,
-        "chain_as_of": rec.chain_as_of if rec else None,
+        "chain_as_of": rec.chain_as_of if rec else None,        # 抓取時間，不是行情時間
         "chain_source": rec.chain_source if rec else None,
+        "times": times,
+        "last_attempt": last_attempt_of(rec),
+        "recency": market_session.recency(times["option_quote_time"], _now(now_iso))["kind"],
         "error": rec.error if rec else None,
         "no_candidates": no_candidates,
         "consensus": None if item is None else {

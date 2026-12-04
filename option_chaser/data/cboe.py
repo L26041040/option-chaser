@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 from ..models import (SCHEMA_VERSION, ChainSnapshot, FetchError, OptionContract,
                       RateLimitedError, describe_fetch_exception)
 from ..symbols import canonical_symbol, cboe_symbol
+from .quote_time import reliable_time
 
 _URL = "https://cdn.cboe.com/api/global/delayed_quotes/options/{symbol}.json"
 _TIMEOUT_SECONDS = 15.0
@@ -114,9 +115,17 @@ def map_payload(symbol: str, payload: dict, fetched_at: str) -> ChainSnapshot:
         ))
     if not contracts or spot is None or spot <= 0:
         raise FetchError(f"Cboe 回傳資料不足（{symbol}）：無現價或無合約")
+    # V3.1-T2（#423）：行情時間只在「可靠」時採信（規則見 `quote_time.reliable_time`）。
+    # Cboe 延遲報價檔頂層的 `timestamp` 是整份報價檔的資料時間（所有 bid／ask 同一個時間點）
+    # ——只有帶明確時區時才當作選擇權報價時間；真實回應的格式是不帶時區的本地時間字串
+    # （例 "2026-08-02 15:44:19"），格式不明，所以目前一律是 None（畫面顯示「選擇權報價時間
+    # 未知」）。標的的 `last_trade_time` 同理，採信後只是股票現價時間。每一筆選擇權的
+    # `last_trade_time` 是最後成交時間，不是報價時間，不使用。
     return ChainSnapshot(
         schema_version=SCHEMA_VERSION, symbol=symbol, fetched_at=fetched_at,
         spot=spot, source="cboe", contracts=tuple(contracts),
+        spot_as_of=reliable_time(data.get("last_trade_time"), fetched_at),
+        option_quote_time=reliable_time(payload.get("timestamp"), fetched_at),
     )
 
 

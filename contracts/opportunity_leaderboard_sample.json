@@ -25,6 +25,7 @@
     "is_fixture": true
   },
   "trading_day": "2026-09-28",
+  "market_open": true,
   "thresholds": {
     "percentile_max": 20.0,
     "dispersion_max": 10.0
@@ -37,7 +38,6 @@
             "symbol": "AAA",
             "name": null,
             "status": "done",
-            "stale": false,
             "best": {
               "symbol": "AAA",
               "family": "single-leg",
@@ -85,6 +85,17 @@
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
             "chain_source": "synthetic-butterfly-fixture",
+            "times": {
+              "target_published_latest": "2026-09-07",
+              "target_published_median": "2026-09-04",
+              "spot_time": null,
+              "option_quote_time": null,
+              "fetched_at": "2026-07-15T21:30:00-04:00",
+              "computed_at": "2026-09-28T16:00:00Z"
+            },
+            "last_attempt": null,
+            "recency": "unknown",
+            "valid_completion": true,
             "error": null,
             "consensus": {
               "mean": 120.0,
@@ -119,7 +130,6 @@
             "symbol": "DDD",
             "name": null,
             "status": "done",
-            "stale": false,
             "best": {
               "symbol": "DDD",
               "family": "single-leg",
@@ -167,6 +177,17 @@
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
             "chain_source": "synthetic-butterfly-fixture",
+            "times": {
+              "target_published_latest": "2026-09-03",
+              "target_published_median": "2026-09-02",
+              "spot_time": null,
+              "option_quote_time": null,
+              "fetched_at": "2026-07-15T21:30:00-04:00",
+              "computed_at": "2026-09-28T16:00:00Z"
+            },
+            "last_attempt": null,
+            "recency": "unknown",
+            "valid_completion": true,
             "error": null,
             "consensus": {
               "mean": 94.0,
@@ -203,7 +224,6 @@
             "symbol": "AAA",
             "name": null,
             "status": "done",
-            "stale": false,
             "best": {
               "symbol": "AAA",
               "family": "vertical-spread",
@@ -257,6 +277,17 @@
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
             "chain_source": "synthetic-butterfly-fixture",
+            "times": {
+              "target_published_latest": "2026-09-07",
+              "target_published_median": "2026-09-04",
+              "spot_time": null,
+              "option_quote_time": null,
+              "fetched_at": "2026-07-15T21:30:00-04:00",
+              "computed_at": "2026-09-28T16:00:00Z"
+            },
+            "last_attempt": null,
+            "recency": "unknown",
+            "valid_completion": true,
             "error": null,
             "consensus": {
               "mean": 120.0,
@@ -291,7 +322,6 @@
             "symbol": "DDD",
             "name": null,
             "status": "done",
-            "stale": false,
             "best": {
               "symbol": "DDD",
               "family": "vertical-spread",
@@ -345,6 +375,17 @@
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
             "chain_source": "synthetic-butterfly-fixture",
+            "times": {
+              "target_published_latest": "2026-09-03",
+              "target_published_median": "2026-09-02",
+              "spot_time": null,
+              "option_quote_time": null,
+              "fetched_at": "2026-07-15T21:30:00-04:00",
+              "computed_at": "2026-09-28T16:00:00Z"
+            },
+            "last_attempt": null,
+            "recency": "unknown",
+            "valid_completion": true,
             "error": null,
             "consensus": {
               "mean": 94.0,
@@ -389,7 +430,6 @@
             "symbol": "AAA",
             "name": null,
             "status": "done",
-            "stale": false,
             "best": {
               "symbol": "AAA",
               "family": "single-leg",
@@ -437,6 +477,17 @@
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
             "chain_source": "synthetic-butterfly-fixture",
+            "times": {
+              "target_published_latest": "2026-09-07",
+              "target_published_median": "2026-09-04",
+              "spot_time": null,
+              "option_quote_time": null,
+              "fetched_at": "2026-07-15T21:30:00-04:00",
+              "computed_at": "2026-09-28T16:00:00Z"
+            },
+            "last_attempt": null,
+            "recency": "unknown",
+            "valid_completion": true,
             "error": null,
             "consensus": {
               "mean": 120.0,
@@ -468,12 +519,27 @@
             "symbol": "EEE",
             "name": null,
             "status": "failed",
-            "stale": false,
             "best": null,
             "kept": 0,
             "computed_at": null,
             "chain_as_of": null,
             "chain_source": null,
+            "times": {
+              "target_published_latest": null,
+              "target_published_median": null,
+              "spot_time": null,
+              "option_quote_time": null,
+              "fetched_at": null,
+              "computed_at": null
+            },
+            "last_attempt": {
+              "at": "2026-09-28T16:00:00Z",
+              "status": "failed",
+              "error": "抓不到 EEE 的報價：測試資料模擬上游失敗",
+              "next_retry_at": "2026-09-28T16:15:00Z"
+            },
+            "recency": "unknown",
+            "valid_completion": false,
             "error": "抓不到 EEE 的報價：測試資料模擬上游失敗",
             "consensus": {
               "mean": 110.0,
@@ -504,7 +570,6 @@
             "symbol": "AAA",
             "name": null,
             "status": "done",
-            "stale": false,
             "best": {
               "symbol": "AAA",
               "family": "vertical-spread",
@@ -558,6 +623,17 @@
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
             "chain_source": "synthetic-butterfly-fixture",
+            "times": {
+              "target_published_latest": "2026-09-07",
+              "target_published_median": "2026-09-04",
+              "spot_time": null,
+              "option_quote_time": null,
+              "fetched_at": "2026-07-15T21:30:00-04:00",
+              "computed_at": "2026-09-28T16:00:00Z"
+            },
+            "last_attempt": null,
+            "recency": "unknown",
+            "valid_completion": true,
             "error": null,
             "consensus": {
               "mean": 120.0,
@@ -589,12 +665,27 @@
             "symbol": "EEE",
             "name": null,
             "status": "failed",
-            "stale": false,
             "best": null,
             "kept": 0,
             "computed_at": null,
             "chain_as_of": null,
             "chain_source": null,
+            "times": {
+              "target_published_latest": null,
+              "target_published_median": null,
+              "spot_time": null,
+              "option_quote_time": null,
+              "fetched_at": null,
+              "computed_at": null
+            },
+            "last_attempt": {
+              "at": "2026-09-28T16:00:00Z",
+              "status": "failed",
+              "error": "抓不到 EEE 的報價：測試資料模擬上游失敗",
+              "next_retry_at": "2026-09-28T16:15:00Z"
+            },
+            "recency": "unknown",
+            "valid_completion": false,
             "error": "抓不到 EEE 的報價：測試資料模擬上游失敗",
             "consensus": {
               "mean": 110.0,

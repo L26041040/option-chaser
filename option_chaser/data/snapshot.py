@@ -33,6 +33,9 @@ def snapshot_from_dict(data: dict) -> ChainSnapshot:
         schema_version=data["schema_version"], symbol=data["symbol"],
         fetched_at=data["fetched_at"], spot=data["spot"],
         source=data["source"], contracts=contracts,
+        # V3.1-T2（#423）：舊快照沒有這兩欄＝上游當時沒給（None）。
+        spot_as_of=data.get("spot_as_of"),
+        option_quote_time=data.get("option_quote_time"),
     )
 
 

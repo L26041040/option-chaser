@@ -92,6 +92,8 @@ def snapshot_to_dict(s: ConsensusSnapshot) -> dict:
         "freshness_share": _decimal_to_str(s.freshness_share),
         "median_published_on": (s.median_published_on.isoformat()
                                 if s.median_published_on else None),
+        "latest_published_on": (s.latest_published_on.isoformat()
+                                if s.latest_published_on else None),
         "coverage": s.coverage, "source": s.source,
         "rules_version": s.rules_version,
         "cross_check": ({"consensus_mean_from_source":
@@ -121,6 +123,8 @@ def snapshot_from_dict(d: dict) -> ConsensusSnapshot:
         freshness_share=_str_to_decimal(d["freshness_share"]),
         median_published_on=(date.fromisoformat(d["median_published_on"])
                              if d.get("median_published_on") else None),
+        latest_published_on=(date.fromisoformat(d["latest_published_on"])
+                             if d.get("latest_published_on") else None),
         coverage=d["coverage"], source=d["source"], rules_version=d["rules_version"],
         cross_check=(ConsensusCrossCheck(
             _str_to_decimal(cross["consensus_mean_from_source"]),
@@ -722,6 +726,8 @@ def _item(symbol: str, status: str, *, reasons: Sequence[str], gate: dict,
             "high": number("high"), "low": number("low"),
             "median_published_on": (snap.median_published_on.isoformat()
                                     if snap and snap.median_published_on else None),
+            "latest_published_on": (snap.latest_published_on.isoformat()
+                                    if snap and snap.latest_published_on else None),
             "reasons": list(reasons), "gate": gate,
             "target_month": target_month,
             "rules_version": snap.rules_version if snap else None,

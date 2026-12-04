@@ -43,6 +43,7 @@ from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
 from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
+from . import market_session, quote_quality, status_catalogue
 from . import (job_runs, leaderboard, opportunity_analysis, refresh_rules,
                strategy_policy, watchlist)
 from . import opportunity_search, search_universe
@@ -949,6 +950,10 @@ def _classify_fetch_failure(storage: Storage, e: FetchError, symbol: str) -> HTT
 
     `.detail` 是純 dict，`refresh_run` 直接拿去併進批次結果的一筆
     失敗項，不必重新包一次 HTTPException。"""
+    if isinstance(e, quote_quality.QuoteCooldown):
+        # V3.1-T2（#423）：這一檔近期才因為報價不足被擋下，冷卻中——這次沒有送出任何上游請求。
+        return _fail("quote_insufficient", 429, e.reason,
+                     next_retry_at=e.next_retry_at, cooldown=True)
     if isinstance(e, abuse_control.UsageLimited):
         # SECURITY-FIX-02：per-owner quota／source burst——我們自己擋下
         # 的，一樣不回 5xx、不假裝是 vendor 的問題。
@@ -997,6 +1002,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                lean_scenario_fetch: bool | None = None,
                cboe_skip_threshold: int = chain_backoff.UNAVAILABLE_THRESHOLD,
                cboe_skip_cooldown: timedelta = chain_backoff.UNAVAILABLE_COOLDOWN,
+               quote_min_valid_ratio: float | None = None,
+               quote_retry_cooldown: timedelta | None = None,
                identity_resolver: IdentityResolver = cookie_identity_resolver,
                cron_secret: str | None = None,
                superuser_password: str | None = None,
@@ -2087,6 +2094,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         使用產品本身（即使切了自訂 provider）同樣受 fuse 約束，不豁免
         （spec §8 v3）。
         """
+        _guard_quote_cooldown(symbol)       # 報價不足的冷卻內：0 次上游
         db = _db()
         owner = identity_resolver()
         stored = db.get_settings(owner=owner)
@@ -2206,6 +2214,21 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 # 標籤，正好是這張票要消滅的那種誤導。其他例外照樣往上走成
                 # 500——「不知道是哪一段」時說不知道，好過說一個錯的分層。
                 raise _classify_fetch_failure(_db(), e, symbol) from e
+        # V3.1-T2（#423）：報價有效性——選中到期日的買價大多是 0（休市、盤前、上游暫時沒有報價）
+        # 時不跑引擎：那只會把「沒有報價」寫成「沒有策略」。這一輪的請求已經發生（計入上游
+        # 請求），所以記冷卻、拒絕寫入結果，呼叫端保留上一份結果。
+        try:
+            assessment = quote_quality.assess(snap, target_month,
+                                              min_ratio=_effective_quote_min_ratio)
+        except (ParamError, ValueError):
+            assessment = None                    # 月份無效等由引擎自己的驗證回報
+        if assessment is not None:
+            if not assessment.sufficient:
+                next_retry = _quote_record_insufficient(symbol, assessment)
+                raise _fail("quote_insufficient", 409,
+                            quote_quality.insufficient_message(symbol, assessment),
+                            next_retry_at=next_retry, quote=assessment.to_json())
+            _quote_clear(symbol)
         try:
             result = service.run_with_snapshot(
                 req, snap, rate_curve_loader=_rate_curve_loader(),
@@ -2483,6 +2506,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             run.finish()
             _autofill_clear("option", symbol)
             return {"status": "done", "analysis": status}
+        if status == opportunity_analysis.QUOTE_INSUFFICIENT:
+            # V3.1-T2（#423）：報價不足不是失敗也不是沒有策略——自己有冷卻（`quote_attempt:*`），
+            # 不再另記補齊失敗冷卻；沒有舊結果可保留時，畫面顯示「報價不足」。
+            run.failed = 1
+            run.stopped_reason = "quote_insufficient"
+            run.finish(outcome="skipped" if outcome.get("cooldown") else "failed")
+            return {"status": "quote_insufficient", "next_retry_at": outcome.get("next_retry_at"),
+                    "message": outcome.get("error")}
         run.failed = 1
         run.stopped_reason = outcome.get("stop") or "failed"
         run.finish(outcome="failed")
@@ -2587,7 +2618,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         scenario = opportunity_search.scenario_params(symbol, item, month, list(enabled))
         t0, c0 = time.monotonic(), time.process_time()
         try:
+            _guard_quote_cooldown(symbol)        # 報價不足的冷卻內：0 次上游、不寫新紀錄
             snap = _effective_fetch(symbol, (month,))
+        except quote_quality.QuoteCooldown as e:
+            return {"status": opportunity_analysis.QUOTE_INSUFFICIENT, "cooldown": True,
+                    "next_retry_at": e.next_retry_at, "error": e.reason}
         except FetchError as e:
             stop = None
             if isinstance(e, vendor_fuse.GlobalVendorFuseTripped):
@@ -2608,6 +2643,15 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         except HTTPException as e:
             detail = e.detail if isinstance(e.detail, dict) else {}
             message = detail.get("message", str(e.detail))
+            if detail.get("stage") == "quote_insufficient":
+                # V3.1-T2（#423）：報價不足——保留上一份結果與它的原始時間，另記這次嘗試
+                # （時間、原因）與可再試時間；請求已經發生，上游請求數照常計入。
+                db.save_opportunity_analysis(opportunity_analysis.failure_record(
+                    prev, symbol=symbol, trading_day=td, now=now, error=message,
+                    policy=policy, status=opportunity_analysis.QUOTE_INSUFFICIENT,
+                    next_retry_at=detail.get("next_retry_at")))
+                return {"status": opportunity_analysis.QUOTE_INSUFFICIENT, "error": message,
+                        "next_retry_at": detail.get("next_retry_at")}
             db.save_opportunity_analysis(opportunity_analysis.failure_record(
                 prev, symbol=symbol, trading_day=td, now=now, error=message,
                 policy=policy))
@@ -2630,6 +2674,16 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             same_mean=(prev is not None and prev.target_price is not None
                        and abs(prev.target_price - float(scenario["target_price"])) < 1e-9))
         result["direction"] = direction
+        # V3.1-T2（#423）：五種時間，各自獨立、不互相冒充，存在結果裡（更新失敗時整份結果連同
+        # 這些時間原樣保留）。`fetched_at` 與 `computed_at` 在記錄的 `chain_as_of`／`computed_at`。
+        view_meta = view.get("meta") or {}
+        result["times"] = {
+            "target_published_latest": item.get("latest_published_on"),
+            "target_published_median": item.get("median_published_on"),
+            "spot_time": view_meta.get("spot_as_of"),
+            "option_quote_time": view_meta.get("option_quote_time")}
+        # 算這份結果時啟用的策略類型：之後全域政策新增了類型，這份結果就是「待重新分析」。
+        result["enabled_families"] = list(enabled)
         if not families:
             detail = opportunity_search.no_candidates_detail(
                 view, symbol=symbol, target_month=month)
@@ -3995,6 +4049,51 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if _db().get_system_setting(_autofill_key(kind, ident)):
             _db().set_system_setting(_autofill_key(kind, ident), {}, now=now_utc_iso())
 
+    # ---------- 報價不足（V3.1-T2／#423） ----------
+    # 抓到的鏈裡，選中到期日有有效買價的合約比例低於門檻＝報價不足（休市、盤前、上游暫時沒有
+    # 報價）：不寫成「沒有策略」，保留上一份結果、記下這次嘗試、設重試冷卻（請求已經打了
+    # 上游、計入 `upstream_requests`）。數值與理由見 `quote_quality`；可用參數／環境變數調整。
+    _effective_quote_min_ratio = (
+        quote_min_valid_ratio if quote_min_valid_ratio is not None
+        else float(os.environ.get("QUOTE_MIN_VALID_RATIO", quote_quality.MIN_VALID_BID_RATIO)))
+    _effective_quote_cooldown = (
+        quote_retry_cooldown if quote_retry_cooldown is not None
+        else timedelta(seconds=_env_int("QUOTE_RETRY_COOLDOWN_SECONDS",
+                                        int(quote_quality.DEFAULT_RETRY_COOLDOWN.total_seconds()))))
+
+    def _quote_key(symbol: str) -> str:
+        return f"quote_attempt:{symbol}"
+
+    def _quote_cooldown(symbol: str) -> tuple[str, str] | None:
+        """這一檔近期才因為報價不足被擋下、現在還在冷卻：回 `(next_retry_at, 原因)`，否則 `None`。"""
+        entry = _db().get_system_setting(_quote_key(symbol))
+        value = entry["value"] if entry else None
+        if not isinstance(value, dict) or not value.get("next_retry_at"):
+            return None
+        nxt = datetime.fromisoformat(value["next_retry_at"].replace("Z", "+00:00"))
+        if _now_dt() >= nxt:
+            return None
+        return value["next_retry_at"], str(value.get("reason") or "選擇權報價不足，冷卻中")
+
+    def _guard_quote_cooldown(symbol: str) -> None:
+        """冷卻內的抓取：0 次上游，丟 `QuoteCooldown`（帶 `next_retry_at` 與原因）。"""
+        hit = _quote_cooldown(symbol)
+        if hit is not None:
+            raise quote_quality.QuoteCooldown(symbol, hit[0], hit[1])
+
+    def _quote_record_insufficient(symbol: str, a: quote_quality.QuoteAssessment) -> str:
+        next_retry = _iso(_now_dt() + _effective_quote_cooldown)
+        _db().set_system_setting(
+            _quote_key(symbol),
+            {"attempted_at": _iso(_now_dt()), "next_retry_at": next_retry,
+             "reason": quote_quality.insufficient_message(symbol, a), **a.to_json()},
+            now=now_utc_iso())
+        return next_retry
+
+    def _quote_clear(symbol: str) -> None:
+        if _db().get_system_setting(_quote_key(symbol)):
+            _db().set_system_setting(_quote_key(symbol), {}, now=now_utc_iso())
+
     def _budget_failure(refusal: job_runs.Refusal) -> HTTPException:
         """每日 CPU 預算用完：429，帶可恢復時間；已完成的結果與未完成的工作原樣保留。"""
         info = refusal.to_json()
@@ -4981,9 +5080,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             opportunity, today, target_month_rule=_effective_target_month_rule)}
         records = db.opportunity_analyses()
         scheduled = {*_default_recommended(db, today), *db.opportunity_watch_symbols()}
-        common = dict(records=records, items=items, trading_day=td, now_iso=now_utc_iso(),
+        common = dict(records=records, items=items, trading_day=td, now_iso=_iso(_now_dt()),
                       sort=sort_key, names=watchlist.NAMES,
-                      policy=opportunity_analysis_policy, scheduled=scheduled)
+                      policy=opportunity_analysis_policy, scheduled=scheduled,
+                      enabled=_enabled_families())
         picks_full = leaderboard.boards(pick_symbols, picked, **common,
                                         other={s: {"watched": True} for s in watch_symbols})
         pick_ranks = leaderboard.ranks(picks_full)
@@ -4997,6 +5097,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return {**base,
                 "source": _analyst_source_view(),
                 "trading_day": td,
+                # 美東現在是不是常規交易時段（只看時鐘，不是資料時間）：#425 在「刷新全部」開始前
+                # 提醒使用者休市時選擇權報價可能不足。
+                "market_open": market_session.market_open(_now_dt()),
                 "thresholds": {"percentile_max": opportunity["percentile_max"],
                                "dispersion_max": opportunity["dispersion_max"]},
                 "watch": {"boards": watch_boards, "symbols": watch_symbols},
@@ -5025,8 +5128,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             canonical, family, rec=db.opportunity_analyses().get(canonical),
             item=items[0] if items else None,
             trading_day=consensus_cache.trading_day(today).isoformat(),
-            now_iso=now_utc_iso(), names=watchlist.NAMES,
-            policy=opportunity_analysis_policy, scheduled=scheduled),
+            now_iso=_iso(_now_dt()), names=watchlist.NAMES,
+            policy=opportunity_analysis_policy, scheduled=scheduled,
+            enabled=_enabled_families()),
+            "market_open": market_session.market_open(_now_dt()),
             "analyst_source": _analyst_source_view()}
 
     # ---------- 機會搜尋：更新分析師資料（LIVE-T3／#398） ----------
@@ -5280,6 +5385,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     remaining = queue[index + 1:]
                     break
                 processed.append(symbol)
+                if detail["stage"] == "quote_insufficient":     # 報價不足的冷卻內（0 次上游）
+                    fail(symbol, "quote_insufficient", detail["message"],
+                         stage="quote_insufficient", next_retry_at=detail.get("next_retry_at"))
+                    continue
                 fail(symbol, "fetch_failed", detail["message"], stage=detail["stage"])
                 continue
             processed.append(symbol)
@@ -5290,6 +5399,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     strategies=subtypes, snap=snap)
             except HTTPException as e:
                 detail = e.detail if isinstance(e.detail, dict) else {}
+                if detail.get("stage") == "quote_insufficient":
+                    # V3.1-T2（#423）：報價不足——這一檔列入「報價不足」，稍後再按；同一次搜尋
+                    # 內不立即重打（冷卻已記）。
+                    fail(symbol, "quote_insufficient", detail.get("message", str(e.detail)),
+                         stage="quote_insufficient", next_retry_at=detail.get("next_retry_at"))
+                    continue
                 fail(symbol, "analysis_failed",
                      detail.get("message", str(e.detail)), stage=detail.get("stage"))
                 continue

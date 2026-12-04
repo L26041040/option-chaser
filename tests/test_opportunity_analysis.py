@@ -100,22 +100,72 @@ def test_failures_cool_down_retry_and_stop_for_the_day():
     assert oa.is_due(second, 100.0, "2026-09-29", "2026-09-29T15:00:00Z", policy)  # 下一個交易日
 
 
-def test_a_failure_keeps_the_previous_result_and_it_shows_as_stale_once_retryable():
-    prev = _rec("X", trading_day="2026-09-25", result={"families": {"butterfly": {}}})
+def test_a_failure_keeps_the_previous_result_and_its_original_times():
+    """更新失敗：上一份結果與它的原始時間（算完時間、抓取時間、結果裡的五種時間）原樣保留，不被
+    本次嘗試的時間覆蓋；本次嘗試另記（`attempted_at`、`status`、`error`）。這份結果的狀態不變
+    （輸入沒變就仍是已完成），**不是**過期。"""
+    times = {"target_published_latest": "2026-09-20", "target_published_median": "2026-09-01",
+             "spot_time": "2026-09-25T20:00:00+00:00", "option_quote_time": None}
+    prev = _rec("X", trading_day="2026-09-25", computed_at="2026-09-25T20:30:00Z",
+                chain_as_of="2026-09-25T20:29:00+00:00",
+                result={"families": {"butterfly": {}}, "times": times})
     now = datetime(2026, 9, 28, 15, 0, tzinfo=timezone.utc)
     failed = oa.failure_record(prev, symbol="X", trading_day=TD, now=now, error="e")
     assert failed.result == prev.result and failed.computed_at == prev.computed_at
-    assert oa.display_status(failed, 100.0, TD, "2026-09-28T16:00:00Z") == oa.STATUS_STALE
+    assert failed.chain_as_of == prev.chain_as_of
+    assert failed.attempted_at == "2026-09-28T15:00:00Z" and failed.error == "e"
+    assert oa.display_status(failed, 100.0, TD, "2026-09-28T16:00:00Z") == oa.STATUS_DONE
 
 
-def test_six_statuses():
+def test_the_statuses():
     assert oa.display_status(_rec("A"), 100.0, TD, NOW) == oa.STATUS_DONE
     assert oa.display_status(_rec("A", status=oa.NO_CANDIDATES), 100.0, TD, NOW) \
         == oa.STATUS_NO_CANDIDATES
     assert oa.display_status(None, 100.0, TD, NOW) == oa.STATUS_QUEUED
-    assert oa.display_status(_rec("A", trading_day="2026-09-25"), 100.0, TD, NOW) \
-        == oa.STATUS_STALE
     assert oa.display_status(None, None, TD, NOW) == oa.STATUS_UNAVAILABLE
+
+
+def test_there_is_no_date_based_stale_status_any_more():
+    """前一個交易日算的結果、同一個平均目標價——美東日期換了不會讓它變成「過期」：沒有任何
+    自動動作會因為過期而重算，標「過期」是不誠實的。"""
+    old_day = _rec("A", trading_day="2026-09-25")
+    assert oa.display_status(old_day, 100.0, TD, NOW) == oa.STATUS_DONE
+    assert oa.display_status(old_day, 100.0, "2027-01-04", "2027-01-04T15:00:00Z") \
+        == oa.STATUS_DONE
+    assert not hasattr(oa, "STATUS_STALE")
+
+
+def test_changed_inputs_show_as_needs_reanalysis_and_nothing_else_triggers_it():
+    """待重新分析＝算結果時的輸入和現在不同：平均目標價、目標月份、啟用的策略類型。"""
+    rec = _rec("A", target_month="2027-09",
+               result={"families": {"single-leg": {}}, "enabled_families": ["single-leg"]})
+    assert oa.display_status(rec, 100.0, TD, NOW, month="2027-09",
+                             enabled=["single-leg"]) == oa.STATUS_DONE
+    assert oa.display_status(rec, 105.0, TD, NOW) == oa.STATUS_NEEDS_REANALYSIS     # 目標價
+    assert oa.display_status(rec, 100.0, TD, NOW, month="2027-10") \
+        == oa.STATUS_NEEDS_REANALYSIS                                              # 目標月份
+    assert oa.display_status(rec, 100.0, TD, NOW, enabled=["single-leg", "vertical-spread"]) \
+        == oa.STATUS_NEEDS_REANALYSIS                       # 全域政策新啟用了策略類型
+    assert oa.display_status(rec, 100.0, TD, NOW, enabled=[]) == oa.STATUS_DONE   # 被停用不算
+    # 舊結果沒存 `enabled_families` 就不判斷、不誤標
+    assert oa.display_status(_rec("A"), 100.0, TD, NOW, enabled=["single-leg"]) \
+        == oa.STATUS_DONE
+
+
+def test_quote_insufficient_keeps_the_result_and_without_one_it_is_its_own_status():
+    now = datetime(2026, 9, 28, 15, 0, tzinfo=timezone.utc)
+    prev = _rec("X", result={"families": {"single-leg": {}}})
+    retry_at = "2026-09-28T15:15:00Z"
+    kept = oa.failure_record(prev, symbol="X", trading_day=TD, now=now, error="報價不足",
+                             status=oa.QUOTE_INSUFFICIENT, next_retry_at=retry_at)
+    assert kept.status == oa.QUOTE_INSUFFICIENT and kept.next_retry_at == retry_at
+    assert kept.result == prev.result and kept.computed_at == prev.computed_at
+    assert oa.display_status(kept, 100.0, TD, NOW) == oa.STATUS_DONE      # 舊結果照常顯示
+    fresh = oa.failure_record(None, symbol="Y", trading_day=TD, now=now, error="報價不足",
+                              status=oa.QUOTE_INSUFFICIENT, next_retry_at=retry_at)
+    assert oa.display_status(fresh, 100.0, TD, NOW) == oa.STATUS_QUOTE_INSUFFICIENT
+    failed = oa.failure_record(None, symbol="Z", trading_day=TD, now=now, error="e")
+    assert oa.display_status(failed, 100.0, TD, NOW) == oa.STATUS_FAILED
 
 
 # ---------- 整合：同一個排程、真的引擎 ----------

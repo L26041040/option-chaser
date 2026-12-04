@@ -455,6 +455,8 @@ def test_raw_snapshot_json_carries_meta_and_every_contract():
 
     assert raw["meta"] == {"symbol": snap.symbol, "spot": snap.spot,
                            "fetched_at": snap.fetched_at, "source": snap.source,
+                           # V3.1-T2（#423）：上游行情時間（fixture 沒有＝None）
+                           "spot_as_of": None, "option_quote_time": None,
                            "contract_count": len(snap.contracts)}
     assert len(raw["contracts"]) == len(snap.contracts)
     assert raw["contracts"][0]["contract_symbol"] == snap.contracts[0].contract_symbol

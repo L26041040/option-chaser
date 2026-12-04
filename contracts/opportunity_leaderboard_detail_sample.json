@@ -509,6 +509,16 @@
   "computed_at": "2026-09-28T16:00:00Z",
   "chain_as_of": "2026-07-15T21:30:00-04:00",
   "chain_source": "synthetic-butterfly-fixture",
+  "times": {
+    "target_published_latest": "2026-09-07",
+    "target_published_median": "2026-09-04",
+    "spot_time": null,
+    "option_quote_time": null,
+    "fetched_at": "2026-07-15T21:30:00-04:00",
+    "computed_at": "2026-09-28T16:00:00Z"
+  },
+  "last_attempt": null,
+  "recency": "unknown",
   "error": null,
   "no_candidates": null,
   "consensus": {
@@ -531,6 +541,7 @@
     "target_upside_pct": 20.0,
     "target_upside_reason": null
   },
+  "market_open": true,
   "analyst_source": {
     "configured": true,
     "name": "fixture",

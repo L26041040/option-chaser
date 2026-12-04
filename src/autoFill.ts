@@ -41,6 +41,10 @@ function stepText(label: string, step: AutoFillStep | undefined): string | null 
         ? `；${taiwanTime(step.resume_at)}（台灣）額度恢復後請手動更新` : ""}`;
     case "unavailable":
       return step.message ?? `${label}無法計算（沒有平均目標價）`;
+    case "quote_insufficient":
+      // V3.1-T2（#423）：報價不足不是「沒有策略」——這次沒有分析，也沒有任何背景重試。
+      return `${label}這次沒有分析：選擇權報價不足（休市或上游暫時沒有報價）${step.next_retry_at
+        ? `，${taiwanTime(step.next_retry_at)} 之後可再手動更新` : "，稍後請手動更新"}`;
     case "rate_limited":
     case "daily_cap":
     case "another_run_active":

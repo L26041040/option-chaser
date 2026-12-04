@@ -296,9 +296,11 @@ def test_one_fetch_failure_is_isolated_and_the_next_symbol_still_runs():
 
 
 def _without_quotes(snap):
-    """整條鏈沒有任何報價——任何家族都湊不出合格候選。"""
+    """報價沒有問題（買價都在）、但整條鏈沒有任何合約通過引擎的過濾（缺 IV）——任何家族都湊不出
+    合格候選，這才是「真正沒有合格策略」。V3.1-T2（#423）：整條鏈**沒有買價**不是這一種——那是
+    「報價不足」（`tests/test_quote_insufficient_flow.py`），不會被寫成沒有策略。"""
     return dataclasses.replace(snap, contracts=tuple(
-        dataclasses.replace(c, bid=None, ask=None) for c in snap.contracts))
+        dataclasses.replace(c, implied_volatility=None) for c in snap.contracts))
 
 
 def test_zero_candidates_is_a_failure_and_other_symbols_are_unaffected():
@@ -369,9 +371,11 @@ def _one_quoted_strike_per_expiry(snap):
     for c in sorted(snap.contracts, key=lambda c: (c.expiry, c.strike)):
         if c.option_type == "call" and c.bid is not None and c.ask is not None:
             keep.setdefault(c.expiry, c.strike)
+    # 其餘合約讓引擎的過濾擋掉（缺 IV），買價都留著：整條鏈的報價是有效的（V3.1-T2／#423：
+    # 大部分合約沒有買價是「報價不足」，不是這個測試要的「長天期流動性差」）。
     return dataclasses.replace(snap, contracts=tuple(
         c if keep.get(c.expiry) == c.strike and c.option_type == "call"
-        else dataclasses.replace(c, bid=None, ask=None)
+        else dataclasses.replace(c, implied_volatility=None)
         for c in snap.contracts))
 
 

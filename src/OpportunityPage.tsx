@@ -195,6 +195,12 @@ export default function OpportunityPage({
         {data?.source.is_fixture && (
           <p className="opp-fixture" role="note">測試資料，非真實市場資料</p>
         )}
+        {data && data.market_open === false && (
+          <p className="caption opp-closed" role="note">
+            美股目前休市：顯示的是上次抓取的結果，不會自動更新。休市時選擇權報價可能不足——
+            這時手動更新若報價不足，會保留上次結果並說明原因，不會寫成「沒有策略」。
+          </p>
+        )}
       </header>
 
       <div className="lb-controls" role="group" aria-label="排行榜設定">
