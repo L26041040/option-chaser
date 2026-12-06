@@ -38,8 +38,8 @@ MAX_PAGE = 100
 
 
 def _family_result(rec: OpportunityAnalysisRecord | None, family: str) -> dict | None:
-    """這個 family 存下來的候選列，**讀取時再防一次**（V3.1-T3／#424）：到期日早於目標月份
-    或 ROI ≤ 0 的列不當成最佳策略顯示（舊結果可能是新規則之前存的）。不改寫資料；剩下的
+    """這個 family 存下來的候選列，**讀取時再防一次**（V3.1-T3／#424）：ROI ≤ 0 的列不當成最佳
+    策略顯示（舊結果可能是新規則之前存的）。V3.1-T11（#432）起不再擋「到期日早於目標月份」。不改寫資料；剩下的
     列保持原順序，`kept` 隨之重算（沒有被擋掉任何一列時原值不變）。"""
     if rec is None or not rec.result:
         return None
@@ -69,7 +69,7 @@ def _family_status(rec: OpportunityAnalysisRecord | None, family: str,
     if guarded:
         code = EXPIRY_INSUFFICIENT if EXPIRY_INSUFFICIENT in guarded else NO_PROFITABLE
         return {"code": code, "label": FAMILY_STATUS_LABELS[code],
-                "message": "舊結果不符合目前的選取規則（到期日須不早於目標月份、ROI 須大於 0）"}
+                "message": "舊結果不符合目前的選取規則（ROI 須大於 0）"}
     return None
 
 
@@ -238,8 +238,8 @@ def detail(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "rows": fam["rows"],
         "shown": len(fam["rows"]),
         "kept": fam["kept"],
-        "scope_note": ("引擎已分析的合格策略（選定的到期日：不早於目標月份、離目標月份最近；"
-                       "只列報酬大於 0 的），不是全市場無限制窮舉"),
+        "scope_note": ("引擎在唯一基準到期日（離 12 個月錨點最近的掛牌到期日）已分析的合格策略"
+                       "（只列報酬大於 0 的），不是全市場無限制窮舉"),
         "family_status": _family_status(rec, family, fam),
         "direction": (rec.result or {}).get("direction") if rec else None,
         "computed_at": rec.computed_at if rec else None,

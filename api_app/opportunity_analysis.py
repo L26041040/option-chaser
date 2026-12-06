@@ -22,6 +22,10 @@ from typing import Iterable, Mapping
 
 from .storage import OpportunityAnalysisRecord
 
+#: V3.1-T11（#432）：機會選取規則版本——「12 個月公平比較」（唯一基準到期日）。結果存下這個值；
+#: 沒存或不同的舊結果是舊規則（到期日不得早於目標月份）算的 → 待重新分析。
+SELECTION_RULE = "baseline-expiry-12m"
+
 DONE = "done"
 NO_CANDIDATES = "no_candidates"
 FAILED = "failed"
@@ -113,8 +117,14 @@ def _iso(now: datetime) -> str:
 def inputs_changed(rec: OpportunityAnalysisRecord, mean: float | None,
                    month: str | None = None,
                    enabled: Iterable[str] | None = None) -> bool:
-    """算這份結果時的輸入和現在不同嗎（＝**待重新分析**）：平均目標價、目標月份、啟用的策略類型。
-    舊結果沒存的輸入（`enabled_families`）不判斷，不誤標。"""
+    """算這份結果時的輸入和現在不同嗎（＝**待重新分析**）：平均目標價、目標月份、啟用的策略類型、
+    選取規則。舊結果沒存的輸入（`enabled_families`）不判斷，不誤標。
+
+    V3.1-T11（#432）：選取規則不同（含沒存規則版本的舊結果——那是「到期日不得早於目標月份」的
+    舊規則算的）一律待重新分析；舊結果照原樣顯示、不改寫、不刪除。"""
+    if rec.result is not None and rec.result.get("families") is not None and (
+            rec.result.get("selection_rule") != SELECTION_RULE):
+        return True
     if mean is not None and not _same_price(rec.target_price, mean):
         return True
     if month is not None and rec.target_month is not None and rec.target_month != month:

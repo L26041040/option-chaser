@@ -1384,7 +1384,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return tuple(sorted(anchors)) or None
 
     def _default_fetch(symbol: str,
-                       anchors: tuple[date, ...] | None = None) -> ChainSnapshot:
+                       anchors: tuple[date, ...] | None = None,
+                       baseline_only: bool = False) -> ChainSnapshot:
         from option_chaser.data import cboe as cboe_module
 
         actual_cboe_fetch = _vendor_attempt(
@@ -1413,6 +1414,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         def yahoo_fetch(sym: str) -> ChainSnapshot:
             # 只有真的有錨點才多帶參數（沒有就是原本的呼叫形狀）。
             if anchors:
+                # V3.1-T11（#432）：機會只要基準到期日——只多帶這個參數，劇本庫的呼叫形狀不變。
+                if baseline_only:
+                    return yahoo_options.fetch_chain(sym, anchors=anchors, baseline_only=True)
                 return yahoo_options.fetch_chain(sym, anchors=anchors)
             return yahoo_options.fetch_chain(sym)
 
@@ -1434,11 +1438,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     _injected_fetch = _vendor_attempt(fetch, "injected", meter=False)
 
-    def _effective_fetch(symbol: str, target_months=None) -> ChainSnapshot:
+    def _effective_fetch(symbol: str, target_months=None, *,
+                         baseline_only: bool = False) -> ChainSnapshot:
         """預設抓鏈路徑（`fetch` 沒被覆寫）會用 `target_months` 精簡抓取；DI 注入的 `fetch`
-        只認 `(symbol)`，照舊整份由注入端決定。"""
+        只認 `(symbol)`，照舊整份由注入端決定。`baseline_only`（#432）：只抓基準到期日。"""
         if fetch is service.fetch_chain:
-            return _default_fetch(symbol, _anchors_for(target_months))
+            return _default_fetch(symbol, _anchors_for(target_months), baseline_only)
         return _injected_fetch(symbol)
 
     # SCALE-07（#257）：`None`＝呼叫端沒有覆寫，惰性讀真實環境變數；
@@ -2082,7 +2087,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         raise ac.NewOwnerTierExhausted(
             f"新使用者今日共用的查詢預算已用完，暫停 {symbol} 的新抓鏈")
 
-    def _fetch_chain(symbol: str, target_months=None) -> ChainSnapshot:
+    def _fetch_chain(symbol: str, target_months=None, *,
+                     baseline_only: bool = False) -> ChainSnapshot:
         """依設定挑抓鏈路徑（Settings／#125）。
 
         `target_months`（V3.1-T6／#426）：這次要分析的目標月份（一或多個，同一檔多個劇本時給聯集）；
@@ -2107,19 +2113,19 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         使用產品本身（即使切了自訂 provider）同樣受 fuse 約束，不豁免
         （spec §8 v3）。
         """
-        _guard_quote_cooldown(symbol)       # 報價不足的冷卻內：0 次上游
+        _guard_quote_cooldown(symbol, baseline_only)   # 報價不足的冷卻內：0 次上游
         db = _db()
         owner = identity_resolver()
         stored = db.get_settings(owner=owner)
         md = stored.market_data if stored else None
         if md is None or md.mode != providers.MODE_CUSTOM or not md.provider:
-            return _effective_fetch(symbol, target_months)
+            return _effective_fetch(symbol, target_months, baseline_only=baseline_only)
 
         cred = db.get_credential(md.provider, owner=owner)
         if cred is None:
             # 選了自訂卻沒有 token：不是錯誤，是還沒設定完——照常分析，
             # 設定頁那邊會顯示「尚未設定 token，改用預設來源」。
-            return _effective_fetch(symbol, target_months)
+            return _effective_fetch(symbol, target_months, baseline_only=baseline_only)
 
         try:
             snap = _vendor_attempt(
@@ -2133,7 +2139,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             db.save_verification(ProviderVerification(
                 provider=md.provider, ok=False, reason=str(e),
                 checked_at=now_utc_iso(), owner_id=owner))
-            return _effective_fetch(symbol, target_months)
+            return _effective_fetch(symbol, target_months, baseline_only=baseline_only)
         db.save_verification(ProviderVerification(
             provider=md.provider, ok=True, reason=None,
             checked_at=now_utc_iso(), owner_id=owner))
@@ -2174,7 +2180,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                  best_price: float | None = None,
                  worst_price: float | None = None,
                  snap: ChainSnapshot | None = None,
-                 apply_policy: bool = True) -> tuple[dict, dict]:
+                 apply_policy: bool = True,
+                 expiry_scope: str = service.EXPIRY_SCOPE_WINDOW) -> tuple[dict, dict]:
         """跑一次分析，回傳 (view dict, 原始快照 dict)。
 
         只吃分析真正需要的欄位——不要求一個完整的 `Scenario`，一次性
@@ -2214,12 +2221,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                 strategy=strategies[0],
                                 best_price=best_price, worst_price=worst_price)
         req = service.AnalysisRequest(symbol=symbol, base_params=params,
-                                      strategies=tuple(strategies))
+                                      strategies=tuple(strategies), expiry_scope=expiry_scope)
+        baseline_only = expiry_scope == service.EXPIRY_SCOPE_BASELINE
         # 兩段各自 try：抓鏈與分析是兩個不同的失敗環節（V4／#52），
         # 包在同一個 try 裡就只能事後靠例外型別猜是哪一段出的事。
         if snap is None:
             try:
-                snap = _fetch_chain(symbol, _scenario_months((target_month,)))
+                snap = (_fetch_chain(symbol, (target_month,), baseline_only=True) if baseline_only
+                        else _fetch_chain(symbol, _scenario_months((target_month,))))
             except FetchError as e:
                 # 上游報價來源不可用（Cboe 與 yfinance 皆失敗）＝下游依賴
                 # 問題。只認 FetchError：把這裡寫成 `except Exception` 的話，
@@ -2232,16 +2241,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # 請求），所以記冷卻、拒絕寫入結果，呼叫端保留上一份結果。
         try:
             assessment = quote_quality.assess(snap, target_month,
-                                              min_ratio=_effective_quote_min_ratio)
+                                              min_ratio=_effective_quote_min_ratio,
+                                              baseline_only=baseline_only)
         except (ParamError, ValueError):
             assessment = None                    # 月份無效等由引擎自己的驗證回報
         if assessment is not None:
             if not assessment.sufficient:
-                next_retry = _quote_record_insufficient(symbol, assessment)
+                next_retry = _quote_record_insufficient(symbol, assessment, baseline_only)
                 raise _fail("quote_insufficient", 409,
                             quote_quality.insufficient_message(symbol, assessment),
                             next_retry_at=next_retry, quote=assessment.to_json())
-            _quote_clear(symbol)
+            _quote_clear(symbol, baseline_only)
         try:
             result = service.run_with_snapshot(
                 req, snap, rate_curve_loader=_rate_curve_loader(),
@@ -2648,8 +2658,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         scenario = opportunity_search.scenario_params(symbol, item, month, list(enabled))
         t0, c0 = time.monotonic(), time.process_time()
         try:
-            _guard_quote_cooldown(symbol)        # 報價不足的冷卻內：0 次上游、不寫新紀錄
-            snap = _effective_fetch(symbol, (month,))
+            _guard_quote_cooldown(symbol, baseline_only=True)   # 冷卻內：0 次上游、不寫新紀錄
+            # V3.1-T11（#432）：12 個月公平比較——只抓、只分析唯一的基準到期日。
+            snap = _effective_fetch(symbol, (month,), baseline_only=True)
         except quote_quality.QuoteCooldown as e:
             return ({"status": opportunity_analysis.QUOTE_INSUFFICIENT, "cooldown": True,
                      "next_retry_at": e.next_retry_at, "error": e.reason}, None)
@@ -2672,7 +2683,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             view, _snapshot = _analyze(
                 scenario_id=f"opportunity-analysis:{symbol}", symbol=symbol,
                 target_price=scenario["target_price"], target_month=month,
-                strategies=subtypes_of(enabled), snap=snap)
+                strategies=subtypes_of(enabled), snap=snap,
+                expiry_scope=service.EXPIRY_SCOPE_BASELINE)
         except HTTPException as e:
             detail = e.detail if isinstance(e.detail, dict) else {}
             message = detail.get("message", str(e.detail))
@@ -2717,6 +2729,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             "option_quote_time": view_meta.get("option_quote_time")}
         # 算這份結果時啟用的策略類型：之後全域政策新增了類型，這份結果就是「待重新分析」。
         result["enabled_families"] = list(enabled)
+        # V3.1-T11（#432）：選取規則版本與到期日依據（目標月份、12 個月錨點、實際基準到期日、天數差）。
+        result["selection_rule"] = opportunity_search.SELECTION_RULE
+        result["expiry_selection"] = opportunity_search.expiry_selection(view, target_month=month)
         if not families:
             detail = opportunity_search.no_candidates_detail(
                 view, symbol=symbol, target_month=month)
@@ -4104,12 +4119,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         else timedelta(seconds=_env_int("QUOTE_RETRY_COOLDOWN_SECONDS",
                                         int(quote_quality.DEFAULT_RETRY_COOLDOWN.total_seconds()))))
 
-    def _quote_key(symbol: str) -> str:
-        return f"quote_attempt:{symbol}"
+    def _quote_key(symbol: str, baseline_only: bool = False) -> str:
+        # V3.1-T11（#432）：只分析基準期的請求（機會）與六點視窗（劇本庫）看的到期日範圍不同，
+        # 各自記冷卻——基準期整期沒有報價，不該擋住同一檔的劇本刷新。
+        return f"quote_attempt:{symbol}" + (":baseline" if baseline_only else "")
 
-    def _quote_cooldown(symbol: str) -> tuple[str, str] | None:
+    def _quote_cooldown(symbol: str, baseline_only: bool = False) -> tuple[str, str] | None:
         """這一檔近期才因為報價不足被擋下、現在還在冷卻：回 `(next_retry_at, 原因)`，否則 `None`。"""
-        entry = _db().get_system_setting(_quote_key(symbol))
+        entry = _db().get_system_setting(_quote_key(symbol, baseline_only))
         value = entry["value"] if entry else None
         if not isinstance(value, dict) or not value.get("next_retry_at"):
             return None
@@ -4118,24 +4135,25 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             return None
         return value["next_retry_at"], str(value.get("reason") or "選擇權報價不足，冷卻中")
 
-    def _guard_quote_cooldown(symbol: str) -> None:
+    def _guard_quote_cooldown(symbol: str, baseline_only: bool = False) -> None:
         """冷卻內的抓取：0 次上游，丟 `QuoteCooldown`（帶 `next_retry_at` 與原因）。"""
-        hit = _quote_cooldown(symbol)
+        hit = _quote_cooldown(symbol, baseline_only)
         if hit is not None:
             raise quote_quality.QuoteCooldown(symbol, hit[0], hit[1])
 
-    def _quote_record_insufficient(symbol: str, a: quote_quality.QuoteAssessment) -> str:
+    def _quote_record_insufficient(symbol: str, a: quote_quality.QuoteAssessment,
+                                   baseline_only: bool = False) -> str:
         next_retry = _iso(_now_dt() + _effective_quote_cooldown)
         _db().set_system_setting(
-            _quote_key(symbol),
+            _quote_key(symbol, baseline_only),
             {"attempted_at": _iso(_now_dt()), "next_retry_at": next_retry,
              "reason": quote_quality.insufficient_message(symbol, a), **a.to_json()},
             now=now_utc_iso())
         return next_retry
 
-    def _quote_clear(symbol: str) -> None:
-        if _db().get_system_setting(_quote_key(symbol)):
-            _db().set_system_setting(_quote_key(symbol), {}, now=now_utc_iso())
+    def _quote_clear(symbol: str, baseline_only: bool = False) -> None:
+        if _db().get_system_setting(_quote_key(symbol, baseline_only)):
+            _db().set_system_setting(_quote_key(symbol, baseline_only), {}, now=now_utc_iso())
 
     def _budget_failure(refusal: job_runs.Refusal) -> HTTPException:
         """每日 CPU 預算用完：429，帶可恢復時間；已完成的結果與未完成的工作原樣保留。"""
@@ -5940,7 +5958,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             scenario = opportunity_search.scenario_params(symbol, item, month, families)
             fetches_used += 1
             try:
-                snap = _fetch_chain(symbol, (month,))
+                snap = _fetch_chain(symbol, (month,), baseline_only=True)     # #432
             except FetchError as e:
                 detail = _classify_fetch_failure(db, e, symbol).detail
                 if isinstance(e, vendor_fuse.GlobalVendorFuseTripped):
@@ -5966,7 +5984,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 view, _snapshot = _analyze(
                     scenario_id=f"opportunity-search:{symbol}", symbol=symbol,
                     target_price=scenario["target_price"], target_month=month,
-                    strategies=subtypes, snap=snap)
+                    strategies=subtypes, snap=snap,
+                    expiry_scope=service.EXPIRY_SCOPE_BASELINE)
             except HTTPException as e:
                 detail = e.detail if isinstance(e.detail, dict) else {}
                 if detail.get("stage") == "quote_insufficient":

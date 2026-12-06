@@ -157,7 +157,8 @@ def test_detail_lists_the_engine_kept_candidates_and_says_so():
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["kept"] >= d["shown"] == len(d["rows"]) >= 1
-    assert "引擎已分析" in d["scope_note"] and "全部" not in d["scope_note"]
+    assert "已分析" in d["scope_note"] and "基準到期日" in d["scope_note"]
+    assert "全部" not in d["scope_note"]
     returns = [row["target_return"] for row in d["rows"]]
     assert returns == sorted(returns, reverse=True)
     assert d["consensus"]["n_analysts"] >= 1

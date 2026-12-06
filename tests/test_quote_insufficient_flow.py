@@ -171,7 +171,7 @@ def test_after_the_cooldown_a_good_chain_is_analysed_again_and_clears_the_flag()
     assert done.status == oa.DONE and done.error is None and done.next_retry_at is None
     assert done.computed_at is not None and done.result["families"]
     assert env.entry()["last_attempt"] is None
-    assert env.storage.get_system_setting("quote_attempt:DDD")["value"] == {}   # 冷卻已清
+    assert env.storage.get_system_setting("quote_attempt:DDD:baseline")["value"] == {}   # 冷卻已清（機會＝基準期範圍）
 
 
 def test_a_quote_insufficient_symbol_with_no_previous_result_shows_its_own_status():

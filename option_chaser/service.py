@@ -79,6 +79,15 @@ class AnalysisRequest:
     symbol: str
     base_params: AnalysisParams
     strategies: tuple[str, ...]
+    # V3.1-T11（#432）：到期日範圍。`window`（預設）＝既有六點視窗，劇本庫與手動分析行為完全不變；
+    # `baseline`＝只分析基準到期日（離目標月份錨點最近、平手取較晚，與六點視窗的基準同一個函式）
+    # ——機會用它，讓每檔在同一個時間條件下比較。
+    expiry_scope: str = "window"
+
+
+EXPIRY_SCOPE_WINDOW = "window"
+EXPIRY_SCOPE_BASELINE = "baseline"
+EXPIRY_SCOPES = (EXPIRY_SCOPE_WINDOW, EXPIRY_SCOPE_BASELINE)
 
 
 @dataclass(frozen=True)
@@ -1166,10 +1175,12 @@ def _validate_request(request: AnalysisRequest) -> None:
     invalid = [s for s in request.strategies if s not in STRATEGIES]
     if invalid:
         raise ParamError(f"未知策略: {', '.join(invalid)}")
+    if request.expiry_scope not in EXPIRY_SCOPES:
+        raise ParamError(f"未知的到期日範圍: {request.expiry_scope}")
 
 
 def _scoped_to_selected_expiries(snap: ChainSnapshot, anchor: date,
-                                 today: date
+                                 today: date, scope: str = EXPIRY_SCOPE_WINDOW,
                                  ) -> tuple[ChainSnapshot, str | None]:
     """把快照收斂到六點規則選中的至多五檔到期日——窮舉只發生在這個範圍內。
     同時交回 baseline（T10／附錄A8.5：詳細頁預設選中的到期日），供
@@ -1189,7 +1200,10 @@ def _scoped_to_selected_expiries(snap: ChainSnapshot, anchor: date,
     if not tradable:
         return dataclasses.replace(snap, contracts=()), None
     selection = select_expiries(tradable, anchor)
-    selected = set(selection.expiries)
+    # V3.1-T11（#432）：`baseline` 範圍只留基準到期日——同一個 `select_expiries` 選出的同一期，
+    # 不另寫選期規則，也不依收益率、候選數或策略類型改選。
+    selected = ({selection.baseline} if scope == EXPIRY_SCOPE_BASELINE
+                else set(selection.expiries))
     scoped = dataclasses.replace(
         snap, contracts=tuple(c for c in snap.contracts
                               if c.expiry in selected))
@@ -1283,7 +1297,8 @@ def _analyze(request: AnalysisRequest, snap: ChainSnapshot,
     month = ensure_month_open(TargetMonth.from_key(base.target_month), today)
     anchor = calendar_anchor(month)
     _emit(progress, "正在依日曆錨點選取到期日……")
-    snap, baseline_expiry = _scoped_to_selected_expiries(snap, anchor, today)
+    snap, baseline_expiry = _scoped_to_selected_expiries(snap, anchor, today,
+                                                         request.expiry_scope)
     _emit(progress, "正在解析無風險利率……")
     base = _resolve_rates(base, snap, today, rate_curve_loader)
     _emit(progress, "正在解析股利殖利率……")

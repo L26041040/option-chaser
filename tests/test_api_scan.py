@@ -275,7 +275,7 @@ def test_symbols_in_a_quote_cooldown_are_skipped_and_the_earliest_retry_time_is_
     env = _env()
     for symbol in ("NVDA", "MSFT"):                                  # 近期才因報價不足被擋下的
         env.storage.set_system_setting(
-            f"quote_attempt:{symbol}",
+            f"quote_attempt:{symbol}:baseline",          # 機會只分析基準期，冷卻分範圍（#432）
             {"next_retry_at": "2026-09-28T15:20:00Z" if symbol == "NVDA" else "2026-09-28T15:10:00Z",
              "reason": "選擇權報價不足（測試）"}, now="2026-09-28T15:00:00Z")
     rs = env.drive()

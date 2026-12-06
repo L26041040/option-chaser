@@ -40,6 +40,8 @@ V3.1-T3（#424）：「最佳策略」的選取改走 `store.opportunity_candida
 """
 from __future__ import annotations
 
+from datetime import date
+
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -48,6 +50,7 @@ from option_chaser import store
 from option_chaser.models import FAMILIES, STRATEGY_FAMILY
 from option_chaser.report import STRATEGY_LABELS
 
+from .opportunity_analysis import SELECTION_RULE as _SELECTION_RULE
 from .opportunity_settings import SORTS
 
 # 一次搜尋最多處理幾檔（#389 §9，數值待 #386）；`create_app(opportunity_fetch_cap=)`
@@ -95,6 +98,21 @@ def consensus_summary(item: dict) -> dict:
              "target_upside_pct", "target_upside_reason")}
 
 
+#: V3.1-T11（#432）：選取規則版本（定義在 `opportunity_analysis`，`inputs_changed` 用它判斷舊結果）。
+SELECTION_RULE = _SELECTION_RULE
+
+
+def expiry_selection(view: dict | None, *, target_month: str) -> dict:
+    """這次分析的到期日依據：目標月份、12 個月錨點（目標月份第三個星期五）、實際分析的基準到期日、
+    與錨點相差的天數（負＝早於錨點）。日期差由後端算好，畫面只顯示。"""
+    from option_chaser.timeframe import TargetMonth, calendar_anchor
+    anchor = calendar_anchor(TargetMonth.from_key(target_month))
+    expiry = (view or {}).get("baseline_expiry")
+    gap = (date.fromisoformat(expiry) - anchor).days if expiry else None
+    return {"target_month": target_month, "anchor": anchor.isoformat(), "expiry": expiry,
+            "gap_days": gap}
+
+
 def selection(view: dict | None, *, scenario: dict) -> dict:
     """這次分析每個 family 的最佳策略選取（`store.opportunity_candidates_by_family()`）。"""
     return store.opportunity_candidates_by_family(
@@ -125,6 +143,9 @@ def candidate_row(view: dict, rep: dict, *, item: dict, scenario: dict,
         "legs": rep["legs"],
         "expiry": rep["expiry"],
         "target_month": scenario["target_month"],
+        # V3.1-T11（#432）：12 個月錨點與實際到期日的天數差（畫面顯示「比錨點早／晚 N 天」）。
+        **{k: v for k, v in expiry_selection(view, target_month=scenario["target_month"]).items()
+           if k in ("anchor", "gap_days")},
         "buffer_days": candidate["buffer_days"],
         "entry_cost": candidate["natural_cost"],
         "max_loss_per_contract": candidate["max_loss_per_contract"],
@@ -179,9 +200,10 @@ def family_statuses(view: dict, *, scenario: dict, families: list[str]) -> dict[
 
     - 方向不明確：目標價＝現價（`direction == "flat"`），引擎的方向閘門擋下所有單腿
       與價差——是方向沒有意義，不是沒有可用策略；
-    - 選擇權到期日不足：視窗內的合格候選到期日全部早於目標月份；
-    - 目標價成立仍無獲利策略：有資格的到期日有候選，但最佳的 ROI ≤ 0；
-    - 沒有合格策略：視窗內這個 family 完全沒有候選（引擎自己的原因在 `no_candidates`）；
+    - 目標價成立仍無獲利策略：基準到期日有候選，但最佳的 ROI ≤ 0；
+    - 沒有合格策略：基準到期日這個 family 完全沒有候選（引擎自己的原因在 `no_candidates`）——
+      不會到別的到期日補（V3.1-T11／#432）；
+    - 「選擇權到期日不足」只留給 #432 之前的舊紀錄，新結果不再產生；
     - 計算逾時（V3.1-T9／#428）：這個 family 有策略超過引擎安全上限、本輪沒算完——結果不完整，
       所以不管其他原因，一律說「計算逾時」，**不是**沒有合格策略，也不算有效完成。"""
     sel = selection(view, scenario=scenario)
@@ -202,11 +224,9 @@ def family_statuses(view: dict, *, scenario: dict, families: list[str]) -> dict[
             message = "目標價等於現價，看不出方向（Call／Put 都不適用）；不是沒有可用策略"
         elif picked is None:
             code = NO_CANDIDATES
-            message = "選擇權鏈在視窗內沒有符合流動性與報價條件的合約"
-        elif picked["status"] == EXPIRY_INSUFFICIENT:
-            code = EXPIRY_INSUFFICIENT
-            message = (f"可用的到期日（{'、'.join(picked['available_expiries'])}）都早於目標月份"
-                       f" {scenario['target_month']}，不能當 12 個月目標的策略")
+            base = (view or {}).get("baseline_expiry")
+            message = (f"基準到期日 {base} 沒有符合流動性與報價條件的合約（不改用其他到期日）"
+                       if base else "選擇權鏈沒有可交易的到期日")
         else:
             code = NO_PROFITABLE
             best = picked["candidates"][0]["baseline_return"]
@@ -235,12 +255,9 @@ def flipped(previous: dict | None, current: dict | None, *, same_mean: bool) -> 
 
 def row_problem(row: dict) -> str | None:
     """讀取舊結果時的第二道防線：這一列不該當成最佳策略的原因，沒有問題回 `None`。
-    到期日早於目標月份第一天 → `expiry_insufficient`；ROI ≤ 0 → `no_profitable_strategy`。
-    與 `store.opportunity_candidates_by_family()` 同一組規則；只用來決定顯示，不改寫資料。"""
-    month = row.get("target_month")
-    expiry = row.get("expiry")
-    if month and expiry and expiry < f"{month}-01":
-        return EXPIRY_INSUFFICIENT
+    ROI ≤ 0 → `no_profitable_strategy`。V3.1-T11（#432）：「到期日早於目標月份」的防線已移除
+    ——12 個月公平比較的基準期本來就可能早於目標月份，擋掉它會藏住合法的結果。
+    只用來決定顯示，不改寫資料。"""
     ret = row.get("target_return")
     if ret is not None and ret <= 0:
         return NO_PROFITABLE

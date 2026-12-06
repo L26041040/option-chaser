@@ -7683,6 +7683,7 @@
       ]
     }
   ],
+  "expiry_scope": "window",
   "family_eligibility": {
     "butterfly": {
       "eligible": true,

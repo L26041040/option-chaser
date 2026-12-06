@@ -221,75 +221,57 @@ def baseline_candidates_by_family(view: dict | None) -> dict:
 # 的選取（機會掃描與補齊、排行榜、手動機會搜尋、存成劇本）；使用者劇本的卡片、詳細頁
 # 與 headline 仍走上面的 baseline 規則，不套用這裡的到期日下限（QA1-03）。
 SELECTION_OK = "ok"
-SELECTION_EXPIRY_INSUFFICIENT = "expiry_insufficient"
+SELECTION_EXPIRY_INSUFFICIENT = "expiry_insufficient"   # V3.1-T11（#432）起新結果不再產生；只留給舊紀錄顯示
 SELECTION_NO_PROFITABLE = "no_profitable_strategy"
 
 
 def opportunity_candidates_by_family(view: dict | None, *, target_month: str) -> dict:
-    """機會「最佳策略」的選取（V3.1-T3／#424，Owner 裁決 3、4）。
+    """機會「最佳策略」的選取（V3.1-T11／#432，Owner 裁決「12 個月公平比較」，取代 #424 的
+    「到期日不得早於目標月份」）。
 
-    只在引擎既有的六點到期日視窗內選（`select_expiries`：基準＋前 2＋後 2，**不擴大
-    視窗**，引擎成本不變）：
+    機會只要求共用計算機分析**唯一的基準到期日**（`expiry_scope="baseline"`）：離目標月份錨點
+    最近的掛牌到期日、平手取較晚、**不限制晚於目標月份**——由引擎在計算前就決定
+    （`view["baseline_expiry"]`），單腿與 Spread 用同一期。這裡**不選期**：不依收益率、候選數或
+    策略類型改選，也不到別期補缺；只在基準期內按策略類型取 `baseline_return > 0` 的候選
+    （由高到低）。基準期這個策略類型有候選但最佳的 ROI ≤ 0 → `no_profitable_strategy`
+    （`candidates` 照實帶完整結果）；完全沒有候選 → 不在回傳中（呼叫端判成「沒有合格策略」）。
 
-    1. **到期日資格**：到期日 ≥ 目標月份第一天，才有資格當最佳策略（報酬的假設是
-       「股價在到期日就到達目標價」，到期日早於目標月份＝拿比 12 個月更短的選擇權冒充
-       12 個月目標的策略）。目標月份照舊是「今天所在月份 + 12 個月」。
-    2. 有資格的到期日之中，取**離錨點（目標月第三個星期五）最近、且這個 family 有
-       合格候選**的那個；平手取較晚者。視窗內沒有任何有資格的掛牌到期日 → 該 family
-       `expiry_insufficient`。
-    3. **正報酬**：選定到期日內最佳候選的 `baseline_return`（股價達到平均目標價時的
-       報酬率）必須 > 0；否則 `no_profitable_strategy`。ROI ≤ 0 的候選不進排名（`ok`
-       時 `candidates` 只留 ROI > 0 的，由高到低），完整引擎結果仍在詳細資料裡。
+    給它一份六點視窗的 View（劇本庫）也只看基準期——所以同一快照、同一目標價下，機會選出的
+    最佳策略與計算機在基準期的結果相同（核心不變式）。`target_month` 只為相容舊的呼叫形狀。
 
-    回傳 `{family: {"status", "expiry", "candidates", "available_expiries"}}`——只含視窗
-    裡**至少有一個合格候選**的 family；視窗裡完全沒有候選的 family 不在其中（由呼叫端
-    判成「真正無合格策略」）。`candidates` 的元素與 `baseline_candidates_by_family()`
-    同一個輕量投影；第一個是這個 family 的最佳策略。純函式、不改寫任何資料。"""
+    回傳 `{family: {"status", "expiry", "candidates", "available_expiries"}}`；`candidates` 的元素
+    與 `baseline_candidates_by_family()` 同一個輕量投影；第一個是這個 family 的最佳策略。
+    純函式、不改寫任何資料。"""
     if not view:
         return {}
-    from .timeframe import TargetMonth, calendar_anchor   # 避免模組循環匯入
-
-    tm = TargetMonth.from_key(target_month)
-    first_day = date(tm.year, tm.month, 1).isoformat()
-    anchor = calendar_anchor(tm)
-    groups = {g["expiry"]: g for g in view.get("expiry_groups") or () if g["rows"]}
-    # family → expiry → {candidate_key: row}（每個策略自己的 expiry_top10 ＋ 各期最佳那列）
-    pool: dict[str, dict[str, dict[str, dict]]] = {}
-    for expiry, group in groups.items():
-        for row in group["rows"]:
-            family = STRATEGY_FAMILY.get(row["strategy"], row["strategy"])
-            if _candidate_of(view, row) is not None:
-                pool.setdefault(family, {}).setdefault(expiry, {})[
-                    row["candidate_key"]] = row
+    baseline = view.get("baseline_expiry")
+    group = next((g for g in view.get("expiry_groups") or ()
+                  if g["expiry"] == baseline and g["rows"]), None)
+    if baseline is None or group is None:
+        return {}
+    pool: dict[str, dict[str, dict]] = {}
+    for row in group["rows"]:
+        family = STRATEGY_FAMILY.get(row["strategy"], row["strategy"])
+        if _candidate_of(view, row) is not None:
+            pool.setdefault(family, {})[row["candidate_key"]] = row
     for r in view.get("results") or ():
         family = STRATEGY_FAMILY.get(r.get("strategy"), r.get("strategy"))
         for top in r.get("expiry_top10") or ():
-            if top.get("expiry") not in groups:
+            if top.get("expiry") != baseline:
                 continue
             for key in top.get("candidate_keys") or ():
                 row = {"candidate_key": key, "strategy": r["strategy"]}
                 if _candidate_of(view, row) is not None:
-                    pool.setdefault(family, {}).setdefault(top["expiry"], {}).setdefault(
-                        key, row)
+                    pool.setdefault(family, {}).setdefault(key, row)
     out: dict[str, dict] = {}
-    for family, by_expiry in pool.items():
-        available = sorted(by_expiry)
-        eligible = [e for e in available if e >= first_day]
-        if not eligible:
-            out[family] = {"status": SELECTION_EXPIRY_INSUFFICIENT, "expiry": None,
-                           "candidates": [], "available_expiries": available}
-            continue
-        chosen = min(eligible, key=lambda e: (
-            abs((date.fromisoformat(e) - anchor).days), -date.fromisoformat(e).toordinal()))
-        projected = sorted(
-            (_project_representative_row(view, groups[chosen], row)
-             for row in by_expiry[chosen].values()),
-            key=lambda c: c["baseline_return"], reverse=True)
+    for family, rows in pool.items():
+        projected = sorted((_project_representative_row(view, group, row) for row in rows.values()),
+                           key=lambda c: c["baseline_return"], reverse=True)
         positive = [c for c in projected if c["baseline_return"] > 0]
         out[family] = {"status": SELECTION_OK if positive else SELECTION_NO_PROFITABLE,
-                       "expiry": chosen,
+                       "expiry": baseline,
                        "candidates": positive if positive else projected,
-                       "available_expiries": available}
+                       "available_expiries": [baseline]}
     return out
 
 
@@ -903,6 +885,8 @@ def serialize_result(result: AnalysisResult, scenario_id: str,
         # 與 `default_selection`（v4 舊有、跨到期日全域最高報酬避警示語意）
         # 刻意分開，兩者服務不同的產品決策。
         "baseline_expiry": result.baseline_expiry,
+        # V3.1-T11（#432）：這份結果分析的到期日範圍（`window` 六點視窗／`baseline` 只有基準期）。
+        "expiry_scope": result.request.expiry_scope,
         "baseline_selection": (list(result.baseline_selection)
                                if result.baseline_selection else None),
         "comparison": [dataclasses.asdict(c) for c in result.comparison],

@@ -54,7 +54,8 @@ class QuoteCooldown(FetchError):
 
 
 def assess(snap: ChainSnapshot, target_month: str, *,
-           min_ratio: float = MIN_VALID_BID_RATIO) -> QuoteAssessment:
+           min_ratio: float = MIN_VALID_BID_RATIO,
+           baseline_only: bool = False) -> QuoteAssessment:
     """見模組 docstring。沒有可交易的到期日（或選中到期日沒有任何合約）時沒有東西可判斷：
     視為足夠（`sufficient=True`），交給引擎既有的空結果分支，不誤報成報價不足。"""
     today = snapshot_today(snap.fetched_at)
@@ -62,7 +63,9 @@ def assess(snap: ChainSnapshot, target_month: str, *,
     if not tradable:
         return QuoteAssessment(0, 0, None, True, ())
     anchor = calendar_anchor(TargetMonth.from_key(target_month))
-    selected = select_expiries(tradable, anchor).expiries
+    sel = select_expiries(tradable, anchor)
+    # V3.1-T11（#432）：只分析基準期的請求，只看基準期的報價（與引擎範圍一致）。
+    selected = (sel.baseline,) if baseline_only else sel.expiries
     chosen = set(selected)
     contracts = [c for c in snap.contracts if c.expiry in chosen]
     if not contracts:

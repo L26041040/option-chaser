@@ -103,6 +103,15 @@ export function directionLine(d: DirectionInfo): string {
 }
 
 /** 沒有最佳策略可顯示時，列上那一句話。 */
+
+/** V3.1-T11（#432）：實際到期日與 12 個月錨點的距離（後端算好的天數）；舊結果沒有就不顯示。 */
+export function expiryGapText(row: { gap_days?: number | null }): string {
+  const gap = row.gap_days;
+  if (gap === undefined || gap === null) return "";
+  if (gap === 0) return "（正好在 12 個月錨點）";
+  return gap < 0 ? `（比 12 個月錨點早 ${-gap} 天）` : `（比 12 個月錨點晚 ${gap} 天）`;
+}
+
 function statusSentence(e: LeaderboardEntry): string {
   if (e.family_status && (e.status === "done" || e.status === "no_candidates")) {
     return FAMILY_STATUS_TEXT[e.family_status.code]?.sentence ?? e.family_status.message;
@@ -221,7 +230,7 @@ function EntryRow({
           <>
             <div className="lb-strategy">
               <span>{strategyLabel(best.subtype)} {formatLegs(best.legs)}</span>
-              <span className="lb-expiry">到期 {best.expiry}</span>
+              <span className="lb-expiry">到期 {best.expiry}{expiryGapText(best)}</span>
             </div>
             <div className="lb-return" aria-label="策略報酬（目標價成立時）">
               {formatReturn(best.target_return)}
@@ -357,7 +366,7 @@ function EntryDetail({ symbol, family, actions }: {
                   <div className="lb-detail-name">
                     {i === 0 && <span className="lb-chip lb-chip-best">報酬最高</span>}
                     <span>{strategyLabel(r.subtype)} {formatLegs(r.legs)}</span>
-                    <span className="lb-expiry">到期 {r.expiry}</span>
+                    <span className="lb-expiry">到期 {r.expiry}{expiryGapText(r)}</span>
                   </div>
                   <span className="lb-return-sm">{formatReturn(r.target_return)}</span>
                   <span>成本 {perContract(u.cost.perContract)}</span>

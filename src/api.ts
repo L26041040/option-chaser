@@ -1613,6 +1613,10 @@ export interface OpportunityRow {
   legs: RepresentativeCandidateLeg[];
   expiry: string;
   target_month: string;
+  /** V3.1-T11（#432）：12 個月錨點（目標月份第三個星期五）與實際到期日相差的天數（負＝早於錨點）；
+   *  #432 之前的舊結果沒有這兩欄。日期差由後端算好，畫面只顯示。 */
+  anchor?: string;
+  gap_days?: number | null;
   buffer_days: number;
   entry_cost: number;
   max_loss_per_contract: number;

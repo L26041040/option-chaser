@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import boardSample from "../contracts/opportunity_leaderboard_sample.json";
 import detailSample from "../contracts/opportunity_leaderboard_detail_sample.json";
 import type { LeaderboardBoard, LeaderboardDetail, LeaderboardEntry } from "./api";
-import { Board, directionLine, FAMILY_STATUS_TEXT } from "./Leaderboard";
+import { Board, directionLine, expiryGapText, FAMILY_STATUS_TEXT } from "./Leaderboard";
 
 const SPREAD = (boardSample as unknown as {
   picks: { boards: Record<string, LeaderboardBoard> } }).picks.boards["vertical-spread"];
@@ -123,5 +123,24 @@ describe("計算逾時絕不顯示成沒有合格策略（V3.1-T9／#428）", ()
     expect(row.querySelector(".lb-empty")).toHaveTextContent("計算逾時");
     expect(row).not.toHaveTextContent("沒有合格策略：");
     expect(row.querySelector(".lb-chip-timed_out")).not.toBeNull();
+  });
+});
+
+
+describe("V3.1-T11（#432）：實際到期日與 12 個月錨點的距離", () => {
+  it("顯示後端算好的天數，舊結果沒有就不顯示", () => {
+    expect(expiryGapText({ gap_days: -28 })).toBe("（比 12 個月錨點早 28 天）");
+    expect(expiryGapText({ gap_days: 35 })).toBe("（比 12 個月錨點晚 35 天）");
+    expect(expiryGapText({ gap_days: 0 })).toBe("（正好在 12 個月錨點）");
+    expect(expiryGapText({})).toBe("");
+    expect(expiryGapText({ gap_days: null })).toBe("");
+  });
+
+  it("排行榜列上的到期日帶著距離（契約樣本）", () => {
+    const board = boardSample as unknown as { picks: { boards: Record<string, LeaderboardBoard> } };
+    const first = Object.values(board.picks.boards)
+      .flatMap((b) => b.entries).find((e) => e.best);
+    expect(first?.best?.gap_days).toBe(0);
+    expect(first?.best?.anchor).toBe("2027-09-17");
   });
 });

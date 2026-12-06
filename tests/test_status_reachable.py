@@ -55,9 +55,19 @@ def reach_no_candidates():
 
 
 def reach_expiry_insufficient():
-    client, _ = _app(Chain(EG_SHAPE))
+    """V3.1-T11（#432）起新結果不再產生「選擇權到期日不足」（EG 形狀改用最近的到期日）；這個
+    代碼只留給舊紀錄——舊紀錄照原樣顯示這個原因，同時整列是「待重新分析」。"""
+    client, storage = _app(Chain(EG_SHAPE))
     _analyse(client)
-    return {_entry(client)["result_state"]}
+    assert _entry(client)["result_state"] != "expiry_insufficient"      # 新規則下照常分析
+    rec = storage.opportunity_analyses()["AAA"]
+    storage.save_opportunity_analysis(dataclasses.replace(rec, result={
+        "families": {}, "family_status": {"single-leg": {
+            "code": "expiry_insufficient", "label": "選擇權到期日不足",
+            "message": "可用的到期日都早於目標月份（#424 舊規則）"}}}))
+    entry = _entry(client)
+    assert entry["status"] == "needs_reanalysis"
+    return {entry["family_status"]["code"]}
 
 
 def reach_direction_unclear():
@@ -71,8 +81,9 @@ def reach_no_profitable_strategy():
     _analyse(client)
     rec = storage.opportunity_analyses()["AAA"]
     losing = {**rec.result["families"]["single-leg"]["rows"][0], "target_return": -0.082}
-    storage.save_opportunity_analysis(dataclasses.replace(rec, result={
-        "families": {"single-leg": {"kept": 1, "rows": [losing]}}}))   # 舊結果：沒有 family_status
+    storage.save_opportunity_analysis(dataclasses.replace(rec, result={   # 沒有 family_status
+        **rec.result, "family_status": {},
+        "families": {"single-leg": {"kept": 1, "rows": [losing]}}}))
     return {_entry(client)["result_state"]}
 
 

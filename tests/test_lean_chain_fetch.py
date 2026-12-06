@@ -210,9 +210,11 @@ def default_path(monkeypatch):
     yahoo = Scripted(chain)
     cboe = Scripted(error=FetchError("Cboe 抓取失敗（AMD）: HTTP 403"))
     seen_anchors: list = []
+    seen_baseline_only: list = []
 
-    def yahoo_fetch(symbol, anchors=None):
+    def yahoo_fetch(symbol, anchors=None, baseline_only=False):
         seen_anchors.append(anchors)
+        seen_baseline_only.append(baseline_only)
         return yahoo(symbol)
 
     monkeypatch.setattr(yahoo_options, "fetch_chain", yahoo_fetch)
@@ -396,14 +398,17 @@ def _analyst_ready(client):
 
 def test_opportunity_search_and_background_analysis_fetch_lean_by_default(monkeypatch):
     """機會掃描與補齊（不存原始快照）預設就精簡：每一檔只要目標月份（今天所在月份＋12 個月）
-    那條六點視窗；劇本路徑則維持完整抓取（上面那條測試）。"""
+    的**基準到期日**（V3.1-T11／#432：`baseline_only=True`，正常每檔 2 次主要請求）；劇本路徑
+    則維持完整抓取（上面那條測試）。"""
     from tests._chain import load_long_dated
     monkeypatch.setattr(main_module, "ny_today", lambda: DAY)
     chain = load_long_dated(CHAIN_FIXTURE)
     seen: list = []
+    modes: list = []
 
-    def yahoo_fetch(symbol, anchors=None):
+    def yahoo_fetch(symbol, anchors=None, baseline_only=False):
         seen.append(anchors)
+        modes.append(baseline_only)
         return chain
 
     monkeypatch.setattr(yahoo_options, "fetch_chain", yahoo_fetch)
@@ -419,6 +424,7 @@ def test_opportunity_search_and_background_analysis_fetch_lean_by_default(monkey
     before = len(seen)
     assert client.post("/api/opportunity/watchlist", json={"symbol": "DDD"}).status_code == 201
     assert len(seen) > before and all(a == (_anchor("2027-09"),) for a in seen[before:])
+    assert modes and all(modes)                              # 機會的每一次抓取都只要基準期
 
 
 def test_opportunity_search_stops_on_a_429_and_does_not_hit_the_next_symbols(monkeypatch):

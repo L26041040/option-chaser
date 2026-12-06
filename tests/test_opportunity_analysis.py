@@ -55,7 +55,7 @@ def test_an_analysis_is_needed_only_when_there_is_no_result_for_the_current_inpu
     """單筆與補齊（沒有人按「刷新全部」時的內部接縫）：沒有結果、或算結果時的輸入變了才需要；
     **不依日期**（換交易日不需要）、**沒有任何檔數上限**。"""
     rec = _rec("A", target_month=MONTH,
-               result={"families": {"single-leg": {}}, "enabled_families": ENABLED})
+               result={"selection_rule": oa.SELECTION_RULE, "families": {"single-leg": {}}, "enabled_families": ENABLED})
     assert not oa.needs_analysis(rec, 100.0, MONTH, ENABLED, NOW)        # 輸入沒變
     assert not oa.needs_analysis(dataclasses.replace(rec, trading_day="2026-01-02"),
                                  100.0, MONTH, ENABLED, NOW)             # 換交易日也不需要
@@ -95,7 +95,7 @@ def test_a_failure_keeps_the_previous_result_and_its_original_times():
              "spot_time": "2026-09-25T20:00:00+00:00", "option_quote_time": None}
     prev = _rec("X", trading_day="2026-09-25", computed_at="2026-09-25T20:30:00Z",
                 chain_as_of="2026-09-25T20:29:00+00:00",
-                result={"families": {"butterfly": {}}, "times": times})
+                result={"selection_rule": oa.SELECTION_RULE, "families": {"butterfly": {}}, "times": times})
     now = datetime(2026, 9, 28, 15, 0, tzinfo=timezone.utc)
     failed = oa.failure_record(prev, symbol="X", trading_day=TD, now=now, error="e")
     assert failed.result == prev.result and failed.computed_at == prev.computed_at
@@ -125,7 +125,7 @@ def test_there_is_no_date_based_stale_status_any_more():
 def test_changed_inputs_show_as_needs_reanalysis_and_nothing_else_triggers_it():
     """待重新分析＝算結果時的輸入和現在不同：平均目標價、目標月份、啟用的策略類型。"""
     rec = _rec("A", target_month="2027-09",
-               result={"families": {"single-leg": {}}, "enabled_families": ["single-leg"]})
+               result={"selection_rule": oa.SELECTION_RULE, "families": {"single-leg": {}}, "enabled_families": ["single-leg"]})
     assert oa.display_status(rec, 100.0, TD, NOW, month="2027-09",
                              enabled=["single-leg"]) == oa.STATUS_DONE
     assert oa.display_status(rec, 105.0, TD, NOW) == oa.STATUS_NEEDS_REANALYSIS     # 目標價
@@ -141,7 +141,7 @@ def test_changed_inputs_show_as_needs_reanalysis_and_nothing_else_triggers_it():
 
 def test_quote_insufficient_keeps_the_result_and_without_one_it_is_its_own_status():
     now = datetime(2026, 9, 28, 15, 0, tzinfo=timezone.utc)
-    prev = _rec("X", result={"families": {"single-leg": {}}})
+    prev = _rec("X", result={"selection_rule": oa.SELECTION_RULE, "families": {"single-leg": {}}})
     retry_at = "2026-09-28T15:15:00Z"
     kept = oa.failure_record(prev, symbol="X", trading_day=TD, now=now, error="報價不足",
                              status=oa.QUOTE_INSUFFICIENT, next_retry_at=retry_at)
@@ -361,3 +361,17 @@ def test_personal_threshold_extras_show_pending_not_queued():
     assert oa.display_status(_rec("A"), 100.0, TD, NOW, scheduled=False) == oa.STATUS_DONE
 
 
+
+
+def test_a_result_from_the_old_selection_rule_needs_reanalysis():
+    """V3.1-T11（#432）：沒存選取規則版本的結果是「到期日不得早於目標月份」舊規則算的——
+    照原樣保留、不改寫，但標「待重新分析」；新規則的結果不受影響。"""
+    old = _rec("A", target_month=MONTH, result={"families": {"single-leg": {}},
+                                                "enabled_families": ENABLED})
+    new = _rec("A", target_month=MONTH, result={"selection_rule": oa.SELECTION_RULE,
+                                                "families": {"single-leg": {}},
+                                                "enabled_families": ENABLED})
+    assert oa.inputs_changed(old, 100.0, MONTH, ENABLED) is True
+    assert oa.inputs_changed(new, 100.0, MONTH, ENABLED) is False
+    # 失敗紀錄（沒有結果）不受影響。
+    assert oa.inputs_changed(_rec("A", result=None), 100.0, MONTH, ENABLED) is False

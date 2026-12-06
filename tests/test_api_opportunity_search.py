@@ -332,11 +332,10 @@ def test_zero_candidates_failure_says_why_in_the_engine_s_own_words():
         "Bull Call Spread：目前沒有符合流動性與報價條件的合約。")
 
 
-def test_baseline_expiry_without_quotes_leaves_only_expiries_earlier_than_the_target_month():
-    """真實 chain 的長天期合約常常沒有報價：目標月份附近那一期（基準到期日）全被既有
-    過濾剔除時，別的到期日雖有合格候選，卻都早於目標月份——V3.1-T3（#424）起這是
-    「選擇權到期日不足」（不能拿比 12 個月更短的選擇權冒充 12 個月目標的最佳策略），
-    不是「沒有合格策略」；原因與可用到期日都照實列出，視窗不擴大、過濾不放寬。"""
+def test_baseline_expiry_without_quotes_is_quote_insufficient_and_never_falls_back():
+    """真實 chain 的長天期合約常常沒有報價。V3.1-T11（#432）：機會只分析唯一的基準到期日——
+    基準期整期沒有報價時，照實是「報價不足」（保留舊結果、冷卻後可再試），**不會**改用其他
+    有報價的到期日補（#424 時代說成「選擇權到期日不足」，那是看了其他到期日才得出的結論）。"""
     base = _chain()
     no_quotes_at_baseline = dataclasses.replace(base, contracts=tuple(
         dataclasses.replace(c, bid=None, ask=None) if c.expiry == "2027-09-17" else c
@@ -346,13 +345,9 @@ def test_baseline_expiry_without_quotes_leaves_only_expiries_earlier_than_the_ta
     body = _search(client, {"symbols": ["AAA"]})
     assert body["rows"] == []
     failure = body["failures"][0]
-    assert failure["reason"] == "expiry_insufficient"
-    assert {st["code"] for st in failure["statuses"].values()} == {"expiry_insufficient"}
-    assert "選擇權到期日不足" in failure["message"]
-    assert "2027-06-18、2027-07-16" in failure["message"]        # 可用的到期日都早於目標月份
-    assert "2027-09" in failure["message"]
-    # 與手動建立同參數劇本一致：既有劇本同樣沒有代表候選（使用者劇本不套用到期日下限，
-    # 它的 headline 只取基準到期日，那一期沒有報價）。
+    assert failure["reason"] == "quote_insufficient"
+    assert "2027-06-18" not in failure["message"] and "2027-07-16" not in failure["message"]
+    # 與手動建立同參數劇本一致：劇本的 headline 只取基準到期日，那一期沒有報價 → 沒有代表候選。
     created = client.post("/api/scenarios", json={
         "symbol": "AAA", "target_price": 120.0, "target_month": "2027-09",
         "strategies": ALL_FAMILIES})
@@ -395,7 +390,8 @@ def test_a_family_missing_from_a_successful_symbol_is_explained_not_silently_dro
                     "流動性與報價條件的合約。"),
         "statuses": {"vertical-spread": {
             "code": "no_candidates", "label": "沒有合格策略",
-            "message": "選擇權鏈在視窗內沒有符合流動性與報價條件的合約"}}}]
+            # V3.1-T11（#432）：說的是唯一的基準到期日，不會到別期補。
+            "message": "基準到期日 2027-09-17 沒有符合流動性與報價條件的合約（不改用其他到期日）"}}}]
     # 兩個啟用家族都有列的股票不會出現在 incomplete。
     assert _search(client, {"symbols": ["EEE"],
                             "strategies": ["single-leg"]})["incomplete"] == []

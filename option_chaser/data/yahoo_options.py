@@ -81,21 +81,24 @@ PAGE_INTERVAL_SECONDS = 0.1
 
 
 def needed_epochs(expiration_dates: Sequence[int], anchors: Iterable[date],
-                  today: date) -> tuple[int, ...]:
+                  today: date, *, baseline_only: bool = False) -> tuple[int, ...]:
     """六點規則在這張鏈上選中的到期日（epoch，由早到晚）——所有 `anchors`（每個要分析的
     目標月份各一個日曆錨點）選中的聯集。
 
     與引擎**同一個函式、同一個資料日**：`tradable_expiries`（只留晚於資料日者）→
     `select_expiries`（baseline 與前後各二，至多五個）。因此精簡抓取回來的合約，正好是
     引擎之後會留下來窮舉的那些；沒有任何可交易的到期日時回空（引擎會走既有的零合約
-    分支）。"""
+    分支）。
+
+    `baseline_only`（V3.1-T11，#432）：只要每個錨點的基準到期日（機會的「只分析基準期」）。"""
     by_string = {expiry_string(e): e for e in expiration_dates}
     tradable = tradable_expiries(by_string, today)
     if not tradable:
         return ()
     chosen: set[str] = set()
     for anchor in anchors:
-        chosen.update(select_expiries(tradable, anchor).expiries)
+        sel = select_expiries(tradable, anchor)
+        chosen.update((sel.baseline,) if baseline_only else sel.expiries)
     return tuple(by_string[s] for s in sorted(chosen))
 
 
@@ -205,7 +208,8 @@ class YahooOptionsClient:
 
     def fetch_chain(self, symbol: str, *,
                     now: Callable[[], datetime] | None = None,
-                    anchors: Iterable[date] | None = None) -> ChainSnapshot:
+                    anchors: Iterable[date] | None = None,
+                    baseline_only: bool = False) -> ChainSnapshot:
         """`anchors`：要分析的目標月份的日曆錨點（空或 None＝完整抓取）。給了就走兩段式：
         只抓六點規則選中的到期日（`needed_epochs`）。快照的 `fetched_at` 在兩段式下取自
         第一個請求之後（現價也出自那一頁），選到期日用的資料日與快照上記的是同一個。"""
@@ -220,7 +224,7 @@ class YahooOptionsClient:
             if anchor_list:
                 fetched_at = clock().isoformat(timespec="seconds")
                 epochs = needed_epochs(first.expiration_dates, anchor_list,
-                                       snapshot_today(fetched_at))
+                                       snapshot_today(fetched_at), baseline_only=baseline_only)
             for epoch in epochs:
                 if epoch not in rows:
                     rows[epoch] = self._page(symbol, epoch).rows.get(epoch, [])
@@ -256,7 +260,12 @@ def _shared_client() -> YahooOptionsClient:
         return _shared
 
 
-def fetch_chain(symbol: str, *, anchors: Iterable[date] | None = None) -> ChainSnapshot:
+def fetch_chain(symbol: str, *, anchors: Iterable[date] | None = None,
+                baseline_only: bool = False) -> ChainSnapshot:
     """預設抓鏈降級鏈（`service.fetch_chain`／API `_default_fetch`）用的入口。
-    `anchors`：見 `YahooOptionsClient.fetch_chain`（精簡抓取）；不給＝完整抓取。"""
+    `anchors`：見 `YahooOptionsClient.fetch_chain`（精簡抓取）；不給＝完整抓取。
+    `baseline_only`（#432）：只抓基準到期日——正常情況每檔 2 次主要請求（第一頁＋基準期；
+    基準期就是第一頁那期時只有 1 次），cookie／crumb 認證請求另計。"""
+    if baseline_only and anchors:
+        return _shared_client().fetch_chain(symbol, anchors=anchors, baseline_only=True)
     return _shared_client().fetch_chain(symbol, anchors=anchors)

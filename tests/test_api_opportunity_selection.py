@@ -106,80 +106,82 @@ def _all_rows(board):
                     yield family, e["best"]
 
 
-# ---------- 到期日形狀 ----------
+# ---------- 到期日形狀（V3.1-T11／#432：12 個月公平比較，取代 #424 的到期日下限） ----------
 
-def test_cfg_shape_uses_the_later_eligible_expiry_while_the_legacy_scenario_keeps_the_baseline():
+def test_cfg_shape_uses_the_baseline_expiry_and_matches_the_scenario_calculator():
     client, _ = _app(Chain(CFG_SHAPE))
     body = _search(client, symbols=["AAA"])
     assert body["rows"], body
-    assert {r["expiry"] for r in body["rows"]} == {"2027-10-22"}     # 晚 35 天那一期
-    assert all(r["expiry"] >= FIRST_DAY for r in body["rows"])
-    # 使用者劇本不套用到期日下限（QA1-03）：同參數劇本的 headline 仍取基準到期日（早 28 天）。
-    created = client.post("/api/scenarios", json=body["rows"][0]["scenario"]).json()
+    # 基準期＝離錨點 2027-09-17 最近的 2027-08-20（早 28 天）；單腿與 Spread 同一期。
+    assert {r["expiry"] for r in body["rows"]} == {"2027-08-20"}
+    assert {r["gap_days"] for r in body["rows"]} == {-28}
+    assert {r["anchor"] for r in body["rows"]} == {"2027-09-17"}
+    # 核心不變式：同參數劇本（計算機）的 headline 也是基準期的同一個候選。
+    row = body["rows"][0]
+    created = client.post("/api/scenarios", json={**row["scenario"],
+                                                  "strategies": [row["family"]]}).json()
     card = client.post(f"/api/scenarios/{created['id']}/refresh").json()
     assert card["representative_candidate"]["expiry"] == "2027-08-20"
 
 
-def test_eg_shape_has_no_eligible_expiry_so_nothing_is_ranked_and_the_reason_is_explicit():
+def test_eg_shape_uses_the_nearest_expiry_however_far_from_the_anchor():
     client, _ = _app(Chain(EG_SHAPE))
     body = _search(client, symbols=["AAA"])
-    assert body["rows"] == []
-    [failure] = body["failures"]
-    assert failure["reason"] == "expiry_insufficient"                # 不是「沒有合格策略」
-    assert "選擇權到期日不足" in failure["message"]
-    assert {s["code"] for s in failure["statuses"].values()} == {"expiry_insufficient"}
-
+    assert all(r["expiry"] == "2027-06-18" and r["gap_days"] == -91 for r in body["rows"])
+    for failure in body["failures"]:
+        assert failure["reason"] != "expiry_insufficient"
     _analyse(client)
     board = _board(client)
-    aaa = [e for e in board["picks"]["boards"]["single-leg"]["entries"]
-           if e["symbol"] == "AAA"][0]
-    assert aaa["best"] is None
-    assert aaa["family_status"]["code"] == "expiry_insufficient"
-    assert aaa["family_status"]["label"] == "選擇權到期日不足"
-    assert list(_all_rows(board)) == []                              # 排行榜沒有任何一列
+    for _family, row in _all_rows(board):
+        assert row["expiry"] == "2027-06-18"
+    entries = [e for b in board["picks"]["boards"].values() for e in b["entries"]
+               if e["symbol"] == "AAA"]
+    assert all((e["family_status"] or {}).get("code") != "expiry_insufficient" for e in entries)
 
 
 # ---------- 排行榜不變式 ----------
 
-def test_no_leaderboard_row_has_an_early_expiry_or_a_non_positive_return():
-    client, _ = _app(Chain())
+def test_every_row_uses_its_stock_baseline_expiry_and_a_positive_return():
+    client, storage = _app(Chain())
     _analyse(client)
     rows = list(_all_rows(_board(client)))
     assert rows
+    by_symbol: dict[str, set] = {}
     for _family, row in rows:
-        assert row["expiry"] >= FIRST_DAY
         assert row["target_return"] > 0
-    # 展開（詳細）列出的候選同樣沒有違規列。
+        by_symbol.setdefault(row["symbol"], set()).add(row["expiry"])
+    assert all(len(expiries) == 1 for expiries in by_symbol.values())   # 單腿與 Spread 同一期
+    for symbol, expiries in by_symbol.items():
+        sel = storage.opportunity_analyses()[symbol].result["expiry_selection"]
+        assert expiries == {sel["expiry"]}
     d = client.get(f"{BOARD}/AAA", params={"family": "single-leg"}).json()
-    assert d["rows"] and all(r["expiry"] >= FIRST_DAY and r["target_return"] > 0
-                             for r in d["rows"])
-    assert "不早於目標月份" in d["scope_note"] and "大於 0" in d["scope_note"]
+    assert d["rows"] and all(r["target_return"] > 0 for r in d["rows"])
+    assert "基準到期日" in d["scope_note"] and "大於 0" in d["scope_note"]
 
 
-def test_the_leaderboard_hides_legacy_rows_that_break_the_rules_without_rewriting_them():
+def test_legacy_rows_are_shown_as_stored_but_need_reanalysis_and_losing_rows_stay_hidden():
     client, storage = _app(Chain())
     _analyse(client)
     rec = storage.opportunity_analyses()["AAA"]
     fam = rec.result["families"]["single-leg"]
     template = fam["rows"][0]
-    early = {**template, "expiry": "2027-08-20"}                      # 到期日早於目標月份
+    early = {**template, "expiry": "2027-08-20"}                      # 舊規則會擋的早期列
     losing = {**template, "target_return": -0.082}                   # 達標仍虧損
     legacy_families = {**rec.result["families"],
                        "single-leg": {"kept": 2, "rows": [early, losing]},
                        "vertical-spread": {"kept": 1, "rows": [losing]}}
     storage.save_opportunity_analysis(dataclasses.replace(
-        rec, result={"families": legacy_families}))               # 舊結果：沒有 family_status
+        rec, result={"families": legacy_families}))   # 舊結果：沒有 family_status、沒有規則版本
 
     board = _board(client)
     by_family = {fam: next(e for e in b["entries"] if e["symbol"] == "AAA")
                  for fam, b in board["picks"]["boards"].items()}
-    assert by_family["single-leg"]["best"] is None
-    assert by_family["single-leg"]["family_status"]["code"] == "expiry_insufficient"
+    assert by_family["single-leg"]["best"]["expiry"] == "2027-08-20"     # 不再被藏起來
+    assert by_family["single-leg"]["status"] == oa.STATUS_NEEDS_REANALYSIS
     assert by_family["vertical-spread"]["best"] is None
     assert by_family["vertical-spread"]["family_status"]["code"] == "no_profitable_strategy"
-    # 資料沒有被改寫：存下來的仍是原樣。
     stored = storage.opportunity_analyses()["AAA"].result["families"]
-    assert stored["single-leg"]["rows"] == [early, losing]
+    assert stored["single-leg"]["rows"] == [early, losing]               # 資料沒有被改寫
 
 
 # ---------- 方向可解釋、不設門檻 ----------
