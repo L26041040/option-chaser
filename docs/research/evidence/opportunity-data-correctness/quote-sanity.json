@@ -1,0 +1,738 @@
+{
+ "AMD": {
+  "spot": 461.09,
+  "target": 598.0526315789474,
+  "direction": "bullish",
+  "expiries": {
+   "2027-12-17": {
+    "qualified_contracts": 276,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [
+      "AMD271217P00860000",
+      "AMD271217P00870000",
+      "AMD271217P00880000",
+      "AMD271217P00890000",
+      "AMD271217P00900000",
+      "AMD271217P00910000",
+      "AMD271217P01280000",
+      "AMD271217P01300000"
+     ],
+     "A4_spread_exceeds_width": [
+      "AMD271217C00045000",
+      "AMD271217C00050000",
+      "AMD271217C00055000",
+      "AMD271217C00060000",
+      "AMD271217C00070000",
+      "AMD271217C00075000",
+      "AMD271217C00080000",
+      "AMD271217C00085000",
+      "AMD271217C00090000",
+      "AMD271217C00095000",
+      "AMD271217C00100000",
+      "AMD271217C00105000",
+      "AMD271217C00110000",
+      "AMD271217C00115000",
+      "AMD271217C00120000",
+      "AMD271217C00125000",
+      "AMD271217C00130000",
+      "AMD271217C00135000",
+      "AMD271217C00140000",
+      "AMD271217C00145000",
+      "AMD271217C00150000",
+      "AMD271217C00155000",
+      "AMD271217C00160000",
+      "AMD271217P00640000",
+      "AMD271217P00650000",
+      "AMD271217P00660000",
+      "AMD271217P00670000",
+      "AMD271217P00680000",
+      "AMD271217P00690000",
+      "AMD271217P00700000",
+      "AMD271217P00710000",
+      "AMD271217P00720000",
+      "AMD271217P00730000",
+      "AMD271217P00740000",
+      "AMD271217P00750000",
+      "AMD271217P00760000",
+      "AMD271217P00770000",
+      "AMD271217P00780000",
+      "AMD271217P00790000",
+      "AMD271217P00800000",
+      "AMD271217P00810000",
+      "AMD271217P00820000",
+      "AMD271217P00830000",
+      "AMD271217P00840000",
+      "AMD271217P00850000",
+      "AMD271217P00860000",
+      "AMD271217P00870000",
+      "AMD271217P00880000",
+      "AMD271217P00890000",
+      "AMD271217P00900000",
+      "AMD271217P00910000",
+      "AMD271217P00920000",
+      "AMD271217P00930000",
+      "AMD271217P00940000",
+      "AMD271217P00950000",
+      "AMD271217P00960000",
+      "AMD271217P00990000",
+      "AMD271217P01000000",
+      "AMD271217P01010000",
+      "AMD271217P01020000",
+      "AMD271217P01030000",
+      "AMD271217P01040000",
+      "AMD271217P01050000",
+      "AMD271217P01060000",
+      "AMD271217P01070000",
+      "AMD271217P01080000",
+      "AMD271217P01090000",
+      "AMD271217P01100000",
+      "AMD271217P01120000",
+      "AMD271217P01140000",
+      "AMD271217P01150000",
+      "AMD271217P01170000",
+      "AMD271217P01190000",
+      "AMD271217P01240000",
+      "AMD271217P01250000",
+      "AMD271217P01270000",
+      "AMD271217P01280000"
+     ]
+    },
+    "contracts_in_any_violation": 78,
+    "suspect_contracts": [
+     "AMD271217C00045000",
+     "AMD271217P00760000",
+     "AMD271217P00860000",
+     "AMD271217P00880000",
+     "AMD271217P00950000",
+     "AMD271217P00960000",
+     "AMD271217P01190000",
+     "AMD271217P01280000"
+    ],
+    "suspect_quotes": [
+     {
+      "contract": "AMD271217C00045000",
+      "strike": 45.0,
+      "type": "call",
+      "bid": 432.5,
+      "ask": 440.45,
+      "last": 445.08,
+      "volume": 1,
+      "open_interest": 13,
+      "intrinsic": 416.09
+     },
+     {
+      "contract": "AMD271217P00760000",
+      "strike": 760.0,
+      "type": "put",
+      "bid": 323.8,
+      "ask": 329.35,
+      "last": 205.0,
+      "volume": 4,
+      "open_interest": 12,
+      "intrinsic": 298.91
+     },
+     {
+      "contract": "AMD271217P00860000",
+      "strike": 860.0,
+      "type": "put",
+      "bid": 444.8,
+      "ask": 445.25,
+      "last": 327.05,
+      "volume": 2,
+      "open_interest": 0,
+      "intrinsic": 398.91
+     },
+     {
+      "contract": "AMD271217P00880000",
+      "strike": 880.0,
+      "type": "put",
+      "bid": 464.0,
+      "ask": 464.2,
+      "last": 344.37,
+      "volume": 2,
+      "open_interest": 0,
+      "intrinsic": 418.91
+     },
+     {
+      "contract": "AMD271217P00950000",
+      "strike": 950.0,
+      "type": "put",
+      "bid": 500.1,
+      "ask": 506.05,
+      "last": 352.98,
+      "volume": 2,
+      "open_interest": 14,
+      "intrinsic": 488.91
+     },
+     {
+      "contract": "AMD271217P00960000",
+      "strike": 960.0,
+      "type": "put",
+      "bid": 509.05,
+      "ask": 517.0,
+      "last": 360.6,
+      "volume": 2,
+      "open_interest": 43,
+      "intrinsic": 498.91
+     },
+     {
+      "contract": "AMD271217P01190000",
+      "strike": 1190.0,
+      "type": "put",
+      "bid": 762.0,
+      "ask": 776.35,
+      "last": 630.55,
+      "volume": 0,
+      "open_interest": 0,
+      "intrinsic": 728.91
+     },
+     {
+      "contract": "AMD271217P01280000",
+      "strike": 1280.0,
+      "type": "put",
+      "bid": 852.0,
+      "ask": 866.65,
+      "last": 720.45,
+      "volume": 0,
+      "open_interest": 0,
+      "intrinsic": 818.91
+     }
+    ],
+    "share_suspect": 0.029,
+    "best_with_all_quotes": {
+     "single": {
+      "return": 0.4269361965156476,
+      "strike": 270.0,
+      "ask": 229.9
+     },
+     "spread": {
+      "return": 2.234501347708893,
+      "long": 530.0,
+      "short": 590.0,
+      "cost": 18.55
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": {
+      "return": 0.4269361965156476,
+      "strike": 270.0,
+      "ask": 229.9
+     },
+     "spread": {
+      "return": 2.234501347708893,
+      "long": 530.0,
+      "short": 590.0,
+      "cost": 18.55
+     }
+    }
+   }
+  }
+ },
+ "APO": {
+  "spot": 124.66,
+  "target": 141.0,
+  "direction": "bullish",
+  "expiries": {
+   "2027-12-17": {
+    "qualified_contracts": 21,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [],
+     "A4_spread_exceeds_width": []
+    },
+    "contracts_in_any_violation": 0,
+    "suspect_contracts": [],
+    "suspect_quotes": [],
+    "share_suspect": 0.0,
+    "best_with_all_quotes": {
+     "single": {
+      "return": 0.1875,
+      "strike": 65.0,
+      "ask": 64.0
+     },
+     "spread": {
+      "return": 0.8115942028985507,
+      "long": 115.0,
+      "short": 140.0,
+      "cost": 13.8
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": {
+      "return": 0.1875,
+      "strike": 65.0,
+      "ask": 64.0
+     },
+     "spread": {
+      "return": 0.8115942028985507,
+      "long": 115.0,
+      "short": 140.0,
+      "cost": 13.8
+     }
+    }
+   }
+  }
+ },
+ "BAC": {
+  "spot": 48.93,
+  "target": 60.97222222222222,
+  "direction": "bullish",
+  "expiries": {
+   "2027-12-17": {
+    "qualified_contracts": 41,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [],
+     "A4_spread_exceeds_width": []
+    },
+    "contracts_in_any_violation": 0,
+    "suspect_contracts": [],
+    "suspect_quotes": [],
+    "share_suspect": 0.0,
+    "best_with_all_quotes": {
+     "single": {
+      "return": 1.0508826583592938,
+      "strike": 50.0,
+      "ask": 5.35
+     },
+     "spread": {
+      "return": 2.8461538461538454,
+      "long": 57.5,
+      "short": 60.0,
+      "cost": 0.65
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": {
+      "return": 1.0508826583592938,
+      "strike": 50.0,
+      "ask": 5.35
+     },
+     "spread": {
+      "return": 2.8461538461538454,
+      "long": 57.5,
+      "short": 60.0,
+      "cost": 0.65
+     }
+    }
+   }
+  }
+ },
+ "BALL": {
+  "spot": 66.11,
+  "target": 72.4,
+  "direction": "bullish",
+  "expiries": {
+   "2027-12-17": {
+    "qualified_contracts": 4,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [],
+     "A4_spread_exceeds_width": []
+    },
+    "contracts_in_any_violation": 0,
+    "suspect_contracts": [],
+    "suspect_quotes": [],
+    "share_suspect": 0.0,
+    "best_with_all_quotes": {
+     "single": {
+      "return": 0.09459459459459474,
+      "strike": 40.0,
+      "ask": 29.6
+     },
+     "spread": {
+      "return": 0.26582278481012644,
+      "long": 40.0,
+      "short": 70.0,
+      "cost": 23.7
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": {
+      "return": 0.09459459459459474,
+      "strike": 40.0,
+      "ask": 29.6
+     },
+     "spread": {
+      "return": 0.26582278481012644,
+      "long": 40.0,
+      "short": 70.0,
+      "cost": 23.7
+     }
+    }
+   }
+  }
+ },
+ "BLK": {
+  "spot": 1172.07,
+  "target": 1359.75,
+  "direction": "bullish",
+  "expiries": {
+   "2027-12-17": {
+    "qualified_contracts": 23,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [],
+     "A4_spread_exceeds_width": []
+    },
+    "contracts_in_any_violation": 0,
+    "suspect_contracts": [],
+    "suspect_quotes": [],
+    "share_suspect": 0.0,
+    "best_with_all_quotes": {
+     "single": {
+      "return": 0.3931818181818182,
+      "strike": 900.0,
+      "ask": 330.0
+     },
+     "spread": {
+      "return": 1.6674107142857135,
+      "long": 1300.0,
+      "short": 1360.0,
+      "cost": 22.4
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": {
+      "return": 0.3931818181818182,
+      "strike": 900.0,
+      "ask": 330.0
+     },
+     "spread": {
+      "return": 1.6674107142857135,
+      "long": 1300.0,
+      "short": 1360.0,
+      "cost": 22.4
+     }
+    }
+   }
+  }
+ },
+ "CAH": {
+  "spot": 266.39,
+  "target": 287.7692307692308,
+  "direction": "bullish",
+  "expiries": {
+   "2027-12-17": {
+    "qualified_contracts": 17,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [],
+     "A4_spread_exceeds_width": []
+    },
+    "contracts_in_any_violation": 0,
+    "suspect_contracts": [],
+    "suspect_quotes": [],
+    "share_suspect": 0.0,
+    "best_with_all_quotes": {
+     "single": {
+      "return": 0.06755852842809368,
+      "strike": 165.0,
+      "ask": 115.0
+     },
+     "spread": {
+      "return": 0.3912205862116418,
+      "long": 210.0,
+      "short": 300.0,
+      "cost": 55.9
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": {
+      "return": 0.06755852842809368,
+      "strike": 165.0,
+      "ask": 115.0
+     },
+     "spread": {
+      "return": 0.3912205862116418,
+      "long": 210.0,
+      "short": 300.0,
+      "cost": 55.9
+     }
+    }
+   }
+  }
+ },
+ "CFG": {
+  "spot": 61.55,
+  "target": 77.25,
+  "direction": "bullish",
+  "expiries": {
+   "2028-01-21": {
+    "qualified_contracts": 34,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [],
+     "A4_spread_exceeds_width": [
+      "CFG280121C00030000",
+      "CFG280121C00037500",
+      "CFG280121C00040000",
+      "CFG280121C00047500",
+      "CFG280121C00052500",
+      "CFG280121P00070000",
+      "CFG280121P00075000",
+      "CFG280121P00085000"
+     ]
+    },
+    "contracts_in_any_violation": 8,
+    "suspect_contracts": [
+     "CFG280121C00030000",
+     "CFG280121C00047500",
+     "CFG280121P00085000"
+    ],
+    "suspect_quotes": [
+     {
+      "contract": "CFG280121C00030000",
+      "strike": 30.0,
+      "type": "call",
+      "bid": 38.1,
+      "ask": 43.0,
+      "last": 42.0,
+      "volume": 2,
+      "open_interest": 1,
+      "intrinsic": 31.55
+     },
+     {
+      "contract": "CFG280121C00047500",
+      "strike": 47.5,
+      "type": "call",
+      "bid": 23.7,
+      "ask": 27.5,
+      "last": 27.0,
+      "volume": 2,
+      "open_interest": 13,
+      "intrinsic": 14.05
+     },
+     {
+      "contract": "CFG280121P00085000",
+      "strike": 85.0,
+      "type": "put",
+      "bid": 27.5,
+      "ask": 32.5,
+      "last": 19.2,
+      "volume": 2,
+      "open_interest": 1,
+      "intrinsic": 23.45
+     }
+    ],
+    "share_suspect": 0.0882,
+    "best_with_all_quotes": {
+     "single": {
+      "return": 0.65,
+      "strike": 52.5,
+      "ask": 15.0
+     },
+     "spread": {
+      "return": 2.125000000000001,
+      "long": 37.5,
+      "short": 47.5,
+      "cost": 3.2
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": {
+      "return": 0.65,
+      "strike": 52.5,
+      "ask": 15.0
+     },
+     "spread": {
+      "return": 1.1304347826086956,
+      "long": 65.0,
+      "short": 77.5,
+      "cost": 5.75
+     }
+    }
+   }
+  }
+ },
+ "CLX": {
+  "spot": 109.08,
+  "target": 91.91666666666667,
+  "direction": "bearish",
+  "expiries": {
+   "2028-01-21": {
+    "qualified_contracts": 53,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [
+      "CLX280121P00165000",
+      "CLX280121P00170000"
+     ],
+     "A4_spread_exceeds_width": [
+      "CLX280121P00115000",
+      "CLX280121P00120000",
+      "CLX280121P00125000",
+      "CLX280121P00130000",
+      "CLX280121P00135000",
+      "CLX280121P00140000",
+      "CLX280121P00145000",
+      "CLX280121P00150000",
+      "CLX280121P00155000",
+      "CLX280121P00165000"
+     ]
+    },
+    "contracts_in_any_violation": 11,
+    "suspect_contracts": [
+     "CLX280121P00155000",
+     "CLX280121P00165000"
+    ],
+    "suspect_quotes": [
+     {
+      "contract": "CLX280121P00155000",
+      "strike": 155.0,
+      "type": "put",
+      "bid": 59.0,
+      "ask": 64.0,
+      "last": 67.0,
+      "volume": 3,
+      "open_interest": 11,
+      "intrinsic": 45.92
+     },
+     {
+      "contract": "CLX280121P00165000",
+      "strike": 165.0,
+      "type": "put",
+      "bid": 68.5,
+      "ask": 73.0,
+      "last": 78.5,
+      "volume": 3,
+      "open_interest": 0,
+      "intrinsic": 55.92
+     }
+    ],
+    "share_suspect": 0.0377,
+    "best_with_all_quotes": {
+     "single": {
+      "return": 0.3373015873015871,
+      "strike": 120.0,
+      "ask": 21.0
+     },
+     "spread": {
+      "return": 0.8987341772151898,
+      "long": 110.0,
+      "short": 95.0,
+      "cost": 7.9
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": {
+      "return": 0.3373015873015871,
+      "strike": 120.0,
+      "ask": 21.0
+     },
+     "spread": {
+      "return": 0.8987341772151898,
+      "long": 110.0,
+      "short": 95.0,
+      "cost": 7.9
+     }
+    }
+   }
+  }
+ },
+ "COF": {
+  "spot": 183.58,
+  "target": 254.58823529411765,
+  "direction": "bullish",
+  "expiries": {
+   "2027-12-17": {
+    "qualified_contracts": 37,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [],
+     "A4_spread_exceeds_width": []
+    },
+    "contracts_in_any_violation": 0,
+    "suspect_contracts": [],
+    "suspect_quotes": [],
+    "share_suspect": 0.0,
+    "best_with_all_quotes": {
+     "single": {
+      "return": 1.702317290552585,
+      "strike": 210.0,
+      "ask": 16.5
+     },
+     "spread": {
+      "return": 3.4444444444444446,
+      "long": 230.0,
+      "short": 250.0,
+      "cost": 4.5
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": {
+      "return": 1.702317290552585,
+      "strike": 210.0,
+      "ask": 16.5
+     },
+     "spread": {
+      "return": 3.4444444444444446,
+      "long": 230.0,
+      "short": 250.0,
+      "cost": 4.5
+     }
+    }
+   }
+  }
+ },
+ "CPT": {
+  "spot": 97.33,
+  "target": 106.83333333333333,
+  "direction": "bullish",
+  "expiries": {}
+ },
+ "DUK": {
+  "spot": 129.96,
+  "target": 130.0,
+  "direction": "bullish",
+  "expiries": {
+   "2027-12-17": {
+    "qualified_contracts": 15,
+    "violations": {
+     "A1_ask_below_intrinsic": [],
+     "A2_bid_above_bound": [],
+     "A3_cross_strike_inversion": [],
+     "A4_spread_exceeds_width": []
+    },
+    "contracts_in_any_violation": 0,
+    "suspect_contracts": [],
+    "suspect_quotes": [],
+    "share_suspect": 0.0,
+    "best_with_all_quotes": {
+     "single": null,
+     "spread": {
+      "return": 0.183431952662722,
+      "long": 110.0,
+      "short": 130.0,
+      "cost": 16.9
+     }
+    },
+    "best_without_impossible_quotes": {
+     "single": null,
+     "spread": {
+      "return": 0.183431952662722,
+      "long": 110.0,
+      "short": 130.0,
+      "cost": 16.9
+     }
+    }
+   }
+  }
+ },
+ "EG": {
+  "spot": 426.075,
+  "target": 419.61538461538464,
+  "direction": "bearish",
+  "expiries": {}
+ }
+}

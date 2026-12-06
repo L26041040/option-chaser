@@ -1,0 +1,338 @@
+{
+ "probed_at_utc": "2026-12-06T14:24:27+00:00",
+ "symbol": "CFG",
+ "expiry": "2028-01-21",
+ "sources": {
+  "cboe": {
+   "status": 403,
+   "seconds": 0.46,
+   "requests": 1,
+   "error": "<!DOCTYPE html>\n<!--[if lt IE 7]> <html class=\"no-js ie6 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if IE 7]>    <html class=\"no-js ie7 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if IE 8]>    <html class=\"no-",
+   "server": "cloudflare"
+  },
+  "nasdaq": {
+   "status": 403,
+   "seconds": 0.14,
+   "requests": 1,
+   "error": "<HTML><HEAD>\n<TITLE>Access Denied</TITLE>\n</HEAD><BODY>\n<H1>Access Denied</H1>\n \nYou don't have permission to access \"http&#58;&#47;&#47;api&#46;nasdaq&#46;com&#47;api&#47;quote&#47;CFG&#47;option&#45"
+  },
+  "yahoo": {
+   "status": 200,
+   "seconds": 1.2,
+   "spot": 59.25,
+   "spot_time": "2026-12-04T21:00:02+00:00",
+   "option_quote_time": null,
+   "contracts_total": 151,
+   "rows": {
+    "C27.5": {
+     "bid": 33.5,
+     "ask": 38.5,
+     "volume": 0,
+     "oi": 0,
+     "last": 35.4
+    },
+    "C30": {
+     "bid": 38.1,
+     "ask": 43.0,
+     "volume": 2,
+     "oi": 1,
+     "last": 42.0
+    },
+    "C35": {
+     "bid": 20.5,
+     "ask": 25.0,
+     "volume": 8,
+     "oi": 8,
+     "last": 29.55
+    },
+    "C37.5": {
+     "bid": 22.2,
+     "ask": 24.1,
+     "volume": 3,
+     "oi": 29,
+     "last": 23.27
+    },
+    "C40": {
+     "bid": 20.0,
+     "ask": 21.9,
+     "volume": 3,
+     "oi": 60,
+     "last": 23.32
+    },
+    "C42.5": {
+     "bid": 0.0,
+     "ask": 0.0,
+     "volume": 1,
+     "oi": 0,
+     "last": 32.86
+    },
+    "C45": {
+     "bid": 19.6,
+     "ask": 24.5,
+     "volume": 2,
+     "oi": 7,
+     "last": 22.71
+    },
+    "C47.5": {
+     "bid": 13.5,
+     "ask": 16.1,
+     "volume": 1,
+     "oi": 13,
+     "last": 15.19
+    },
+    "C50": {
+     "bid": 0.0,
+     "ask": 0.0,
+     "volume": 1,
+     "oi": 0,
+     "last": 17.15
+    },
+    "C52.5": {
+     "bid": 10.3,
+     "ask": 12.5,
+     "volume": 5,
+     "oi": 33,
+     "last": 16.9
+    },
+    "C55": {
+     "bid": 8.7,
+     "ask": 11.0,
+     "volume": 2,
+     "oi": 25,
+     "last": 10.3
+    },
+    "C57.5": {
+     "bid": 9.5,
+     "ask": 14.5,
+     "volume": 18,
+     "oi": 22,
+     "last": 13.24
+    },
+    "C60": {
+     "bid": 9.7,
+     "ask": 13.0,
+     "volume": 1,
+     "oi": 29,
+     "last": 11.6
+    },
+    "C62.5": {
+     "bid": 0.0,
+     "ask": 0.0,
+     "volume": 3,
+     "oi": 0,
+     "last": 13.84
+    },
+    "C65": {
+     "bid": 2.5,
+     "ask": 6.1,
+     "volume": 5,
+     "oi": 75,
+     "last": 6.83
+    },
+    "C67.5": {
+     "bid": 2.0,
+     "ask": 7.0,
+     "volume": 1,
+     "oi": 66,
+     "last": 5.2
+    },
+    "C70": {
+     "bid": 1.0,
+     "ask": 4.4,
+     "volume": 2,
+     "oi": 177,
+     "last": 4.5
+    },
+    "C72.5": {
+     "bid": 0.0,
+     "ask": 0.0,
+     "volume": 1,
+     "oi": 0,
+     "last": 9.2
+    },
+    "C75": {
+     "bid": 1.7,
+     "ask": 3.1,
+     "volume": 2,
+     "oi": 99,
+     "last": 2.3
+    },
+    "C77.5": {
+     "bid": 1.15,
+     "ask": 2.75,
+     "volume": 1,
+     "oi": 4,
+     "last": 3.9
+    },
+    "C80": {
+     "bid": 0.8,
+     "ask": 2.35,
+     "volume": 1,
+     "oi": 19,
+     "last": 2.26
+    },
+    "C85": {
+     "bid": 0.2,
+     "ask": 3.9,
+     "volume": 1,
+     "oi": 2,
+     "last": 2.75
+    },
+    "C90": {
+     "bid": 0.0,
+     "ask": 1.35,
+     "volume": 51,
+     "oi": 66,
+     "last": 1.75
+    },
+    "C95": {
+     "bid": 0.0,
+     "ask": 0.0,
+     "volume": 1,
+     "oi": 0,
+     "last": 4.05
+    },
+    "C100": {
+     "bid": 0.0,
+     "ask": 2.85,
+     "volume": 9,
+     "oi": 7,
+     "last": 1.0
+    },
+    "C105": {
+     "bid": 0.0,
+     "ask": 0.0,
+     "volume": 0,
+     "oi": 0,
+     "last": 2.0
+    },
+    "P27.5": {
+     "bid": 0.05,
+     "ask": 1.5,
+     "volume": 1,
+     "oi": 0,
+     "last": 1.25
+    },
+    "P30": {
+     "bid": 0.05,
+     "ask": 1.5,
+     "volume": 1,
+     "oi": 1,
+     "last": 0.8
+    },
+    "P37.5": {
+     "bid": 0.05,
+     "ask": 1.95,
+     "volume": 1,
+     "oi": 0,
+     "last": 1.36
+    },
+    "P40": {
+     "bid": 0.05,
+     "ask": 2.0,
+     "volume": 1,
+     "oi": 7,
+     "last": 1.2
+    },
+    "P42.5": {
+     "bid": 1.0,
+     "ask": 4.6,
+     "volume": 0,
+     "oi": 1,
+     "last": 3.8
+    },
+    "P45": {
+     "bid": 1.0,
+     "ask": 4.2,
+     "volume": 2,
+     "oi": 2,
+     "last": 3.8
+    },
+    "P47.5": {
+     "bid": 1.5,
+     "ask": 4.1,
+     "volume": 1,
+     "oi": 56,
+     "last": 2.17
+    },
+    "P50": {
+     "bid": 1.45,
+     "ask": 3.9,
+     "volume": 1,
+     "oi": 112,
+     "last": 3.03
+    },
+    "P52.5": {
+     "bid": 2.05,
+     "ask": 4.6,
+     "volume": 1,
+     "oi": 2,
+     "last": 3.08
+    },
+    "P55": {
+     "bid": 2.2,
+     "ask": 5.2,
+     "volume": 0,
+     "oi": 1,
+     "last": 3.87
+    },
+    "P60": {
+     "bid": 4.7,
+     "ask": 7.1,
+     "volume": 1,
+     "oi": 0,
+     "last": 5.8
+    },
+    "P62.5": {
+     "bid": 5.7,
+     "ask": 8.3,
+     "volume": 10,
+     "oi": 0,
+     "last": 6.49
+    },
+    "P65": {
+     "bid": 8.4,
+     "ask": 10.6,
+     "volume": 296,
+     "oi": 115,
+     "last": 7.05
+    },
+    "P67.5": {
+     "bid": 8.1,
+     "ask": 11.2,
+     "volume": 1,
+     "oi": 36,
+     "last": 9.04
+    },
+    "P70": {
+     "bid": 11.6,
+     "ask": 14.5,
+     "volume": 82,
+     "oi": 341,
+     "last": 9.92
+    },
+    "P72.5": {
+     "bid": 0.0,
+     "ask": 0.0,
+     "volume": 10,
+     "oi": 0,
+     "last": 9.9
+    },
+    "P75": {
+     "bid": 15.5,
+     "ask": 17.5,
+     "volume": 34,
+     "oi": 88,
+     "last": 13.9
+    },
+    "P85": {
+     "bid": 27.5,
+     "ask": 32.5,
+     "volume": 2,
+     "oi": 1,
+     "last": 19.2
+    }
+   }
+  }
+ }
+}

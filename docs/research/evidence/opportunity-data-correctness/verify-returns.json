@@ -1,0 +1,2425 @@
+{
+ "data_day": "2026-12-01",
+ "note": "real Yahoo chains 2026-12-01 market hours; real analyst mean targets; product code V3.1",
+ "mismatches": [],
+ "symbols": {
+  "AMD": {
+   "spot": 461.09,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T17:59:10+00:00",
+   "analyst_mean_target_real": 598.0526315789474,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-02",
+    "2026-12-04",
+    "2026-12-07",
+    "2026-12-09",
+    "2026-12-11",
+    "2026-12-18",
+    "2026-12-24",
+    "2026-12-31",
+    "2027-01-08",
+    "2027-01-15",
+    "2027-02-19",
+    "2027-03-19",
+    "2027-04-16",
+    "2027-05-21",
+    "2027-06-17",
+    "2027-07-16",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-06-16",
+    "2028-12-15",
+    "2029-01-19",
+    "2029-06-15"
+   ],
+   "selected_expiries": [
+    "2027-07-16",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-06-16"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 598.05263158,
+   "direction": {
+    "direction": "bullish",
+    "spot": 461.09,
+    "target_price": 598.05263158,
+    "target_move": 0.297040993255113,
+    "flipped": false
+   },
+   "family_status": {},
+   "families": {
+    "single-leg": {
+     "subtype": "long-call",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 229.9,
+      "target_return": 0.42693619652022624,
+      "max_loss_per_contract": 22990.0,
+      "breakeven": 499.9
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "AMD271217C00270000",
+        "side": "buy",
+        "type": "call",
+        "strike": 270.0,
+        "bid": 224.4,
+        "ask": 229.9,
+        "last": 213.05,
+        "volume": 3,
+        "open_interest": 655,
+        "iv": 0.7396,
+        "bid_ask_spread_pct_of_mid": 2.4
+       }
+      ],
+      "width": null,
+      "cost_per_share": 229.9,
+      "cost_per_contract": 22990.0,
+      "value_at_target_per_share": 328.052632,
+      "profit_per_share": 98.152632,
+      "return": 0.42693619652022624,
+      "cost_mid_per_share": 227.15,
+      "return_if_filled_at_mid": 0.4442114531366939
+     },
+     "frontend": {
+      "return_text": "42.7%",
+      "cost_per_contract": 22990.0,
+      "max_loss_per_contract": 22990.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.4269,
+      0.4256,
+      0.4221,
+      0.421,
+      0.42,
+      0.4199,
+      0.4176,
+      0.4141,
+      0.4136,
+      0.4129
+     ],
+     "top_rows_costs": [
+      229.9,
+      244.15,
+      223.65,
+      237.9,
+      209.9,
+      216.95,
+      196.15,
+      203.7,
+      253.3,
+      260.5
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 270.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.42693619652022624
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    },
+    "vertical-spread": {
+     "subtype": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 18.55000000000001,
+      "target_return": 2.234501347708893,
+      "max_loss_per_contract": 1855.0000000000011,
+      "breakeven": 548.55
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "AMD271217C00530000",
+        "side": "buy",
+        "type": "call",
+        "strike": 530.0,
+        "bid": 92.75,
+        "ask": 96.15,
+        "last": 94.04,
+        "volume": 7,
+        "open_interest": 1576,
+        "iv": 0.6349,
+        "bid_ask_spread_pct_of_mid": 3.6
+       },
+       {
+        "contract": "AMD271217C00590000",
+        "side": "sell",
+        "type": "call",
+        "strike": 590.0,
+        "bid": 77.6,
+        "ask": 78.65,
+        "last": 77.7,
+        "volume": 6,
+        "open_interest": 174,
+        "iv": 0.6332,
+        "bid_ask_spread_pct_of_mid": 1.3
+       }
+      ],
+      "width": 60.0,
+      "cost_per_share": 18.55,
+      "cost_per_contract": 1855.0,
+      "value_at_target_per_share": 60.0,
+      "profit_per_share": 41.45,
+      "return": 2.234501347708893,
+      "cost_mid_per_share": 16.325,
+      "return_if_filled_at_mid": 2.6753445635528323
+     },
+     "frontend": {
+      "return_text": "223.5%",
+      "cost_per_contract": 1855.0,
+      "max_loss_per_contract": 1855.0000000000011
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      2.2345,
+      2.2258,
+      2.1434,
+      2.1433,
+      2.1002,
+      2.0842,
+      2.0702,
+      2.0534,
+      2.0354,
+      2.0211
+     ],
+     "top_rows_costs": [
+      18.55000000000001,
+      12.400000000000006,
+      25.450000000000003,
+      21.650000000000006,
+      15.5,
+      28.549999999999997,
+      22.80000000000001,
+      6.550000000000011,
+      29.650000000000006,
+      16.55000000000001
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 530.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 590.0,
+        "option_type": "call",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 2.234501347708893
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    }
+   }
+  },
+  "APO": {
+   "spot": 124.66,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T18:00:09+00:00",
+   "analyst_mean_target_real": 141.0,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-04",
+    "2026-12-11",
+    "2026-12-18",
+    "2026-12-24",
+    "2026-12-31",
+    "2027-01-08",
+    "2027-01-15",
+    "2027-02-19",
+    "2027-03-19",
+    "2027-06-17",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-12-15",
+    "2029-01-19"
+   ],
+   "selected_expiries": [
+    "2027-06-17",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-12-15"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 141.0,
+   "direction": {
+    "direction": "bullish",
+    "spot": 124.66,
+    "target_price": 141.0,
+    "target_move": 0.13107652815658594,
+    "flipped": false
+   },
+   "family_status": {},
+   "families": {
+    "single-leg": {
+     "subtype": "long-call",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 3,
+     "engine_and_api": {
+      "entry_cost": 64.0,
+      "target_return": 0.1875,
+      "max_loss_per_contract": 6400.0,
+      "breakeven": 129.0
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "APO271217C00065000",
+        "side": "buy",
+        "type": "call",
+        "strike": 65.0,
+        "bid": 60.5,
+        "ask": 64.0,
+        "last": 51.6,
+        "volume": 0,
+        "open_interest": 1,
+        "iv": 0.5253,
+        "bid_ask_spread_pct_of_mid": 5.6
+       }
+      ],
+      "width": null,
+      "cost_per_share": 64.0,
+      "cost_per_contract": 6400.0,
+      "value_at_target_per_share": 76.0,
+      "profit_per_share": 12.0,
+      "return": 0.1875,
+      "cost_mid_per_share": 62.25,
+      "return_if_filled_at_mid": 0.22088353413654618
+     },
+     "frontend": {
+      "return_text": "18.8%",
+      "cost_per_contract": 6400.0,
+      "max_loss_per_contract": 6400.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [
+       "APO271217C00065000"
+      ],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.1875,
+      0.0811,
+      0.0231
+     ],
+     "top_rows_costs": [
+      64.0,
+      33.3,
+      30.3
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 65.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.1875
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    },
+    "vertical-spread": {
+     "subtype": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 13.8,
+      "target_return": 0.8115942028985507,
+      "max_loss_per_contract": 1380.0,
+      "breakeven": 128.8
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "APO271217C00115000",
+        "side": "buy",
+        "type": "call",
+        "strike": 115.0,
+        "bid": 24.4,
+        "ask": 27.3,
+        "last": 19.31,
+        "volume": 0,
+        "open_interest": 1,
+        "iv": 0.4569,
+        "bid_ask_spread_pct_of_mid": 11.2
+       },
+       {
+        "contract": "APO271217C00140000",
+        "side": "sell",
+        "type": "call",
+        "strike": 140.0,
+        "bid": 13.5,
+        "ask": 15.7,
+        "last": 14.6,
+        "volume": 2,
+        "open_interest": 2,
+        "iv": 0.421,
+        "bid_ask_spread_pct_of_mid": 15.1
+       }
+      ],
+      "width": 25.0,
+      "cost_per_share": 13.8,
+      "cost_per_contract": 1380.0,
+      "value_at_target_per_share": 25.0,
+      "profit_per_share": 11.2,
+      "return": 0.8115942028985507,
+      "cost_mid_per_share": 11.25,
+      "return_if_filled_at_mid": 1.2222222222222219
+     },
+     "frontend": {
+      "return_text": "81.2%",
+      "cost_per_contract": 1380.0,
+      "max_loss_per_contract": 1380.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [
+       "APO271217C00115000"
+      ],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.8116,
+      0.7857,
+      0.7677,
+      0.6774,
+      0.6757,
+      0.6744,
+      0.6667,
+      0.6667,
+      0.6667,
+      0.5652
+     ],
+     "top_rows_costs": [
+      13.8,
+      16.8,
+      19.799999999999997,
+      15.5,
+      18.5,
+      21.499999999999996,
+      17.999999999999996,
+      15.0,
+      12.0,
+      22.999999999999996
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 115.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 140.0,
+        "option_type": "call",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.8115942028985507
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    }
+   }
+  },
+  "BAC": {
+   "spot": 48.93,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T17:58:15+00:00",
+   "analyst_mean_target_real": 60.97222222222222,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-04",
+    "2026-12-11",
+    "2026-12-18",
+    "2026-12-24",
+    "2026-12-31",
+    "2027-01-08",
+    "2027-01-15",
+    "2027-02-19",
+    "2027-03-19",
+    "2027-04-16",
+    "2027-05-21",
+    "2027-06-17",
+    "2027-07-16",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-12-15",
+    "2029-01-19",
+    "2029-06-15"
+   ],
+   "selected_expiries": [
+    "2027-07-16",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-12-15"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 60.97222222,
+   "direction": {
+    "direction": "bullish",
+    "spot": 48.93,
+    "target_price": 60.97222222,
+    "target_move": 0.24611122460658083,
+    "flipped": false
+   },
+   "family_status": {},
+   "families": {
+    "single-leg": {
+     "subtype": "long-call",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 5.35,
+      "target_return": 1.0508826579439252,
+      "max_loss_per_contract": 535.0,
+      "breakeven": 55.35
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "BAC271217C00050000",
+        "side": "buy",
+        "type": "call",
+        "strike": 50.0,
+        "bid": 5.2,
+        "ask": 5.35,
+        "last": 5.28,
+        "volume": 3,
+        "open_interest": 1607,
+        "iv": 0.2919,
+        "bid_ask_spread_pct_of_mid": 2.8
+       }
+      ],
+      "width": null,
+      "cost_per_share": 5.35,
+      "cost_per_contract": 535.0,
+      "value_at_target_per_share": 10.972222,
+      "profit_per_share": 5.622222,
+      "return": 1.0508826579439252,
+      "cost_mid_per_share": 5.275,
+      "return_if_filled_at_mid": 1.0800421270142178
+     },
+     "frontend": {
+      "return_text": "105.1%",
+      "cost_per_contract": 535.0,
+      "max_loss_per_contract": 535.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      1.0509,
+      1.0415,
+      0.9542,
+      0.8791,
+      0.8376,
+      0.7972,
+      0.755,
+      0.7272,
+      0.6182,
+      0.5583
+     ],
+     "top_rows_costs": [
+      5.35,
+      4.15,
+      7.15,
+      8.5,
+      3.25,
+      10.0,
+      11.95,
+      13.3,
+      16.05,
+      17.95
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 50.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 1.0508826579439252
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    },
+    "vertical-spread": {
+     "subtype": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 0.6500000000000001,
+      "target_return": 2.8461538461538454,
+      "max_loss_per_contract": 65.00000000000001,
+      "breakeven": 58.15
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "BAC271217C00057500",
+        "side": "buy",
+        "type": "call",
+        "strike": 57.5,
+        "bid": 2.37,
+        "ask": 2.45,
+        "last": 2.48,
+        "volume": 5,
+        "open_interest": 860,
+        "iv": 0.266,
+        "bid_ask_spread_pct_of_mid": 3.3
+       },
+       {
+        "contract": "BAC271217C00060000",
+        "side": "sell",
+        "type": "call",
+        "strike": 60.0,
+        "bid": 1.8,
+        "ask": 1.84,
+        "last": 1.82,
+        "volume": 3,
+        "open_interest": 2051,
+        "iv": 0.2609,
+        "bid_ask_spread_pct_of_mid": 2.2
+       }
+      ],
+      "width": 2.5,
+      "cost_per_share": 0.65,
+      "cost_per_contract": 65.0,
+      "value_at_target_per_share": 2.5,
+      "profit_per_share": 1.85,
+      "return": 2.8461538461538454,
+      "cost_mid_per_share": 0.59,
+      "return_if_filled_at_mid": 3.2372881355932197
+     },
+     "frontend": {
+      "return_text": "284.6%",
+      "cost_per_contract": 65.0,
+      "max_loss_per_contract": 65.00000000000001
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      2.8462,
+      2.4483,
+      2.1915,
+      2.0785,
+      2.0458,
+      1.9832,
+      1.8409,
+      1.8169,
+      1.809,
+      1.7159
+     ],
+     "top_rows_costs": [
+      0.6500000000000001,
+      1.45,
+      2.3500000000000005,
+      1.94,
+      1.1400000000000001,
+      2.8400000000000003,
+      0.8799999999999999,
+      3.55,
+      1.7800000000000002,
+      4.039999999999999
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 57.5,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 60.0,
+        "option_type": "call",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 2.8461538461538454
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    }
+   }
+  },
+  "BALL": {
+   "spot": 66.11,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T18:00:13+00:00",
+   "analyst_mean_target_real": 72.4,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-18",
+    "2027-01-15",
+    "2027-02-19",
+    "2027-03-19",
+    "2027-05-21",
+    "2027-06-17",
+    "2027-09-17",
+    "2027-12-17"
+   ],
+   "selected_expiries": [
+    "2027-03-19",
+    "2027-05-21",
+    "2027-06-17",
+    "2027-09-17",
+    "2027-12-17"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 72.4,
+   "direction": {
+    "direction": "bullish",
+    "spot": 66.11,
+    "target_price": 72.4,
+    "target_move": 0.09514445620934815,
+    "flipped": false
+   },
+   "family_status": {},
+   "families": {
+    "single-leg": {
+     "subtype": "long-call",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 1,
+     "engine_and_api": {
+      "entry_cost": 29.6,
+      "target_return": 0.09459459459459474,
+      "max_loss_per_contract": 2960.0,
+      "breakeven": 69.6
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "BALL271217C00040000",
+        "side": "buy",
+        "type": "call",
+        "strike": 40.0,
+        "bid": 26.5,
+        "ask": 29.6,
+        "last": 25.5,
+        "volume": 0,
+        "open_interest": 2,
+        "iv": 0.5941,
+        "bid_ask_spread_pct_of_mid": 11.1
+       }
+      ],
+      "width": null,
+      "cost_per_share": 29.6,
+      "cost_per_contract": 2960.0,
+      "value_at_target_per_share": 32.4,
+      "profit_per_share": 2.8,
+      "return": 0.09459459459459474,
+      "cost_mid_per_share": 28.05,
+      "return_if_filled_at_mid": 0.1550802139037435
+     },
+     "frontend": {
+      "return_text": "9.5%",
+      "cost_per_contract": 2960.0,
+      "max_loss_per_contract": 2960.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [
+       "BALL271217C00040000"
+      ],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.0946
+     ],
+     "top_rows_costs": [
+      29.6
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 40.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.09459459459459474
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    },
+    "vertical-spread": {
+     "subtype": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 2,
+     "engine_and_api": {
+      "entry_cost": 23.700000000000003,
+      "target_return": 0.26582278481012644,
+      "max_loss_per_contract": 2370.0000000000005,
+      "breakeven": 63.7
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "BALL271217C00040000",
+        "side": "buy",
+        "type": "call",
+        "strike": 40.0,
+        "bid": 26.5,
+        "ask": 29.6,
+        "last": 25.5,
+        "volume": 0,
+        "open_interest": 2,
+        "iv": 0.5941,
+        "bid_ask_spread_pct_of_mid": 11.1
+       },
+       {
+        "contract": "BALL271217C00070000",
+        "side": "sell",
+        "type": "call",
+        "strike": 70.0,
+        "bid": 5.9,
+        "ask": 8.2,
+        "last": 6.0,
+        "volume": 0,
+        "open_interest": 31,
+        "iv": 0.363,
+        "bid_ask_spread_pct_of_mid": 32.6
+       }
+      ],
+      "width": 30.0,
+      "cost_per_share": 23.7,
+      "cost_per_contract": 2370.0,
+      "value_at_target_per_share": 30.0,
+      "profit_per_share": 6.3,
+      "return": 0.26582278481012644,
+      "cost_mid_per_share": 21.0,
+      "return_if_filled_at_mid": 0.42857142857142855
+     },
+     "frontend": {
+      "return_text": "26.6%",
+      "cost_per_contract": 2370.0,
+      "max_loss_per_contract": 2370.0000000000005
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [
+       "BALL271217C00040000",
+       "BALL271217C00070000"
+      ],
+      "wide_legs_over_20pct": [
+       "BALL271217C00070000"
+      ]
+     },
+     "top_rows_returns": [
+      0.2658,
+      0.1912
+     ],
+     "top_rows_costs": [
+      23.700000000000003,
+      27.200000000000003
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 40.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 70.0,
+        "option_type": "call",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.26582278481012644
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    }
+   }
+  },
+  "BLK": {
+   "spot": 1172.07,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T17:58:23+00:00",
+   "analyst_mean_target_real": 1359.75,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-04",
+    "2026-12-11",
+    "2026-12-18",
+    "2026-12-24",
+    "2026-12-31",
+    "2027-01-08",
+    "2027-01-15",
+    "2027-02-19",
+    "2027-03-19",
+    "2027-04-16",
+    "2027-06-17",
+    "2027-07-16",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-12-15",
+    "2029-01-19"
+   ],
+   "selected_expiries": [
+    "2027-07-16",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-12-15"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 1359.75,
+   "direction": {
+    "direction": "bullish",
+    "spot": 1172.07,
+    "target_price": 1359.75,
+    "target_move": 0.1601269548747089,
+    "flipped": false
+   },
+   "family_status": {},
+   "families": {
+    "single-leg": {
+     "subtype": "long-call",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 7,
+     "engine_and_api": {
+      "entry_cost": 330.0,
+      "target_return": 0.3931818181818182,
+      "max_loss_per_contract": 33000.0,
+      "breakeven": 1230.0
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "BLK271217C00900000",
+        "side": "buy",
+        "type": "call",
+        "strike": 900.0,
+        "bid": 320.0,
+        "ask": 330.0,
+        "last": 380.46,
+        "volume": 0,
+        "open_interest": 3,
+        "iv": 0.3784,
+        "bid_ask_spread_pct_of_mid": 3.1
+       }
+      ],
+      "width": null,
+      "cost_per_share": 330.0,
+      "cost_per_contract": 33000.0,
+      "value_at_target_per_share": 459.75,
+      "profit_per_share": 129.75,
+      "return": 0.3931818181818182,
+      "cost_mid_per_share": 325.0,
+      "return_if_filled_at_mid": 0.4146153846153846
+     },
+     "frontend": {
+      "return_text": "39.3%",
+      "cost_per_contract": 33000.0,
+      "max_loss_per_contract": 33000.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [
+       "BLK271217C00900000"
+      ],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.3932,
+      0.3599,
+      0.3394,
+      0.3214,
+      0.1661,
+      0.0944,
+      0.0235
+     ],
+     "top_rows_costs": [
+      330.0,
+      191.0,
+      179.0,
+      166.3,
+      137.0,
+      127.7,
+      117.0
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 900.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.3931818181818182
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    },
+    "vertical-spread": {
+     "subtype": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 22.400000000000006,
+      "target_return": 1.6674107142857135,
+      "max_loss_per_contract": 2240.0000000000005,
+      "breakeven": 1322.4
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "BLK271217C01300000",
+        "side": "buy",
+        "type": "call",
+        "strike": 1300.0,
+        "bid": 86.0,
+        "ask": 92.4,
+        "last": 89.19,
+        "volume": 0,
+        "open_interest": 1,
+        "iv": 0.294,
+        "bid_ask_spread_pct_of_mid": 7.2
+       },
+       {
+        "contract": "BLK271217C01360000",
+        "side": "sell",
+        "type": "call",
+        "strike": 1360.0,
+        "bid": 70.0,
+        "ask": 74.1,
+        "last": 71.0,
+        "volume": 2,
+        "open_interest": 7,
+        "iv": 0.2912,
+        "bid_ask_spread_pct_of_mid": 5.7
+       }
+      ],
+      "width": 60.0,
+      "cost_per_share": 22.4,
+      "cost_per_contract": 2240.0,
+      "value_at_target_per_share": 59.75,
+      "profit_per_share": 37.35,
+      "return": 1.6674107142857135,
+      "cost_mid_per_share": 17.15,
+      "return_if_filled_at_mid": 2.4839650145772585
+     },
+     "frontend": {
+      "return_text": "166.7%",
+      "cost_per_contract": 2240.0,
+      "max_loss_per_contract": 2240.0000000000005
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [
+       "BLK271217C01300000"
+      ],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      1.6674,
+      1.5479,
+      1.4922,
+      1.4509,
+      1.422,
+      1.3843,
+      1.3055,
+      1.2819,
+      1.2331,
+      1.2026
+     ],
+     "top_rows_costs": [
+      22.400000000000006,
+      47.0,
+      32.0,
+      40.7,
+      57.7,
+      67.0,
+      34.7,
+      96.30000000000001,
+      17.799999999999997,
+      45.400000000000006
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 1300.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 1360.0,
+        "option_type": "call",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 1.6674107142857135
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    }
+   }
+  },
+  "CAH": {
+   "spot": 266.39,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T18:00:17+00:00",
+   "analyst_mean_target_real": 287.7692307692308,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-04",
+    "2026-12-11",
+    "2026-12-18",
+    "2026-12-24",
+    "2026-12-31",
+    "2027-01-08",
+    "2027-01-15",
+    "2027-03-19",
+    "2027-06-17",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2029-01-19"
+   ],
+   "selected_expiries": [
+    "2027-06-17",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2029-01-19"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 287.76923076857145,
+   "direction": {
+    "direction": "bullish",
+    "spot": 266.39,
+    "target_price": 287.76923076857145,
+    "target_move": 0.08025538033924495,
+    "flipped": false
+   },
+   "family_status": {},
+   "families": {
+    "single-leg": {
+     "subtype": "long-call",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 3,
+     "engine_and_api": {
+      "entry_cost": 115.0,
+      "target_return": 0.0675585284223604,
+      "max_loss_per_contract": 11500.0,
+      "breakeven": 280.0
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "CAH271217C00165000",
+        "side": "buy",
+        "type": "call",
+        "strike": 165.0,
+        "bid": 111.8,
+        "ask": 115.0,
+        "last": 125.0,
+        "volume": 1,
+        "open_interest": 1,
+        "iv": 0.5388,
+        "bid_ask_spread_pct_of_mid": 2.8
+       }
+      ],
+      "width": null,
+      "cost_per_share": 115.0,
+      "cost_per_contract": 11500.0,
+      "value_at_target_per_share": 122.769231,
+      "profit_per_share": 7.769231,
+      "return": 0.0675585284223604,
+      "cost_mid_per_share": 113.4,
+      "return_if_filled_at_mid": 0.08262108261526843
+     },
+     "frontend": {
+      "return_text": "6.8%",
+      "cost_per_contract": 11500.0,
+      "max_loss_per_contract": 11500.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.0676,
+      0.0647,
+      0.0639
+     ],
+     "top_rows_costs": [
+      115.0,
+      120.0,
+      106.0
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 165.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.0675585284223604
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    },
+    "vertical-spread": {
+     "subtype": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 55.9,
+      "target_return": 0.391220586199847,
+      "max_loss_per_contract": 5590.0,
+      "breakeven": 265.9
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "CAH271217C00210000",
+        "side": "buy",
+        "type": "call",
+        "strike": 210.0,
+        "bid": 73.0,
+        "ask": 78.0,
+        "last": 88.15,
+        "volume": 2,
+        "open_interest": 0,
+        "iv": 0.4609,
+        "bid_ask_spread_pct_of_mid": 6.6
+       },
+       {
+        "contract": "CAH271217C00300000",
+        "side": "sell",
+        "type": "call",
+        "strike": 300.0,
+        "bid": 22.1,
+        "ask": 26.0,
+        "last": 29.9,
+        "volume": 1,
+        "open_interest": 2,
+        "iv": 0.3536,
+        "bid_ask_spread_pct_of_mid": 16.2
+       }
+      ],
+      "width": 90.0,
+      "cost_per_share": 55.9,
+      "cost_per_contract": 5590.0,
+      "value_at_target_per_share": 77.769231,
+      "profit_per_share": 21.869231,
+      "return": 0.391220586199847,
+      "cost_mid_per_share": 51.45,
+      "return_if_filled_at_mid": 0.5115496748021661
+     },
+     "frontend": {
+      "return_text": "39.1%",
+      "cost_per_contract": 5590.0,
+      "max_loss_per_contract": 5590.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.3912,
+      0.3886,
+      0.3857,
+      0.3761,
+      0.3441,
+      0.3324,
+      0.3215,
+      0.3076,
+      0.3051,
+      0.2918
+     ],
+     "top_rows_costs": [
+      55.9,
+      34.4,
+      43.3,
+      21.799999999999997,
+      83.9,
+      71.3,
+      92.9,
+      80.3,
+      97.9,
+      60.2
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 210.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 300.0,
+        "option_type": "call",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.391220586199847
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    }
+   }
+  },
+  "CFG": {
+   "spot": 61.55,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T18:00:21+00:00",
+   "analyst_mean_target_real": 77.25,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-18",
+    "2027-01-15",
+    "2027-02-19",
+    "2027-04-16",
+    "2027-05-21",
+    "2027-07-16",
+    "2027-08-20",
+    "2027-11-19",
+    "2028-01-21",
+    "2028-12-15",
+    "2029-01-19"
+   ],
+   "selected_expiries": [
+    "2027-07-16",
+    "2027-08-20",
+    "2027-11-19",
+    "2028-01-21",
+    "2028-12-15"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 77.25,
+   "direction": {
+    "direction": "bullish",
+    "spot": 61.55,
+    "target_price": 77.25,
+    "target_move": 0.25507717303005695,
+    "flipped": false
+   },
+   "family_status": {},
+   "families": {
+    "single-leg": {
+     "subtype": "long-call",
+     "expiry": "2028-01-21",
+     "buffer_days": 35,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 15.0,
+      "target_return": 0.65,
+      "max_loss_per_contract": 1500.0,
+      "breakeven": 67.5
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "CFG280121C00052500",
+        "side": "buy",
+        "type": "call",
+        "strike": 52.5,
+        "bid": 12.7,
+        "ask": 15.0,
+        "last": 16.9,
+        "volume": 5,
+        "open_interest": 33,
+        "iv": 0.4077,
+        "bid_ask_spread_pct_of_mid": 16.6
+       }
+      ],
+      "width": null,
+      "cost_per_share": 15.0,
+      "cost_per_contract": 1500.0,
+      "value_at_target_per_share": 24.75,
+      "profit_per_share": 9.75,
+      "return": 0.65,
+      "cost_mid_per_share": 13.85,
+      "return_if_filled_at_mid": 0.7870036101083033
+     },
+     "frontend": {
+      "return_text": "65.0%",
+      "cost_per_contract": 1500.0,
+      "max_loss_per_contract": 1500.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.65,
+      0.6118,
+      0.4777,
+      0.4773,
+      0.4494,
+      0.3621,
+      0.3269,
+      0.3163,
+      0.2946,
+      0.2922
+     ],
+     "top_rows_costs": [
+      15.0,
+      7.6,
+      26.9,
+      6.6,
+      25.7,
+      14.5,
+      13.0,
+      24.5,
+      5.6,
+      38.5
+     ],
+     "scenario_library": {
+      "expiry": "2027-11-19",
+      "legs": [
+       {
+        "strike": 65.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.8014705882352942
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": false,
+      "scenario_same_return": null
+     }
+    },
+    "vertical-spread": {
+     "subtype": "bull-call-spread",
+     "expiry": "2028-01-21",
+     "buffer_days": 35,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 3.1999999999999993,
+      "target_return": 2.125000000000001,
+      "max_loss_per_contract": 319.99999999999994,
+      "breakeven": 40.7
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "CFG280121C00037500",
+        "side": "buy",
+        "type": "call",
+        "strike": 37.5,
+        "bid": 24.5,
+        "ask": 26.9,
+        "last": 27.0,
+        "volume": 2,
+        "open_interest": 26,
+        "iv": 0.5339,
+        "bid_ask_spread_pct_of_mid": 9.3
+       },
+       {
+        "contract": "CFG280121C00047500",
+        "side": "sell",
+        "type": "call",
+        "strike": 47.5,
+        "bid": 23.7,
+        "ask": 27.5,
+        "last": 27.0,
+        "volume": 2,
+        "open_interest": 13,
+        "iv": 0.7878,
+        "bid_ask_spread_pct_of_mid": 14.8
+       }
+      ],
+      "width": 10.0,
+      "cost_per_share": 3.2,
+      "cost_per_contract": 320.0,
+      "value_at_target_per_share": 10.0,
+      "profit_per_share": 6.8,
+      "return": 2.125000000000001,
+      "cost_mid_per_share": 0.1,
+      "return_if_filled_at_mid": 99.00000000000213
+     },
+     "frontend": {
+      "return_text": "212.5%",
+      "cost_per_contract": 320.0,
+      "max_loss_per_contract": 319.99999999999994
+     },
+     "quality_flags": {
+      "monotonicity_violation": [
+       "CFG280121C00047500"
+      ],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      2.125,
+      1.1304,
+      1.0526,
+      0.9758,
+      0.9333,
+      0.9231,
+      0.8821,
+      0.875,
+      0.8199,
+      0.7857
+     ],
+     "top_rows_costs": [
+      3.1999999999999993,
+      5.75,
+      4.75,
+      6.199999999999999,
+      3.7499999999999996,
+      5.199999999999999,
+      13.15,
+      5.199999999999999,
+      13.6,
+      4.199999999999999
+     ],
+     "scenario_library": {
+      "expiry": "2027-11-19",
+      "legs": [
+       {
+        "strike": 65.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 80.0,
+        "option_type": "call",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 1.0940170940170941
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": false,
+      "scenario_same_return": null
+     }
+    }
+   }
+  },
+  "CLX": {
+   "spot": 109.08,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T17:58:30+00:00",
+   "analyst_mean_target_real": 91.91666666666667,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-18",
+    "2027-01-15",
+    "2027-03-19",
+    "2027-04-16",
+    "2027-07-16",
+    "2027-09-17",
+    "2028-01-21",
+    "2029-01-19"
+   ],
+   "selected_expiries": [
+    "2027-04-16",
+    "2027-07-16",
+    "2027-09-17",
+    "2028-01-21",
+    "2029-01-19"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 91.91666666714286,
+   "direction": {
+    "direction": "bearish",
+    "spot": 109.08,
+    "target_price": 91.91666666714286,
+    "target_move": -0.15734629018020843,
+    "flipped": false
+   },
+   "family_status": {},
+   "families": {
+    "single-leg": {
+     "subtype": "long-put",
+     "expiry": "2028-01-21",
+     "buffer_days": 35,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 21.0,
+      "target_return": 0.3373015872789113,
+      "max_loss_per_contract": 2100.0,
+      "breakeven": 99.0
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "CLX280121P00120000",
+        "side": "buy",
+        "type": "put",
+        "strike": 120.0,
+        "bid": 20.2,
+        "ask": 21.0,
+        "last": 19.53,
+        "volume": 10,
+        "open_interest": 336,
+        "iv": 0.307,
+        "bid_ask_spread_pct_of_mid": 3.9
+       }
+      ],
+      "width": null,
+      "cost_per_share": 21.0,
+      "cost_per_contract": 2100.0,
+      "value_at_target_per_share": 28.083333,
+      "profit_per_share": 7.083333,
+      "return": 0.3373015872789113,
+      "cost_mid_per_share": 20.6,
+      "return_if_filled_at_mid": 0.36326860839112307
+     },
+     "frontend": {
+      "return_text": "33.7%",
+      "cost_per_contract": 2100.0,
+      "max_loss_per_contract": 2100.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.3373,
+      0.3363,
+      0.3356,
+      0.3286,
+      0.3271,
+      0.3256,
+      0.2994,
+      0.2753,
+      0.2297,
+      0.1742
+     ],
+     "top_rows_costs": [
+      21.0,
+      28.5,
+      36.0,
+      24.9,
+      40.0,
+      32.5,
+      44.7,
+      18.1,
+      63.5,
+      15.4
+     ],
+     "scenario_library": {
+      "expiry": "2028-01-21",
+      "legs": [
+       {
+        "strike": 120.0,
+        "option_type": "put",
+        "side": "buy",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.3373015872789113
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    },
+    "vertical-spread": {
+     "subtype": "bear-put-spread",
+     "expiry": "2028-01-21",
+     "buffer_days": 35,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 7.9,
+      "target_return": 0.8987341772151898,
+      "max_loss_per_contract": 790.0,
+      "breakeven": 102.1
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "CLX280121P00110000",
+        "side": "buy",
+        "type": "put",
+        "strike": 110.0,
+        "bid": 14.6,
+        "ask": 15.4,
+        "last": 14.0,
+        "volume": 6,
+        "open_interest": 241,
+        "iv": 0.3215,
+        "bid_ask_spread_pct_of_mid": 5.3
+       },
+       {
+        "contract": "CLX280121P00095000",
+        "side": "sell",
+        "type": "put",
+        "strike": 95.0,
+        "bid": 7.5,
+        "ask": 8.7,
+        "last": 7.59,
+        "volume": 4,
+        "open_interest": 353,
+        "iv": 0.3399,
+        "bid_ask_spread_pct_of_mid": 14.8
+       }
+      ],
+      "width": 15.0,
+      "cost_per_share": 7.9,
+      "cost_per_contract": 790.0,
+      "value_at_target_per_share": 15.0,
+      "profit_per_share": 7.1,
+      "return": 0.8987341772151898,
+      "cost_mid_per_share": 6.9,
+      "return_if_filled_at_mid": 1.1739130434782608
+     },
+     "frontend": {
+      "return_text": "89.9%",
+      "cost_per_contract": 790.0,
+      "max_loss_per_contract": 790.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      0.8987,
+      0.8868,
+      0.8519,
+      0.7621,
+      0.7552,
+      0.7388,
+      0.7241,
+      0.6667,
+      0.6625,
+      0.6423
+     ],
+     "top_rows_costs": [
+      7.9,
+      10.600000000000001,
+      13.5,
+      13.100000000000001,
+      16.0,
+      10.4,
+      17.4,
+      21.0,
+      19.9,
+      17.1
+     ],
+     "scenario_library": {
+      "expiry": "2028-01-21",
+      "legs": [
+       {
+        "strike": 110.0,
+        "option_type": "put",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 95.0,
+        "option_type": "put",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.8987341772151898
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    }
+   }
+  },
+  "COF": {
+   "spot": 183.58,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T18:00:27+00:00",
+   "analyst_mean_target_real": 254.58823529411765,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-04",
+    "2026-12-11",
+    "2026-12-18",
+    "2026-12-24",
+    "2026-12-31",
+    "2027-01-08",
+    "2027-01-15",
+    "2027-03-19",
+    "2027-06-17",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-12-15",
+    "2029-01-19"
+   ],
+   "selected_expiries": [
+    "2027-06-17",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2028-12-15"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 254.5882352942857,
+   "direction": {
+    "direction": "bullish",
+    "spot": 183.58,
+    "target_price": 254.5882352942857,
+    "target_move": 0.3867972289698534,
+    "flipped": false
+   },
+   "family_status": {},
+   "families": {
+    "single-leg": {
+     "subtype": "long-call",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 16.5,
+      "target_return": 1.7023172905627704,
+      "max_loss_per_contract": 1650.0,
+      "breakeven": 226.5
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "COF271217C00210000",
+        "side": "buy",
+        "type": "call",
+        "strike": 210.0,
+        "bid": 15.8,
+        "ask": 16.5,
+        "last": 16.11,
+        "volume": 1,
+        "open_interest": 25,
+        "iv": 0.3475,
+        "bid_ask_spread_pct_of_mid": 4.3
+       }
+      ],
+      "width": null,
+      "cost_per_share": 16.5,
+      "cost_per_contract": 1650.0,
+      "value_at_target_per_share": 44.588235,
+      "profit_per_share": 28.088235,
+      "return": 1.7023172905627704,
+      "cost_mid_per_share": 16.15,
+      "return_if_filled_at_mid": 1.7608814423706325
+     },
+     "frontend": {
+      "return_text": "170.2%",
+      "cost_per_contract": 1650.0,
+      "max_loss_per_contract": 1650.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      1.7023,
+      1.6759,
+      1.6366,
+      1.6006,
+      1.3922,
+      1.3196,
+      1.3069,
+      1.2121,
+      1.1189,
+      1.0711
+     ],
+     "top_rows_costs": [
+      16.5,
+      20.4,
+      22.6,
+      13.3,
+      27.0,
+      10.6,
+      34.5,
+      40.5,
+      47.0,
+      50.5
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 210.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 1.7023172905627704
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    },
+    "vertical-spread": {
+     "subtype": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 10,
+     "engine_and_api": {
+      "entry_cost": 4.5,
+      "target_return": 3.4444444444444446,
+      "max_loss_per_contract": 450.0,
+      "breakeven": 234.5
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "COF271217C00230000",
+        "side": "buy",
+        "type": "call",
+        "strike": 230.0,
+        "bid": 10.0,
+        "ask": 10.6,
+        "last": 11.4,
+        "volume": 3,
+        "open_interest": 89,
+        "iv": 0.3332,
+        "bid_ask_spread_pct_of_mid": 5.8
+       },
+       {
+        "contract": "COF271217C00250000",
+        "side": "sell",
+        "type": "call",
+        "strike": 250.0,
+        "bid": 6.1,
+        "ask": 6.8,
+        "last": 6.99,
+        "volume": 2,
+        "open_interest": 8,
+        "iv": 0.3262,
+        "bid_ask_spread_pct_of_mid": 10.9
+       }
+      ],
+      "width": 20.0,
+      "cost_per_share": 4.5,
+      "cost_per_contract": 450.0,
+      "value_at_target_per_share": 20.0,
+      "profit_per_share": 15.5,
+      "return": 3.4444444444444446,
+      "cost_mid_per_share": 3.85,
+      "return_if_filled_at_mid": 4.194805194805193
+     },
+     "frontend": {
+      "return_text": "344.4%",
+      "cost_per_contract": 450.0,
+      "max_loss_per_contract": 450.0
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": []
+     },
+     "top_rows_returns": [
+      3.4444,
+      3.1675,
+      3.1667,
+      3.1667,
+      3.0219,
+      2.8462,
+      2.839,
+      2.7787,
+      2.6364,
+      2.6029
+     ],
+     "top_rows_costs": [
+      4.5,
+      5.8999999999999995,
+      2.4000000000000004,
+      7.200000000000001,
+      8.600000000000001,
+      10.4,
+      3.8,
+      11.8,
+      5.500000000000001,
+      9.600000000000001
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 230.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 250.0,
+        "option_type": "call",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 3.4444444444444446
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    }
+   }
+  },
+  "CPT": {
+   "spot": 97.33,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T18:00:32+00:00",
+   "analyst_mean_target_real": 106.83333333333333,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-18",
+    "2027-01-15",
+    "2027-02-19",
+    "2027-05-21",
+    "2027-08-20",
+    "2027-09-17"
+   ],
+   "selected_expiries": [
+    "2027-01-15",
+    "2027-02-19",
+    "2027-05-21",
+    "2027-08-20",
+    "2027-09-17"
+   ],
+   "record_status": "no_candidates",
+   "target_used_by_engine": 106.83333333285714,
+   "direction": {
+    "direction": "bullish",
+    "spot": 97.33,
+    "target_price": 106.83333333285714,
+    "target_move": 0.09764033014340018,
+    "flipped": false
+   },
+   "family_status": {
+    "single-leg": {
+     "code": "expiry_insufficient",
+     "label": "選擇權到期日不足",
+     "message": "可用的到期日（2027-01-15、2027-02-19、2027-05-21、2027-08-20、2027-09-17）都早於目標月份 2027-12，不能當 12 個月目標的策略"
+    },
+    "vertical-spread": {
+     "code": "expiry_insufficient",
+     "label": "選擇權到期日不足",
+     "message": "可用的到期日（2027-01-15、2027-02-19、2027-05-21、2027-08-20、2027-09-17）都早於目標月份 2027-12，不能當 12 個月目標的策略"
+    }
+   },
+   "families": {
+    "single-leg": {
+     "best": null,
+     "status": "expiry_insufficient"
+    },
+    "vertical-spread": {
+     "best": null,
+     "status": "expiry_insufficient"
+    }
+   }
+  },
+  "DUK": {
+   "spot": 129.96,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T17:58:33+00:00",
+   "analyst_mean_target_real": 130.0,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-18",
+    "2027-01-15",
+    "2027-03-19",
+    "2027-04-16",
+    "2027-06-17",
+    "2027-07-16",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2029-01-19"
+   ],
+   "selected_expiries": [
+    "2027-07-16",
+    "2027-09-17",
+    "2027-12-17",
+    "2028-01-21",
+    "2029-01-19"
+   ],
+   "record_status": "done",
+   "target_used_by_engine": 130.0,
+   "direction": {
+    "direction": "bullish",
+    "spot": 129.96,
+    "target_price": 130.0,
+    "target_move": 0.00030778701138805815,
+    "flipped": false
+   },
+   "family_status": {
+    "single-leg": {
+     "code": "no_profitable_strategy",
+     "label": "目標價成立仍無獲利策略",
+     "message": "到期日 2027-12-17 的最佳策略在股價達到平均目標價時報酬率 -8.2%（不大於 0），不列入推薦"
+    }
+   },
+   "families": {
+    "single-leg": {
+     "best": null,
+     "status": "no_profitable_strategy"
+    },
+    "vertical-spread": {
+     "subtype": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "buffer_days": 0,
+     "kept": 8,
+     "engine_and_api": {
+      "entry_cost": 16.9,
+      "target_return": 0.183431952662722,
+      "max_loss_per_contract": 1689.9999999999998,
+      "breakeven": 126.9
+     },
+     "independent": {
+      "legs": [
+       {
+        "contract": "DUK271217C00110000",
+        "side": "buy",
+        "type": "call",
+        "strike": 110.0,
+        "bid": 22.5,
+        "ask": 27.0,
+        "last": 24.4,
+        "volume": 1,
+        "open_interest": 1,
+        "iv": 0.307,
+        "bid_ask_spread_pct_of_mid": 18.2
+       },
+       {
+        "contract": "DUK271217C00130000",
+        "side": "sell",
+        "type": "call",
+        "strike": 130.0,
+        "bid": 10.1,
+        "ask": 12.8,
+        "last": 11.58,
+        "volume": 6,
+        "open_interest": 20,
+        "iv": 0.2422,
+        "bid_ask_spread_pct_of_mid": 23.6
+       }
+      ],
+      "width": 20.0,
+      "cost_per_share": 16.9,
+      "cost_per_contract": 1690.0,
+      "value_at_target_per_share": 20.0,
+      "profit_per_share": 3.1,
+      "return": 0.183431952662722,
+      "cost_mid_per_share": 13.3,
+      "return_if_filled_at_mid": 0.5037593984962405
+     },
+     "frontend": {
+      "return_text": "18.3%",
+      "cost_per_contract": 1690.0,
+      "max_loss_per_contract": 1689.9999999999998
+     },
+     "quality_flags": {
+      "monotonicity_violation": [],
+      "zero_volume_legs": [],
+      "wide_legs_over_20pct": [
+       "DUK271217C00130000"
+      ]
+     },
+     "top_rows_returns": [
+      0.1834,
+      0.1568,
+      0.1364,
+      0.0989,
+      0.0714,
+      0.0448,
+      0.0417,
+      0.0321
+     ],
+     "top_rows_costs": [
+      16.9,
+      38.9,
+      8.799999999999999,
+      36.4,
+      42.0,
+      33.5,
+      14.4,
+      43.6
+     ],
+     "scenario_library": {
+      "expiry": "2027-12-17",
+      "legs": [
+       {
+        "strike": 110.0,
+        "option_type": "call",
+        "side": "buy",
+        "quantity": 1
+       },
+       {
+        "strike": 130.0,
+        "option_type": "call",
+        "side": "sell",
+        "quantity": 1
+       }
+      ],
+      "baseline_return": 0.183431952662722
+     },
+     "checks": {
+      "stored_equals_api": true,
+      "cost_matches": true,
+      "return_matches": true,
+      "max_loss_is_cost_x100": true,
+      "expiry_not_before_target_month": true,
+      "scenario_same_candidate": true,
+      "scenario_same_return": true
+     }
+    }
+   }
+  },
+  "EG": {
+   "spot": 426.075,
+   "spot_time": null,
+   "fetched_at": "2026-12-01T18:00:34+00:00",
+   "analyst_mean_target_real": 419.61538461538464,
+   "target_month": "2027-12",
+   "all_expiries": [
+    "2026-12-18",
+    "2027-01-15",
+    "2027-04-16",
+    "2027-05-21",
+    "2027-07-16"
+   ],
+   "selected_expiries": [
+    "2026-12-18",
+    "2027-01-15",
+    "2027-04-16",
+    "2027-05-21",
+    "2027-07-16"
+   ],
+   "record_status": "no_candidates",
+   "target_used_by_engine": 419.6153846157143,
+   "direction": {
+    "direction": "bearish",
+    "spot": 426.075,
+    "target_price": 419.6153846157143,
+    "target_move": -0.015160747249394384,
+    "flipped": false
+   },
+   "family_status": {
+    "single-leg": {
+     "code": "expiry_insufficient",
+     "label": "選擇權到期日不足",
+     "message": "可用的到期日（2026-12-18、2027-01-15、2027-04-16、2027-05-21、2027-07-16）都早於目標月份 2027-12，不能當 12 個月目標的策略"
+    },
+    "vertical-spread": {
+     "code": "expiry_insufficient",
+     "label": "選擇權到期日不足",
+     "message": "可用的到期日（2026-12-18、2027-01-15、2027-04-16、2027-05-21、2027-07-16）都早於目標月份 2027-12，不能當 12 個月目標的策略"
+    }
+   },
+   "families": {
+    "single-leg": {
+     "best": null,
+     "status": "expiry_insufficient"
+    },
+    "vertical-spread": {
+     "best": null,
+     "status": "expiry_insufficient"
+    }
+   }
+  }
+ }
+}
