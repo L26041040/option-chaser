@@ -37,6 +37,7 @@ from option_chaser.models import (AnalysisParams, ChainSnapshot, FAMILIES,
                                   FetchError, ParamError, RateLimitedError,
                                   STRATEGIES, STRATEGY_FAMILY, normalize_families,
                                   subtypes_of)
+from option_chaser.report import STRATEGY_LABELS
 from option_chaser.service import DividendLoader, RateCurveLoader
 from option_chaser.symbols import canonical_symbol
 from option_chaser.timeframe import (TargetMonth, calendar_anchor,
@@ -2759,6 +2760,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         不經掃描的暫存區）。"""
         outcome, record = _analyze_core(db, symbol, item, prev, td, policy)
         if record is not None:
+            # V3.1-T13（#434）：沒有全部算完的嘗試不覆蓋上一份完整結果（同一條 `settle_attempt`）。
+            # `prev` 重新讀一次：同一檔可能剛被別的操作更新。
+            current = db.opportunity_analyses().get(symbol, prev)
+            record = opportunity_analysis.settle_attempt(
+                current, record, trading_day=td, now=_now_dt(), policy=policy)
+            if record.status in (opportunity_analysis.TIMED_OUT, opportunity_analysis.PARTIAL):
+                outcome = {**outcome, "status": record.status, "error": record.error}
             db.save_opportunity_analysis(record)
         return outcome
 
@@ -3984,6 +3992,20 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             scenario_id=sc.id, symbol=sc.symbol, target_price=sc.target_price,
             target_month=sc.target_month, strategies=subtypes,
             best_price=sc.best_price, worst_price=sc.worst_price, snap=snap)
+        # V3.1-T13（#434）：與機會同一條規則——有策略沒算完（計算逾時）時，上一份**完整**結果
+        # 不被覆蓋：拒絕寫入、照實回報（呼叫端保留舊結果並顯示這次嘗試失敗）。沒有完整舊結果時
+        # 才保存這份部分結果（逾時的策略在 View 裡各自標「計算逾時」）。
+        timed_out = [r["strategy"] for r in view.get("results") or ()
+                     if r.get("status") == "timed_out"]
+        if timed_out:
+            prior = _db().latest_result(sc.id, owner=identity_resolver())
+            prior_complete = prior is not None and prior.view is not None and not any(
+                r.get("status") == "timed_out" for r in prior.view.get("results") or ())
+            if prior_complete:
+                names = "、".join(STRATEGY_LABELS.get(t, t) for t in timed_out)
+                raise _fail("timed_out", 503,
+                            f"分析耗時超過安全上限（未完成：{names}），沿用上一份完整結果；"
+                            "請稍後重試")
         analyzed_at = view["analyzed_at"]
         # S0 指標 #3：這次分析實際用掉的是不是陳舊的利率／股利備援值
         # ——直接讀 `view["params"]`（`dataclasses.asdict(AnalysisParams)`
@@ -5691,14 +5713,21 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             current = published.get(item.symbol)
             rec = item.record or {}
             if item.status == scan.DONE and item.result_state in (
-                    opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES,
-                    scan.TIMED_OUT):
+                    opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
                 new = OpportunityAnalysisRecord(**rec)
                 # 掃描期間別的操作（單筆刷新）已經寫入更新的結果就不倒退。
                 if current is None or current.computed_at is None or (
                         new.computed_at is not None and current.computed_at <= new.computed_at):
                     db.save_opportunity_analysis(new)
                 updated += 1
+            elif item.status == scan.DONE and item.result_state == scan.TIMED_OUT:
+                # V3.1-T13（#434，修 B2）：逾時的嘗試不當成完成寫入——有完整舊結果就沿用、另記嘗試；
+                # 沒有才存「部分完成」（不排名、不算有效完成）。與單筆刷新同一條規則。
+                attempted = _parse_iso(rec.get("attempted_at")) or _now_dt()
+                db.save_opportunity_analysis(opportunity_analysis.settle_attempt(
+                    current, OpportunityAnalysisRecord(**rec), trading_day=td, now=attempted,
+                    policy=policy))
+                reused += 1
             elif item.result_state == "unavailable":
                 if rec:
                     db.save_opportunity_analysis(OpportunityAnalysisRecord(**rec))

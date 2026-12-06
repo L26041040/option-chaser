@@ -58,6 +58,7 @@ export const STATUS_LABELS: Record<AnalysisStatus, string> = {
   quote_insufficient: statusLabel("quote_insufficient"),
   no_candidates: statusLabel("no_candidates"),
   unavailable: statusLabel("unavailable"),
+  partial: statusLabel("partial"),
 };
 
 /**
@@ -131,6 +132,12 @@ function statusSentence(e: LeaderboardEntry): string {
       return "沒有平均目標價，無法計算";
     case "needs_reanalysis":
       return "待重新分析：目標價、目標月份或啟用的策略類型已變，需手動更新";
+    case "partial": {
+      // V3.1-T13（#434）：已算完的部分只供查看，不進排名；完整分析成功後才排名。
+      const p = e.partial_best;
+      const peek = p ? `（已算完：${strategyLabel(p.subtype)} ${formatLegs(p.legs)} ${formatReturn(p.target_return)}，不排名）` : "";
+      return `部分完成：${e.error ?? "有策略類型計算逾時"}${peek}`;
+    }
     default:
       return "這個策略類型沒有合格策略";
   }

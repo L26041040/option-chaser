@@ -440,6 +440,9 @@ export function failureLabel(stage: FailureStage): string {
     case "quote_insufficient":
       // V3.1-T2（#423）：休市／盤前／上游暫時沒有報價——沿用上次結果，不是「沒有策略」。
       return "選擇權報價不足（休市或上游暫時沒有報價），沿用上次結果；稍後再試";
+    case "timed_out":
+      // V3.1-T13（#434）：有策略沒算完——上一份完整結果不被覆蓋，照實說這次沒成功。
+      return "分析逾時，沿用上一份完整結果；請稍後重試";
     default:
       return "刷新失敗";
   }

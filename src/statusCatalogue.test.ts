@@ -39,7 +39,8 @@ describe("統一狀態目錄", () => {
 
   it("不算有效完成的狀態（沿用 #423 的旗標）", () => {
     const invalid = backend.filter((s) => s.valid === false).map((s) => s.code).sort();
-    expect(invalid).toEqual(["failed", "needs_reanalysis", "pending", "queued",
+    // V3.1-T13（#434）：部分完成（可看、不排名）同樣不算有效完成。
+    expect(invalid).toEqual(["failed", "needs_reanalysis", "partial", "pending", "queued",
                              "quote_insufficient", "timed_out", "unavailable"].sort());
     const valid = backend.filter((s) => s.valid === true).map((s) => s.code).sort();
     expect(valid).toEqual(["direction_unclear", "done", "expiry_insufficient", "no_candidates",

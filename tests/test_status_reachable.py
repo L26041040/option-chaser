@@ -87,6 +87,18 @@ def reach_no_profitable_strategy():
     return {_entry(client)["result_state"]}
 
 
+def reach_partial():
+    """V3.1-T13（#434）：第一次分析就有策略類型逾時、另一個算完 → 部分完成（可看、不排名）。"""
+    client, storage = _app(Chain())
+    _analyse(client)
+    rec = storage.opportunity_analyses()["AAA"]
+    storage.save_opportunity_analysis(dataclasses.replace(rec, status="partial", result={
+        **rec.result, "family_status": {"vertical-spread": {
+            "code": "timed_out", "label": "計算逾時", "message": "逾時（測試）"}},
+        "families": {"single-leg": rec.result["families"]["single-leg"]}}))
+    return {_entry(client)["result_state"]}
+
+
 def reach_timed_out():
     client, storage = _app(Chain(), analysis_deadline_seconds=0.0)
     _analyse(client)
@@ -189,6 +201,7 @@ BACKEND = {
     "no_candidates": reach_no_candidates,
     "expiry_insufficient": reach_expiry_insufficient,
     "no_profitable_strategy": reach_no_profitable_strategy,
+    "partial": reach_partial,
     "direction_unclear": reach_direction_unclear,
     "timed_out": reach_timed_out,
     "quote_insufficient": reach_quote_insufficient,

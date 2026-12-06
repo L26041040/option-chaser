@@ -24,7 +24,7 @@ def test_codes_and_labels_are_unique_and_every_group_is_used():
 
 def test_valid_completion_flags_follow_the_ticket():
     invalid = {"pending", "queued", "timed_out", "quote_insufficient", "failed", "unavailable",
-               "needs_reanalysis"}
+               "needs_reanalysis", "partial"}   # partial：#434 部分完成，可看、不排名
     valid = {"done", "no_candidates", "expiry_insufficient", "no_profitable_strategy",
              "direction_unclear"}
     assert {c for c, ok in CATALOGUE.items() if not ok} == invalid

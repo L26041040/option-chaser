@@ -84,6 +84,7 @@
                 ]
               }
             },
+            "partial_best": null,
             "kept": 10,
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
@@ -179,6 +180,7 @@
                 ]
               }
             },
+            "partial_best": null,
             "kept": 5,
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
@@ -282,6 +284,7 @@
                 ]
               }
             },
+            "partial_best": null,
             "kept": 10,
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
@@ -383,6 +386,7 @@
                 ]
               }
             },
+            "partial_best": null,
             "kept": 10,
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
@@ -488,6 +492,7 @@
                 ]
               }
             },
+            "partial_best": null,
             "kept": 10,
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
@@ -536,6 +541,7 @@
             "name": null,
             "status": "failed",
             "best": null,
+            "partial_best": null,
             "kept": 0,
             "computed_at": null,
             "chain_as_of": null,
@@ -638,6 +644,7 @@
                 ]
               }
             },
+            "partial_best": null,
             "kept": 10,
             "computed_at": "2026-09-28T16:00:00Z",
             "chain_as_of": "2026-07-15T21:30:00-04:00",
@@ -686,6 +693,7 @@
             "name": null,
             "status": "failed",
             "best": null,
+            "partial_best": null,
             "kept": 0,
             "computed_at": null,
             "chain_as_of": null,

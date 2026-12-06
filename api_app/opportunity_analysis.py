@@ -16,7 +16,7 @@ N 檔」的上限，能做多少由每日 CPU 預算與上游保護決定，做�
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Mapping
 
@@ -33,6 +33,11 @@ UNAVAILABLE = "unavailable"
 # V3.1-T2（#423）：抓到的鏈報價不足（買價大多為 0，例如休市或上游暫時沒有報價）——不是「沒有
 # 策略」，也不是一般失敗：保留上一份結果、記下這次嘗試、設重試冷卻（`quote_quality`）。
 QUOTE_INSUFFICIENT = "quote_insufficient"
+# V3.1-T13（#434）：一次嘗試沒有把全部策略類型算完。
+# - `TIMED_OUT`：有上一份完整結果——沿用它（含原始時間），這個狀態只記這次嘗試；
+# - `PARTIAL`：沒有上一份完整結果——已完成的部分可以看，但**不進正式排行榜**、不算有效完成。
+TIMED_OUT = "timed_out"
+PARTIAL = "partial"
 
 # 畫面上的狀態（`display_status()`）。是否算「有效完成」見 `status_catalogue`。
 STATUS_DONE = "done"            # 已完成
@@ -42,6 +47,7 @@ STATUS_NEEDS_REANALYSIS = "needs_reanalysis"   # 待重新分析（輸入與算�
 STATUS_NO_CANDIDATES = "no_candidates"   # 無合格策略
 STATUS_UNAVAILABLE = "unavailable"       # 無法計算（沒有平均目標價）
 STATUS_PENDING = "pending"      # 待計算（只符合個人門檻、走有額度的待計算流程）
+STATUS_PARTIAL = "partial"      # 部分完成（#434：沒有完整舊結果時的部分結果，不排名）
 STATUS_QUOTE_INSUFFICIENT = "quote_insufficient"   # 報價不足（沒有結果可顯示時；有舊結果時
 #                                                    舊結果照常顯示、另帶 last_attempt）
 
@@ -110,6 +116,64 @@ def failure_record(prev: OpportunityAnalysisRecord | None, *, symbol: str,
         next_retry_at=next_retry_at, error=error, **keep)
 
 
+def incomplete_families(result: Mapping | None) -> list[str]:
+    """結果裡「計算逾時」（沒算完）的策略類型；空清單＝每個策略類型都完整算完。"""
+    status = (result or {}).get("family_status") or {}
+    return sorted(f for f, st in status.items() if (st or {}).get("code") == TIMED_OUT)
+
+
+def completed_families(result: Mapping | None) -> list[str]:
+    """結果裡真的算完、有候選列的策略類型。"""
+    fams = (result or {}).get("families") or {}
+    return sorted(f for f, v in fams.items() if v and v.get("rows"))
+
+
+def is_partial(rec: OpportunityAnalysisRecord | None) -> bool:
+    """部分完成：有策略類型沒算完、但至少有一個算完（含失敗嘗試沿用下來的部分結果，以及 #434
+    之前直接寫入的逾時結果）。全部都沒算完的不是「部分」，照舊顯示「計算逾時」。"""
+    if rec is None or rec.computed_at is None:
+        return False
+    return rec.status == PARTIAL or bool(incomplete_families(rec.result)
+                                         and completed_families(rec.result))
+
+
+def has_complete_result(rec: OpportunityAnalysisRecord | None) -> bool:
+    """這份紀錄帶著一份**完整**的有效結果嗎（可以是失敗嘗試沿用下來的那一份）。部分完成不算。"""
+    return (rec is not None and rec.computed_at is not None and rec.result is not None
+            and rec.status != PARTIAL and not incomplete_families(rec.result))
+
+
+_FAMILY_TEXT = {"single-leg": "Single-leg", "vertical-spread": "Vertical Spread",
+                "butterfly": "Butterfly"}
+
+
+def settle_attempt(prev: OpportunityAnalysisRecord | None, new: OpportunityAnalysisRecord, *,
+                   trading_day: str, now: datetime,
+                   policy: AnalysisPolicy = DEFAULT_POLICY) -> OpportunityAnalysisRecord:
+    """V3.1-T13（#434）：所有寫入點（單筆刷新、補齊、掃描發布）共用的唯一規則——一次嘗試只要
+    不是**全部策略類型都完整算完**，就不是成功的嘗試：
+
+    - 有上一份完整結果 → 沿用它與它的原始時間（`failure_record`），另記這次嘗試：狀態「計算逾時」、
+      原因與時間、哪些策略類型沒算完。不會把新算完的單腿配上舊的價差（不混用兩次分析）。
+    - 沒有上一份完整結果 → 保存這次已完成的部分，狀態「部分完成」：可以看、不進正式排行榜、
+      不算有效完成；完整分析成功後才進入排名。一個都沒算完時原樣保存（各策略類型標「計算逾時」，
+      沒有任何列可排名、也不算有效完成）——沒有東西可以叫「部分」。
+
+    全部算完的嘗試原樣回傳。上游失敗與報價不足走既有的 `failure_record`（同樣沿用舊結果）。"""
+    missing = incomplete_families(new.result)
+    if not missing:
+        return new
+    names = "、".join(_FAMILY_TEXT.get(f, f) for f in missing)
+    if has_complete_result(prev):
+        return failure_record(prev, symbol=new.symbol, trading_day=trading_day, now=now,
+                              error=f"計算逾時（未完成：{names}），沿用上一份完整結果",
+                              policy=policy, status=TIMED_OUT)
+    if not completed_families(new.result):
+        return new
+    return replace(new, status=PARTIAL,
+                   error=f"部分完成：{names} 計算逾時，完整分析成功後才進入排名")
+
+
 def _iso(now: datetime) -> str:
     return now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -153,6 +217,9 @@ def display_status(rec: OpportunityAnalysisRecord | None, mean: float | None,
     if rec is not None and rec.computed_at is not None:
         if inputs_changed(rec, mean, month, enabled):
             return STATUS_NEEDS_REANALYSIS
+        # #434：部分完成（含失敗嘗試沿用下來的部分結果、以及 #434 之前直接寫入的逾時結果）。
+        if is_partial(rec):
+            return STATUS_PARTIAL
         if rec.status == NO_CANDIDATES:
             return STATUS_NO_CANDIDATES
         if rec.status == DONE:

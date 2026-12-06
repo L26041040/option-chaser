@@ -47,6 +47,8 @@ STATUSES: tuple[Status, ...] = (
     Status("timed_out", "compute", "計算逾時", valid=False),
     Status("quote_insufficient", "compute", "報價不足", valid=False),
     Status("unavailable", "compute", "無法計算", valid=False),
+    # V3.1-T13（#434）：沒有上一份完整結果時，這次只算完一部分（其他策略類型逾時）——可看、不排名。
+    Status("partial", "compute", "部分完成", valid=False),
     # 明確結果（以有效報價得到）
     Status("no_candidates", "result", "沒有合格策略", valid=True),
     Status("expiry_insufficient", "result", "選擇權到期日不足", valid=True),

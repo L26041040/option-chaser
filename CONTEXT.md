@@ -24,6 +24,12 @@ locality）依 `/codebase-design` skill 的定義，不在這裡重複。
 （「原始資料」分頁與 CSV 要整份快照可供稽核）。總開關 `OPTION_CHAIN_LEAN_FETCH`、劇本路徑開關
 `OPTION_CHAIN_LEAN_SCENARIOS`。詳見 `docs/research/v3.1-performance-measurements.md`。
 
+**Attempt Settlement（嘗試結算，V3.1-T13／#434）** — 所有寫入點（單筆、補齊、掃描發布、劇本庫刷新）共用的規則
+（`opportunity_analysis.settle_attempt`；劇本庫在 `_refresh` 同一個語意）：一次嘗試只要不是**全部策略類型都完整
+算完**就不是成功的嘗試——有上一份完整結果就沿用它與原始時間，另記嘗試（「計算逾時」、原因、時間、未完成的策略
+類型）；沒有完整舊結果時，至少算完一個的存成「部分完成」（可看、**不進正式排行榜**、不算有效完成），一個都沒算完
+的照舊各自標「計算逾時」。不混用兩次分析的不同策略類型。上游失敗與報價不足走既有的 `failure_record`。
+
 **Quote Insufficient（報價不足，V3.1-T2／#423）** — 抓到的鏈裡，六點規則選中的到期日有有效買價
 （bid > 0）的合約不到 50%（休市、盤前、上游暫時沒有報價）。**不是「沒有策略」**：這次不寫成結果、保留上一份結果完全不變、
 另記這次嘗試、計入上游請求預算、15 分鐘重試冷卻（冷卻內 0 次上游）。見 `docs/spec/quote-validity-and-times.md`。

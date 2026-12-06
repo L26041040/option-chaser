@@ -567,13 +567,13 @@ export type FailureStage =
   | "vendor_budget_exhausted" | "usage_limited"
   | "consensus_daily_cap" | "consensus_not_retryable"
   | "strategies_disabled" | "daily_cpu_budget" | "autofill_cooldown"
-  | "quote_insufficient" | null;
+  | "quote_insufficient" | "timed_out" | null;
 
 const STAGES = ["fetch", "analyze", "params", "archived", "rate_limited",
                 "vendor_budget_exhausted", "usage_limited",
                 "consensus_daily_cap", "consensus_not_retryable",
                 "strategies_disabled", "daily_cpu_budget",
-                "autofill_cooldown", "quote_insufficient"] as const;
+                "autofill_cooldown", "quote_insufficient", "timed_out"] as const;
 
 /**
  * SCALE-05（#260）：`stage === "rate_limited"` 時，後端額外揭露的
@@ -2380,7 +2380,9 @@ export function suggestWatchSymbols(
  *  待重新分析（算結果時的輸入與現在不同）、報價不足、無合格策略、無法計算。 */
 export type AnalysisStatus =
   | "done" | "queued" | "pending" | "failed" | "needs_reanalysis" | "quote_insufficient"
-  | "no_candidates" | "unavailable";
+  | "no_candidates" | "unavailable"
+  /** V3.1-T13（#434）：沒有完整舊結果時，這次只算完一部分——可看、不排名、不算有效完成。 */
+  | "partial";
 
 /** 五種時間，各自獨立、不互相冒充（V3.1-T2／#423）。ISO 字串（日期型的是 YYYY-MM-DD），
  *  沒有值就是 `null`。`option_quote_time` 多半是 `null`＝「選擇權報價時間未知」：不得用股票現價
@@ -2405,7 +2407,8 @@ export type Recency = "latest_session" | "last_valid" | "older" | "unknown";
 /** 最近一次沒有成功的更新嘗試；舊結果與它的五種時間不受影響。 */
 export interface LastAttempt {
   at: string | null;
-  status: "failed" | "quote_insufficient";
+  /** `timed_out`（V3.1-T13／#434）：有策略沒算完，沿用了上一份完整結果。 */
+  status: "failed" | "quote_insufficient" | "timed_out";
   error: string | null;
   next_retry_at: string | null;
 }
@@ -2437,6 +2440,8 @@ export interface LeaderboardEntry {
   status: AnalysisStatus;
   /** 該策略類型的最佳策略；沒有結果時 `null`。 */
   best: OpportunityRow | null;
+  /** V3.1-T13（#434）：部分完成時已算完的最佳策略（只供查看，**不排名**）。 */
+  partial_best?: OpportunityRow | null;
   /** 引擎在基準到期日保留的合格候選數。 */
   kept: number;
   computed_at: string | null;

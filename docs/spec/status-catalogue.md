@@ -20,6 +20,7 @@ Epic #420。後端 `api_app/status_catalogue.py` 是代碼、分組、「是否�
 | 計算 | `timed_out` | 計算逾時 | 否 | 同上＋`test_a_timed_out_family_is_never_reported_as_no_qualified_strategy` |
 | 計算 | `quote_insufficient` | 報價不足 | 否 | 同上 |
 | 計算 | `unavailable` | 無法計算 | 否 | 同上 |
+| 計算 | `partial` | 部分完成 | 否 | `test_status_reachable.py`（`reach_partial`）；規則見 `tests/test_timeout_keeps_previous.py`（#434：沒有完整舊結果時，已算完的部分可看、不排名） |
 | 結果 | `no_candidates` | 沒有合格策略 | 是 | 同上 |
 | 結果 | `expiry_insufficient` | 選擇權到期日不足 | 是 | 同上（#432 起新結果不再產生；只留給舊紀錄，舊紀錄同時標「待重新分析」） |
 | 結果 | `no_profitable_strategy` | 目標價成立仍無獲利策略 | 是 | 同上 |

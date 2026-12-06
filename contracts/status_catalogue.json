@@ -75,6 +75,12 @@
       "valid": false
     },
     {
+      "code": "partial",
+      "group": "compute",
+      "label": "部分完成",
+      "valid": false
+    },
+    {
       "code": "no_candidates",
       "group": "result",
       "label": "沒有合格策略",

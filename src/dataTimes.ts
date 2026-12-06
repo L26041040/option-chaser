@@ -64,6 +64,10 @@ export function lastAttemptText(a: LastAttempt | null): string | null {
     return `最近嘗試於 ${formatInstant(a.at)} 因選擇權報價不足沒有更新（沿用上次結果）`
       + (a.next_retry_at ? `，${formatInstant(a.next_retry_at)} 之後可再試` : "");
   }
+  if (a.status === "timed_out") {
+    // V3.1-T13（#434）：error 已寫明哪些策略類型沒算完。
+    return `最近嘗試於 ${formatInstant(a.at)} 計算逾時${a.error ? `：${a.error}` : "，沿用上一份完整結果"}`;
+  }
   return `最近嘗試失敗於 ${formatInstant(a.at)}${a.error ? `：${a.error}` : ""}（沿用上次結果）`;
 }
 

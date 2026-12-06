@@ -101,7 +101,8 @@ def times_of(rec: OpportunityAnalysisRecord | None) -> dict:
 def last_attempt_of(rec: OpportunityAnalysisRecord | None) -> dict | None:
     """最近一次**沒有成功**的更新嘗試（時間、結果、原因、可再試時間）；最近一次成功、或從沒
     嘗試過＝None。顯示為「最近嘗試失敗於…」；舊結果不受影響。"""
-    if rec is None or rec.status not in (oa.FAILED, oa.QUOTE_INSUFFICIENT):
+    # V3.1-T13（#434）：計算逾時（沿用了上一份完整結果）同樣是一次沒有成功的嘗試。
+    if rec is None or rec.status not in (oa.FAILED, oa.QUOTE_INSUFFICIENT, oa.TIMED_OUT):
         return None
     return {"at": rec.attempted_at, "status": rec.status, "error": rec.error,
             "next_retry_at": rec.next_retry_at}
@@ -126,6 +127,10 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
            other: dict | None, now_iso: str) -> dict:
     fam = _family_result(rec, family)
     best = fam["rows"][0] if fam and fam.get("rows") else None
+    # V3.1-T13（#434）：部分完成的結果可以看，但不進正式排行榜（沒有排名、不算有效完成）。
+    partial_best = None
+    if status == oa.STATUS_PARTIAL:
+        partial_best, best = best, None
     fam_status = _family_status(rec, family, fam)
     result_state = _result_state(status, best, fam_status)
     times = times_of(rec)
@@ -137,6 +142,7 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "name": names.get(symbol),
         "status": status,
         "best": best,
+        "partial_best": partial_best,
         "kept": fam["kept"] if fam else 0,
         # `computed_at`＝分析完成時間；`chain_as_of`＝抓取時間（舊欄位名，值是**抓取時間**，
         # 不是行情時間，畫面標「抓取」）。五種時間完整見 `times`。

@@ -11,6 +11,7 @@ export type StatusCode =
   | "no_data" | "filling" | "fill_failed" | "needs_reanalysis"
   // 計算面
   | "done" | "queued" | "pending" | "failed" | "timed_out" | "quote_insufficient" | "unavailable"
+  | "partial"
   // 明確結果
   | "no_candidates" | "expiry_insufficient" | "no_profitable_strategy" | "direction_unclear"
   | "strategy_disabled"
@@ -33,6 +34,7 @@ export const STATUS_LABEL: Record<StatusCode, string> = {
   timed_out: "計算逾時",
   quote_insufficient: "報價不足",
   unavailable: "無法計算",
+  partial: "部分完成",
   no_candidates: "沒有合格策略",
   expiry_insufficient: "選擇權到期日不足",
   no_profitable_strategy: "目標價成立仍無獲利策略",
