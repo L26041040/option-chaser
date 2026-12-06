@@ -1,5 +1,7 @@
 # 報價有效性、五種時間與休市標示（V3.1-T2／#423）
 
+> **REVISION-005（2026-12-06，待施工）**：報價健全性（單張可確認不合理、同期可執行矛盾、合約規格）與 `lastTradeDate`／`contractSize` 保存由 #431 加入共用計算機；最後成交時間仍不得冒充選擇權報價時間。本文件在 #439 施工時對齊；裁決見 [`options-scanner/shared-calculator-correctness.md`](options-scanner/shared-calculator-correctness.md)。
+
 Epic #420。實作：`api_app/quote_quality.py`、`api_app/market_session.py`、`api_app/status_catalogue.py`、
 `option_chaser/data/quote_time.py`；前端 `src/dataTimes.ts`、`src/Leaderboard.tsx`。
 

@@ -1,5 +1,7 @@
 # 統一狀態目錄（V3.1-T9／#428）
 
+> **REVISION-005（2026-12-06，待施工）**：將新增報價健全性狀態（#431）與「部分完成」（#434），新結果不再產生「選擇權到期日不足」（#432）。本文件在 #439 施工時對齊；裁決見 [`options-scanner/shared-calculator-correctness.md`](options-scanner/shared-calculator-correctness.md)。
+
 Epic #420。後端 `api_app/status_catalogue.py` 是代碼、分組、「是否算有效完成」與標準文案的唯一來源；前端 `src/statusCatalogue.ts`
 是對應文案表；兩邊靠 `contracts/status_catalogue.json`（`scripts/gen_status_catalogue.py` 產生）逐字對齊。
 
