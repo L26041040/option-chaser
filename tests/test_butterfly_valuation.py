@@ -33,7 +33,7 @@ def _leg(strike: float, sym: str, option_type: str = "call",
     不是手猜期望值。"""
     price = american_price(option_type, SPOT, strike, T_YEARS, R, Q, sigma)
     half = 0.01
-    return OptionContract(
+    return OptionContract(contract_size="REGULAR", 
         contract_symbol=sym, option_type=option_type, strike=strike,
         expiry=EXPIRY_ISO, bid=round(price - half, 4), ask=round(price + half, 4),
         last=round(price, 4), volume=10, open_interest=100,

@@ -10,7 +10,7 @@ from option_chaser.models import (ChainSnapshot, FetchError, OptionContract,
 
 
 def _snap(source):
-    c = OptionContract(
+    c = OptionContract(contract_size="REGULAR", 
         contract_symbol="TLT260731C00065000", option_type="call", strike=65.0,
         expiry="2026-07-31", bid=17.15, ask=17.3, last=21.55, volume=0,
         open_interest=0, implied_volatility=None)

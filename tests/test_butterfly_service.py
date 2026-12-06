@@ -92,7 +92,7 @@ def test_empty_when_fewer_than_three_strikes_exist_at_any_expiry():
     contracts = []
     for i, strike in enumerate((95.0, 105.0)):   # 只有 2 個履約價
         theo = american_price("call", 100.0, strike, T, 0.04, 0.0, 0.25)
-        contracts.append(OptionContract(
+        contracts.append(OptionContract(contract_size="REGULAR", 
             contract_symbol=f"X{i}", option_type="call", strike=strike,
             expiry=expiry, bid=round(theo - 0.05, 2), ask=round(theo + 0.05, 2),
             last=round(theo, 2), volume=10, open_interest=100,

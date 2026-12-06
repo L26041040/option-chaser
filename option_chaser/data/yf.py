@@ -19,6 +19,34 @@ def _clean_float(value) -> float | None:
     return None if math.isnan(f) else f
 
 
+def _clean_time(value) -> str | None:
+    """V3.1-T10（#431）：最後成交時間 → ISO 8601 UTC 字串。Yahoo 直連給 epoch 秒（int），
+    yfinance 給帶時區的 pandas Timestamp；其他形狀、缺值、NaT 一律 None。不帶時區的
+    datetime 無法確認時區，也是 None（不猜）。"""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        if not math.isfinite(value) or value <= 0:
+            return None
+        return datetime.fromtimestamp(value, tz=timezone.utc).isoformat(timespec="seconds")
+    to_py = getattr(value, "to_pydatetime", None)
+    try:
+        dt = to_py() if callable(to_py) else value
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(dt, datetime) or dt.tzinfo is None:
+        return None
+    return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _clean_text(value) -> str | None:
+    """V3.1-T10（#431）：合約規格等短字串欄位；空字串、NaN、非字串一律 None。"""
+    if not isinstance(value, str):
+        return None
+    v = value.strip()
+    return v or None
+
+
 def _clean_count(value) -> int:
     f = _clean_float(value)
     return 0 if f is None else int(f)
@@ -42,6 +70,8 @@ def map_rows(
             volume=_clean_count(r.get("volume")),
             open_interest=_clean_count(r.get("openInterest")),
             implied_volatility=_clean_float(r.get("impliedVolatility")),
+            last_trade_time=_clean_time(r.get("lastTradeDate")),
+            contract_size=_clean_text(r.get("contractSize")),
         )
         for r in rows
     )

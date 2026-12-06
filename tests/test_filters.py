@@ -7,7 +7,7 @@ P = AnalysisParams(target_price=120.0, target_month="2026-08")
 
 def make(sym="A", strike=110.0, expiry="2026-10-16", bid=3.0, ask=3.25,
          iv=0.38, volume=100, oi=100, option_type="call"):
-    return OptionContract(contract_symbol=sym, option_type=option_type, strike=strike, expiry=expiry,
+    return OptionContract(contract_size="REGULAR", contract_symbol=sym, option_type=option_type, strike=strike, expiry=expiry,
                           bid=bid, ask=ask, last=None, volume=volume,
                           open_interest=oi, implied_volatility=iv)
 

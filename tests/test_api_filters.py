@@ -13,6 +13,7 @@ HTTP API 驗證（後端唯一接縫，spec #47 裁示；spec #61 Testing Decisi
 REPAIR-09／#246 之前 XYZC100D 剛好是平衡型級距的第一名可以直接從
 `result["candidates"]` 讀到，該票之後不再是，見該測試 docstring）。
 """
+import pytest
 from fastapi.testclient import TestClient
 
 from api_app.main import create_app
@@ -55,6 +56,18 @@ def _fake_dividend_loader(symbol, today):
     """合成標的不配息 → q=0。回傳 `None` 是這個介面表達「沒有配息資料」
     的既有方式（見 `service._resolve_q` 的 fallback 分層）。"""
     return None, "測試 fixture 的合成標的沒有配息"
+
+
+@pytest.fixture(autouse=True)
+def _isolate_fb5_from_quote_soundness(monkeypatch, request):
+    """V3.1-T10（#431）：這份 fixture 的 95C（Bid 30.6、股價 100）是一張凍結報價——它的 Bid
+    與 100.5C／102C／105C／110C 的 Ask 構成可執行矛盾，新規則會讓這四張不能以 Ask 買進。
+    本檔驗證的是 FB5 的 C 類「只標不刪」，與報價健全性無關，所以預設關閉單張界線與可執行
+    矛盾兩項（`OC_QUOTE_SOUNDNESS=0`）；兩者的互動另由
+    `test_quote_soundness_conflict_stage_on_this_fixture` 釘住，規則本身在
+    `tests/test_quote_soundness.py`。"""
+    if "quote_soundness_on" not in request.keywords:
+        monkeypatch.setenv("OC_QUOTE_SOUNDNESS", "0")
 
 
 def _client():
@@ -134,7 +147,8 @@ def test_filter_stages_only_data_integrity_and_iv_remain():
     r = post_adhoc(_client(), REQUEST)
     result = r.json()["results"][0]
     labels = [s["label"] for s in result["filter_stages"]]
-    assert labels == ["報價異常", "IV 異常", "成本或報酬為不可能值（B 層安全網）"]
+    assert labels == ["報價異常", "合約規格非標準（調整後或非 100 股）", "合約規格未確認",
+                      "IV 異常", "成本或報酬為不可能值（B 層安全網）"]
     assert not any(kw in l for l in labels
                    for kw in ("OI", "成交量", "Spread", "價差"))
 
@@ -235,7 +249,8 @@ def test_filter_stages_carry_their_class_over_http():
     r = post_adhoc(_client(), REQUEST)
     result = r.json()["results"][0]
     assert [(s["label"], s["filter_class"]) for s in result["filter_stages"]] == [
-        ("報價異常", "A"), ("IV 異常", "B"),
+        ("報價異常", "A"), ("合約規格非標準（調整後或非 100 股）", "A"),
+        ("合約規格未確認", "A"), ("IV 異常", "B"),
         ("成本或報酬為不可能值（B 層安全網）", "B"),
     ]
 
@@ -255,3 +270,17 @@ def test_quality_flags_reach_http_response_and_never_shrink_the_pool():
     assert flags["報價與鄰近履約價不一致，疑似陳舊報價"] == 2
     assert flags["今日無成交量"] == 1
     assert result["filter_report"]["passed"] == 8
+
+
+@pytest.mark.quote_soundness_on
+def test_quote_soundness_conflict_stage_on_this_fixture():
+    """V3.1-T10（#431）：開啟報價健全性時，凍結的 95C Bid 讓四張合約不能以 Ask 買進——
+    以獨立關卡、可指認的範例呈現（稽核），沒有被靜默刪除。"""
+    r = post_adhoc(_client(), REQUEST)
+    result = r.json()["results"][0]
+    stages = {s["label"]: s for s in result["filter_stages"]}
+    conflict = stages["以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）"]
+    assert conflict["removed"] == 4
+    assert set(conflict["removed_examples"]) == {"XYZC100D", "XYZC102O", "XYZC105O", "XYZC110O"}
+    assert stages["報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）"]["removed"] == 0
+    assert result["filter_report"] == {"total": 10, "passed": 4}

@@ -27,7 +27,7 @@ FIX_BUTTERFLY = "tests/fixtures/xyz_v7_butterfly_moderate.json"
 
 def _contract(symbol="C1", option_type="call", strike=100.0, expiry="2026-10-16",
              bid=4.9, ask=5.0, last=5.0, volume=50, oi=100, iv=0.3):
-    return OptionContract(contract_symbol=symbol, option_type=option_type,
+    return OptionContract(contract_size="REGULAR", contract_symbol=symbol, option_type=option_type,
                           strike=strike, expiry=expiry, bid=bid, ask=ask,
                           last=last, volume=volume, open_interest=oi,
                           implied_volatility=iv)
@@ -445,7 +445,7 @@ def test_butterfly_max_loss_is_structurally_guaranteed_positive_by_the_pair_sani
     而不是隨手挑幾組正常數字——證明這不是「剛好沒測到反例」，是真的
     找不到反例。"""
     def leg(strike, bid, ask):
-        return OptionContract(contract_symbol=f"C{strike:g}", option_type="call",
+        return OptionContract(contract_size="REGULAR", contract_symbol=f"C{strike:g}", option_type="call",
                               strike=strike, expiry="2026-10-16", bid=bid, ask=ask,
                               last=(bid + ask) / 2, volume=50, open_interest=100,
                               implied_volatility=0.3)

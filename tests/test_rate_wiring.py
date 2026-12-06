@@ -16,7 +16,7 @@ SNAP = "tests/fixtures/xyz_v4_six_expiries.json"
 
 
 def _contract(expiry: str, strike=110.0, bid=10.0, ask=10.4) -> OptionContract:
-    return OptionContract(contract_symbol=f"C{expiry}", option_type="call",
+    return OptionContract(contract_size="REGULAR", contract_symbol=f"C{expiry}", option_type="call",
                           strike=strike, expiry=expiry, bid=bid, ask=ask,
                           last=None, volume=10, open_interest=100,
                           implied_volatility=0.38)

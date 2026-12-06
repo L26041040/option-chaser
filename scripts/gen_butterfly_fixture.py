@@ -86,7 +86,7 @@ def synthetic_bid_ask_iv(
 def _quote(option_type: str, strike: float, expiry: str, idx: int) -> OptionContract:
     T = (date.fromisoformat(expiry) - TODAY).days / 365.0
     bid, ask, iv = synthetic_bid_ask_iv(option_type, strike, SPOT, T, R, Q, SIGMA)
-    return OptionContract(
+    return OptionContract(contract_size="REGULAR", 
         contract_symbol=f"XYZ{expiry.replace('-', '')}{option_type[0].upper()}{idx:03d}",
         option_type=option_type, strike=strike, expiry=expiry,
         bid=bid, ask=ask, last=round((bid + ask) / 2, 2),

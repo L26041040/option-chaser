@@ -51,6 +51,9 @@ include = ["option_chaser*"]
 
 [tool.pytest.ini_options]
 addopts = "-q"
+markers = [
+  "quote_soundness_on: 不套用 test_api_filters 的報價健全性隔離（V3.1-T10／#431）",
+]
 
 # 注意：這裡刻意**沒有** `[tool.vercel]`。加上它會讓 Vercel 把整個專案
 # 判定為「Python 後端框架」，於是只跑 pyproject 的依賴安裝、完全不跑

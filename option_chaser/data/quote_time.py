@@ -63,3 +63,22 @@ def reliable_time(raw, fetched_at: str) -> str | None:
     if parsed < fetched - MAX_AGE:
         return None
     return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def last_trade_time(raw, fetched_at: str) -> str | None:
+    """V3.1-T10（#431）：合約**最後成交**時間——只給「最後成交」欄位使用，永遠不是報價時間。
+
+    規則同 `reliable_time` 的 1–3（解析得出、帶明確時區、不在未來），但**沒有** `MAX_AGE`：
+    遠月合約幾個月沒成交是常態，舊的最後成交時間仍是真實資料（照實顯示，不因舊而排除）。"""
+    parsed = _parse(raw)
+    if parsed is None:
+        return None
+    try:
+        fetched = datetime.fromisoformat(fetched_at)
+    except ValueError:
+        return None
+    if fetched.tzinfo is None:
+        fetched = fetched.replace(tzinfo=timezone.utc)
+    if parsed > fetched + FUTURE_TOLERANCE:
+        return None
+    return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")

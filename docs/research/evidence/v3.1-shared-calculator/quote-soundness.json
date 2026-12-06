@@ -1,0 +1,1966 @@
+{
+ "source": "docs/research/evidence/opportunity-data-correctness/inputs",
+ "rows": [
+  {
+   "symbol": "AMD",
+   "spot": 461.09,
+   "target_price": 598.0526315789474,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-07-16",
+     "contracts": 47,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "360C",
+      "return": 0.590198
+     },
+     "best_single_sound": {
+      "pick": "360C",
+      "return": 0.590198,
+      "independent_return": 0.590198
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "510/600",
+      "return": 1.854218
+     },
+     "best_spread_sound": {
+      "pick": "510/600",
+      "return": 1.854218,
+      "independent_return": 1.854218
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 146,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 4,
+     "conflict_price_faces": 35,
+     "single_ask_conflicted": 33,
+     "best_single_flag_only": {
+      "pick": "340C",
+      "return": 0.500306
+     },
+     "best_single_sound": {
+      "pick": "340C",
+      "return": 0.500306,
+      "independent_return": 0.500306
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "550/600",
+      "return": 2.182293
+     },
+     "best_spread_sound": {
+      "pick": "550/600",
+      "return": 2.182293,
+      "independent_return": 2.182293
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-12-17",
+     "contracts": 151,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 5,
+     "conflict_price_faces": 22,
+     "single_ask_conflicted": 21,
+     "best_single_flag_only": {
+      "pick": "270C",
+      "return": 0.426936
+     },
+     "best_single_sound": {
+      "pick": "270C",
+      "return": 0.426936,
+      "independent_return": 0.426936
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "530/590",
+      "return": 2.234501
+     },
+     "best_spread_sound": {
+      "pick": "530/590",
+      "return": 2.234501,
+      "independent_return": 2.234501
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-01-21",
+     "contracts": 151,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 7,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "270C",
+      "return": 0.408253
+     },
+     "best_single_sound": {
+      "pick": "270C",
+      "return": 0.408253,
+      "independent_return": 0.408253
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "490/600",
+      "return": 1.858535
+     },
+     "best_spread_sound": {
+      "pick": "490/600",
+      "return": 1.858535,
+      "independent_return": 1.858535
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-06-16",
+     "contracts": 150,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 3,
+     "conflict_price_faces": 13,
+     "single_ask_conflicted": 10,
+     "best_single_flag_only": {
+      "pick": "190C",
+      "return": 0.356332
+     },
+     "best_single_sound": {
+      "pick": "190C",
+      "return": 0.356332,
+      "independent_return": 0.356332
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "500/600",
+      "return": 1.833891
+     },
+     "best_spread_sound": {
+      "pick": "500/600",
+      "return": 1.833891,
+      "independent_return": 1.833891
+     },
+     "best_spread_changed": false
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 7554,
+   "single_stage_removed": {
+    "報價異常": 10,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 19,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 64,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "APO",
+   "spot": 124.66,
+   "target_price": 141.0,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-06-17",
+     "contracts": 24,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 1,
+     "conflict_price_faces": 4,
+     "single_ask_conflicted": 3,
+     "best_single_flag_only": {
+      "pick": "75C",
+      "return": 0.322645
+     },
+     "best_single_sound": {
+      "pick": "110C",
+      "return": 0.265306,
+      "independent_return": 0.265306
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "120/140",
+      "return": 0.869159
+     },
+     "best_spread_sound": {
+      "pick": "120/140",
+      "return": 0.869159,
+      "independent_return": 0.869159
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 21,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "80C",
+      "return": 0.22
+     },
+     "best_single_sound": {
+      "pick": "80C",
+      "return": 0.22,
+      "independent_return": 0.22
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "115/140",
+      "return": 0.77305
+     },
+     "best_spread_sound": {
+      "pick": "115/140",
+      "return": 0.77305,
+      "independent_return": 0.77305
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-12-17",
+     "contracts": 12,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "65C",
+      "return": 0.1875
+     },
+     "best_single_sound": {
+      "pick": "65C",
+      "return": 0.1875,
+      "independent_return": 0.1875
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "115/140",
+      "return": 0.811594
+     },
+     "best_spread_sound": {
+      "pick": "115/140",
+      "return": 0.811594,
+      "independent_return": 0.811594
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-01-21",
+     "contracts": 33,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 12,
+     "single_ask_conflicted": 8,
+     "best_single_flag_only": {
+      "pick": "55C",
+      "return": 0.179698
+     },
+     "best_single_sound": {
+      "pick": "50C",
+      "return": 0.177232,
+      "independent_return": 0.177232
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "50/60",
+      "return": 2.030303
+     },
+     "best_spread_sound": {
+      "pick": "120/140",
+      "return": 1.0,
+      "independent_return": 1.0
+     },
+     "best_spread_changed": true
+    },
+    {
+     "expiry": "2028-12-15",
+     "contracts": 20,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "80C",
+      "return": 0.242363
+     },
+     "best_single_sound": {
+      "pick": "80C",
+      "return": 0.242363,
+      "independent_return": 0.242363
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "80/100",
+      "return": 1.197802
+     },
+     "best_spread_sound": {
+      "pick": "80/100",
+      "return": 1.197802,
+      "independent_return": 1.197802
+     },
+     "best_spread_changed": false
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 228,
+   "single_stage_removed": {
+    "報價異常": 11,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 1,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 11,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "BAC",
+   "spot": 48.93,
+   "target_price": 60.97222222222222,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-07-16",
+     "contracts": 23,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "55C",
+      "return": 2.228228
+     },
+     "best_single_sound": {
+      "pick": "55C",
+      "return": 2.228228,
+      "independent_return": 2.228228
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "57.5/60",
+      "return": 4.102041
+     },
+     "best_spread_sound": {
+      "pick": "57.5/60",
+      "return": 4.102041,
+      "independent_return": 4.102041
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 22,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "52.5C",
+      "return": 1.529022
+     },
+     "best_single_sound": {
+      "pick": "52.5C",
+      "return": 1.529022,
+      "independent_return": 1.529022
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "57.5/60",
+      "return": 3.032258
+     },
+     "best_spread_sound": {
+      "pick": "57.5/60",
+      "return": 3.032258,
+      "independent_return": 3.032258
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-12-17",
+     "contracts": 25,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "50C",
+      "return": 1.050883
+     },
+     "best_single_sound": {
+      "pick": "50C",
+      "return": 1.050883,
+      "independent_return": 1.050883
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "57.5/60",
+      "return": 2.846154
+     },
+     "best_spread_sound": {
+      "pick": "57.5/60",
+      "return": 2.846154,
+      "independent_return": 2.846154
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-01-21",
+     "contracts": 25,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "50C",
+      "return": 0.941986
+     },
+     "best_single_sound": {
+      "pick": "50C",
+      "return": 0.941986,
+      "independent_return": 0.941986
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "57.5/60",
+      "return": 2.521127
+     },
+     "best_spread_sound": {
+      "pick": "57.5/60",
+      "return": 2.521127,
+      "independent_return": 2.521127
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-12-15",
+     "contracts": 25,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "42.5C",
+      "return": 0.520348
+     },
+     "best_single_sound": {
+      "pick": "42.5C",
+      "return": 0.520348,
+      "independent_return": 0.520348
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "57.5/60",
+      "return": 1.5
+     },
+     "best_spread_sound": {
+      "pick": "57.5/60",
+      "return": 1.5,
+      "independent_return": 1.5
+     },
+     "best_spread_changed": false
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 0,
+   "single_stage_removed": {
+    "報價異常": 16,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 0,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 0,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "BALL",
+   "spot": 66.11,
+   "target_price": 72.4,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-03-19",
+     "contracts": 20,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 2,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "55C",
+      "return": 0.513043
+     },
+     "best_single_sound": {
+      "pick": "55C",
+      "return": 0.513043,
+      "independent_return": 0.513043
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "67.5/72.5",
+      "return": 0.719298
+     },
+     "best_spread_sound": {
+      "pick": "67.5/72.5",
+      "return": 0.719298,
+      "independent_return": 0.719298
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-05-21",
+     "contracts": 6,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "57.5C",
+      "return": 0.231405
+     },
+     "best_single_sound": {
+      "pick": "57.5C",
+      "return": 0.231405,
+      "independent_return": 0.231405
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "57.5/70",
+      "return": 0.404494
+     },
+     "best_spread_sound": {
+      "pick": "57.5/70",
+      "return": 0.404494,
+      "independent_return": 0.404494
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-06-17",
+     "contracts": 14,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "50C",
+      "return": 0.258427
+     },
+     "best_single_sound": {
+      "pick": "50C",
+      "return": 0.258427,
+      "independent_return": 0.258427
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "65/72.5",
+      "return": 0.541667
+     },
+     "best_spread_sound": {
+      "pick": "65/72.5",
+      "return": 0.541667,
+      "independent_return": 0.541667
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 11,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "55C",
+      "return": 0.09434
+     },
+     "best_single_sound": {
+      "pick": "55C",
+      "return": 0.09434,
+      "independent_return": 0.09434
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "60/72.5",
+      "return": 0.631579
+     },
+     "best_spread_sound": {
+      "pick": "60/72.5",
+      "return": 0.631579,
+      "independent_return": 0.631579
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-12-17",
+     "contracts": 3,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "40C",
+      "return": 0.094595
+     },
+     "best_single_sound": {
+      "pick": "40C",
+      "return": 0.094595,
+      "independent_return": 0.094595
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "40/70",
+      "return": 0.265823
+     },
+     "best_spread_sound": {
+      "pick": "40/70",
+      "return": 0.265823,
+      "independent_return": 0.265823
+     },
+     "best_spread_changed": false
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 0,
+   "single_stage_removed": {
+    "報價異常": 9,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 2,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 0,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "BLK",
+   "spot": 1172.07,
+   "target_price": 1359.75,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-07-16",
+     "contracts": 1,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "1680C",
+      "return": -1.0
+     },
+     "best_single_sound": {
+      "pick": "1680C",
+      "return": -1.0,
+      "independent_return": -1.0
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": null,
+     "best_spread_sound": null,
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 30,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "1060C",
+      "return": 0.513889
+     },
+     "best_single_sound": {
+      "pick": "1060C",
+      "return": 0.513889,
+      "independent_return": 0.513889
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "1280/1360",
+      "return": 1.572581
+     },
+     "best_spread_sound": {
+      "pick": "1280/1360",
+      "return": 1.572581,
+      "independent_return": 1.572581
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-12-17",
+     "contracts": 14,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "900C",
+      "return": 0.393182
+     },
+     "best_single_sound": {
+      "pick": "900C",
+      "return": 0.393182,
+      "independent_return": 0.393182
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "1300/1360",
+      "return": 1.667411
+     },
+     "best_spread_sound": {
+      "pick": "1300/1360",
+      "return": 1.667411,
+      "independent_return": 1.667411
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-01-21",
+     "contracts": 85,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 8,
+     "conflict_price_faces": 44,
+     "single_ask_conflicted": 14,
+     "best_single_flag_only": {
+      "pick": "930C",
+      "return": 0.746951
+     },
+     "best_single_sound": {
+      "pick": "980C",
+      "return": 0.375906,
+      "independent_return": 0.375906
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "930/1040",
+      "return": 4.789474
+     },
+     "best_spread_sound": {
+      "pick": "1270/1340",
+      "return": 1.348993,
+      "independent_return": 1.348993
+     },
+     "best_spread_changed": true
+    },
+    {
+     "expiry": "2028-12-15",
+     "contracts": 74,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 2,
+     "conflict_price_faces": 55,
+     "single_ask_conflicted": 14,
+     "best_single_flag_only": {
+      "pick": "960C",
+      "return": 0.497191
+     },
+     "best_single_sound": {
+      "pick": "660C",
+      "return": 0.260811,
+      "independent_return": 0.260811
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "1140/1320",
+      "return": 18.565217
+     },
+     "best_spread_sound": {
+      "pick": "1180/1360",
+      "return": 1.28399,
+      "independent_return": 1.28399
+     },
+     "best_spread_changed": true
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 1904,
+   "single_stage_removed": {
+    "報價異常": 25,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 10,
+    "IV 異常": 1,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 28,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "CAH",
+   "spot": 266.39,
+   "target_price": 287.7692307692308,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-06-17",
+     "contracts": 28,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 1,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "200C",
+      "return": 0.125247
+     },
+     "best_single_sound": {
+      "pick": "200C",
+      "return": 0.125247,
+      "independent_return": 0.125247
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "250/290",
+      "return": 0.656545
+     },
+     "best_spread_sound": {
+      "pick": "250/290",
+      "return": 0.656545,
+      "independent_return": 0.656545
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 19,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 6,
+     "single_ask_conflicted": 5,
+     "best_single_flag_only": {
+      "pick": "170C",
+      "return": 0.090456
+     },
+     "best_single_sound": {
+      "pick": "170C",
+      "return": 0.090456,
+      "independent_return": 0.090456
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "170/190",
+      "return": 1.298851
+     },
+     "best_spread_sound": {
+      "pick": "240/280",
+      "return": 0.503759,
+      "independent_return": 0.503759
+     },
+     "best_spread_changed": true
+    },
+    {
+     "expiry": "2027-12-17",
+     "contracts": 12,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "165C",
+      "return": 0.067559
+     },
+     "best_single_sound": {
+      "pick": "165C",
+      "return": 0.067559,
+      "independent_return": 0.067559
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "210/300",
+      "return": 0.391221
+     },
+     "best_spread_sound": {
+      "pick": "210/300",
+      "return": 0.391221,
+      "independent_return": 0.391221
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-01-21",
+     "contracts": 44,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 8,
+     "conflict_price_faces": 9,
+     "single_ask_conflicted": 8,
+     "best_single_flag_only": {
+      "pick": "110C",
+      "return": 0.070899
+     },
+     "best_single_sound": {
+      "pick": "190C",
+      "return": 0.034595,
+      "independent_return": 0.034595
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "250/290",
+      "return": 0.649311
+     },
+     "best_spread_sound": {
+      "pick": "250/290",
+      "return": 0.649311,
+      "independent_return": 0.649311
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2029-01-19",
+     "contracts": 28,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 7,
+     "single_ask_conflicted": 4,
+     "best_single_flag_only": {
+      "pick": "135C",
+      "return": 0.161743
+     },
+     "best_single_sound": {
+      "pick": "140C",
+      "return": 0.019098,
+      "independent_return": 0.019098
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "165/190",
+      "return": 3.464286
+     },
+     "best_spread_sound": {
+      "pick": "240/290",
+      "return": 0.664433,
+      "independent_return": 0.664433
+     },
+     "best_spread_changed": true
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 294,
+   "single_stage_removed": {
+    "報價異常": 17,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 9,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 17,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "CFG",
+   "spot": 61.55,
+   "target_price": 77.25,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-07-16",
+     "contracts": 6,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "65C",
+      "return": 1.355769
+     },
+     "best_single_sound": {
+      "pick": "65C",
+      "return": 1.355769,
+      "independent_return": 1.355769
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "65/75",
+      "return": 1.409639
+     },
+     "best_spread_sound": {
+      "pick": "65/75",
+      "return": 1.409639,
+      "independent_return": 1.409639
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-08-20",
+     "contracts": 3,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "67.5C",
+      "return": 1.03125
+     },
+     "best_single_sound": {
+      "pick": "67.5C",
+      "return": 1.03125,
+      "independent_return": 1.03125
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "67.5/75",
+      "return": 0.785714
+     },
+     "best_spread_sound": {
+      "pick": "67.5/75",
+      "return": 0.785714,
+      "independent_return": 0.785714
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-11-19",
+     "contracts": 5,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "65C",
+      "return": 0.801471
+     },
+     "best_single_sound": {
+      "pick": "65C",
+      "return": 0.801471,
+      "independent_return": 0.801471
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "65/80",
+      "return": 1.094017
+     },
+     "best_spread_sound": {
+      "pick": "65/80",
+      "return": 1.094017,
+      "independent_return": 1.094017
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-01-21",
+     "contracts": 26,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 1,
+     "conflict_price_faces": 5,
+     "single_ask_conflicted": 3,
+     "best_single_flag_only": {
+      "pick": "52.5C",
+      "return": 0.65
+     },
+     "best_single_sound": {
+      "pick": "65C",
+      "return": 0.611842,
+      "independent_return": 0.611842
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "37.5/47.5",
+      "return": 2.125
+     },
+     "best_spread_sound": {
+      "pick": "65/77.5",
+      "return": 1.130435,
+      "independent_return": 1.130435
+     },
+     "best_spread_changed": true
+    },
+    {
+     "expiry": "2028-12-15",
+     "contracts": 27,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 7,
+     "single_ask_conflicted": 5,
+     "best_single_flag_only": {
+      "pick": "47.5C",
+      "return": 0.430288
+     },
+     "best_single_sound": {
+      "pick": "40C",
+      "return": 0.284483,
+      "independent_return": 0.284483
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "42.5/55",
+      "return": 1.777778
+     },
+     "best_spread_sound": {
+      "pick": "65/77.5",
+      "return": 0.53125,
+      "independent_return": 0.53125
+     },
+     "best_spread_changed": true
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 98,
+   "single_stage_removed": {
+    "報價異常": 14,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 1,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 8,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "CLX",
+   "spot": 109.08,
+   "target_price": 91.91666666666667,
+   "target_month": "2027-12",
+   "direction": "bearish",
+   "expiries": [
+    {
+     "expiry": "2027-04-16",
+     "contracts": 16,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 6,
+     "single_ask_conflicted": 4,
+     "best_single_flag_only": {
+      "pick": "110P",
+      "return": 1.031835
+     },
+     "best_single_sound": {
+      "pick": "100P",
+      "return": 0.684028,
+      "independent_return": 0.684028
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "105/90",
+      "return": 1.725694
+     },
+     "best_spread_sound": {
+      "pick": "100/90",
+      "return": 1.694444,
+      "independent_return": 1.694444
+     },
+     "best_spread_changed": true
+    },
+    {
+     "expiry": "2027-07-16",
+     "contracts": 6,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "110P",
+      "return": 0.572464
+     },
+     "best_single_sound": {
+      "pick": "110P",
+      "return": 0.572464,
+      "independent_return": 0.572464
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "110/90",
+      "return": 1.054924
+     },
+     "best_spread_sound": {
+      "pick": "110/90",
+      "return": 1.054924,
+      "independent_return": 1.054924
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 11,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "115P",
+      "return": 0.451782
+     },
+     "best_single_sound": {
+      "pick": "115P",
+      "return": 0.451782,
+      "independent_return": 0.451782
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "115/90",
+      "return": 0.892077
+     },
+     "best_spread_sound": {
+      "pick": "115/90",
+      "return": 0.892077,
+      "independent_return": 0.892077
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-01-21",
+     "contracts": 27,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 11,
+     "single_ask_conflicted": 9,
+     "best_single_flag_only": {
+      "pick": "120P",
+      "return": 0.337302
+     },
+     "best_single_sound": {
+      "pick": "110P",
+      "return": 0.174242,
+      "independent_return": 0.174242
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "110/95",
+      "return": 0.898734
+     },
+     "best_spread_sound": {
+      "pick": "110/95",
+      "return": 0.898734,
+      "independent_return": 0.898734
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2029-01-19",
+     "contracts": 20,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "145P",
+      "return": 0.228781
+     },
+     "best_single_sound": {
+      "pick": "145P",
+      "return": 0.228781,
+      "independent_return": 0.228781
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "130/95",
+      "return": 0.569507
+     },
+     "best_spread_sound": {
+      "pick": "130/95",
+      "return": 0.569507,
+      "independent_return": 0.569507
+     },
+     "best_spread_changed": false
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 177,
+   "single_stage_removed": {
+    "報價異常": 8,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 0,
+    "IV 異常": 1,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 13,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "COF",
+   "spot": 183.58,
+   "target_price": 254.58823529411765,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-06-17",
+     "contracts": 35,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 22,
+     "single_ask_conflicted": 17,
+     "best_single_flag_only": {
+      "pick": "220C",
+      "return": 4.963489
+     },
+     "best_single_sound": {
+      "pick": "220C",
+      "return": 4.963489,
+      "independent_return": 4.963489
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "105/145",
+      "return": 7.0
+     },
+     "best_spread_sound": {
+      "pick": "220/260",
+      "return": 6.205882,
+      "independent_return": 6.205882
+     },
+     "best_spread_changed": true
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 23,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 7,
+     "single_ask_conflicted": 6,
+     "best_single_flag_only": {
+      "pick": "230C",
+      "return": 2.463132
+     },
+     "best_single_sound": {
+      "pick": "230C",
+      "return": 2.463132,
+      "independent_return": 2.463132
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "230/250",
+      "return": 4.882353
+     },
+     "best_spread_sound": {
+      "pick": "230/250",
+      "return": 4.882353,
+      "independent_return": 4.882353
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-12-17",
+     "contracts": 19,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "210C",
+      "return": 1.702317
+     },
+     "best_single_sound": {
+      "pick": "210C",
+      "return": 1.702317,
+      "independent_return": 1.702317
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "230/250",
+      "return": 3.444444
+     },
+     "best_spread_sound": {
+      "pick": "230/250",
+      "return": 3.444444,
+      "independent_return": 3.444444
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-01-21",
+     "contracts": 41,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 24,
+     "single_ask_conflicted": 18,
+     "best_single_flag_only": {
+      "pick": "200C",
+      "return": 1.332831
+     },
+     "best_single_sound": {
+      "pick": "200C",
+      "return": 1.332831,
+      "independent_return": 1.332831
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "105/125",
+      "return": 4.128205
+     },
+     "best_spread_sound": {
+      "pick": "210/250",
+      "return": 2.278689,
+      "independent_return": 2.278689
+     },
+     "best_spread_changed": true
+    },
+    {
+     "expiry": "2028-12-15",
+     "contracts": 40,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 18,
+     "single_ask_conflicted": 14,
+     "best_single_flag_only": {
+      "pick": "175C",
+      "return": 0.756915
+     },
+     "best_single_sound": {
+      "pick": "190C",
+      "return": 0.635145,
+      "independent_return": 0.635145
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "105/140",
+      "return": 7.75
+     },
+     "best_spread_sound": {
+      "pick": "200/250",
+      "return": 1.873563,
+      "independent_return": 1.873563
+     },
+     "best_spread_changed": true
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 1169,
+   "single_stage_removed": {
+    "報價異常": 14,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 0,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 55,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "CPT",
+   "spot": 97.33,
+   "target_price": 106.83333333333333,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-01-15",
+     "contracts": 3,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "100C",
+      "return": 1.847222
+     },
+     "best_single_sound": {
+      "pick": "100C",
+      "return": 1.847222,
+      "independent_return": 1.847222
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "100/105",
+      "return": 1.325581
+     },
+     "best_spread_sound": {
+      "pick": "100/105",
+      "return": 1.325581,
+      "independent_return": 1.325581
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-02-19",
+     "contracts": 10,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "95C",
+      "return": 0.740196
+     },
+     "best_single_sound": {
+      "pick": "95C",
+      "return": 0.740196,
+      "independent_return": 0.740196
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "95/110",
+      "return": 0.848958
+     },
+     "best_spread_sound": {
+      "pick": "95/110",
+      "return": 0.848958,
+      "independent_return": 0.848958
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-05-21",
+     "contracts": 5,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "100C",
+      "return": -0.02381
+     },
+     "best_single_sound": {
+      "pick": "100C",
+      "return": -0.02381,
+      "independent_return": -0.02381
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "100/110",
+      "return": 0.059432
+     },
+     "best_spread_sound": {
+      "pick": "100/110",
+      "return": 0.059432,
+      "independent_return": 0.059432
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-08-20",
+     "contracts": 7,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "95C",
+      "return": 0.105919
+     },
+     "best_single_sound": {
+      "pick": "95C",
+      "return": 0.105919,
+      "independent_return": 0.105919
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "95/105",
+      "return": 0.754386
+     },
+     "best_spread_sound": {
+      "pick": "95/105",
+      "return": 0.754386,
+      "independent_return": 0.754386
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 14,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "80C",
+      "return": 0.242284
+     },
+     "best_single_sound": {
+      "pick": "80C",
+      "return": 0.242284,
+      "independent_return": 0.242284
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "90/105",
+      "return": 0.456311
+     },
+     "best_spread_sound": {
+      "pick": "90/105",
+      "return": 0.456311,
+      "independent_return": 0.456311
+     },
+     "best_spread_changed": false
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 0,
+   "single_stage_removed": {
+    "報價異常": 12,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 0,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 0,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "DUK",
+   "spot": 129.96,
+   "target_price": 130.0,
+   "target_month": "2027-12",
+   "direction": "bullish",
+   "expiries": [
+    {
+     "expiry": "2027-07-16",
+     "contracts": 4,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "125C",
+      "return": -0.603175
+     },
+     "best_single_sound": {
+      "pick": "125C",
+      "return": -0.603175,
+      "independent_return": -0.603175
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "125/145",
+      "return": -0.537037
+     },
+     "best_spread_sound": {
+      "pick": "125/145",
+      "return": -0.537037,
+      "independent_return": -0.537037
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-09-17",
+     "contracts": 15,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "95C",
+      "return": -0.095607
+     },
+     "best_single_sound": {
+      "pick": "95C",
+      "return": -0.095607,
+      "independent_return": -0.095607
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "105/130",
+      "return": 0.173709
+     },
+     "best_spread_sound": {
+      "pick": "105/130",
+      "return": 0.173709,
+      "independent_return": 0.173709
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-12-17",
+     "contracts": 10,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "85C",
+      "return": -0.081633
+     },
+     "best_single_sound": {
+      "pick": "85C",
+      "return": -0.081633,
+      "independent_return": -0.081633
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "110/130",
+      "return": 0.183432
+     },
+     "best_spread_sound": {
+      "pick": "110/130",
+      "return": 0.183432,
+      "independent_return": 0.183432
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2028-01-21",
+     "contracts": 28,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "60C",
+      "return": -0.041096
+     },
+     "best_single_sound": {
+      "pick": "60C",
+      "return": -0.041096,
+      "independent_return": -0.041096
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "120/130",
+      "return": 0.315789
+     },
+     "best_spread_sound": {
+      "pick": "120/130",
+      "return": 0.315789,
+      "independent_return": 0.315789
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2029-01-19",
+     "contracts": 22,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "60C",
+      "return": -0.047619
+     },
+     "best_single_sound": {
+      "pick": "60C",
+      "return": -0.047619,
+      "independent_return": -0.047619
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "115/130",
+      "return": 0.339286
+     },
+     "best_spread_sound": {
+      "pick": "115/130",
+      "return": 0.339286,
+      "independent_return": 0.339286
+     },
+     "best_spread_changed": false
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 0,
+   "single_stage_removed": {
+    "報價異常": 10,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 0,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 0,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  },
+  {
+   "symbol": "EG",
+   "spot": 426.075,
+   "target_price": 419.61538461538464,
+   "target_month": "2027-12",
+   "direction": "bearish",
+   "expiries": [
+    {
+     "expiry": "2026-12-18",
+     "contracts": 11,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 2,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "430P",
+      "return": -0.119948
+     },
+     "best_single_sound": {
+      "pick": "430P",
+      "return": -0.119948,
+      "independent_return": -0.119948
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "430/420",
+      "return": 0.25
+     },
+     "best_spread_sound": {
+      "pick": "430/420",
+      "return": 0.25,
+      "independent_return": 0.25
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-01-15",
+     "contracts": 24,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 2,
+     "conflict_price_faces": 6,
+     "single_ask_conflicted": 4,
+     "best_single_flag_only": {
+      "pick": "480P",
+      "return": -0.414878
+     },
+     "best_single_sound": {
+      "pick": "480P",
+      "return": -0.414878,
+      "independent_return": -0.414878
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "480/290",
+      "return": -0.414594
+     },
+     "best_spread_sound": {
+      "pick": "480/290",
+      "return": -0.414594,
+      "independent_return": -0.414594
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-04-16",
+     "contracts": 12,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "470P",
+      "return": 0.102508
+     },
+     "best_single_sound": {
+      "pick": "470P",
+      "return": 0.102508,
+      "independent_return": 0.102508
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "470/430",
+      "return": 0.532567
+     },
+     "best_spread_sound": {
+      "pick": "470/430",
+      "return": 0.532567,
+      "independent_return": 0.532567
+     },
+     "best_spread_changed": false
+    },
+    {
+     "expiry": "2027-05-21",
+     "contracts": 13,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 1,
+     "conflict_price_faces": 2,
+     "single_ask_conflicted": 1,
+     "best_single_flag_only": {
+      "pick": "480P",
+      "return": 0.089975
+     },
+     "best_single_sound": {
+      "pick": "520P",
+      "return": -0.19175,
+      "independent_return": -0.19175
+     },
+     "best_single_changed": true,
+     "best_spread_flag_only": {
+      "pick": "480/450",
+      "return": 3.0
+     },
+     "best_spread_sound": {
+      "pick": "520/410",
+      "return": -0.069651,
+      "independent_return": -0.069651
+     },
+     "best_spread_changed": true
+    },
+    {
+     "expiry": "2027-07-16",
+     "contracts": 2,
+     "spec_nonstandard": 0,
+     "spec_unknown": 0,
+     "price_bound": 0,
+     "conflict_price_faces": 0,
+     "single_ask_conflicted": 0,
+     "best_single_flag_only": {
+      "pick": "420P",
+      "return": -0.985034
+     },
+     "best_single_sound": {
+      "pick": "420P",
+      "return": -0.985034,
+      "independent_return": -0.985034
+     },
+     "best_single_changed": false,
+     "best_spread_flag_only": {
+      "pick": "420/400",
+      "return": -0.963018
+     },
+     "best_spread_sound": {
+      "pick": "420/400",
+      "return": -0.963018,
+      "independent_return": -0.963018
+     },
+     "best_spread_changed": false
+    }
+   ],
+   "spread_pairs_removed_quote_conflict": 16,
+   "single_stage_removed": {
+    "報價異常": 28,
+    "合約規格非標準（調整後或非 100 股）": 0,
+    "合約規格未確認": 0,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 5,
+    "IV 異常": 0,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 5,
+    "成本或報酬為不可能值（B 層安全網）": 0
+   }
+  }
+ ]
+}

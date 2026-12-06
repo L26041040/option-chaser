@@ -38,7 +38,7 @@ def _tlt_snapshot_path(tmp_path) -> str:
     data = json.loads((FIXTURES / "tlt_leaps_real_quotes_2026-07-17.json")
                       .read_text())
     contracts = [
-        {"contract_symbol": f"TLT{int(c['strike'])}C", "option_type": "call",
+        {"contract_size": "REGULAR", "contract_symbol": f"TLT{int(c['strike'])}C", "option_type": "call",
          "strike": c["strike"], "expiry": data["expiry"],
          "bid": c["bid"], "ask": c["ask"], "last": None,
          "volume": 50, "open_interest": 100,

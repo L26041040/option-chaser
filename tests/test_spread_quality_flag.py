@@ -26,7 +26,7 @@ EXPIRY = "2026-10-16"
 
 
 def _contract(sym, strike, bid, ask, volume=50, option_type="call"):
-    return OptionContract(
+    return OptionContract(contract_size="REGULAR", 
         contract_symbol=sym, option_type=option_type, strike=strike, expiry=EXPIRY,
         bid=bid, ask=ask, last=(bid + ask) / 2, volume=volume,
         open_interest=100, implied_volatility=0.30)
@@ -102,8 +102,12 @@ def test_monotonicity_violation_reaches_candidate_view(tmp_path):
     （履約價 130）還便宜（call 應該反過來）。兩張合約 delta 落在不同
     級距（保守型 vs 積極型），兩者都留在 `res.candidates` 裡，斷言才
     對得準——不是排名截斷後只剩一個。"""
-    k80 = _contract("K80", strike=80.0, bid=9.8, ask=10.0)
-    k130 = _contract("K130", strike=130.0, bid=11.8, ask=12.0)  # 違反：比 K80 貴
+    # V3.1-T10（#431）：原本的數字（K80 Bid 9.8／Ask 10.0、K130 Bid 11.8／Ask 12.0）在股價 100 下
+    # 是兩種不可能的報價——K80 的 Ask 低於內含價值 20（單張界線），K130 的 Bid 又高於 K80 的
+    # Ask（可執行矛盾），新規則會把 K80 擋掉。這條測試要驗證的是只標不刪的 **Ask 對 Ask** 品質
+    # 標示，所以改成只有 Ask 倒掛、沒有可成交矛盾的一組（規則本身見 `tests/test_quote_soundness.py`）。
+    k80 = _contract("K80", strike=80.0, bid=20.8, ask=21.0)
+    k130 = _contract("K130", strike=130.0, bid=20.75, ask=21.2)  # 違反：Ask 比 K80 貴
     r = _run(tmp_path, [k80, k130])
     res = r.results[0]
     assert res.status == "ok"   # 只標不刪，兩張都進得了榜

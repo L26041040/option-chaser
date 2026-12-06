@@ -511,9 +511,11 @@
         {
           "ask": 1.1,
           "bid": 1.0,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP08200807_0",
           "expiry": "2026-08-07",
           "iv": 0.4,
+          "last_trade_time": null,
           "open_interest": 100,
           "option_type": "put",
           "quantity": 1,
@@ -524,9 +526,11 @@
         {
           "ask": 0.6,
           "bid": 0.5,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP07800807_1",
           "expiry": "2026-08-07",
           "iv": 0.42,
+          "last_trade_time": null,
           "open_interest": 80,
           "option_type": "put",
           "quantity": 1,
@@ -820,9 +824,11 @@
         {
           "ask": 1.55,
           "bid": 1.4,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP08200821_2",
           "expiry": "2026-08-21",
           "iv": 0.38,
+          "last_trade_time": null,
           "open_interest": 120,
           "option_type": "put",
           "quantity": 1,
@@ -833,9 +839,11 @@
         {
           "ask": 0.95,
           "bid": 0.8,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP07800821_3",
           "expiry": "2026-08-21",
           "iv": 0.4,
+          "last_trade_time": null,
           "open_interest": 90,
           "option_type": "put",
           "quantity": 1,
@@ -1129,9 +1137,11 @@
         {
           "ask": 2.4,
           "bid": 2.2,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP08200918_4",
           "expiry": "2026-09-18",
           "iv": 0.36,
+          "last_trade_time": null,
           "open_interest": 150,
           "option_type": "put",
           "quantity": 1,
@@ -1142,9 +1152,11 @@
         {
           "ask": 1.6,
           "bid": 1.4,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP07800918_5",
           "expiry": "2026-09-18",
           "iv": 0.38,
+          "last_trade_time": null,
           "open_interest": 100,
           "option_type": "put",
           "quantity": 1,
@@ -1438,9 +1450,11 @@
         {
           "ask": 4.6,
           "bid": 4.3,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP08201120_6",
           "expiry": "2026-11-20",
           "iv": 0.34,
+          "last_trade_time": null,
           "open_interest": 180,
           "option_type": "put",
           "quantity": 1,
@@ -1451,9 +1465,11 @@
         {
           "ask": 3.45,
           "bid": 3.2,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP07801120_7",
           "expiry": "2026-11-20",
           "iv": 0.35,
+          "last_trade_time": null,
           "open_interest": 120,
           "option_type": "put",
           "quantity": 1,
@@ -1863,6 +1879,24 @@
           "removed_examples": []
         },
         {
+          "filter_class": "A",
+          "label": "合約規格非標準（調整後或非 100 股）",
+          "removed": 0,
+          "removed_examples": []
+        },
+        {
+          "filter_class": "A",
+          "label": "合約規格未確認",
+          "removed": 0,
+          "removed_examples": []
+        },
+        {
+          "filter_class": "A",
+          "label": "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）",
+          "removed": 0,
+          "removed_examples": []
+        },
+        {
           "filter_class": "B",
           "label": "IV 異常",
           "removed": 0,
@@ -1875,6 +1909,8 @@
         "b_layer_removed": 0,
         "b_layer_removed_examples": [],
         "passed": 4,
+        "removed_quote_conflict": 0,
+        "removed_quote_conflict_examples": [],
         "removed_sanity": 0,
         "total_pairs": 4
       },

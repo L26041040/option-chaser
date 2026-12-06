@@ -20,14 +20,14 @@ def _p(**kw):
 
 
 def _call(strike, expiry, bid, ask, iv, volume=10, oi=100):
-    return OptionContract(
+    return OptionContract(contract_size="REGULAR", 
         contract_symbol=f"XYZ{expiry}C{strike}", strike=strike, expiry=expiry,
         bid=bid, ask=ask, last=(bid + ask) / 2, volume=volume,
         open_interest=oi, implied_volatility=iv, option_type="call")
 
 
 def _put(strike, expiry, bid, ask, iv, volume=10, oi=100):
-    return OptionContract(
+    return OptionContract(contract_size="REGULAR", 
         contract_symbol=f"XYZ{expiry}P{strike}", strike=strike, expiry=expiry,
         bid=bid, ask=ask, last=(bid + ask) / 2, volume=volume,
         open_interest=oi, implied_volatility=iv, option_type="put")
@@ -117,7 +117,7 @@ def test_spread_vector_uses_spread_engine_and_natural_cost():
 
 def test_bearish_completion_mirrors():
     """target < spot: S2 is halfway DOWN."""
-    put = OptionContract(
+    put = OptionContract(contract_size="REGULAR", 
         contract_symbol="XYZP70", strike=80.0, expiry="2028-01-21",
         bid=3.0, ask=3.4, last=3.2, volume=5, open_interest=50,
         implied_volatility=0.25, option_type="put")

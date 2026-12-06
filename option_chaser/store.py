@@ -370,7 +370,9 @@ def _leg(c, side: str, quantity: int = 1) -> dict:
     return {"contract_symbol": c.contract_symbol, "option_type": c.option_type,
             "strike": c.strike, "expiry": c.expiry, "bid": c.bid,
             "ask": c.ask, "iv": c.implied_volatility, "volume": c.volume,
-            "open_interest": c.open_interest, "side": side, "quantity": quantity}
+            "open_interest": c.open_interest, "side": side, "quantity": quantity,
+            # V3.1-T10（#431）：最後成交時間（不是報價時間）與來源申報的合約規格，純加法。
+            "last_trade_time": c.last_trade_time, "contract_size": c.contract_size}
 
 
 def _validate_leg_count(legs: list) -> None:
@@ -768,6 +770,10 @@ def serialize_result(result: AnalysisResult, scenario_id: str,
                              # 代碼組成），供診斷指認「是哪兩腿」。
                              "b_layer_removed_examples":
                                  list(r.pair_report.b_layer_removed_examples),
+                             # V3.1-T10（#431）：以可執行矛盾價格成交而不排名的配對（稽核）。
+                             "removed_quote_conflict": r.pair_report.removed_quote_conflict,
+                             "removed_quote_conflict_examples":
+                                 list(r.pair_report.removed_quote_conflict_examples),
                              "passed": r.pair_report.passed}
                             if r.pair_report else None),
             "candidates": [cand_key(cv, r.strategy) for cv in r.candidates],

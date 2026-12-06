@@ -1,6 +1,6 @@
 # 報價有效性、五種時間與休市標示（V3.1-T2／#423）
 
-> **REVISION-005（2026-12-06，待施工）**：報價健全性（單張可確認不合理、同期可執行矛盾、合約規格）與 `lastTradeDate`／`contractSize` 保存由 #431 加入共用計算機；最後成交時間仍不得冒充選擇權報價時間。本文件在 #439 施工時對齊；裁決見 [`options-scanner/shared-calculator-correctness.md`](options-scanner/shared-calculator-correctness.md)。
+> **REVISION-005**：報價健全性與 `lastTradeDate`／`contractSize` 保存已由 #431 施工（第 1b 節）；裁決見 [`options-scanner/shared-calculator-correctness.md`](options-scanner/shared-calculator-correctness.md)。
 
 Epic #420。實作：`api_app/quote_quality.py`、`api_app/market_session.py`、`api_app/status_catalogue.py`、
 `option_chaser/data/quote_time.py`；前端 `src/dataTimes.ts`、`src/Leaderboard.tsx`。
@@ -33,6 +33,31 @@ CPT 74%、BALL 79%）；盤前幾乎全部歸零（DUK 盤前 5 個到期日合�
    quote_insufficient`；補齊 `option.status = quote_insufficient`）。冷卻狀態存在 `system_settings` 的
    `quote_attempt:<SYMBOL>`；之後有一次足夠的結果就清掉；
 5. 同一次掃描內不立即重打同一檔（冷卻即擋）；掃描結尾把它列入「報價不足」，由使用者稍後再按。
+
+## 1b. 報價健全性（V3.1-T10／#431，共用計算機）
+
+第 1 節處理「整條鏈沒有報價」；這一節處理「有報價但不可信」。規則只在 `option_chaser/filters.py`，單腿、價差、蝶式三條路
+都經過 `apply_filters(..., spot=, underlying=)`：
+
+| 關卡（`filter_stages` 標籤） | 類別 | 判準 |
+|---|---|---|
+| 合約規格非標準（調整後或非 100 股） | A | 來源申報 `contractSize` 不是 REGULAR；或 OCC 代號根是「標的＋數字」（例 `AAPL1`） |
+| 合約規格未確認 | A | OCC 代號根對不上標的；或不是 OCC 代碼而來源也沒申報 REGULAR。**不假定為標準 100 股** |
+| 報價越過價格界線（Ask 低於內含價值或 Bid 高於上界） | A | Ask < 內含價值 − max(0.05, 1%×內含價值)；Bid > 上界 + max(0.05, 1%×上界)（Call 上界＝股價、Put 上界＝履約價） |
+| 以矛盾報價買進（單腿） | A | 這張合約的 Ask 與同期同類型某張合約構成可執行矛盾 |
+| `pair_report.removed_quote_conflict`（價差） | A | 買腿的 Ask 或賣腿的 Bid 是被牽涉的價格面 |
+
+可執行矛盾（`executable_conflicts`，同期同類型**所有**配對，不只相鄰）：應較貴的（低履約價 Call／高履約價 Put）Ask 低於
+應較便宜的 Bid 超過一跳；或應較貴的 Bid − 應較便宜的 Ask 超過履約價差一跳。兩邊的價格面都記下，不判定誰錯、不刪合約、
+不改原始報價；不使用「刪掉最可疑那張再重算」的貪婪演算法。代價（Owner 已接受）：與凍結報價相矛盾的正常合約也會被擋下，
+例如 #169 的 CLX 120P——量測證據見 #439 的 12 檔重放表。
+
+合約規格的確認依據：Yahoo／yfinance 申報 `contractSize`；Cboe 不申報，靠 OCC 代號根等於標的（OCC 對調整後合約一律改用
+新的代號根）。舊快照沒有 `contract_size` 時同樣以代號根判定。
+
+最後成交時間：Yahoo `lastTradeDate`（epoch 秒）、yfinance `lastTradeDate`、Cboe 每筆 `last_trade_time`（只採信帶時區的）
+存進 `OptionContract.last_trade_time`；只當「最後成交」顯示，**不**進入第 2 節的任何時間欄位，也沒有 5 天的 `MAX_AGE`
+（遠月幾個月沒成交是常態，照實顯示、不因舊而排除）。
 
 ## 2. 五種時間（互不冒充）
 

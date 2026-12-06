@@ -13,7 +13,7 @@ EXPIRY = "2026-10-16"
 
 
 def _contract(option_type, strike, bid, ask):
-    return OptionContract(
+    return OptionContract(contract_size="REGULAR", 
         contract_symbol=f"{option_type[0].upper()}{strike:g}", option_type=option_type,
         strike=strike, expiry=EXPIRY, bid=bid, ask=ask, last=(bid + ask) / 2,
         volume=50, open_interest=100, implied_volatility=0.3)

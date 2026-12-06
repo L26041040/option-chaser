@@ -29,7 +29,9 @@ def test_multi_strategy_shared_snapshot_and_order():
     assert r.today == date(2026, 7, 15)
 
 
-def test_single_leg_result_matches_engine_and_report():
+def test_single_leg_result_matches_engine_and_report(monkeypatch):
+
+    monkeypatch.setenv("OC_QUOTE_SOUNDNESS", "0")   # V3.1-T10：見下方 apply_filters 註解
     from option_chaser.filters import apply_filters, validate_derived_values
     from option_chaser.scenarios import natural_cost
     from option_chaser.valuation import evaluate_contract
@@ -46,7 +48,10 @@ def test_single_leg_result_matches_engine_and_report():
     snap = load_snapshot(FIX)
     today = snapshot_today(snap.fetched_at)
     snap, _ = service._scoped_to_selected_expiries(snap, p.anchor, today)
-    qualified, freport = apply_filters(snap.contracts, p)
+    # V3.1-T10（#431）：與 `_single_leg_result` 同樣傳入股價與標的（啟用合約規格關卡）；本測試以
+    # `OC_QUOTE_SOUNDNESS=0` 執行（見函式開頭），對照的是估值與報告，不是報價健全性。
+    qualified, freport = apply_filters(snap.contracts, p, spot=snap.spot,
+                                       underlying=snap.symbol)
     vals = [evaluate_contract(c, snap.spot, today, p) for c in qualified]
     # T05（#226，Initial V2）：B 層——導出層數學安全網，接在既有計算
     # 路徑之後、排名之前，`n_qualified`／`freport` 都要反映這一步之後
@@ -113,7 +118,7 @@ def _all_quotes_broken_snapshot():
     參數去湊。"""
     from option_chaser.models import ChainSnapshot, OptionContract
     contracts = tuple(
-        OptionContract(contract_symbol=f"c{i}", option_type="call",
+        OptionContract(contract_size="REGULAR", contract_symbol=f"c{i}", option_type="call",
                        strike=100.0 + i, expiry="2026-10-16", bid=0.0,
                        ask=1.0, last=None, volume=10, open_interest=100,
                        implied_volatility=0.30)

@@ -19,7 +19,7 @@ P = AnalysisParams(target_price=120.0, target_month="2026-10")
 
 
 def _leg(sym, strike, bid, ask, iv=0.30, expiry="2026-10-16"):
-    return OptionContract(contract_symbol=sym, option_type="call", strike=strike,
+    return OptionContract(contract_size="REGULAR", contract_symbol=sym, option_type="call", strike=strike,
                           expiry=expiry, bid=bid, ask=ask, last=None, volume=10,
                           open_interest=100, implied_volatility=iv)
 

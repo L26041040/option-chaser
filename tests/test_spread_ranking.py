@@ -10,7 +10,7 @@ P = AnalysisParams(target_price=120.0, target_month="2026-08",
 
 
 def make(sym, strike, bid, ask, iv=0.30):
-    return OptionContract(contract_symbol=sym, option_type="call", strike=strike,
+    return OptionContract(contract_size="REGULAR", contract_symbol=sym, option_type="call", strike=strike,
                           expiry="2026-10-16", bid=bid, ask=ask, last=None,
                           volume=10, open_interest=100, implied_volatility=iv)
 
@@ -42,10 +42,10 @@ def test_cli_spread_end_to_end(tmp_path):
         "schema_version": 2, "symbol": "XYZ",
         "fetched_at": "2026-07-15T21:30:00-04:00", "spot": 100.0,
         "source": "yfinance", "contracts": [
-            {"contract_symbol": "A", "option_type": "call", "strike": 105.0,
+            {"contract_size": "REGULAR", "contract_symbol": "A", "option_type": "call", "strike": 105.0,
              "expiry": "2026-10-16", "bid": 5.3, "ask": 5.5, "last": None,
              "volume": 80, "open_interest": 300, "implied_volatility": 0.36},
-            {"contract_symbol": "B", "option_type": "call", "strike": 110.0,
+            {"contract_size": "REGULAR", "contract_symbol": "B", "option_type": "call", "strike": 110.0,
              "expiry": "2026-10-16", "bid": 3.0, "ask": 3.25, "last": None,
              "volume": 90, "open_interest": 400, "implied_volatility": 0.30},
         ],

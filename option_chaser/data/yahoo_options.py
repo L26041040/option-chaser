@@ -63,7 +63,8 @@ class OptionsPage:
     expiration_dates: tuple[int, ...]       # 全部到期日 epoch
     rows: dict[int, list[dict]]             # 到期日 epoch → yfinance 形狀的列
     # V3.1-T2（#423）：quote.regularMarketTime——**股票**現價的時間戳（epoch 秒），不是選擇權
-    # 報價時間。選擇權列的 `lastTradeDate` 是最後成交時間，同樣不是報價時間，不解析。
+    # 報價時間。選擇權列的 `lastTradeDate` 是最後成交時間，同樣不是報價時間：V3.1-T10（#431）起
+    # 只存進每張合約的 `last_trade_time`，當「最後成交」顯示，不參與任何報價時間。
     spot_time: int | None = None
 
 
@@ -130,7 +131,10 @@ def _row(raw, option_type: str, expiry: str) -> dict | None:
             "bid": raw.get("bid"), "ask": raw.get("ask"),
             "lastPrice": raw.get("lastPrice"), "volume": raw.get("volume"),
             "openInterest": raw.get("openInterest"),
-            "impliedVolatility": raw.get("impliedVolatility")}
+            "impliedVolatility": raw.get("impliedVolatility"),
+            # V3.1-T10（#431）：最後成交時間（epoch 秒，不是報價時間）與合約規格。
+            "lastTradeDate": raw.get("lastTradeDate"),
+            "contractSize": raw.get("contractSize")}
 
 
 def parse_options_page(body: str) -> OptionsPage:
