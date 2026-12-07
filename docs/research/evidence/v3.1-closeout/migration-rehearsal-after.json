@@ -44,7 +44,7 @@
       "constraints_consensus_snapshots": [
         "PRIMARY KEY (symbol, as_of)"
       ],
-      "elapsed_s": 0.2,
+      "elapsed_s": 0.19,
       "new_columns": [
         "opportunity_analysis.consensus_snapshot_id",
         "scenarios.origin"
@@ -66,7 +66,7 @@
       "pass": true
     },
     "4_atomic_on_midway_failure": {
-      "error": "               ^",
+      "error": "psycopg.errors.LockNotAvailable: canceling statement due to lock timeout",
       "migrate_exit": 1,
       "migration_columns_applied_despite_failure": [],
       "pass": true,
@@ -181,6 +181,15 @@
           "v31-msft-1",
           "v31-msft-2"
         ]
+      }
+    },
+    "8_v3_app_serves_v31_data": {
+      "pass": true,
+      "results": {
+        "GET /api/opportunity/consensus": "200",
+        "GET /api/opportunity/leaderboard": "200",
+        "GET /api/scenarios": "200",
+        "GET /api/scenarios/<含 origin 的劇本>": "200"
       }
     }
   }

@@ -16,7 +16,7 @@ from tests._scan_env import FIXTURE_SYMBOLS, Env as ScanEnv, analyst_fixture_wit
 from tests._universe import set_watchlist
 from tests.test_api_opportunity_selection import (
     EG_SHAPE, Chain, _analyse, _app, _board, _rescan)
-from tests._refresh_pass import cron
+from tests._refresh_pass import cron, publish_latest
 from tests.test_strategy_policy_api import _app as _policy_app
 from tests.test_strategy_policy_api import _legacy_butterfly_scenario
 
@@ -106,16 +106,18 @@ def reach_timed_out():
 
 
 def reach_quote_insufficient():
-    client, _ = _app(_zero_bids(Chain()))
+    client, storage = _app(_zero_bids(Chain()))
     _analyse(client)
+    publish_latest(storage)          # 沒有結果版本的失敗類狀態：模擬掃描發布（凍結的共識版本）
     return {_entry(client)["result_state"]}
 
 
 def reach_failed():
     def boom(symbol):
         raise FetchError("upstream down")
-    client, _ = _app(boom)
+    client, storage = _app(boom)
     _analyse(client)
+    publish_latest(storage)          # 分析失敗的這檔沒有結果版本：模擬掃描發布（凍結的共識版本）
     return {_entry(client)["result_state"]}
 
 
