@@ -197,9 +197,10 @@ def test_rows_carry_the_consensus_summary_and_no_banned_field_names():
             "price", "price_date", "price_at", "price_kind",
             "target_upside_pct", "target_upside_reason",
             # V3.1-T14（#435）共識版本；V3.1-T16（#437）狀態與有效月份數（PR 是否排序）
-            "snapshot_id", "status", "history_points",
-            # V3.1 收尾：有資料但還沒有已發布版本時的最新資料日期（已發布的列是 null）
-            "unpublished_as_of")}
+            "snapshot_id", "status", "history_points")} | {
+            # V3.1 收尾：有資料但還沒有已發布版本時的最新資料日期；搜尋結果列用的是共識清單的最新版，
+            # 不是排行榜的已發布版，所以一律 null
+            "unpublished_as_of": None}
         assert row["consensus"]["coverage"] == "partial"
 
     def keys(x):
