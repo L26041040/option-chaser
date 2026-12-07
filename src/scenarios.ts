@@ -230,7 +230,7 @@ function formatTimestamp(iso: string): string {
   return at.toLocaleString("zh-TW", {
     timeZone: "America/New_York",
     month: "numeric", day: "numeric",
-    hour: "2-digit", minute: "2-digit", hour12: false,
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   });
 }
 
@@ -521,7 +521,7 @@ export function formatBudgetStop(budget?: {
   if (!budget) return "今日程式測得 CPU 預算已用完，已完成的結果與待辦都保留，額度恢復後請手動繼續";
   const when = new Date(budget.resume_at);
   const at = Number.isNaN(when.getTime()) ? budget.resume_at
-    : when.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false,
+    : when.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hourCycle: "h23",
                                       month: "numeric", day: "numeric",
                                       hour: "2-digit", minute: "2-digit" });
   return `今日程式測得 CPU 已用 ${budget.used.toFixed(1)}／${budget.budget} 秒，已停止；`

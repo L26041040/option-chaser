@@ -22,7 +22,7 @@ const TRIGGER_LABEL: Record<string, string> = {
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-TW", { hour12: false });
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("zh-TW", { hourCycle: "h23" });
 }
 
 function resultText(r: JobRunRow): string {

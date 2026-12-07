@@ -21,7 +21,7 @@ export function formatInstant(iso: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return iso;
   // ICU 在日期與時間之間可能放不換行空白（U+00A0／U+202F）；統一成一般空白，文案才穩定。
   return d.toLocaleString("zh-TW", {
-    timeZone: "Asia/Taipei", hour12: false, month: "numeric", day: "numeric",
+    timeZone: "Asia/Taipei", hourCycle: "h23", month: "numeric", day: "numeric",
     hour: "2-digit", minute: "2-digit",
   }).replace(/\s+/g, " ");
 }

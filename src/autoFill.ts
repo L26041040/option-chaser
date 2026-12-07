@@ -23,7 +23,7 @@ const OK = new Set(["done", "had", "skipped", "not_configured", "out_of_scope"])
 function taiwanTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false,
+  return d.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hourCycle: "h23",
                                       month: "numeric", day: "numeric",
                                       hour: "2-digit", minute: "2-digit" });
 }
