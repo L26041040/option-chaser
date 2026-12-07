@@ -105,11 +105,18 @@ const EMPTY_OPS_METRICS = {
   vendor_fuse: { used: 0, budget: null },
 };
 
+/** `/api/health` 的固定回應（頁尾版本資訊用；內容與設定頁其他斷言無關）。 */
+const HEALTH_BODY = { status: "ok", backend: { env: "production", commit: "801b3e3" } };
+
 function mockApi(views: SettingsView[], { role = "superadmin" as Role } = {}) {
   let i = 0;
   const spy = vi.fn(async (url: string, _init?: RequestInit) => {
     if (String(url).startsWith("/api/diagnostics")) {
       return { ok: true, status: 200, json: async () => [] } as Response;
+    }
+    // VERSION-DISPLAY-HOTFIX-001：頁尾版本資訊讀 `/api/health`，分流出去，不吃掉設定 view 序列。
+    if (String(url) === "/api/health") {
+      return { ok: true, status: 200, json: async () => HEALTH_BODY } as Response;
     }
     if (String(url).startsWith("/api/auth/status")) {
       return { ok: true, status: 200, json: async () => ({ role }) } as Response;
@@ -673,6 +680,9 @@ function mockApiWithLogin(views: SettingsView[],
     if (String(url).startsWith("/api/diagnostics")) {
       return { ok: true, status: 200, json: async () => [] } as Response;
     }
+    if (String(url) === "/api/health") {
+      return { ok: true, status: 200, json: async () => HEALTH_BODY } as Response;
+    }
     if (String(url) === "/api/auth/login") {
       const body = JSON.parse(String(init?.body ?? "{}")) as { password: string };
       if (body.password === SUPERADMIN_PASSWORD) role = "superadmin";
@@ -995,7 +1005,8 @@ describe("CLAUDE-SETTINGS-ROLE-IA-001：依角色整理的設定頁", () => {
     render(<Settings />);
     await readyNormal();
 
-    expect(regionNames()).toEqual(["意見回饋", "刪除我的資料", "免責聲明", "登入"]);
+    // 版本資訊在整頁最底部（登入區之下）。
+    expect(regionNames()).toEqual(["意見回饋", "刪除我的資料", "免責聲明", "登入", "版本資訊"]);
     expect(screen.queryByText("Data / API")).not.toBeInTheDocument();
     // OS-02（#391）：機會搜尋只給 Super User／Super Admin。
     expect(screen.queryByRole("region", { name: "機會搜尋" })).not.toBeInTheDocument();
@@ -1029,8 +1040,9 @@ describe("CLAUDE-SETTINGS-ROLE-IA-001：依角色整理的設定頁", () => {
     render(<Settings />);
     await readyNormal();
 
+    // 版本資訊只讀一次 `/api/health`（不碰行情、設定、診斷或管理端點）。
     const urls = spy.mock.calls.map(([u]) => String(u));
-    expect(urls.every((u) => u.startsWith("/api/auth/status"))).toBe(true);
+    expect(urls.every((u) => u.startsWith("/api/auth/status") || u === "/api/health")).toBe(true);
   });
 
   it("Super User：Data / API、診斷、刪除、免責聲明照舊，沒有管理中心入口，" +
@@ -1042,7 +1054,7 @@ describe("CLAUDE-SETTINGS-ROLE-IA-001：依角色整理的設定頁", () => {
     // 手機版單欄堆疊的既有順序，一格不多一格不少。
     expect(regionNames()).toEqual(
       ["登入", "Market Data", "Historical IV", "機會搜尋", "Diagnostics", "刪除我的資料",
-       "免責聲明"]);
+       "免責聲明", "版本資訊"]);
     expect(screen.queryByRole("link", { name: /進入管理中心/ })).not.toBeInTheDocument();
     const md = within(section("Market Data"));
     await userEvent.click(md.getByRole("radio", { name: "自訂" }));
@@ -1058,7 +1070,7 @@ describe("CLAUDE-SETTINGS-ROLE-IA-001：依角色整理的設定頁", () => {
 
     expect(regionNames()).toEqual(
       ["登入", "Market Data", "Historical IV", "機會搜尋", "Diagnostics", "刪除我的資料",
-       "免責聲明"]);
+       "免責聲明", "版本資訊"]);
     expect(screen.getByRole("link", { name: /進入管理中心/ })).toHaveAttribute("href", "#/admin");
     expect(screen.queryByRole("region", { name: "Super User 管理面板" })).not.toBeInTheDocument();
     expect(spy.mock.calls.some(([u]) => /^\/api\/(superuser|ops)\//.test(String(u))))
@@ -1079,7 +1091,7 @@ describe("CLAUDE-SETTINGS-ROLE-IA-001：依角色整理的設定頁", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "重設為 Normal User" }));
     await readyNormal();
-    expect(regionNames()).toEqual(["意見回饋", "刪除我的資料", "免責聲明", "登入"]);
+    expect(regionNames()).toEqual(["意見回饋", "刪除我的資料", "免責聲明", "登入", "版本資訊"]);
     expect(screen.queryByRole("link", { name: /進入管理中心/ })).not.toBeInTheDocument();
   });
 
@@ -1103,7 +1115,7 @@ describe("CLAUDE-SETTINGS-ROLE-IA-001：依角色整理的設定頁", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "重設為 Normal User" }));
     await readyNormal();
-    expect(regionNames()).toEqual(["意見回饋", "刪除我的資料", "免責聲明", "登入"]);
+    expect(regionNames()).toEqual(["意見回饋", "刪除我的資料", "免責聲明", "登入", "版本資訊"]);
   });
 });
 

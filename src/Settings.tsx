@@ -32,6 +32,7 @@ import FeedbackForm from "./FeedbackForm";
 import OpportunitySearchSettings, { OPPORTUNITY_SETTINGS_ID } from "./OpportunitySearchSettings";
 import Diagnostics from "./Diagnostics";
 import DisclaimerSection from "./DisclaimerSection";
+import VersionInfo from "./VersionInfo";
 import { getAuthStatusCached, getSettingsCached, setSettingsCache } from "./fetchCache";
 import RoleLogin from "./RoleLogin";
 import { adminHash, settingsSectionFromHash } from "./route";
@@ -326,6 +327,7 @@ export default function Settings() {
         <div className="settings-login-foot">
           <RoleLogin role={role} onChange={setRole} />
         </div>
+        <VersionInfo />
       </div>
     );
   }
@@ -391,6 +393,8 @@ export default function Settings() {
           <DisclaimerSection />
         </>
       )}
+
+      <VersionInfo />
     </div>
   );
 }
