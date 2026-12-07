@@ -67,6 +67,8 @@ def build_samples() -> tuple[dict, dict]:
             body = client.app.state.refresh_pass()   # 內部 seam（沒有排程路由）
             if "option_analysis" in body:
                 break
+        from tests._refresh_pass import publish_latest
+        publish_latest(storage)              # 排行榜只讀已發布版本：模擬一次掃描發布（含分析失敗的那一檔）
         board = client.get("/api/opportunity/leaderboard")
         board.raise_for_status()
         detail = client.get("/api/opportunity/leaderboard/AAA", params={"family": "vertical-spread"})

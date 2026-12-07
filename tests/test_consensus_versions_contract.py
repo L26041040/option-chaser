@@ -253,3 +253,28 @@ def test_a_scan_publish_that_fails_midway_keeps_the_previous_version(backend, mo
     # 已發布的版本沒有被這次失敗的發布改動（掃描開始時只補「還沒有指標」的股票）。
     assert st.published_consensus(list(before_pointers)) == before_pointers
     assert st.open_scan_run() is not None                          # 沒有標成已發布
+
+
+def test_the_v3_shaped_tables_are_a_write_through_latest_value_mirror_postgres():
+    """V3.1 收尾：版本存在 `consensus_versions`／`consensus_detail_versions`；V3 形狀的
+    `consensus_snapshots`（主鍵 (symbol, as_of)）與 `consensus_details`（主鍵 symbol）維持原樣，
+    同一個交易裡只寫「最新值」——回滾到 V3 程式時舊程式讀到最新資料、`ON CONFLICT` 寫入不會失敗。"""
+    import psycopg
+    st = _postgres()
+    for sid, at in (("m1", "2026-09-28T13:00:00+00:00"), ("m2", "2026-09-28T16:00:00+00:00"),
+                    ("m0", "2026-09-28T09:00:00+00:00")):          # m0：較舊的版本晚到，不能蓋掉鏡像
+        st.save_consensus_snapshot(_snap(sid=sid, at=at, mean=sid))
+        st.save_consensus_detail(_detail(sid=sid, at=at))
+    with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:
+        versions = conn.execute("SELECT count(*) FROM consensus_versions").fetchone()[0]
+        detail_versions = conn.execute("SELECT count(*) FROM consensus_detail_versions").fetchone()[0]
+        mirror = conn.execute("SELECT computed_at, snapshot->>'mean' FROM consensus_snapshots").fetchall()
+        mirror_d = conn.execute("SELECT computed_at FROM consensus_details").fetchall()
+        pks = sorted(r[0] for r in conn.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'p' AND conrelid "
+            "IN ('consensus_snapshots'::regclass, 'consensus_details'::regclass)"))
+    assert versions == 3 and detail_versions == 3                    # 三個版本都在
+    assert mirror == [("2026-09-28T16:00:00+00:00", "m2")]           # 鏡像只有最新值
+    assert mirror_d == [("2026-09-28T16:00:00+00:00",)]
+    assert pks == ["PRIMARY KEY (symbol)", "PRIMARY KEY (symbol, as_of)"]   # V3 的主鍵原封不動
+    assert set(st.consensus_snapshots_by_id(["m0", "m1", "m2"])) == {"m0", "m1", "m2"}

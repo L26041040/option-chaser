@@ -52,6 +52,8 @@ def build_sample() -> dict:
             clock=lambda: NOW_TS))   # 固定計算時間 → 共識版本識別碼可重現（#435）
         set_custom_universe(client, [SYMBOL])   # 直接寫 storage：PUT 新增代號會補齊（#430）
         client.app.state.refresh_pass()      # 舊每日排程的整輪核心（內部 seam，沒有路由）
+        from tests._refresh_pass import publish_latest
+        publish_latest(storage)              # 展開明細只讀已發布版本：模擬一次掃描發布
         r = client.get(f"/api/opportunity/consensus-detail/{SYMBOL}")
         r.raise_for_status()
         return r.json()

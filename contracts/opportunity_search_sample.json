@@ -43,7 +43,8 @@
         "target_upside_reason": null,
         "status": "ok",
         "history_points": 44,
-        "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+        "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+        "unpublished_as_of": null
       },
       "verify": {
         "multiplier": 100,
@@ -132,7 +133,8 @@
         "target_upside_reason": null,
         "status": "ok",
         "history_points": 44,
-        "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+        "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+        "unpublished_as_of": null
       },
       "verify": {
         "multiplier": 100,

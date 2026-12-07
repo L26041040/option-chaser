@@ -23,7 +23,7 @@ from option_chaser.consensus import ConsensusRules
 from option_chaser.data.yahoo_analyst import FIRM_ALIASES
 from tests._role_session import grant_role
 from tests.test_yahoo_analyst_source import ReplayTransport
-from tests._refresh_pass import cron
+from tests._refresh_pass import cron, publish_latest
 from tests._universe import set_custom_universe
 
 CRON = {"Authorization": "Bearer test-secret"}
@@ -59,6 +59,7 @@ def cached(monkeypatch):
     set_custom_universe(client, ["NVDA", "AAPL", "BABA", "WDFC", "TSM"])
     r = cron(client)
     assert r.status_code == 200, r.text
+    publish_latest(storage)          # 排行榜與展開只讀已發布版本：模擬一次掃描發布
     return storage
 
 
@@ -176,6 +177,7 @@ def test_fixture_source_detail_is_flagged_as_fixture():
         "market_data": _DEFAULT, "historical_iv": _DEFAULT,
         "opportunity_search": {"universe_id": "custom", "custom_symbols": ["AAA"]}})
     cron(client)
+    publish_latest(storage)
     body = _detail(client, "AAA")
     assert body["source"] == {"configured": True, "name": "fixture", "is_fixture": True}
     assert body["detail_available"] is True
@@ -227,6 +229,7 @@ def test_daily_refresh_uses_the_fetched_weekly_closes_to_clear_false_split_flags
                                "custom_symbols": ["AMD", "INTC"]}})
     assert r.status_code == 200, r.text
     assert cron(client).status_code == 200
+    publish_latest(storage)
     assert sum("/chart/AMD" in u for u in transport.calls) == 1     # 不多打上游
     reader = _client(storage, NoUpstream())
     for symbol in ("AMD", "INTC"):
@@ -254,6 +257,7 @@ def test_share_class_custom_list_refreshes_from_yahoo_and_detail_accepts_both_sp
     assert r.status_code == 200, r.text
     assert r.json()["opportunity_search"]["custom_symbols"] == ["BRK.B", "BF.B", "GOOGL"]
     assert cron(client).status_code == 200
+    publish_latest(storage)
     upstream = [u for u in transport.calls if "quoteSummary" in u]
     assert any("/BRK-B?" in u for u in upstream) and any("/BF-B?" in u for u in upstream)
     assert not any("/BRK.B?" in u or "/BF.B?" in u for u in transport.calls)

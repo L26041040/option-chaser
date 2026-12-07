@@ -76,7 +76,8 @@
                 "target_upside_reason": null,
                 "status": "ok",
                 "history_points": 44,
-                "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+                "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+                "unpublished_as_of": null
               },
               "verify": {
                 "multiplier": 100,
@@ -150,7 +151,8 @@
               "target_upside_reason": null,
               "status": "ok",
               "history_points": 44,
-              "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+              "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+              "unpublished_as_of": null
             },
             "other_section": {
               "picks_rank": {
@@ -208,7 +210,8 @@
                 "target_upside_reason": "price_stale",
                 "status": "insufficient_analysts",
                 "history_points": 0,
-                "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81"
+                "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81",
+                "unpublished_as_of": null
               },
               "verify": {
                 "multiplier": 100,
@@ -282,7 +285,8 @@
               "target_upside_reason": "price_stale",
               "status": "insufficient_analysts",
               "history_points": 0,
-              "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81"
+              "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81",
+              "unpublished_as_of": null
             },
             "other_section": null,
             "family_status": null,
@@ -348,7 +352,8 @@
                 "target_upside_reason": null,
                 "status": "ok",
                 "history_points": 44,
-                "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+                "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+                "unpublished_as_of": null
               },
               "verify": {
                 "multiplier": 100,
@@ -434,7 +439,8 @@
               "target_upside_reason": null,
               "status": "ok",
               "history_points": 44,
-              "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+              "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+              "unpublished_as_of": null
             },
             "other_section": {
               "picks_rank": {
@@ -498,7 +504,8 @@
                 "target_upside_reason": "price_stale",
                 "status": "insufficient_analysts",
                 "history_points": 0,
-                "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81"
+                "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81",
+                "unpublished_as_of": null
               },
               "verify": {
                 "multiplier": 100,
@@ -584,7 +591,8 @@
               "target_upside_reason": "price_stale",
               "status": "insufficient_analysts",
               "history_points": 0,
-              "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81"
+              "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81",
+              "unpublished_as_of": null
             },
             "other_section": null,
             "family_status": null,
@@ -652,7 +660,8 @@
                 "target_upside_reason": null,
                 "status": "ok",
                 "history_points": 44,
-                "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+                "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+                "unpublished_as_of": null
               },
               "verify": {
                 "multiplier": 100,
@@ -726,7 +735,8 @@
               "target_upside_reason": null,
               "status": "ok",
               "history_points": 44,
-              "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+              "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+              "unpublished_as_of": null
             },
             "other_section": {
               "watched": true
@@ -784,7 +794,8 @@
               "target_upside_reason": "split_mismatch",
               "status": "ok",
               "history_points": 44,
-              "snapshot_id": "f18cb25241f6d32b3381abc0bb16ce9e"
+              "snapshot_id": "f18cb25241f6d32b3381abc0bb16ce9e",
+              "unpublished_as_of": null
             },
             "other_section": null,
             "family_status": null,
@@ -844,7 +855,8 @@
                 "target_upside_reason": null,
                 "status": "ok",
                 "history_points": 44,
-                "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+                "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+                "unpublished_as_of": null
               },
               "verify": {
                 "multiplier": 100,
@@ -930,7 +942,8 @@
               "target_upside_reason": null,
               "status": "ok",
               "history_points": 44,
-              "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
+              "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+              "unpublished_as_of": null
             },
             "other_section": {
               "watched": true
@@ -988,7 +1001,8 @@
               "target_upside_reason": "split_mismatch",
               "status": "ok",
               "history_points": 44,
-              "snapshot_id": "f18cb25241f6d32b3381abc0bb16ce9e"
+              "snapshot_id": "f18cb25241f6d32b3381abc0bb16ce9e",
+              "unpublished_as_of": null
             },
             "other_section": null,
             "family_status": null,
