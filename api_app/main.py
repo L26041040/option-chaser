@@ -5665,6 +5665,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 _scan_interrupt(run, scan.RATE_LIMITED, resume_at=blocked["blocked_until"])
                 return _scan_response(run.scan_id, stopped_reason=scan.RATE_LIMITED)
         records = db.opportunity_analyses()
+
+        def _seen(symbol: str) -> list | None:
+            """這一批開始處理時，這檔已發布結果的指紋（嘗試時間、完成時間）。發布時若現在的指紋不同，
+            代表掃描期間別的操作（單筆刷新）寫過它——較早開始的失敗／逾時紀錄不能蓋過去。用指紋而不是
+            比時間戳：結果列與掃描各用自己的時鐘，時間戳不可靠，指紋變了就是變了。"""
+            prev = records.get(symbol)
+            return None if prev is None else [prev.attempted_at, prev.computed_at]
         first = records.get(ready[0].symbol)
         first_cost = scan.estimate_cost(first.cpu_seconds if first else None)
         started = _job_gate.start("option_analysis", "manual_all", scope="scan",
@@ -5753,13 +5760,15 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                             "result_state": scan.result_state_of(
                                 status_, (record.result if record else None)),
                             "attempts": item.attempts + 1, "cpu_seconds": cpu,
-                            "record": dataclasses.asdict(record), "updated_at": now_s})
+                            "record": {**dataclasses.asdict(record), "_seen": _seen(item.symbol)},
+                            "updated_at": now_s})
                     elif status_ == opportunity_analysis.UNAVAILABLE:
                         job.skipped += 1
                         db.update_scan_item(run.scan_id, item.symbol, {
                             "status": scan.DONE, "result_state": "unavailable",
                             "attempts": item.attempts + 1, "cpu_seconds": cpu,
-                            "record": dataclasses.asdict(record) if record else None,
+                            "record": ({**dataclasses.asdict(record), "_seen": _seen(item.symbol)}
+                                       if record else None),
                             "updated_at": now_s})
                     elif status_ == opportunity_analysis.QUOTE_INSUFFICIENT:
                         job.failed += 1
@@ -5774,7 +5783,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                             "error": outcome.get("error"),
                             "record": ({"status": status_, "error": outcome.get("error"),
                                         "next_retry_at": outcome.get("next_retry_at"),
-                                        "attempted_at": now_s} if not cooldown_hit else None),
+                                        "attempted_at": now_s, "_seen": _seen(item.symbol)}
+                                       if not cooldown_hit else None),
                             "updated_at": now_s})
                     else:
                         job.failed += 1
@@ -5784,7 +5794,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                             "error": outcome.get("error"),
                             "record": {"status": opportunity_analysis.FAILED,
                                        "error": outcome.get("error"),
-                                       "attempted_at": now_s},
+                                       "attempted_at": now_s, "_seen": _seen(item.symbol)},
                             "updated_at": now_s})
                     db.update_scan_run(run.scan_id, {"updated_at": now_s})
         except BaseException:
@@ -5819,16 +5829,15 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         db.update_scan_run(run.scan_id, {"metrics": metrics, "updated_at": _iso(_now_dt())})
         return _scan_response(run.scan_id)
 
-    def _attempt_is_stale(current: OpportunityAnalysisRecord | None,
-                          attempted: datetime) -> bool:
-        """這次（較早的）嘗試發生之後，這檔已經有更新的嘗試或結果寫入了嗎？有的話，失敗／逾時／
-        沒有資料這類紀錄不能蓋過去：先前沒有這個檢查，掃描期間單筆刷新成功之後，較早開始的掃描
-        失敗紀錄在發布時會把那份新結果標成「最近一次更新失敗」。"""
-        if current is None:
+    def _attempt_is_stale(current: OpportunityAnalysisRecord | None, seen) -> bool:
+        """掃描處理這一檔之後，這檔已發布的結果被別的操作改過了嗎（指紋＝嘗試時間＋完成時間，見
+        `_seen`）？改過的話，失敗／逾時／沒有資料這類紀錄不能蓋過去：先前沒有這個檢查，掃描期間單筆刷新
+        成功之後，較早開始的掃描失敗紀錄在發布時會把那份新結果標成「最近一次更新失敗」。
+        `seen` 是 `"absent"`（這個欄位出現之前開始的掃描）時照舊不判斷。"""
+        if isinstance(seen, str) and seen == "absent":
             return False
-        latest = max((t for t in (_parse_iso(current.attempted_at), _parse_iso(current.computed_at))
-                      if t is not None), default=None)
-        return latest is not None and latest > attempted
+        now = None if current is None else [current.attempted_at, current.computed_at]
+        return now != (list(seen) if seen is not None else None)
 
     def _scan_publish(run: ScanRun, items: Sequence[ScanItem]) -> dict:
         """步驟（5）：掃描走完範圍內所有項目時**一次**發布——有更新的股票換成新結果；失敗、逾時、
@@ -5851,7 +5860,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             pointers: dict[str, str] = {}
             for item in items:
                 current = published.get(item.symbol)
-                rec = item.record or {}
+                rec = dict(item.record or {})
+                seen = rec.pop("_seen", "absent")
                 written: OpportunityAnalysisRecord | None = None
                 attempted = _parse_iso(rec.get("attempted_at")) or _now_dt()
                 if item.status == scan.DONE and item.result_state in (
@@ -5865,17 +5875,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 elif item.status == scan.DONE and item.result_state == scan.TIMED_OUT:
                     # V3.1-T13（#434，修 B2）：逾時的嘗試不當成完成寫入——有完整舊結果就沿用、另記
                     # 嘗試；沒有才存「部分完成」（不排名、不算有效完成）。與單筆刷新同一條規則。
-                    if not _attempt_is_stale(current, attempted):
+                    if not _attempt_is_stale(current, seen):
                         written = opportunity_analysis.settle_attempt(
                             current, OpportunityAnalysisRecord(**rec), trading_day=td,
                             now=attempted, policy=policy)
                     reused += 1
                 elif item.result_state == "unavailable":
-                    if rec and not _attempt_is_stale(current, attempted):
+                    if rec and not _attempt_is_stale(current, seen):
                         written = OpportunityAnalysisRecord(**rec)
                     reused += 1
                 else:
-                    if not _attempt_is_stale(current, attempted):
+                    if not _attempt_is_stale(current, seen):
                         written = opportunity_analysis.failure_record(
                             current, symbol=item.symbol, trading_day=td, now=attempted,
                             error=rec.get("error") or item.error or "沒有更新", policy=policy,
