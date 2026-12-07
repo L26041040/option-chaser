@@ -168,10 +168,33 @@ CREATE TABLE IF NOT EXISTS dividend_cache (
 );
 -- 分析師共識快取（OS-03／#392）：**全站共用、不含 owner**。每個 symbol
 -- 每個美東交易日一筆 Snapshot（point-in-time 稽核紀錄，跨天累積）。
--- V3.1-T14（#435）：每一次計算是一個版本，以 snapshot_id 識別、不可覆寫（同一天多次刷新是多筆）；
--- 舊庫由 `_MIGRATIONS` 補欄位、回填 legacy id、拿掉 (symbol, as_of) 主鍵。
+-- **這兩張表的形狀（主鍵 (symbol, as_of)／symbol）維持 V3 原樣、V3.1 不改**——這是 V3.1 能「純加法
+-- 遷移」、回滾到 V3 程式時舊程式仍能讀寫的前提（V3 的 `ON CONFLICT (symbol, as_of)` 需要這個主鍵）。
+-- V3.1 把它們當成「最新值的相容鏡像」寫（見 `save_consensus_snapshot`／`save_consensus_detail`），
+-- 版本本身存在下面的 `consensus_versions`／`consensus_detail_versions`。
 CREATE TABLE IF NOT EXISTS consensus_snapshots (
-    snapshot_id       TEXT NOT NULL,
+    symbol            TEXT NOT NULL,
+    as_of             TEXT NOT NULL,
+    source            TEXT NOT NULL,
+    is_fixture        BOOLEAN NOT NULL,
+    snapshot          JSONB NOT NULL,
+    computed_at       TEXT NOT NULL,
+    PRIMARY KEY (symbol, as_of)
+);
+-- 個股共識明細（LIVE-T2／#399）：**全站共用、不含 owner**。每個 symbol
+-- 只留最新一筆（有效集合＋每月序列），跨天稽核由 consensus_snapshots 承擔。
+CREATE TABLE IF NOT EXISTS consensus_details (
+    symbol            TEXT PRIMARY KEY,
+    as_of             TEXT NOT NULL,
+    source            TEXT NOT NULL,
+    detail            JSONB NOT NULL,
+    computed_at       TEXT NOT NULL
+);
+-- V3.1-T14（#435）：共識**版本**——每一次計算是一個版本，以 snapshot_id 識別、不可覆寫（同一天多次
+-- 刷新是多筆）。純新增的表：V3 程式不認得它們、也不需要它們。V3 回滾期間寫進 consensus_snapshots／
+-- consensus_details 的資料，下次 V3.1 冷啟動時由 `_MIGRATIONS` 的回填補進來（冪等）。
+CREATE TABLE IF NOT EXISTS consensus_versions (
+    snapshot_id       TEXT PRIMARY KEY,
     symbol            TEXT NOT NULL,
     as_of             TEXT NOT NULL,
     source            TEXT NOT NULL,
@@ -179,10 +202,8 @@ CREATE TABLE IF NOT EXISTS consensus_snapshots (
     snapshot          JSONB NOT NULL,
     computed_at       TEXT NOT NULL
 );
--- 個股共識明細（LIVE-T2／#399）：**全站共用、不含 owner**。每個 symbol
--- 只留最新一筆（有效集合＋每月序列），跨天稽核由 consensus_snapshots 承擔。
-CREATE TABLE IF NOT EXISTS consensus_details (
-    snapshot_id       TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS consensus_detail_versions (
+    snapshot_id       TEXT PRIMARY KEY,
     symbol            TEXT NOT NULL,
     as_of             TEXT NOT NULL,
     source            TEXT NOT NULL,
@@ -581,7 +602,8 @@ CREATE TABLE IF NOT EXISTS scan_runs (
     metrics          JSONB,
     frozen_scope     JSONB,
     published_at     TEXT,
-    finished_at      TEXT
+    finished_at      TEXT,
+    frozen_consensus JSONB
 );
 CREATE UNIQUE INDEX IF NOT EXISTS scan_runs_one_open_idx
     ON scan_runs ((1)) WHERE status IN ('running', 'interrupted');
@@ -664,24 +686,32 @@ CREATE TABLE IF NOT EXISTS consensus_refresh_leases (
     holder       TEXT NOT NULL,
     expires_at   DOUBLE PRECISION NOT NULL
 );
--- V3.1-T14（#435）：共識快照與明細改成版本（snapshot_id 唯一、不可覆寫）。舊資料回填可辨識的
--- legacy id（同一天的快照與明細原本就是同一次計算，id 相同）；拿掉舊主鍵讓同一天能存多個版本。
--- 不刪任何資料。
-ALTER TABLE consensus_snapshots ADD COLUMN IF NOT EXISTS snapshot_id TEXT;
-UPDATE consensus_snapshots SET snapshot_id = 'legacy:' || symbol || ':' || as_of
-    WHERE snapshot_id IS NULL;
-ALTER TABLE consensus_snapshots ALTER COLUMN snapshot_id SET NOT NULL;
-ALTER TABLE consensus_snapshots DROP CONSTRAINT IF EXISTS consensus_snapshots_pkey;
-CREATE UNIQUE INDEX IF NOT EXISTS consensus_snapshots_id_idx ON consensus_snapshots (snapshot_id);
-CREATE INDEX IF NOT EXISTS consensus_snapshots_symbol_idx
-    ON consensus_snapshots (symbol, as_of, computed_at);
-ALTER TABLE consensus_details ADD COLUMN IF NOT EXISTS snapshot_id TEXT;
-UPDATE consensus_details SET snapshot_id = 'legacy:' || symbol || ':' || as_of
-    WHERE snapshot_id IS NULL;
-ALTER TABLE consensus_details ALTER COLUMN snapshot_id SET NOT NULL;
-ALTER TABLE consensus_details DROP CONSTRAINT IF EXISTS consensus_details_pkey;
-CREATE UNIQUE INDEX IF NOT EXISTS consensus_details_id_idx ON consensus_details (snapshot_id);
-CREATE INDEX IF NOT EXISTS consensus_details_symbol_idx ON consensus_details (symbol, computed_at);
+-- V3.1-T14（#435）：共識版本表的索引，以及把 V3 留下的（或 V3 回滾期間又寫進去的）共識列補進版本表。
+-- **只加不改、冪等**：沒有任何 ALTER／DROP 作用在 V3 的表上，V3 程式（回滾）照舊能讀寫。
+-- 回填的 id 是 `legacy:<symbol>:<as_of>:<computed_at>`（同一次計算的快照與明細 id 相同）；
+-- 已經有同 (symbol, as_of, computed_at) 的版本（V3.1 自己寫的）就不重複補。
+CREATE INDEX IF NOT EXISTS consensus_versions_symbol_idx
+    ON consensus_versions (symbol, as_of, computed_at);
+CREATE INDEX IF NOT EXISTS consensus_detail_versions_symbol_idx
+    ON consensus_detail_versions (symbol, as_of, computed_at);
+INSERT INTO consensus_versions
+    (snapshot_id, symbol, as_of, source, is_fixture, snapshot, computed_at)
+SELECT 'legacy:' || s.symbol || ':' || s.as_of || ':' || s.computed_at,
+       s.symbol, s.as_of, s.source, s.is_fixture, s.snapshot, s.computed_at
+FROM consensus_snapshots s
+WHERE NOT EXISTS (SELECT 1 FROM consensus_versions v
+                  WHERE v.symbol = s.symbol AND v.as_of = s.as_of
+                    AND v.computed_at = s.computed_at)
+ON CONFLICT (snapshot_id) DO NOTHING;
+INSERT INTO consensus_detail_versions
+    (snapshot_id, symbol, as_of, source, detail, computed_at)
+SELECT 'legacy:' || d.symbol || ':' || d.as_of || ':' || d.computed_at,
+       d.symbol, d.as_of, d.source, d.detail, d.computed_at
+FROM consensus_details d
+WHERE NOT EXISTS (SELECT 1 FROM consensus_detail_versions v
+                  WHERE v.symbol = d.symbol AND v.as_of = d.as_of
+                    AND v.computed_at = d.computed_at)
+ON CONFLICT (snapshot_id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS consensus_published (
     symbol            TEXT PRIMARY KEY,
     snapshot_id       TEXT NOT NULL,
@@ -690,6 +720,8 @@ CREATE TABLE IF NOT EXISTS consensus_published (
 ALTER TABLE opportunity_analysis ADD COLUMN IF NOT EXISTS consensus_snapshot_id TEXT;
 -- V3.1-T12（#433）：劇本的機會原始推薦（唯讀、永久；`update_scenario` 不寫它）。
 ALTER TABLE scenarios ADD COLUMN IF NOT EXISTS origin JSONB;
+-- V3.1 收尾：掃描凍結時整個範圍的共識版本對照（只給本版程式用；新表 scan_runs 的新欄位）。
+ALTER TABLE scan_runs ADD COLUMN IF NOT EXISTS frozen_consensus JSONB;
 """
 
 # IRI-06：所有「一次鎖多張 owner 相關表」的操作（Beta Reset、absorb）共用
@@ -1343,19 +1375,30 @@ class PostgresStorage:
 
     # ---------- 分析師共識快取（OS-03／#392） ----------
 
-    # V3.1-T14（#435）：版本化——INSERT 不覆寫（同一個 snapshot_id 重送是 no-op）；「最新」依
-    # (as_of, computed_at, snapshot_id)。
+    # V3.1-T14（#435）：版本化——寫進 `consensus_versions`，INSERT 不覆寫（同一個 snapshot_id 重送是
+    # no-op）；「最新」依 (as_of, computed_at, snapshot_id)。同一個交易裡再把「最新值」寫進 V3 形狀的
+    # `consensus_snapshots`／`consensus_details`（相容鏡像：只有 computed_at 不比現有舊才覆寫）——V3.1
+    # 自己不讀它們，留著是為了回滾到 V3 程式時舊程式看到的是最新資料、而且舊程式的寫入不會失敗。
     _SNAP_COLS = "symbol, as_of, source, is_fixture, snapshot, computed_at, snapshot_id"
     _DETAIL_COLS = "symbol, as_of, source, detail, computed_at, snapshot_id"
 
     def save_consensus_snapshot(self, record: ConsensusSnapshotRecord) -> None:
         sid = record.snapshot_id or uuid.uuid4().hex
+        args = (record.symbol, record.as_of, record.source, record.is_fixture,
+                Jsonb(record.snapshot), record.computed_at)
         with self._connect() as conn:
-            conn.execute(
-                f"INSERT INTO consensus_snapshots ({self._SNAP_COLS}) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (snapshot_id) DO NOTHING",
-                (record.symbol, record.as_of, record.source, record.is_fixture,
-                 Jsonb(record.snapshot), record.computed_at, sid))
+            with conn.transaction():
+                conn.execute(
+                    f"INSERT INTO consensus_versions ({self._SNAP_COLS}) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (snapshot_id) DO NOTHING",
+                    (*args, sid))
+                conn.execute(
+                    "INSERT INTO consensus_snapshots "
+                    "(symbol, as_of, source, is_fixture, snapshot, computed_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (symbol, as_of) DO UPDATE "
+                    "SET source = EXCLUDED.source, is_fixture = EXCLUDED.is_fixture, "
+                    "snapshot = EXCLUDED.snapshot, computed_at = EXCLUDED.computed_at "
+                    "WHERE consensus_snapshots.computed_at <= EXCLUDED.computed_at", args)
 
     @staticmethod
     def _snap(r) -> ConsensusSnapshotRecord:
@@ -1369,7 +1412,7 @@ class PostgresStorage:
             return {}
         with self._connect() as conn:
             rows = conn.execute(
-                f"SELECT DISTINCT ON (symbol) {self._SNAP_COLS} FROM consensus_snapshots "
+                f"SELECT DISTINCT ON (symbol) {self._SNAP_COLS} FROM consensus_versions "
                 "WHERE symbol = ANY(%s) AND source = %s "
                 "ORDER BY symbol, as_of DESC, computed_at DESC, snapshot_id DESC",
                 (symbols, source)).fetchall()
@@ -1382,18 +1425,28 @@ class PostgresStorage:
             return {}
         with self._connect() as conn:
             rows = conn.execute(
-                f"SELECT {self._SNAP_COLS} FROM consensus_snapshots WHERE snapshot_id = ANY(%s)",
+                f"SELECT {self._SNAP_COLS} FROM consensus_versions WHERE snapshot_id = ANY(%s)",
                 (ids,)).fetchall()
         return {r[6]: self._snap(r) for r in rows}
 
     def save_consensus_detail(self, record: ConsensusDetailRecord) -> None:
         sid = record.snapshot_id or uuid.uuid4().hex
+        args = (record.symbol, record.as_of, record.source, Jsonb(record.detail),
+                record.computed_at)
         with self._connect() as conn:
-            conn.execute(
-                f"INSERT INTO consensus_details ({self._DETAIL_COLS}) "
-                "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (snapshot_id) DO NOTHING",
-                (record.symbol, record.as_of, record.source,
-                 Jsonb(record.detail), record.computed_at, sid))
+            with conn.transaction():
+                conn.execute(
+                    f"INSERT INTO consensus_detail_versions ({self._DETAIL_COLS}) "
+                    "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (snapshot_id) DO NOTHING",
+                    (*args, sid))
+                conn.execute(
+                    "INSERT INTO consensus_details "
+                    "(symbol, as_of, source, detail, computed_at) "
+                    "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (symbol) DO UPDATE "
+                    "SET as_of = EXCLUDED.as_of, source = EXCLUDED.source, "
+                    "detail = EXCLUDED.detail, computed_at = EXCLUDED.computed_at "
+                    "WHERE (consensus_details.as_of, consensus_details.computed_at) "
+                    "<= (EXCLUDED.as_of, EXCLUDED.computed_at)", args)
 
     @staticmethod
     def _detail(row) -> ConsensusDetailRecord:
@@ -1403,7 +1456,7 @@ class PostgresStorage:
     def get_consensus_detail(self, symbol: str) -> ConsensusDetailRecord | None:
         with self._connect() as conn:
             row = conn.execute(
-                f"SELECT {self._DETAIL_COLS} FROM consensus_details WHERE symbol = %s "
+                f"SELECT {self._DETAIL_COLS} FROM consensus_detail_versions WHERE symbol = %s "
                 "ORDER BY as_of DESC, computed_at DESC, snapshot_id DESC LIMIT 1",
                 (symbol,)).fetchone()
         return None if row is None else self._detail(row)
@@ -1411,7 +1464,7 @@ class PostgresStorage:
     def get_consensus_detail_by_id(self, snapshot_id: str) -> ConsensusDetailRecord | None:
         with self._connect() as conn:
             row = conn.execute(
-                f"SELECT {self._DETAIL_COLS} FROM consensus_details WHERE snapshot_id = %s",
+                f"SELECT {self._DETAIL_COLS} FROM consensus_detail_versions WHERE snapshot_id = %s",
                 (snapshot_id,)).fetchone()
         return None if row is None else self._detail(row)
 
@@ -1462,17 +1515,19 @@ class PostgresStorage:
         return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
 
     def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
+        """清掉沒有被 `keep` 引用、也不是「最新」的版本（只動版本表；V3 形狀的相容鏡像永遠只有最新值）。
+        **不要在有人正在操作時自動呼叫**——收集 `keep` 與這裡的刪除之間沒有鎖（見 #435 收尾說明）。"""
         keep_list = sorted(keep)
         with self._connect() as conn:
             details = conn.execute(
-                "DELETE FROM consensus_details d WHERE NOT (d.snapshot_id = ANY(%s)) "
-                "AND d.snapshot_id <> (SELECT d2.snapshot_id FROM consensus_details d2 "
+                "DELETE FROM consensus_detail_versions d WHERE NOT (d.snapshot_id = ANY(%s)) "
+                "AND d.snapshot_id <> (SELECT d2.snapshot_id FROM consensus_detail_versions d2 "
                 "WHERE d2.symbol = d.symbol "
                 "ORDER BY d2.as_of DESC, d2.computed_at DESC, d2.snapshot_id DESC LIMIT 1)",
                 (keep_list,)).rowcount
             snaps = conn.execute(
-                "DELETE FROM consensus_snapshots s WHERE NOT (s.snapshot_id = ANY(%s)) "
-                "AND s.snapshot_id <> (SELECT s2.snapshot_id FROM consensus_snapshots s2 "
+                "DELETE FROM consensus_versions s WHERE NOT (s.snapshot_id = ANY(%s)) "
+                "AND s.snapshot_id <> (SELECT s2.snapshot_id FROM consensus_versions s2 "
                 "WHERE s2.symbol = s.symbol AND s2.as_of = s.as_of "
                 "ORDER BY s2.computed_at DESC, s2.snapshot_id DESC LIMIT 1)",
                 (keep_list,)).rowcount
@@ -1830,7 +1885,7 @@ class PostgresStorage:
         "main_account", "owner_merge_archive", "identity_tombstones",
         "consensus_snapshots", "consensus_refresh_state",
         "consensus_refresh_leases", "consensus_details", "consensus_published",
-        "opportunity_analysis",
+        "consensus_versions", "consensus_detail_versions", "opportunity_analysis",
         "system_settings", "job_runs", "scan_runs", "scan_items")
 
     def table_row_counts(self) -> dict[str, dict]:
@@ -2194,7 +2249,7 @@ class PostgresStorage:
 
     _SCAN_RUN_COLS = ("scan_id, scope, owner_id, owner_role, started_at, updated_at, step, "
                       "status, interrupt_reason, resume_at, analyst_since, budget_day, "
-                      "metrics, frozen_scope, published_at, finished_at")
+                      "metrics, frozen_scope, published_at, finished_at, frozen_consensus")
 
     @staticmethod
     def _scan_run_from_row(row) -> ScanRun:
@@ -2203,7 +2258,7 @@ class PostgresStorage:
             started_at=row[4], updated_at=row[5], step=row[6], status=row[7],
             interrupt_reason=row[8], resume_at=row[9], analyst_since=row[10],
             budget_day=row[11], metrics=row[12], frozen_scope=row[13],
-            published_at=row[14], finished_at=row[15])
+            published_at=row[14], finished_at=row[15], frozen_consensus=row[16])
 
     def create_scan_run(self, run):
         with self._connect() as conn:
@@ -2211,14 +2266,15 @@ class PostgresStorage:
                 with conn.transaction():
                     conn.execute(
                         f"INSERT INTO scan_runs ({self._SCAN_RUN_COLS}) VALUES "
-                        "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                         (run.scan_id, run.scope, run.owner_id, run.owner_role,
                          run.started_at, run.updated_at, run.step, run.status,
                          run.interrupt_reason, run.resume_at, run.analyst_since,
                          run.budget_day,
                          Jsonb(run.metrics) if run.metrics is not None else None,
                          Jsonb(run.frozen_scope) if run.frozen_scope is not None else None,
-                         run.published_at, run.finished_at))
+                         run.published_at, run.finished_at,
+                         Jsonb(run.frozen_consensus) if run.frozen_consensus is not None else None))
             except psycopg.errors.UniqueViolation:
                 return False          # 全站已經有未完成的掃描（部分唯一索引）
         return True
@@ -2248,7 +2304,7 @@ class PostgresStorage:
 
     _SCAN_RUN_UPDATABLE = {
         "step", "status", "interrupt_reason", "resume_at", "metrics", "frozen_scope",
-        "published_at", "finished_at", "updated_at", "analyst_since"}
+        "published_at", "finished_at", "updated_at", "analyst_since", "frozen_consensus"}
 
     def update_scan_run(self, scan_id, fields):
         bad = set(fields) - self._SCAN_RUN_UPDATABLE
@@ -2259,7 +2315,8 @@ class PostgresStorage:
         sets, args = [], []
         for k, v in fields.items():
             sets.append(f"{k} = %s")
-            args.append(Jsonb(v) if k in ("metrics", "frozen_scope") and v is not None else v)
+            args.append(Jsonb(v) if k in ("metrics", "frozen_scope", "frozen_consensus")
+                        and v is not None else v)
         with self._connect() as conn:
             cur = conn.execute(
                 f"UPDATE scan_runs SET {', '.join(sets)} WHERE scan_id = %s",

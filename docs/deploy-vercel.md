@@ -52,6 +52,13 @@ Marketplace 的 Neon 免費層，全程在 Vercel 後台點：
 5. 建好後在 **Connect Project** 把它連到 `option-chaser` 專案，
    Environment 三個（Production／Preview／Development）都勾
 
+> **警告：Preview 與 Production 會連到同一個資料庫。** 上面「三個環境都勾」的結果是：資料庫連線變數是同一筆、同時套用
+> production／preview／development，Neon 又只有一條 `main` 分支（2026-12-07 唯讀查證，
+> `docs/research/evidence/v3.1-closeout/production-readonly-audit.json`）。Preview 部署第一個碰資料庫的請求會對**正式庫**
+> 執行 schema 初始化（`PostgresStorage._ensure_schema()`），而且在 Preview 登入 SU／SA 後的操作改的是正式資料。
+> 要安全地用 Preview，先在 Neon 建一條專給 Preview 的分支，再在 Vercel 以**只給 preview**的資料庫變數覆寫
+> （或用 Neon 整合的「每個 Preview 一條分支」選項）；做完之前不要打開 Preview 網址。
+
 連好之後 Vercel 會自動把連線字串注入成環境變數（`DATABASE_URL`、
 `POSTGRES_URL`、`POSTGRES_PRISMA_URL` 等數個別名），**不需要手動貼**。
 程式會依序找這些變數（見 `api_app/storage/factory.py`），優先用連線池

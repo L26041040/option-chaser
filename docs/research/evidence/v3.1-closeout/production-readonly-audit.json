@@ -1,0 +1,194 @@
+{
+  "captured_at_taiwan": "2026-12-07 (台灣)，唯讀",
+  "method": "Vercel MCP filter_project_envs（不解密、不輸出任何值）、Neon MCP list_projects/list_branches/run_sql（只有 SELECT；沒有呼叫 /api/health，因為它會跑 DDL）",
+  "vercel_project": "option-chaser（單一專案）",
+  "database_env_vars_targets": {
+    "CRON_SECRET": [
+      "production"
+    ],
+    "SUPERADMIN_PASSWORD": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "SUPERUSER_PASSWORD": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "SOURCE_HMAC_SECRET": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "NEON_PROJECT_ID": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "POSTGRES_URL": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "PGHOST": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "POSTGRES_HOST": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "VITE_NEON_AUTH_URL": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "POSTGRES_URL_NO_SSL": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "POSTGRES_URL_NON_POOLING": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "NEON_AUTH_BASE_URL": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "POSTGRES_USER": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "POSTGRES_PRISMA_URL": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "POSTGRES_PASSWORD": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "PGDATABASE": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "DATABASE_URL": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "DATABASE_URL_UNPOOLED": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "PGHOST_UNPOOLED": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "PGUSER": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "POSTGRES_DATABASE": [
+      "production",
+      "preview",
+      "development"
+    ],
+    "PGPASSWORD": [
+      "production",
+      "preview",
+      "development"
+    ]
+  },
+  "isolation_verdict": "NOT ISOLATED：所有資料庫連線變數都是同一筆、同時套用 production／preview／development；Neon 只有一條 main 分支（標示為 vercel production branch）。Preview 部署第一次碰資料庫的請求會對正式庫執行 _ensure_schema()（DDL）。",
+  "preview_only_overrides": "沒有（沒有任何只給 preview 的資料庫變數、沒有 Neon preview 分支）",
+  "neon": {
+    "project": "neon-indigo-flask（單一專案，單一分支 main）",
+    "branch_count": 1,
+    "logical_size_bytes": 110821376,
+    "plan_storage": "vendorBillingPlan 寫 0.5 GB／billingPlan 寫 1 GB（兩處不一致，保守以 0.5 GB 計）；branch_logical_size_limit = 1 GiB",
+    "used_pct_of_0_5GB": 20.6
+  },
+  "production_schema_state": {
+    "consensus_snapshots": "V3 形狀（無 snapshot_id；PRIMARY KEY (symbol, as_of)）",
+    "consensus_details": "V3 形狀（無 snapshot_id；PRIMARY KEY (symbol)）",
+    "v31_objects_present": "沒有（無 scenarios.origin、opportunity_analysis.consensus_snapshot_id、scan_runs、job_runs、system_settings、consensus_published、consensus_versions）",
+    "conclusion": "沒有任何 V3.1 DDL 打到正式庫；正式庫仍是純 V3。"
+  },
+  "tables_estimated_rows_and_bytes": {
+    "snapshots": [
+      125,
+      38486016
+    ],
+    "current_results": [
+      22,
+      11550720
+    ],
+    "consensus_snapshots": [
+      3065,
+      8495104
+    ],
+    "results": [
+      184,
+      4890624
+    ],
+    "consensus_details": [
+      503,
+      3645440
+    ],
+    "contract_iv_history": [
+      65,
+      524288
+    ],
+    "events": [
+      438,
+      376832
+    ],
+    "operational_metrics": [
+      769,
+      229376
+    ],
+    "opportunity_analysis": [
+      48,
+      188416
+    ],
+    "consensus_refresh_state": [
+      505,
+      131072
+    ],
+    "scenarios": [
+      22,
+      73728
+    ],
+    "owners": [
+      1,
+      65536
+    ],
+    "browser_identities": [
+      4,
+      90112
+    ],
+    "identity_tombstones": [
+      16,
+      32768
+    ]
+  },
+  "row_counts_note": "列數是 pg_stat_user_tables.n_live_tup 的估計值；位元組是 pg_total_relation_size（含索引）",
+  "per_stock_version_cost": {
+    "snapshot_row_bytes_avg": 2772,
+    "detail_row_bytes_avg": 7247,
+    "full_refresh_503_stocks_mb": 4.8
+  }
+}

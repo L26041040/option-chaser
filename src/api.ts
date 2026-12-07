@@ -1705,6 +1705,8 @@ export interface OpportunityRow {
     /** V3.1-T16（#437）：共識狀態與有效月份數（`insufficient_history` 時 PR 不排序）；舊結果沒有。 */
     status?: string | null;
     history_points?: number | null;
+    /** V3.1 收尾：有分析師資料（這個日期）、但還沒有已發布版本——標「尚未發布」，不顯示它的共識數字。 */
+    unpublished_as_of?: string | null;
   };
   /** V3.1-T17（#438）：驗算明細；#438 之前的舊結果沒有。 */
   verify?: YieldVerify;

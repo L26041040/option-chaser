@@ -149,7 +149,18 @@ const perShare = (x: number) => `${money(x)}／股`;
 /** E1（#437）：共識指標一行——分歧率、歷史集中度（PR 簡稱＋白話）、有效券商數。性質不同的
  *  百分比分開標示（分歧率是券商之間的分散程度；PR 是它在自身歷史中的位置）；兩者的 ⓘ 在
  *  區塊頂端「怎麼看」與展開第一層，列本身不放（手機列保持緊湊）。 */
+export function unpublishedText(asOf: string): string {
+  return `分析師資料（${asOf}）尚未發布：完成下一次「刷新全部」後才會出現`;
+}
+
 function ConsensusLine({ c }: { c: NonNullable<LeaderboardEntry["consensus"]> }) {
+  if (c.unpublished_as_of) {
+    return (
+      <div className="lb-consensus-line" aria-label="共識指標">
+        <span>{unpublishedText(c.unpublished_as_of)}</span>
+      </div>
+    );
+  }
   const sentence = prSentence(c.percentile, c.status);
   const ranked = c.status !== "insufficient_history" && c.percentile !== null;
   return (

@@ -99,7 +99,10 @@ def consensus_summary(item: dict) -> dict:
         # V3.1-T16（#437）：有效月份不足（`insufficient_history`）時 PR 不排序——畫面照實說，不顯示 PR。
         "status": item.get("status"), "history_points": item.get("history_points"),
         # V3.1-T14（#435）：這份共識摘要出自哪一個共識版本（可追溯）。
-        "snapshot_id": item.get("snapshot_id")}
+        "snapshot_id": item.get("snapshot_id"),
+        # V3.1 收尾：有分析師資料、但還沒有已發布版本（第一次使用、V3 資料剛遷移、掃描期間新增）
+        # 時的最新資料日期；畫面標「尚未發布」，不拿它冒充已發布的共識。
+        "unpublished_as_of": item.get("unpublished_as_of")}
 
 
 #: V3.1-T11（#432）：選取規則版本（定義在 `opportunity_analysis`，`inputs_changed` 用它判斷舊結果）。

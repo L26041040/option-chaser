@@ -144,3 +144,23 @@ describe("V3.1-T11（#432）：實際到期日與 12 個月錨點的距離", () 
     expect(first?.best?.anchor).toBe("2027-09-17");
   });
 });
+
+describe("共識尚未發布（V3.1 收尾）", () => {
+  it("有分析師資料但沒有已發布版本：標「尚未發布」，不顯示共識數字也不冒充已發布", () => {
+    const consensus = { ...BASE.consensus!, mean: null, dispersion: null, percentile: null,
+      n_analysts: 0, snapshot_id: null, status: "no_data", unpublished_as_of: "2026-12-01" };
+    const region = renderBoard([{ ...BASE, consensus: consensus as unknown as LeaderboardEntry["consensus"] }]);
+    const line = within(region).getByLabelText("共識指標");
+    expect(line).toHaveTextContent("分析師資料（2026-12-01）尚未發布");
+    expect(line).toHaveTextContent("完成下一次「刷新全部」後才會出現");
+    expect(line).not.toHaveTextContent("分歧率");
+    expect(line).not.toHaveTextContent("家券商");
+  });
+
+  it("已發布的共識照舊顯示分歧率、集中度與券商數", () => {
+    const region = renderBoard([BASE]);
+    const line = within(region).getByLabelText("共識指標");
+    expect(line).toHaveTextContent("分歧率");
+    expect(line).not.toHaveTextContent("尚未發布");
+  });
+});

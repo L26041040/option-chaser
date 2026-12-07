@@ -388,6 +388,7 @@ class ScanRun:
     `status`：`running`／`interrupted`／`complete`／`partial`／`abandoned`；
     `step`：`analyst`（分析師資料）→ `options`（選擇權資料與策略）→ `done`（已發布）；
     `frozen_scope`：步驟（2）篩選完成時凍結的入選名單（續跑用它，不重新篩選）；
+    `frozen_consensus`：同一時間點、整個掃描範圍的共識版本對照（發布用，見欄位說明）；
     `metrics`：三個完成指標與各步驟的完成數／總數（分開記錄，防止灌水）。"""
     scan_id: str
     scope: str                       # all | watch
@@ -405,6 +406,10 @@ class ScanRun:
     frozen_scope: list | None = None
     published_at: str | None = None
     finished_at: str | None = None
+    # V3.1 收尾：步驟（2）凍結時，**整個掃描範圍**每一檔當下最新的共識版本（symbol → snapshot_id），
+    # 不只入選名單。發布時沒被分析的股票就用這一份，不再重讀發布當下的最新版（那可能是掃描期間別的
+    # 操作寫入、沒經過這次篩選的新版本）。沒有共識的股票不在裡面＝發布後仍是「尚未發布」。
+    frozen_consensus: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -1165,7 +1170,11 @@ class Storage(Protocol):
     def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
         """清除沒有被引用的共識版本（#435）：`keep` 之外、且不是該 symbol 最新一筆的明細，以及
         不是該 (symbol, as_of) 當天最新一筆的快照（每日的 point-in-time 稽核紀錄照舊保留）。
-        回傳刪除筆數。"""
+        回傳刪除筆數。
+
+        **正常流程不得自動呼叫**（V3.1 收尾）：呼叫端收集 `keep` 與這裡的刪除之間沒有鎖，收集之後才
+        新增的引用（單筆刷新發布、從機會存成劇本、新掃描凍結、分析進行中的單筆）會被刪掉。只能在
+        沒有任何人操作、沒有未完成掃描時離線使用；`tests/test_consensus_publish_boundary.py` 釘住這個危險。"""
 
     def snapshot_read(self) -> AbstractContextManager[None]:
         """一致性讀取（#435）：區塊內的多次查詢看到同一個時間點的資料（Postgres REPEATABLE READ

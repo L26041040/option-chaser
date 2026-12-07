@@ -94,7 +94,8 @@ def storage(request):
                      "owners, browser_identities, superuser_audit_log, "
                      "role_sessions, rate_limits, feedback, identity_tombstones, "
                      "consensus_snapshots, consensus_refresh_state, consensus_refresh_leases, "
-                     "consensus_details, consensus_published, opportunity_analysis, system_settings, job_runs, "
+                     "consensus_details, consensus_published, consensus_versions, consensus_detail_versions, "
+                     "opportunity_analysis, system_settings, job_runs, "
                      "scan_runs, scan_items "
                      "RESTART IDENTITY")
     yield st

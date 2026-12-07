@@ -1,0 +1,29 @@
+# 同一份 tests/test_consensus_publish_boundary.py 對修正前版本（2513eaf，記憶體後端）的結果：用來證明這些缺陷修正前真的存在
+# 失敗原因：未發布的最新版被當成已發布（snapshot_id 不是 None）、發布時混進沒經過篩選的新版本、較早開始的失敗覆蓋較新的成功結果；'frozen_consensus' 不存在＝修正前沒有整個範圍的版本凍結
+E   AssertionError: 不能把未發布的最新版當成已發布
+tests/test_consensus_publish_boundary.py:71: AssertionError: 不能把未發布的最新版當成已發布
+E   AssertionError: assert '5be26a3571cc14b97e2024f39b85b0d3' is None
+tests/test_consensus_publish_boundary.py:95: AssertionError: assert '5be26a3571cc14b97e2024f39b85b0d3' is None
+E   AssertionError: assert '5be26a3571cc14b97e2024f39b85b0d3' is None
+tests/test_consensus_publish_boundary.py:109: AssertionError: assert '5be26a3571cc14b97e2024f39b85b0d3' is None
+E   AttributeError: 'ScanRun' object has no attribute 'frozen_consensus'
+tests/test_consensus_publish_boundary.py:122: AttributeError: 'ScanRun' object has no attribute 'frozen_consensus'
+E   AssertionError: assert 'msft-passing-new' == 'b8ddba502311...fc4f441824fe4'
+tests/test_consensus_publish_boundary.py:161: AssertionError: assert 'msft-passing-new' == 'b8ddba502311...fc4f441824fe4'
+E   AttributeError: 'ScanRun' object has no attribute 'frozen_consensus'
+tests/test_consensus_publish_boundary.py:196: AttributeError: 'ScanRun' object has no attribute 'frozen_consensus'
+E   AssertionError: 較早開始的失敗／逾時不能把較新的成功結果改掉
+tests/test_consensus_publish_boundary.py:234: AssertionError: 較早開始的失敗／逾時不能把較新的成功結果改掉
+E   AssertionError: 較早開始的失敗／逾時不能把較新的成功結果改掉
+tests/test_consensus_publish_boundary.py:234: AssertionError: 較早開始的失敗／逾時不能把較新的成功結果改掉
+E   AttributeError: 'ScanRun' object has no attribute 'frozen_consensus'
+tests/test_consensus_publish_boundary.py:267: AttributeError: 'ScanRun' object has no attribute 'frozen_consensus'
+FAILED tests/test_consensus_publish_boundary.py::test_data_without_any_published_pointer_is_unpublished_not_latest[memory]
+FAILED tests/test_consensus_publish_boundary.py::test_v3_migrated_data_is_shown_unpublished_until_the_first_scan[memory]
+FAILED tests/test_consensus_publish_boundary.py::test_a_dangling_or_missing_pointer_is_unpublished_not_a_crash[memory]
+FAILED tests/test_consensus_publish_boundary.py::test_a_stock_added_during_a_scan_is_not_published_by_it[memory]
+FAILED tests/test_consensus_publish_boundary.py::test_scan_freezes_every_symbol_and_publishes_the_frozen_version_not_the_latest[memory]
+FAILED tests/test_consensus_publish_boundary.py::test_a_stock_with_consensus_but_no_analysis_result_is_published_with_its_frozen_version[memory]
+FAILED tests/test_consensus_publish_boundary.py::test_an_older_scan_failure_never_overwrites_a_newer_successful_result[memory-failed]
+FAILED tests/test_consensus_publish_boundary.py::test_an_older_scan_failure_never_overwrites_a_newer_successful_result[memory-timed_out]
+FAILED tests/test_consensus_publish_boundary.py::test_no_consensus_version_is_ever_deleted_by_normal_operation[memory]

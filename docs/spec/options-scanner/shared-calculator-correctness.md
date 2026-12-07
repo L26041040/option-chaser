@@ -54,6 +54,9 @@ Epic #420。施工令 OPTION-CHASER-SHARED-CALCULATOR-CORRECTNESS-001（2026-12-
 - **C2 共識版本一致與原子發布（#435）**：共識版本以**唯一、不可覆寫的快照識別碼**識別（同日多次刷新是不同版本）；掃描期間排行榜維持上一版（推薦名單、平均目標價、PR、分歧率、券商明細、歷史序列、
   策略與收益率）；每份結果可追溯共識版本與報價快照；發布在單一資料庫交易內完成；沿用 scan_runs／scan_items 與既有快照，
   不新增版本管理平台或工作佇列。
+  **收尾修訂（V3.1-FINAL-CLOSEOUT-001）**：(1) 版本存在新表，V3 形狀的共識表維持原樣當相容鏡像——遷移純加法、回滾不需
+  資料庫復原；(2) 沒有已發布指標＝「尚未發布」，不退回讀最新版；(3) 掃描凍結整個範圍的版本，發布不重讀最新版；
+  (4) 較舊的失敗／逾時紀錄不蓋過較新的結果；(5) 版本不再自動清理。
 
 ## 5. 分析師資料（暫保留 Yahoo，不換源、不加第二來源、不購買）
 
@@ -100,7 +103,7 @@ Epic #420。施工令 OPTION-CHASER-SHARED-CALCULATOR-CORRECTNESS-001（2026-12-
 | 估值、收益率、成本口徑、損益兩平、驗算明細 | `option_chaser/valuation.py`／`ranking.py`／`store._candidate`（`multiplier`、`baseline_value`、`value_per_contract`、`pnl_per_contract`、`_leg.premium`） | `opportunity_search.candidate_row`／`verify_detail` 只投影 |
 | 基準期候選選取 | `store.opportunity_candidates_by_family`（只讀 `view["baseline_expiry"]` 那一組，ROI > 0） | 機會不再自己挑到期日 |
 | 嘗試結算（逾時與失敗不覆蓋） | `api_app/opportunity_analysis.settle_attempt`（劇本庫同語意） | 單筆、補齊、掃描發布同一個函式 |
-| 共識版本、已發布指標、一致性讀取 | `api_app/consensus_cache`（`version_id`、`published_snapshots`）、`Storage.snapshot_read()`／`transaction()`、`consensus_published` 表 | 排行榜、展開、推薦名單只讀已發布版本 |
+| 共識版本、已發布指標、一致性讀取 | `api_app/consensus_cache`（`version_id`、`published_snapshots`：沒指標就不回傳，不退回最新）、`Storage.snapshot_read()`／`transaction()`、`consensus_versions`／`consensus_detail_versions`／`consensus_published` 表（V3 形狀的 `consensus_snapshots`／`consensus_details` 是相容鏡像）、`scan_runs.frozen_consensus` | 排行榜、展開、推薦名單只讀已發布版本；沒發布的標「尚未發布」 |
 | 原始推薦 | `scenarios.origin`；`opportunity_search.scenario_origin` | `POST /api/opportunity/save-as-scenario` |
 | PR 門檻線 | `option_chaser/consensus.percentile_threshold`（直接用 `dispersion_percentile`） | 展開明細 `pr_threshold`，前端只畫 |
 

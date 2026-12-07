@@ -771,17 +771,17 @@ def version_id(source: str, symbol: str, as_of: str, computed_at: str, stored: d
 def published_snapshots(storage: Storage, source: AnalystSource, symbols: Sequence[str]
                         ) -> dict[str, ConsensusSnapshotRecord]:
     """V3.1-T14（#435）：每檔**已發布**的共識版本——排行榜、展開明細、機會頁只讀這一版。
-    有已發布指標就用指標指向的那一版；從沒發布過（第一次使用、或 #435 之前的舊資料）才用最新一版。
-    掃描期間分析師資料逐檔更新只會產生新版本，不會改變這裡（指標在發布交易裡才切換）。"""
+
+    **沒有已發布指標（從沒發布過）或指標指向不存在的版本 → 這一檔不在回傳裡，不退回讀最新版。**
+    （V3.1 收尾：先前的「退回最新一版」會讓第一次使用、V3 資料剛遷移、掃描期間新增的關注股票，
+    把還沒發布的共識提前放上排行榜、冒充已發布。）呼叫端把缺的當成「尚未發布」照實顯示
+    （`unpublished_as_of`，見 `main._mark_newer_consensus`）；第一次發布在掃描發布交易或單筆刷新
+    寫入時才發生。掃描期間分析師資料逐檔更新只會產生新版本，不會改變這裡。"""
     symbols = list(symbols)
     pointers = storage.published_consensus(symbols)
     by_id = storage.consensus_snapshots_by_id(list(pointers.values()))
-    out = {s: by_id[sid] for s, sid in pointers.items()
-           if sid in by_id and by_id[sid].source == source.name}
-    missing = [s for s in symbols if s not in out]
-    if missing:
-        out.update(storage.latest_consensus_snapshots(missing, source=source.name))
-    return out
+    return {s: by_id[sid] for s, sid in pointers.items()
+            if sid in by_id and by_id[sid].source == source.name}
 
 
 def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
@@ -1006,6 +1006,11 @@ def detail_view(storage: Storage, source: AnalystSource | None, symbol: str,
                         snapshots=snaps)
         sid = item.get("snapshot_id")
         rec = storage.get_consensus_detail_by_id(sid) if sid else None
+        if symbol not in snaps:
+            # 有資料但從沒發布：照實標「尚未發布」，不拿最新版冒充已發布。
+            latest = storage.latest_consensus_snapshots([symbol], source=source.name).get(symbol)
+            if latest is not None:
+                item["unpublished_as_of"] = latest.as_of
     body["item"] = item
     if symbol in snaps:
         # V3.1-T16（#437）：第一層要的衍生值，全部出自同一個已發布版本（同一份快照）。
