@@ -241,9 +241,10 @@ def test_an_older_scan_failure_never_overwrites_a_newer_successful_result(st, mo
         env.fail["AAPL"] = FetchError("上游壞掉（測試）")          # 掃描裡 AAPL 的嘗試失敗
     else:
         # 掃描裡 AAPL 的嘗試逾時：把它的暫存項目標成「逾時」終局（算了一半的結果）。
-        half = dataclasses.asdict(dataclasses.replace(
+        half = {**dataclasses.asdict(dataclasses.replace(
             good, attempted_at=scan_at, computed_at=scan_at,
-            result={**good.result, "family_status": {"single-leg": {"code": "timed_out"}}}))
+            result={**good.result, "family_status": {"single-leg": {"code": "timed_out"}}})),
+            "_seen": [good.attempted_at, good.computed_at]}     # 掃描處理它時看到的已發布結果的指紋
         real_items = st.list_scan_items
 
         def items(scan_id):
