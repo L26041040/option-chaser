@@ -35,7 +35,6 @@ import { costAndMaxLoss } from "./contractUnits";
 import { lastAttemptText, recencyLabel, rowTimeLabel, spotTitle, timeRows } from "./dataTimes";
 import { strategyLabel } from "./detail";
 import { prLabel, prSentence } from "./dispersionRank";
-import MetricInfo from "./MetricInfo";
 import { formatReturn, money } from "./scenarios";
 import { detailHash } from "./route";
 import { statusLabel } from "./statusCatalogue";
@@ -148,16 +147,15 @@ const perContract = (x: number) => `${money(x)}／口`;
 const perShare = (x: number) => `${money(x)}／股`;
 
 /** E1（#437）：共識指標一行——分歧率、歷史集中度（PR 簡稱＋白話）、有效券商數。性質不同的
- *  百分比分開標示（分歧率是券商之間的分散程度；PR 是它在自身歷史中的位置）。 */
+ *  百分比分開標示（分歧率是券商之間的分散程度；PR 是它在自身歷史中的位置）；兩者的 ⓘ 在
+ *  區塊頂端「怎麼看」與展開第一層，列本身不放（手機列保持緊湊）。 */
 function ConsensusLine({ c }: { c: NonNullable<LeaderboardEntry["consensus"]> }) {
   const sentence = prSentence(c.percentile, c.status);
   const ranked = c.status !== "insufficient_history" && c.percentile !== null;
   return (
     <div className="lb-consensus-line" aria-label="共識指標">
-      <span>分歧率 {c.dispersion === null ? "—" : `${(c.dispersion * 100).toFixed(1)}%`}
-        <MetricInfo metric="dispersionRate" /></span>
+      <span>分歧率 {c.dispersion === null ? "—" : `${(c.dispersion * 100).toFixed(1)}%`}</span>
       <span title={sentence}>集中度 {ranked ? prLabel(c.percentile) : "—"}
-        <MetricInfo metric="dispersionRank" />
         <span className="sr-only">：{sentence}</span></span>
       <span>{c.n_analysts} 家券商</span>
     </div>

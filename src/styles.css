@@ -5346,6 +5346,8 @@ body {
 .opp-pr-sentence { margin: 2px 0 6px; }
 .opp-cross-check .opp-detail-facts { margin-bottom: 2px; }
 .dispersion-trend { margin-top: 4px; }
+/* 桌面不讓走勢圖隨展開區撐到滿版（viewBox 等比放大會讓字與圖過大）；手機照常滿寬。 */
+.dispersion-trend-chart { max-width: 560px; display: block; }
 .dispersion-trend-chart .dt-threshold line { stroke-width: 1; }
 .dispersion-trend-chart .dt-threshold-abs line { stroke: var(--warn); }
 .dispersion-trend-chart .dt-threshold-pr line { stroke: var(--mute); }
@@ -5376,3 +5378,25 @@ body {
              gap: 2px 12px; margin: 6px 0 2px; font-size: 12px; }
 .yv-totals dt { color: var(--mute); }
 .yv-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+/* 手機：各腿表改成一腿一塊（合約一行，方向／Bid／Ask／採用／最後成交各帶標籤），不需要橫向捲動。 */
+@media (max-width: 760px) {
+  .yv-legs thead { position: absolute; width: 1px; height: 1px; overflow: hidden;
+                   clip: rect(0 0 0 0); white-space: nowrap; }
+  .yv-legs, .yv-legs tbody, .yv-legs tr { display: block; width: 100%; }
+  .yv-legs caption { display: block; }
+  .yv-legs tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+                gap: 2px 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .yv-legs th[scope="row"] { grid-column: 1 / -1; border: 0; padding: 0; white-space: normal; }
+  .yv-legs td { border: 0; padding: 0; text-align: left; white-space: normal; }
+  .yv-legs td::before { content: attr(data-label); display: block; font-size: 11px;
+                        color: var(--mute); }
+}
+
+/* ---- V3.1-T12（#433）：劇本詳細頁的機會原始推薦 ---- */
+.origin-recommendation .origin-scope { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.origin-rows { display: grid; grid-template-columns: minmax(96px, auto) 1fr; gap: 4px 12px;
+               margin: 6px 0; font-size: 13px; }
+.origin-row { display: contents; }
+.origin-rows dt { color: var(--mute); }
+.origin-rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere;
+                  font-variant-numeric: tabular-nums; }

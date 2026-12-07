@@ -292,6 +292,9 @@ export default function OpportunityPage({
             怎麼看：<span>策略報酬 <MetricInfo metric="scenarioReturn" /></span>
             <span>成本與最大損失 <MetricInfo metric="costAndMaxLoss" /></span>
             <span>目標漲跌幅 <MetricInfo metric="targetUpside" /></span>
+            {/* V3.1-T16（#437）：列上的分歧率與集中度 PR 共用這裡的 ⓘ（分開說明兩者），列本身保持緊湊。 */}
+            <span>分歧率 <MetricInfo metric="dispersionRate" /></span>
+            <span>集中度 PR <MetricInfo metric="dispersionRank" /></span>
           </p>
           <div className="lb-boards">
             {data.families.map((f) => (

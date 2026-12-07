@@ -42,11 +42,13 @@ export default function YieldVerify({ verify }: { verify: Verify | undefined }) 
                 <span className="yv-symbol">{l.contract_symbol}</span>
                 <span className="yv-sub">{TYPE[l.option_type] ?? l.option_type} {money(l.strike)} · {l.expiry}</span>
               </th>
-              <td>{SIDE[l.side]}{l.quantity > 1 ? ` ×${l.quantity}` : ""}</td>
-              <td className="num">{money(l.bid)}</td>
-              <td className="num">{money(l.ask)}</td>
-              <td className="num">{m(l.premium)}</td>
-              <td className="yv-sub">{l.last_trade_time ? formatInstant(l.last_trade_time) : "—"}</td>
+              <td data-label="方向">{SIDE[l.side]}{l.quantity > 1 ? ` ×${l.quantity}` : ""}</td>
+              <td data-label="Bid" className="num">{money(l.bid)}</td>
+              <td data-label="Ask" className="num">{money(l.ask)}</td>
+              <td data-label="採用" className="num">{m(l.premium)}</td>
+              <td data-label="最後成交">
+                <span className="yv-sub">{l.last_trade_time ? formatInstant(l.last_trade_time) : "—"}</span>
+              </td>
             </tr>
           ))}
         </tbody>

@@ -1,0 +1,1111 @@
+{
+ "source": "docs/research/evidence/opportunity-data-correctness/inputs",
+ "repeat": 3,
+ "cpu_totals": {
+  "C0_pre_v31_window_with_butterfly": 55.9219,
+  "C1_no_butterfly": 6.1471,
+  "C2_baseline_only": 1.044,
+  "C3_quote_soundness_current": 0.9412
+ },
+ "yahoo_main_request_totals": {
+  "full_chain": 149,
+  "six_point_window": 72,
+  "baseline_only": 24
+ },
+ "rows": [
+  {
+   "symbol": "AMD",
+   "direction": "bullish",
+   "spot": 461.09,
+   "target_price": 598.0526315789474,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-12-17",
+   "gap_days": 0,
+   "contracts_total": 1260,
+   "contracts_baseline_same_type": 151,
+   "single_leg_excluded_by_stage": {
+    "報價異常": 1,
+    "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）": 5,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 21
+   },
+   "spread_pairs_removed_quote_conflict": 2492,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "530C/590C",
+     "expiry": "2027-12-17",
+     "return": 2.234501,
+     "independent_return": 2.234501,
+     "cost_per_contract": 1855.0000000000011,
+     "value_per_contract": 6000.0,
+     "contracts": [
+      "AMD271217C00530000",
+      "AMD271217C00590000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "270C",
+     "expiry": "2027-12-17",
+     "return": 0.426936,
+     "independent_return": 0.426936,
+     "cost_per_contract": 22990.0,
+     "value_per_contract": 32805.26315789474,
+     "contracts": [
+      "AMD271217C00270000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "530C/590C",
+     "expiry": "2027-12-17",
+     "return": 2.234501,
+     "independent_return": 2.234501,
+     "cost_per_contract": 1855.0000000000011,
+     "value_per_contract": 6000.0,
+     "contracts": [
+      "AMD271217C00530000",
+      "AMD271217C00590000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "270C",
+     "expiry": "2027-12-17",
+     "return": 0.426936,
+     "independent_return": 0.426936,
+     "cost_per_contract": 22990.0,
+     "value_per_contract": 32805.26315789474,
+     "contracts": [
+      "AMD271217C00270000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": {
+     "strategy": "long-call",
+     "expiry": "2027-12-17",
+     "return": 0.426936
+    },
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "return": 2.234501
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 47.3924,
+    "C1_no_butterfly": 1.4287,
+    "C2_baseline_only": 0.3111,
+    "C3_quote_soundness_current": 0.2448
+   },
+   "elapsed_seconds": {
+    "C0": 47.6154,
+    "C1": 1.4351,
+    "C2": 0.3143,
+    "C3": 0.2449
+   },
+   "yahoo_main_requests": {
+    "full_chain": 23,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "APO",
+   "direction": "bullish",
+   "spot": 124.66,
+   "target_price": 141.0,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-12-17",
+   "gap_days": 0,
+   "contracts_total": 197,
+   "contracts_baseline_same_type": 12,
+   "single_leg_excluded_by_stage": {},
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "115C/140C",
+     "expiry": "2027-12-17",
+     "return": 0.811594,
+     "independent_return": 0.811594,
+     "cost_per_contract": 1380.0,
+     "value_per_contract": 2500.0,
+     "contracts": [
+      "APO271217C00115000",
+      "APO271217C00140000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "65C",
+     "expiry": "2027-12-17",
+     "return": 0.1875,
+     "independent_return": 0.1875,
+     "cost_per_contract": 6400.0,
+     "value_per_contract": 7600.0,
+     "contracts": [
+      "APO271217C00065000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "115C/140C",
+     "expiry": "2027-12-17",
+     "return": 0.811594,
+     "independent_return": 0.811594,
+     "cost_per_contract": 1380.0,
+     "value_per_contract": 2500.0,
+     "contracts": [
+      "APO271217C00115000",
+      "APO271217C00140000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "65C",
+     "expiry": "2027-12-17",
+     "return": 0.1875,
+     "independent_return": 0.1875,
+     "cost_per_contract": 6400.0,
+     "value_per_contract": 7600.0,
+     "contracts": [
+      "APO271217C00065000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": {
+     "strategy": "long-call",
+     "expiry": "2027-12-17",
+     "return": 0.1875
+    },
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "return": 0.811594
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 0.9738,
+    "C1_no_butterfly": 0.6434,
+    "C2_baseline_only": 0.0809,
+    "C3_quote_soundness_current": 0.0807
+   },
+   "elapsed_seconds": {
+    "C0": 0.9771,
+    "C1": 0.644,
+    "C2": 0.0809,
+    "C3": 0.0809
+   },
+   "yahoo_main_requests": {
+    "full_chain": 15,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "BAC",
+   "direction": "bullish",
+   "spot": 48.93,
+   "target_price": 60.97222222222222,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-12-17",
+   "gap_days": 0,
+   "contracts_total": 228,
+   "contracts_baseline_same_type": 25,
+   "single_leg_excluded_by_stage": {
+    "報價異常": 3
+   },
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "57.5C/60C",
+     "expiry": "2027-12-17",
+     "return": 2.846154,
+     "independent_return": 2.846154,
+     "cost_per_contract": 65.00000000000001,
+     "value_per_contract": 250.0,
+     "contracts": [
+      "BAC271217C00057500",
+      "BAC271217C00060000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "50C",
+     "expiry": "2027-12-17",
+     "return": 1.050883,
+     "independent_return": 1.050883,
+     "cost_per_contract": 535.0,
+     "value_per_contract": 1097.2222222222222,
+     "contracts": [
+      "BAC271217C00050000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "57.5C/60C",
+     "expiry": "2027-12-17",
+     "return": 2.846154,
+     "independent_return": 2.846154,
+     "cost_per_contract": 65.00000000000001,
+     "value_per_contract": 250.0,
+     "contracts": [
+      "BAC271217C00057500",
+      "BAC271217C00060000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "50C",
+     "expiry": "2027-12-17",
+     "return": 1.050883,
+     "independent_return": 1.050883,
+     "cost_per_contract": 535.0,
+     "value_per_contract": 1097.2222222222222,
+     "contracts": [
+      "BAC271217C00050000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": {
+     "strategy": "long-call",
+     "expiry": "2027-12-17",
+     "return": 1.050883
+    },
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "return": 2.846154
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 0.8287,
+    "C1_no_butterfly": 0.5172,
+    "C2_baseline_only": 0.072,
+    "C3_quote_soundness_current": 0.0726
+   },
+   "elapsed_seconds": {
+    "C0": 0.8359,
+    "C1": 0.5185,
+    "C2": 0.072,
+    "C3": 0.0726
+   },
+   "yahoo_main_requests": {
+    "full_chain": 19,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "BALL",
+   "direction": "bullish",
+   "spot": 66.11,
+   "target_price": 72.4,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-12-17",
+   "gap_days": 0,
+   "contracts_total": 96,
+   "contracts_baseline_same_type": 3,
+   "single_leg_excluded_by_stage": {},
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "40C/70C",
+     "expiry": "2027-12-17",
+     "return": 0.265823,
+     "independent_return": 0.265823,
+     "cost_per_contract": 2370.0000000000005,
+     "value_per_contract": 3000.0,
+     "contracts": [
+      "BALL271217C00040000",
+      "BALL271217C00070000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "40C",
+     "expiry": "2027-12-17",
+     "return": 0.094595,
+     "independent_return": 0.094595,
+     "cost_per_contract": 2960.0,
+     "value_per_contract": 3240.0000000000005,
+     "contracts": [
+      "BALL271217C00040000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "40C/70C",
+     "expiry": "2027-12-17",
+     "return": 0.265823,
+     "independent_return": 0.265823,
+     "cost_per_contract": 2370.0000000000005,
+     "value_per_contract": 3000.0,
+     "contracts": [
+      "BALL271217C00040000",
+      "BALL271217C00070000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "40C",
+     "expiry": "2027-12-17",
+     "return": 0.094595,
+     "independent_return": 0.094595,
+     "cost_per_contract": 2960.0,
+     "value_per_contract": 3240.0000000000005,
+     "contracts": [
+      "BALL271217C00040000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": {
+     "strategy": "long-call",
+     "expiry": "2027-12-17",
+     "return": 0.094595
+    },
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "return": 0.265823
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 0.3221,
+    "C1_no_butterfly": 0.2148,
+    "C2_baseline_only": 0.0297,
+    "C3_quote_soundness_current": 0.0302
+   },
+   "elapsed_seconds": {
+    "C0": 0.3225,
+    "C1": 0.2153,
+    "C2": 0.0299,
+    "C3": 0.0302
+   },
+   "yahoo_main_requests": {
+    "full_chain": 8,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "BLK",
+   "direction": "bullish",
+   "spot": 1172.07,
+   "target_price": 1359.75,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-12-17",
+   "gap_days": 0,
+   "contracts_total": 395,
+   "contracts_baseline_same_type": 14,
+   "single_leg_excluded_by_stage": {},
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "1300C/1360C",
+     "expiry": "2027-12-17",
+     "return": 1.667411,
+     "independent_return": 1.667411,
+     "cost_per_contract": 2240.0000000000005,
+     "value_per_contract": 5975.0,
+     "contracts": [
+      "BLK271217C01300000",
+      "BLK271217C01360000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "900C",
+     "expiry": "2027-12-17",
+     "return": 0.393182,
+     "independent_return": 0.393182,
+     "cost_per_contract": 33000.0,
+     "value_per_contract": 45975.0,
+     "contracts": [
+      "BLK271217C00900000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "1300C/1360C",
+     "expiry": "2027-12-17",
+     "return": 1.667411,
+     "independent_return": 1.667411,
+     "cost_per_contract": 2240.0000000000005,
+     "value_per_contract": 5975.0,
+     "contracts": [
+      "BLK271217C01300000",
+      "BLK271217C01360000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "900C",
+     "expiry": "2027-12-17",
+     "return": 0.393182,
+     "independent_return": 0.393182,
+     "cost_per_contract": 33000.0,
+     "value_per_contract": 45975.0,
+     "contracts": [
+      "BLK271217C00900000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": {
+     "strategy": "long-call",
+     "expiry": "2027-12-17",
+     "return": 0.393182
+    },
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "return": 1.667411
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 1.8146,
+    "C1_no_butterfly": 0.4123,
+    "C2_baseline_only": 0.0429,
+    "C3_quote_soundness_current": 0.0425
+   },
+   "elapsed_seconds": {
+    "C0": 1.8152,
+    "C1": 0.4124,
+    "C2": 0.043,
+    "C3": 0.0426
+   },
+   "yahoo_main_requests": {
+    "full_chain": 17,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "CAH",
+   "direction": "bullish",
+   "spot": 266.39,
+   "target_price": 287.7692307692308,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-12-17",
+   "gap_days": 0,
+   "contracts_total": 211,
+   "contracts_baseline_same_type": 12,
+   "single_leg_excluded_by_stage": {},
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "210C/300C",
+     "expiry": "2027-12-17",
+     "return": 0.391221,
+     "independent_return": 0.391221,
+     "cost_per_contract": 5590.0,
+     "value_per_contract": 7776.923076923077,
+     "contracts": [
+      "CAH271217C00210000",
+      "CAH271217C00300000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "165C",
+     "expiry": "2027-12-17",
+     "return": 0.067559,
+     "independent_return": 0.067559,
+     "cost_per_contract": 11500.0,
+     "value_per_contract": 12276.923076923078,
+     "contracts": [
+      "CAH271217C00165000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "210C/300C",
+     "expiry": "2027-12-17",
+     "return": 0.391221,
+     "independent_return": 0.391221,
+     "cost_per_contract": 5590.0,
+     "value_per_contract": 7776.923076923077,
+     "contracts": [
+      "CAH271217C00210000",
+      "CAH271217C00300000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "165C",
+     "expiry": "2027-12-17",
+     "return": 0.067559,
+     "independent_return": 0.067559,
+     "cost_per_contract": 11500.0,
+     "value_per_contract": 12276.923076923078,
+     "contracts": [
+      "CAH271217C00165000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": {
+     "strategy": "long-call",
+     "expiry": "2027-12-17",
+     "return": 0.067559
+    },
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "return": 0.391221
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 0.8307,
+    "C1_no_butterfly": 0.5219,
+    "C2_baseline_only": 0.081,
+    "C3_quote_soundness_current": 0.0799
+   },
+   "elapsed_seconds": {
+    "C0": 0.8316,
+    "C1": 0.5226,
+    "C2": 0.0818,
+    "C3": 0.0806
+   },
+   "yahoo_main_requests": {
+    "full_chain": 13,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "CFG",
+   "direction": "bullish",
+   "spot": 61.55,
+   "target_price": 77.25,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-11-19",
+   "gap_days": -28,
+   "contracts_total": 109,
+   "contracts_baseline_same_type": 5,
+   "single_leg_excluded_by_stage": {
+    "報價異常": 1
+   },
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "65C/80C",
+     "expiry": "2027-11-19",
+     "return": 1.094017,
+     "independent_return": 1.094017,
+     "cost_per_contract": 585.0,
+     "value_per_contract": 1225.0,
+     "contracts": [
+      "CFG271119C00065000",
+      "CFG271119C00080000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "65C",
+     "expiry": "2027-11-19",
+     "return": 0.801471,
+     "independent_return": 0.801471,
+     "cost_per_contract": 680.0,
+     "value_per_contract": 1225.0,
+     "contracts": [
+      "CFG271119C00065000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "65C/80C",
+     "expiry": "2027-11-19",
+     "return": 1.094017,
+     "independent_return": 1.094017,
+     "cost_per_contract": 585.0,
+     "value_per_contract": 1225.0,
+     "contracts": [
+      "CFG271119C00065000",
+      "CFG271119C00080000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "65C",
+     "expiry": "2027-11-19",
+     "return": 0.801471,
+     "independent_return": 0.801471,
+     "cost_per_contract": 680.0,
+     "value_per_contract": 1225.0,
+     "contracts": [
+      "CFG271119C00065000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": {
+     "strategy": "long-call",
+     "expiry": "2028-01-21",
+     "return": 0.65
+    },
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "expiry": "2028-01-21",
+     "return": 2.125
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 0.6753,
+    "C1_no_butterfly": 0.4883,
+    "C2_baseline_only": 0.0377,
+    "C3_quote_soundness_current": 0.037
+   },
+   "elapsed_seconds": {
+    "C0": 0.6754,
+    "C1": 0.4885,
+    "C2": 0.0377,
+    "C3": 0.037
+   },
+   "yahoo_main_requests": {
+    "full_chain": 11,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "CLX",
+   "direction": "bearish",
+   "spot": 109.08,
+   "target_price": 91.91666666666667,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2028-01-21",
+   "gap_days": 35,
+   "contracts_total": 174,
+   "contracts_baseline_same_type": 27,
+   "single_leg_excluded_by_stage": {
+    "報價異常": 1,
+    "IV 異常": 1,
+    "以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）": 9
+   },
+   "spread_pairs_removed_quote_conflict": 146,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bear-put-spread",
+     "legs": "110P/95P",
+     "expiry": "2028-01-21",
+     "return": 0.898734,
+     "independent_return": 0.898734,
+     "cost_per_contract": 790.0,
+     "value_per_contract": 1500.0,
+     "contracts": [
+      "CLX280121P00110000",
+      "CLX280121P00095000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-put",
+     "legs": "110P",
+     "expiry": "2028-01-21",
+     "return": 0.174242,
+     "independent_return": 0.174242,
+     "cost_per_contract": 1540.0,
+     "value_per_contract": 1808.3333333333328,
+     "contracts": [
+      "CLX280121P00110000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bear-put-spread",
+     "legs": "110P/95P",
+     "expiry": "2028-01-21",
+     "return": 0.898734,
+     "independent_return": 0.898734,
+     "cost_per_contract": 790.0,
+     "value_per_contract": 1500.0,
+     "contracts": [
+      "CLX280121P00110000",
+      "CLX280121P00095000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-put",
+     "legs": "120P",
+     "expiry": "2028-01-21",
+     "return": 0.337302,
+     "independent_return": 0.337302,
+     "cost_per_contract": 2100.0,
+     "value_per_contract": 2808.333333333333,
+     "contracts": [
+      "CLX280121P00120000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": {
+     "strategy": "long-put",
+     "expiry": "2028-01-21",
+     "return": 0.337302
+    },
+    "vertical-spread": {
+     "strategy": "bear-put-spread",
+     "expiry": "2028-01-21",
+     "return": 0.898734
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 0.7466,
+    "C1_no_butterfly": 0.54,
+    "C2_baseline_only": 0.1644,
+    "C3_quote_soundness_current": 0.1245
+   },
+   "elapsed_seconds": {
+    "C0": 0.7477,
+    "C1": 0.5412,
+    "C2": 0.1651,
+    "C3": 0.1247
+   },
+   "yahoo_main_requests": {
+    "full_chain": 8,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "COF",
+   "direction": "bullish",
+   "spot": 183.58,
+   "target_price": 254.58823529411765,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-12-17",
+   "gap_days": 0,
+   "contracts_total": 298,
+   "contracts_baseline_same_type": 19,
+   "single_leg_excluded_by_stage": {},
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "230C/250C",
+     "expiry": "2027-12-17",
+     "return": 3.444444,
+     "independent_return": 3.444444,
+     "cost_per_contract": 450.0,
+     "value_per_contract": 2000.0,
+     "contracts": [
+      "COF271217C00230000",
+      "COF271217C00250000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "210C",
+     "expiry": "2027-12-17",
+     "return": 1.702317,
+     "independent_return": 1.702317,
+     "cost_per_contract": 1650.0,
+     "value_per_contract": 4458.823529411765,
+     "contracts": [
+      "COF271217C00210000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "230C/250C",
+     "expiry": "2027-12-17",
+     "return": 3.444444,
+     "independent_return": 3.444444,
+     "cost_per_contract": 450.0,
+     "value_per_contract": 2000.0,
+     "contracts": [
+      "COF271217C00230000",
+      "COF271217C00250000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "210C",
+     "expiry": "2027-12-17",
+     "return": 1.702317,
+     "independent_return": 1.702317,
+     "cost_per_contract": 1650.0,
+     "value_per_contract": 4458.823529411765,
+     "contracts": [
+      "COF271217C00210000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": {
+     "strategy": "long-call",
+     "expiry": "2027-12-17",
+     "return": 1.702317
+    },
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "return": 3.444444
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 1.1863,
+    "C1_no_butterfly": 0.5694,
+    "C2_baseline_only": 0.0681,
+    "C3_quote_soundness_current": 0.0684
+   },
+   "elapsed_seconds": {
+    "C0": 1.1871,
+    "C1": 0.5706,
+    "C2": 0.0683,
+    "C3": 0.0684
+   },
+   "yahoo_main_requests": {
+    "full_chain": 14,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "CPT",
+   "direction": "bullish",
+   "spot": 97.33,
+   "target_price": 106.83333333333333,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-09-17",
+   "gap_days": -91,
+   "contracts_total": 83,
+   "contracts_baseline_same_type": 14,
+   "single_leg_excluded_by_stage": {
+    "報價異常": 5
+   },
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "90C/105C",
+     "expiry": "2027-09-17",
+     "return": 0.456311,
+     "independent_return": 0.456311,
+     "cost_per_contract": 1030.0,
+     "value_per_contract": 1500.0,
+     "contracts": [
+      "CPT270917C00090000",
+      "CPT270917C00105000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "80C",
+     "expiry": "2027-09-17",
+     "return": 0.242284,
+     "independent_return": 0.242284,
+     "cost_per_contract": 2160.0,
+     "value_per_contract": 2683.333333333333,
+     "contracts": [
+      "CPT270917C00080000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "90C/105C",
+     "expiry": "2027-09-17",
+     "return": 0.456311,
+     "independent_return": 0.456311,
+     "cost_per_contract": 1030.0,
+     "value_per_contract": 1500.0,
+     "contracts": [
+      "CPT270917C00090000",
+      "CPT270917C00105000"
+     ]
+    },
+    "single-leg": {
+     "strategy": "long-call",
+     "legs": "80C",
+     "expiry": "2027-09-17",
+     "return": 0.242284,
+     "independent_return": 0.242284,
+     "cost_per_contract": 2160.0,
+     "value_per_contract": 2683.333333333333,
+     "contracts": [
+      "CPT270917C00080000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": null,
+    "vertical-spread": null
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 0.2313,
+    "C1_no_butterfly": 0.1541,
+    "C2_baseline_only": 0.0664,
+    "C3_quote_soundness_current": 0.067
+   },
+   "elapsed_seconds": {
+    "C0": 0.2315,
+    "C1": 0.1541,
+    "C2": 0.0664,
+    "C3": 0.0671
+   },
+   "yahoo_main_requests": {
+    "full_chain": 6,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "DUK",
+   "direction": "bullish",
+   "spot": 129.96,
+   "target_price": 130.0,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-12-17",
+   "gap_days": 0,
+   "contracts_total": 138,
+   "contracts_baseline_same_type": 10,
+   "single_leg_excluded_by_stage": {},
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "110C/130C",
+     "expiry": "2027-12-17",
+     "return": 0.183432,
+     "independent_return": 0.183432,
+     "cost_per_contract": 1689.9999999999998,
+     "value_per_contract": 2000.0,
+     "contracts": [
+      "DUK271217C00110000",
+      "DUK271217C00130000"
+     ]
+    }
+   },
+   "best_flag_only_baseline": {
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "legs": "110C/130C",
+     "expiry": "2027-12-17",
+     "return": 0.183432,
+     "independent_return": 0.183432,
+     "cost_per_contract": 1689.9999999999998,
+     "value_per_contract": 2000.0,
+     "contracts": [
+      "DUK271217C00110000",
+      "DUK271217C00130000"
+     ]
+    }
+   },
+   "original_research_v31": {
+    "single-leg": null,
+    "vertical-spread": {
+     "strategy": "bull-call-spread",
+     "expiry": "2027-12-17",
+     "return": 0.183432
+    }
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 0.7303,
+    "C1_no_butterfly": 0.5334,
+    "C2_baseline_only": 0.0791,
+    "C3_quote_soundness_current": 0.083
+   },
+   "elapsed_seconds": {
+    "C0": 0.7305,
+    "C1": 0.5338,
+    "C2": 0.0796,
+    "C3": 0.083
+   },
+   "yahoo_main_requests": {
+    "full_chain": 10,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  },
+  {
+   "symbol": "EG",
+   "direction": "bearish",
+   "spot": 426.075,
+   "target_price": 419.61538461538464,
+   "target_month": "2027-12",
+   "anchor": "2027-12-17",
+   "baseline_expiry": "2027-07-16",
+   "gap_days": -154,
+   "contracts_total": 123,
+   "contracts_baseline_same_type": 2,
+   "single_leg_excluded_by_stage": {},
+   "spread_pairs_removed_quote_conflict": 0,
+   "best_new": {},
+   "best_flag_only_baseline": {},
+   "original_research_v31": {
+    "single-leg": null,
+    "vertical-spread": null
+   },
+   "calculator_equals_opportunity": true,
+   "cpu_seconds": {
+    "C0_pre_v31_window_with_butterfly": 0.1898,
+    "C1_no_butterfly": 0.1236,
+    "C2_baseline_only": 0.0107,
+    "C3_quote_soundness_current": 0.0106
+   },
+   "elapsed_seconds": {
+    "C0": 0.1905,
+    "C1": 0.1237,
+    "C2": 0.0108,
+    "C3": 0.0106
+   },
+   "yahoo_main_requests": {
+    "full_chain": 5,
+    "six_point_window": 6,
+    "baseline_only": 2
+   }
+  }
+ ]
+}

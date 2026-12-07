@@ -77,9 +77,9 @@ describe("機會頁的 ⓘ（V3-05／#414）", () => {
     const board = within(picks).getByRole("region", { name: "系統推薦：Spread" });
     await user.click(within(board).getByRole("button", { name: /展開 AAA/ }));
     await within(board).findByText(/顯示 \d+／保留 \d+/);
-    // V3.1-T16（#437）：列上的共識指標一行也有 ⓘ（分歧率與 PR 分開說明）；展開第一層同樣有。
-    const line = within(board).getAllByLabelText("共識指標")[0];
-    for (const key of ["dispersionRank", "dispersionRate"] as const) expectHelp(line, key);
+    // V3.1-T16（#437）：列上的分歧率與集中度 PR 共用區塊頂端「怎麼看」的 ⓘ；展開第一層同樣有。
+    const legend = picks.querySelector(".lb-help") as HTMLElement;
+    for (const key of ["dispersionRank", "dispersionRate"] as const) expectHelp(legend, key);
     const panel = within(board).getByRole("region", { name: "AAA 共識明細" });
     for (const key of ["dispersionRank", "dispersionRate", "validBrokerCount"] as const) {
       expectHelp(panel, key);

@@ -187,8 +187,10 @@ test("SU：導覽進頁 → 關注在上、推薦在下 → 每類型一張排�
 
   // 手機：一列收成緊湊的三行，不是大卡片。
   if (!isDesktop()) {
+    // V3.1-T16（#437）E1 在列上多一行共識指標、#432 多了到期日與錨點差距：實測約 215px，仍是緊湊列
+    // （每項一行、不是大卡片）；上限由 180 調為 230。
     const h = (await aaa.locator(".lb-main").boundingBox())!.height;
-    expect(h).toBeLessThan(180);
+    expect(h).toBeLessThan(230);
   }
 
   await aaa.getByRole("button", { name: /展開 AAA/ }).click();

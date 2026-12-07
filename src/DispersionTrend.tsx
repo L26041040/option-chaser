@@ -149,13 +149,15 @@ export default function DispersionTrend({
             </g>
           );
         })}
-        {xTicks.map(({ index, label }) => {
+        {xTicks.map(({ index, label }, i) => {
           const { px } = toPixel(linePts[index], width, height);
           const bottom = height - PAD_BOTTOM;
+          // 頭尾刻度往內對齊，月份文字不被圖框裁掉。
+          const anchor = i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle";
           return (
             <g key={index}>
               <line x1={px} y1={bottom} x2={px} y2={bottom + 3} className="chart-tick-mark" />
-              <text x={px} y={height - 3} textAnchor="middle" className="chart-tick-label">
+              <text x={px} y={height - 3} textAnchor={anchor} className="chart-tick-label">
                 {label}
               </text>
             </g>

@@ -131,12 +131,10 @@ def replay(path: Path, research: dict) -> dict:
     baseline = views["c3"].get("baseline_expiry")
     anchor = calendar_anchor(TargetMonth.from_key(month))
     same_expiry = [c for c in snap.contracts if c.expiry == baseline and c.option_type == kind]
-    stages = {}
-    for res in c3.results:
-        if res.filter_report:
-            for st in res.filter_report.stages:
-                if st.removed:
-                    stages[st.label] = stages.get(st.label, 0) + st.removed
+    # 合約層的排除只取單腿那一份（價差的腿過同一組合約過濾，加總會重複計算）；價差另計配對層的矛盾。
+    single_res = next(r for r in c3.results if r.strategy == single)
+    stages = {st.label: st.removed for st in (single_res.filter_report.stages
+                                             if single_res.filter_report else ()) if st.removed}
     pair_conflicts = sum(r.pair_report.removed_quote_conflict for r in c3.results
                          if r.pair_report is not None)
     keys = [r["candidate_key"] for r in new.values() if r is not None]
