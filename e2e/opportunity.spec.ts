@@ -143,12 +143,15 @@ test("SU：導覽進頁 → 關注在上、推薦在下 → 每類型一張排�
   const created = { ...sampleRow, id: "opp-new", symbol: "AAA", target_price: 120,
                     target_month: "2027-09", latest_analyzed_at: null, best_return: null };
   const posted: unknown[] = [];
+  const legacyPosts: unknown[] = [];
   await page.route("**/api/scenarios", (route) => {
-    if (route.request().method() === "POST") {
-      posted.push(route.request().postDataJSON());
-      return route.fulfill({ status: 201, json: created });
-    }
+    if (route.request().method() === "POST") legacyPosts.push(route.request().postDataJSON());
     return route.fulfill({ json: posted.length ? [created] : [] });
+  });
+  // V3.1-T12（#433）：存成劇本走專用端點，只指名哪一列（0 次上游、0 次重算、不自動補齊）。
+  await page.route("**/api/opportunity/save-as-scenario", (route) => {
+    posted.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { ...created, origin: null } });
   });
   await page.route("**/api/scenarios/opp-new", (route) =>
     route.fulfill({ json: { ...created, latest_result: null } }));
@@ -173,7 +176,12 @@ test("SU：導覽進頁 → 關注在上、推薦在下 → 每類型一張排�
   const aaa = fly.locator('li[data-symbol="AAA"]');
   await expect(aaa.getByLabel("成本")).toContainText("$81.00／口");
   await expect(aaa.getByLabel("最大損失")).toContainText("／口");
-  await expect(aaa).not.toContainText("分歧");
+  // V3.1-T16（#437）E1：列上一眼看到分歧率、集中度 PR、有效券商數（不再單獨寫「前 X%」）。
+  const line = aaa.getByLabel("共識指標");
+  await expect(line).toContainText(/分歧率 \d+\.\d%/);
+  await expect(line).toContainText(/集中度 PR\d+/);
+  await expect(line).toContainText(/\d+ 家券商/);
+  await expect(aaa).not.toContainText(/前 \d+%/);
   await expect(fly.locator('li[data-symbol="EEE"]')).toContainText("失敗");
   await noHorizontalScroll(page);
 
@@ -185,13 +193,30 @@ test("SU：導覽進頁 → 關注在上、推薦在下 → 每類型一張排�
 
   await aaa.getByRole("button", { name: /展開 AAA/ }).click();
   await expect(fly.getByText(/引擎已分析的合格策略（顯示 \d+／保留 \d+）/)).toBeVisible();
-  await expect(fly.getByText("分析師分歧率")).toBeVisible();
+  // V3.1-T16（#437）E3／E4：第一層直接看到個別券商與 60 個月 Trend Chart（沒有第二層按鈕）。
+  const firstLevel = fly.getByRole("region", { name: "AAA 共識明細" });
+  await expect(firstLevel.getByRole("list", { name: /^有效目標價/ })).toBeVisible();
+  await expect(fly.getByRole("button", { name: /完整共識資料/ })).toHaveCount(0);
+  const chart = firstLevel.getByRole("img", { name: /60 個月分析師分歧率走勢/ });
+  await expect(chart).toBeVisible();
+  const box = (await chart.boundingBox())!;
+  await chart.click({ position: { x: box.width * 0.5, y: box.height * 0.5 } });  // 點擊／觸控看月份值
+  await expect(chart.locator(".chart-tooltip")).toBeVisible();
+  await expect(chart.locator(".chart-tooltip")).toContainText(/\d{4}-\d{2}/);
+  // V3.1-T17（#438）：最佳策略的驗算明細預設展開，可人工驗算。
+  const verify = fly.getByRole("group", { name: "收益率驗算明細" }).first();
+  await expect(verify).toBeVisible();
+  await expect(verify).toContainText("合約乘數100 股／口");
+  await expect(verify).toContainText("條件收益率");
   await noHorizontalScroll(page);
 
   await aaa.getByRole("button", { name: /^把 AAA .* 存成劇本$/ }).first().click();
   const link = aaa.getByRole("link", { name: "看劇本" });
   await expect(link).toBeVisible();
-  expect(posted).toEqual([board.picks.boards["vertical-spread"].entries[0].best.scenario]);
+  const best = board.picks.boards["vertical-spread"].entries[0].best;
+  expect(posted).toEqual([{ symbol: best.symbol, family: best.family,
+                            candidate_key: best.candidate_key }]);
+  expect(legacyPosts).toEqual([]);
   await link.click();
   await expect(page).toHaveURL(/#\/s\/opp-new$/);
   expect(hits.search).toBe(0);

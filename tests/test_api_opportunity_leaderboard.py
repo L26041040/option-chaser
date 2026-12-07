@@ -248,3 +248,20 @@ def test_personal_scope_stocks_are_analysed_too_and_detail_names_the_analyst_sou
 
     d = client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"}).json()
     assert d["analyst_source"] == {"configured": True, "name": "fixture", "is_fixture": True}
+
+
+def test_expanding_shows_the_first_level_consensus_detail_from_the_published_version():
+    """V3.1-T16（#437）：展開第一層直接帶個別券商、每月序列、範圍、近 90 天、Yahoo 對照與 PR 門檻線，
+    與排行榜同一個已發布版本；展開 0 次上游請求。"""
+    client, storage, fetch, _ = _app()
+    _ready(client)
+    board = _board(client)
+    entry = next(e for e in board["picks"]["boards"]["vertical-spread"]["entries"]
+                 if e["symbol"] == "AAA")
+    before = len(fetch.calls)
+    d = client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"}).json()
+    assert len(fetch.calls) == before
+    cd = d["consensus_detail"]
+    assert cd["item"]["snapshot_id"] == entry["consensus"]["snapshot_id"]
+    assert cd["detail_available"] is True and cd["effective"] and cd["series"]
+    assert set(cd) >= {"range", "fresh", "cross_check", "pr_threshold", "thresholds"}

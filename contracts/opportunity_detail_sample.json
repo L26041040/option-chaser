@@ -51,7 +51,8 @@
     "price_at": "2026-11-20T21:00:01+00:00",
     "price_kind": "close",
     "target_upside_pct": 101.4,
-    "target_upside_reason": null
+    "target_upside_reason": null,
+    "snapshot_id": "ec54dff8c6bfd1e6e90fb3e8ce479f67"
   },
   "effective": [
     {
@@ -918,5 +919,30 @@
     "configured": true,
     "name": "yahoo-udh",
     "is_fixture": false
+  },
+  "range": {
+    "low": 174.0,
+    "mean": 252.85714285714286,
+    "high": 515.0
+  },
+  "fresh": {
+    "days": 90,
+    "count": 32,
+    "total": 35,
+    "share": 0.9142857142857143
+  },
+  "cross_check": {
+    "ours_mean": 252.85714285714286,
+    "ours_n": 35,
+    "yahoo_mean": 244.18286,
+    "yahoo_n": 56,
+    "diff": 8.674282857142858,
+    "diff_pct": 3.55,
+    "note": "Yahoo 自家公布的共識，非獨立第三方驗證；策略計算仍以本系統逐券商平均為準"
+  },
+  "pr_threshold": {
+    "dispersion": 0.16912582755801128,
+    "inclusive": false,
+    "all_pass": false
   }
 }

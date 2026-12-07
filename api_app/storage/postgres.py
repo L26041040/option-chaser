@@ -17,7 +17,8 @@ Python dict，不需自己 `json.dumps`。時間欄位存 ISO 字串而非 times
 from __future__ import annotations
 
 import contextvars
-from collections.abc import Iterable, Sequence
+import uuid
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
 
 import psycopg
@@ -167,23 +168,32 @@ CREATE TABLE IF NOT EXISTS dividend_cache (
 );
 -- 分析師共識快取（OS-03／#392）：**全站共用、不含 owner**。每個 symbol
 -- 每個美東交易日一筆 Snapshot（point-in-time 稽核紀錄，跨天累積）。
+-- V3.1-T14（#435）：每一次計算是一個版本，以 snapshot_id 識別、不可覆寫（同一天多次刷新是多筆）；
+-- 舊庫由 `_MIGRATIONS` 補欄位、回填 legacy id、拿掉 (symbol, as_of) 主鍵。
 CREATE TABLE IF NOT EXISTS consensus_snapshots (
+    snapshot_id       TEXT NOT NULL,
     symbol            TEXT NOT NULL,
     as_of             TEXT NOT NULL,
     source            TEXT NOT NULL,
     is_fixture        BOOLEAN NOT NULL,
     snapshot          JSONB NOT NULL,
-    computed_at       TEXT NOT NULL,
-    PRIMARY KEY (symbol, as_of)
+    computed_at       TEXT NOT NULL
 );
 -- 個股共識明細（LIVE-T2／#399）：**全站共用、不含 owner**。每個 symbol
 -- 只留最新一筆（有效集合＋每月序列），跨天稽核由 consensus_snapshots 承擔。
 CREATE TABLE IF NOT EXISTS consensus_details (
-    symbol            TEXT PRIMARY KEY,
+    snapshot_id       TEXT NOT NULL,
+    symbol            TEXT NOT NULL,
     as_of             TEXT NOT NULL,
     source            TEXT NOT NULL,
     detail            JSONB NOT NULL,
     computed_at       TEXT NOT NULL
+);
+-- V3.1-T14（#435）：已發布的共識版本指標——排行榜只讀這一版；掃描發布與結果在同一個交易裡切換。
+CREATE TABLE IF NOT EXISTS consensus_published (
+    symbol            TEXT PRIMARY KEY,
+    snapshot_id       TEXT NOT NULL,
+    published_at      TEXT NOT NULL
 );
 -- 每個 symbol 最後一次向資料來源嘗試的狀態（同日最多抓一次＋cron 游標）。
 CREATE TABLE IF NOT EXISTS consensus_refresh_state (
@@ -654,6 +664,32 @@ CREATE TABLE IF NOT EXISTS consensus_refresh_leases (
     holder       TEXT NOT NULL,
     expires_at   DOUBLE PRECISION NOT NULL
 );
+-- V3.1-T14（#435）：共識快照與明細改成版本（snapshot_id 唯一、不可覆寫）。舊資料回填可辨識的
+-- legacy id（同一天的快照與明細原本就是同一次計算，id 相同）；拿掉舊主鍵讓同一天能存多個版本。
+-- 不刪任何資料。
+ALTER TABLE consensus_snapshots ADD COLUMN IF NOT EXISTS snapshot_id TEXT;
+UPDATE consensus_snapshots SET snapshot_id = 'legacy:' || symbol || ':' || as_of
+    WHERE snapshot_id IS NULL;
+ALTER TABLE consensus_snapshots ALTER COLUMN snapshot_id SET NOT NULL;
+ALTER TABLE consensus_snapshots DROP CONSTRAINT IF EXISTS consensus_snapshots_pkey;
+CREATE UNIQUE INDEX IF NOT EXISTS consensus_snapshots_id_idx ON consensus_snapshots (snapshot_id);
+CREATE INDEX IF NOT EXISTS consensus_snapshots_symbol_idx
+    ON consensus_snapshots (symbol, as_of, computed_at);
+ALTER TABLE consensus_details ADD COLUMN IF NOT EXISTS snapshot_id TEXT;
+UPDATE consensus_details SET snapshot_id = 'legacy:' || symbol || ':' || as_of
+    WHERE snapshot_id IS NULL;
+ALTER TABLE consensus_details ALTER COLUMN snapshot_id SET NOT NULL;
+ALTER TABLE consensus_details DROP CONSTRAINT IF EXISTS consensus_details_pkey;
+CREATE UNIQUE INDEX IF NOT EXISTS consensus_details_id_idx ON consensus_details (snapshot_id);
+CREATE INDEX IF NOT EXISTS consensus_details_symbol_idx ON consensus_details (symbol, computed_at);
+CREATE TABLE IF NOT EXISTS consensus_published (
+    symbol            TEXT PRIMARY KEY,
+    snapshot_id       TEXT NOT NULL,
+    published_at      TEXT NOT NULL
+);
+ALTER TABLE opportunity_analysis ADD COLUMN IF NOT EXISTS consensus_snapshot_id TEXT;
+-- V3.1-T12（#433）：劇本的機會原始推薦（唯讀、永久；`update_scenario` 不寫它）。
+ALTER TABLE scenarios ADD COLUMN IF NOT EXISTS origin JSONB;
 """
 
 # IRI-06：所有「一次鎖多張 owner 相關表」的操作（Beta Reset、absorb）共用
@@ -700,7 +736,7 @@ _REQUESTED_STRATEGIES_IDX = _RESULT_COLS.split(", ").index(
 
 _SCENARIO_COLS = ("id, symbol, direction, target_price, target_month, "
                   "notes, strategies, created_at, archived_at, "
-                  "best_price, worst_price, owner_id")
+                  "best_price, worst_price, owner_id, origin")
 
 # PERF-02（#178）：`append_diagnostic()`／`append_diagnostics()` 共用
 # 同一份欄位清單與 trim-on-write 查詢——單筆／批次寫入本來就該是同一套
@@ -755,7 +791,7 @@ def _row_to_scenario(row) -> Scenario:
                     strategies=tuple(row[6]), created_at=row[7],
                     archived_at=row[8],
                     best_price=row[9], worst_price=row[10],
-                    owner_id=row[11])
+                    owner_id=row[11], origin=row[12] if len(row) > 12 else None)
 
 
 class PostgresStorage:
@@ -895,11 +931,12 @@ class PostgresStorage:
             try:
                 conn.execute(
                     f"INSERT INTO scenarios ({_SCENARIO_COLS}) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (sc.id, sc.symbol, sc.direction, sc.target_price,
                      sc.target_month, sc.notes, Jsonb(list(sc.strategies)),
                      sc.created_at, sc.archived_at,
-                     sc.best_price, sc.worst_price, sc.owner_id))
+                     sc.best_price, sc.worst_price, sc.owner_id,
+                     Jsonb(sc.origin) if sc.origin is not None else None))
             except psycopg.errors.UniqueViolation as e:
                 raise ScenarioExists(sc.id) from e
 
@@ -1306,17 +1343,24 @@ class PostgresStorage:
 
     # ---------- 分析師共識快取（OS-03／#392） ----------
 
+    # V3.1-T14（#435）：版本化——INSERT 不覆寫（同一個 snapshot_id 重送是 no-op）；「最新」依
+    # (as_of, computed_at, snapshot_id)。
+    _SNAP_COLS = "symbol, as_of, source, is_fixture, snapshot, computed_at, snapshot_id"
+    _DETAIL_COLS = "symbol, as_of, source, detail, computed_at, snapshot_id"
+
     def save_consensus_snapshot(self, record: ConsensusSnapshotRecord) -> None:
+        sid = record.snapshot_id or uuid.uuid4().hex
         with self._connect() as conn:
             conn.execute(
-                "INSERT INTO consensus_snapshots "
-                "(symbol, as_of, source, is_fixture, snapshot, computed_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s) "
-                "ON CONFLICT (symbol, as_of) DO UPDATE "
-                "SET source = EXCLUDED.source, is_fixture = EXCLUDED.is_fixture, "
-                "snapshot = EXCLUDED.snapshot, computed_at = EXCLUDED.computed_at",
+                f"INSERT INTO consensus_snapshots ({self._SNAP_COLS}) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (snapshot_id) DO NOTHING",
                 (record.symbol, record.as_of, record.source, record.is_fixture,
-                 Jsonb(record.snapshot), record.computed_at))
+                 Jsonb(record.snapshot), record.computed_at, sid))
+
+    @staticmethod
+    def _snap(r) -> ConsensusSnapshotRecord:
+        return ConsensusSnapshotRecord(symbol=r[0], as_of=r[1], source=r[2], is_fixture=r[3],
+                                       snapshot=r[4], computed_at=r[5], snapshot_id=r[6])
 
     def latest_consensus_snapshots(self, symbols: Sequence[str], *,
                                    source: str) -> dict[str, ConsensusSnapshotRecord]:
@@ -1325,36 +1369,132 @@ class PostgresStorage:
             return {}
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT DISTINCT ON (symbol) symbol, as_of, source, is_fixture, "
-                "snapshot, computed_at FROM consensus_snapshots "
+                f"SELECT DISTINCT ON (symbol) {self._SNAP_COLS} FROM consensus_snapshots "
                 "WHERE symbol = ANY(%s) AND source = %s "
-                "ORDER BY symbol, as_of DESC", (symbols, source)).fetchall()
-        return {r[0]: ConsensusSnapshotRecord(symbol=r[0], as_of=r[1], source=r[2],
-                                              is_fixture=r[3], snapshot=r[4],
-                                              computed_at=r[5])
-                for r in rows}
+                "ORDER BY symbol, as_of DESC, computed_at DESC, snapshot_id DESC",
+                (symbols, source)).fetchall()
+        return {r[0]: self._snap(r) for r in rows}
+
+    def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
+                                  ) -> dict[str, ConsensusSnapshotRecord]:
+        ids = list(dict.fromkeys(snapshot_ids))
+        if not ids:
+            return {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._SNAP_COLS} FROM consensus_snapshots WHERE snapshot_id = ANY(%s)",
+                (ids,)).fetchall()
+        return {r[6]: self._snap(r) for r in rows}
 
     def save_consensus_detail(self, record: ConsensusDetailRecord) -> None:
+        sid = record.snapshot_id or uuid.uuid4().hex
         with self._connect() as conn:
             conn.execute(
-                "INSERT INTO consensus_details "
-                "(symbol, as_of, source, detail, computed_at) "
-                "VALUES (%s, %s, %s, %s, %s) "
-                "ON CONFLICT (symbol) DO UPDATE "
-                "SET as_of = EXCLUDED.as_of, source = EXCLUDED.source, "
-                "detail = EXCLUDED.detail, computed_at = EXCLUDED.computed_at",
+                f"INSERT INTO consensus_details ({self._DETAIL_COLS}) "
+                "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (snapshot_id) DO NOTHING",
                 (record.symbol, record.as_of, record.source,
-                 Jsonb(record.detail), record.computed_at))
+                 Jsonb(record.detail), record.computed_at, sid))
+
+    @staticmethod
+    def _detail(row) -> ConsensusDetailRecord:
+        return ConsensusDetailRecord(symbol=row[0], as_of=row[1], source=row[2],
+                                     detail=row[3], computed_at=row[4], snapshot_id=row[5])
 
     def get_consensus_detail(self, symbol: str) -> ConsensusDetailRecord | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT symbol, as_of, source, detail, computed_at "
-                "FROM consensus_details WHERE symbol = %s", (symbol,)).fetchone()
-        if row is None:
-            return None
-        return ConsensusDetailRecord(symbol=row[0], as_of=row[1], source=row[2],
-                                     detail=row[3], computed_at=row[4])
+                f"SELECT {self._DETAIL_COLS} FROM consensus_details WHERE symbol = %s "
+                "ORDER BY as_of DESC, computed_at DESC, snapshot_id DESC LIMIT 1",
+                (symbol,)).fetchone()
+        return None if row is None else self._detail(row)
+
+    def get_consensus_detail_by_id(self, snapshot_id: str) -> ConsensusDetailRecord | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {self._DETAIL_COLS} FROM consensus_details WHERE snapshot_id = %s",
+                (snapshot_id,)).fetchone()
+        return None if row is None else self._detail(row)
+
+    def scenario_origin_snapshot_ids(self) -> set[str]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT origin->>'consensus_snapshot_id' FROM scenarios "
+                "WHERE origin IS NOT NULL AND origin->>'consensus_snapshot_id' IS NOT NULL"
+            ).fetchall()
+        return {r[0] for r in rows}
+
+    def published_consensus(self, symbols: Sequence[str] | None) -> dict[str, str]:
+        with self._connect() as conn:
+            if symbols is None:
+                rows = conn.execute("SELECT symbol, snapshot_id FROM consensus_published").fetchall()
+            else:
+                symbols = list(symbols)
+                if not symbols:
+                    return {}
+                rows = conn.execute(
+                    "SELECT symbol, snapshot_id FROM consensus_published WHERE symbol = ANY(%s)",
+                    (symbols,)).fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def publish_consensus(self, pointers: Mapping[str, str], *, published_at: str,
+                          only_missing: bool = False) -> None:
+        if not pointers:
+            return
+        conflict = ("DO NOTHING" if only_missing else
+                    "DO UPDATE SET snapshot_id = EXCLUDED.snapshot_id, "
+                    "published_at = EXCLUDED.published_at")
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO consensus_published (symbol, snapshot_id, published_at) "
+                    f"VALUES (%s, %s, %s) ON CONFLICT (symbol) {conflict}",
+                    [(symbol, sid, published_at) for symbol, sid in pointers.items()])
+
+    def opportunity_analyses_for_update(self, symbols: Sequence[str]
+                                        ) -> dict[str, OpportunityAnalysisRecord]:
+        symbols = list(symbols)
+        if not symbols:
+            return {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._ANALYSIS_COLUMNS} FROM opportunity_analysis "
+                "WHERE symbol = ANY(%s) ORDER BY symbol FOR UPDATE", (symbols,)).fetchall()
+        return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
+
+    def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
+        keep_list = sorted(keep)
+        with self._connect() as conn:
+            details = conn.execute(
+                "DELETE FROM consensus_details d WHERE NOT (d.snapshot_id = ANY(%s)) "
+                "AND d.snapshot_id <> (SELECT d2.snapshot_id FROM consensus_details d2 "
+                "WHERE d2.symbol = d.symbol "
+                "ORDER BY d2.as_of DESC, d2.computed_at DESC, d2.snapshot_id DESC LIMIT 1)",
+                (keep_list,)).rowcount
+            snaps = conn.execute(
+                "DELETE FROM consensus_snapshots s WHERE NOT (s.snapshot_id = ANY(%s)) "
+                "AND s.snapshot_id <> (SELECT s2.snapshot_id FROM consensus_snapshots s2 "
+                "WHERE s2.symbol = s.symbol AND s2.as_of = s.as_of "
+                "ORDER BY s2.computed_at DESC, s2.snapshot_id DESC LIMIT 1)",
+                (keep_list,)).rowcount
+        return {"details": details, "snapshots": snaps}
+
+    @contextmanager
+    def snapshot_read(self):
+        """REPEATABLE READ READ ONLY：區塊內的多次查詢看到同一個時間點（#435）。已經在交易內時
+        併入那一個。"""
+        if _transaction_state.get() is not None:
+            yield
+            return
+        self._ensure_schema()
+        conn = psycopg.connect(self._dsn, autocommit=True)
+        token = _transaction_state.set((self._dsn, conn))
+        try:
+            with conn.transaction():
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                yield
+        finally:
+            _transaction_state.reset(token)
+            conn.close()
 
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         with self._connect() as conn:
@@ -1433,12 +1573,13 @@ class PostgresStorage:
     _ANALYSIS_COLUMNS = ("symbol, status, attempted_day, attempted_at, attempts, "
                          "next_retry_at, error, computed_at, trading_day, "
                          "target_price, target_month, consensus_as_of, chain_source, "
-                         "chain_as_of, elapsed_seconds, cpu_seconds, result")
+                         "chain_as_of, elapsed_seconds, cpu_seconds, result, "
+                         "consensus_snapshot_id")
 
     def save_opportunity_analysis(self, record: OpportunityAnalysisRecord) -> None:
         cols = [c.strip() for c in self._ANALYSIS_COLUMNS.split(",")]
         values = [getattr(record, c) for c in cols]
-        values[-1] = Jsonb(record.result) if record.result is not None else None
+        values[cols.index("result")] = Jsonb(record.result) if record.result is not None else None
         updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols[1:])
         with self._connect() as conn:
             conn.execute(
@@ -1688,7 +1829,8 @@ class PostgresStorage:
         "rate_cache", "dividend_cache", "treasury_year_cache", "chain_backoff",
         "main_account", "owner_merge_archive", "identity_tombstones",
         "consensus_snapshots", "consensus_refresh_state",
-        "consensus_refresh_leases", "consensus_details", "opportunity_analysis",
+        "consensus_refresh_leases", "consensus_details", "consensus_published",
+        "opportunity_analysis",
         "system_settings", "job_runs", "scan_runs", "scan_items")
 
     def table_row_counts(self) -> dict[str, dict]:

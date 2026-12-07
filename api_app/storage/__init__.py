@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
-from typing import Callable, Protocol, Sequence
+from typing import Callable, Mapping, Protocol, Sequence
 
 from ..diagnostics import DiagnosticEvent
 
@@ -80,6 +80,10 @@ class Scenario:
     # `Storage.backfill_missing_owner_ids()` 負責補齊。本票**不**在任何
     # 查詢路徑套用過濾（那是 SCALE-11 的範圍）。
     owner_id: str | None = None
+    # V3.1-T12（#433）：從機會存成劇本時的**原始推薦**（策略、各腿、到期日、收益率、目標價、共識
+    # 版本、報價與分析時間）。唯讀、永久獨立保存：重新分析或修改劇本條件都不會覆蓋它
+    # （`update_scenario` 不寫這個欄位）。一般建立的劇本是 None。
+    origin: dict | None = None
 
     def archived(self, ts: str) -> "Scenario":
         return replace(self, archived_at=ts)
@@ -292,6 +296,9 @@ class ConsensusSnapshotRecord:
     is_fixture: bool
     snapshot: dict
     computed_at: str
+    # V3.1-T14（#435）：唯一、不可覆寫的共識快照識別碼——同一天手動刷新多次是不同版本，已發布結果、
+    # 未完成掃描與已保存劇本都以它指向實際使用的那一版。`None`＝由儲存層產生。
+    snapshot_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -310,6 +317,7 @@ class ConsensusDetailRecord:
     source: str
     detail: dict
     computed_at: str
+    snapshot_id: str | None = None      # 與同一次計算的 Snapshot 相同（#435）
 
 
 @dataclass(frozen=True)
@@ -451,6 +459,9 @@ class OpportunityAnalysisRecord:
     elapsed_seconds: float | None = None
     cpu_seconds: float | None = None
     result: dict | None = None
+    # V3.1-T14（#435）：這份結果實際使用的共識快照（`ConsensusSnapshotRecord.snapshot_id`）；
+    # #435 之前的舊結果沒有＝版本未知。
+    consensus_snapshot_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1125,7 +1136,40 @@ class Storage(Protocol):
     # ---------- 分析師共識快取（OS-03／#392，全站共用、不含 owner） ----------
 
     def save_consensus_snapshot(self, record: ConsensusSnapshotRecord) -> None:
-        """upsert 一筆 (symbol, as_of)：同一天覆蓋，跨天累積。"""
+        """新增一筆版本（V3.1-T14／#435：以 `snapshot_id` 識別、不可覆寫；同一天多次刷新是
+        多個版本，「最新」依 (as_of, computed_at)）。"""
+
+    def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
+                                  ) -> dict[str, ConsensusSnapshotRecord]:
+        """指定版本（#435）；不存在的 id 不出現在回傳中。一次查完。"""
+
+    def get_consensus_detail_by_id(self, snapshot_id: str) -> ConsensusDetailRecord | None:
+        """指定版本的明細（#435）；不存在回 `None`。"""
+
+    def scenario_origin_snapshot_ids(self) -> set[str]:
+        """全部劇本（含封存）的機會原始推薦引用的共識版本（#433／#435：這些版本永久保留）。"""
+
+    def published_consensus(self, symbols: Sequence[str] | None) -> dict[str, str]:
+        """已發布的共識版本指標 symbol → snapshot_id（#435：排行榜只讀已發布版本）；
+        `None`＝全部（清理未引用版本時用）。"""
+
+    def publish_consensus(self, pointers: Mapping[str, str], *, published_at: str,
+                          only_missing: bool = False) -> None:
+        """設定已發布版本指標；`only_missing`＝只補還沒有指標的 symbol（掃描開始時凍結上一版）。"""
+
+    def opportunity_analyses_for_update(self, symbols: Sequence[str]
+                                        ) -> dict[str, OpportunityAnalysisRecord]:
+        """交易內讀取並鎖住這些 symbol 的已發布結果（Postgres `FOR UPDATE`），供「較新的不被
+        較舊的蓋掉」在同一個交易裡判斷與寫入（#435）。"""
+
+    def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
+        """清除沒有被引用的共識版本（#435）：`keep` 之外、且不是該 symbol 最新一筆的明細，以及
+        不是該 (symbol, as_of) 當天最新一筆的快照（每日的 point-in-time 稽核紀錄照舊保留）。
+        回傳刪除筆數。"""
+
+    def snapshot_read(self) -> AbstractContextManager[None]:
+        """一致性讀取（#435）：區塊內的多次查詢看到同一個時間點的資料（Postgres REPEATABLE READ
+        READ ONLY），不會讀到發布到一半的半新半舊。"""
 
     def latest_consensus_snapshots(self, symbols: Sequence[str], *,
                                    source: str) -> dict[str, ConsensusSnapshotRecord]:
@@ -1133,7 +1177,8 @@ class Storage(Protocol):
         紀錄的 symbol 不出現在回傳的 dict 裡。一次查完，不逐檔連線。"""
 
     def save_consensus_detail(self, record: ConsensusDetailRecord) -> None:
-        """覆蓋該 symbol 的明細——per-symbol 只留最新一筆（LIVE-T2／#399）。"""
+        """新增一筆明細版本（#435：與 Snapshot 同一個 `snapshot_id`；舊版本由
+        `prune_consensus_versions` 清除未被引用的）。"""
 
     def get_consensus_detail(self, symbol: str) -> ConsensusDetailRecord | None:
         """該 symbol 最新一筆明細；從沒成功更新過回 `None`。"""

@@ -1,9 +1,9 @@
-# 共用計算機正確性與機會精簡（REVISION-005，待施工）
+# 共用計算機正確性與機會精簡（REVISION-005）
 
 Epic #420。施工令 OPTION-CHASER-SHARED-CALCULATOR-CORRECTNESS-001（2026-12-06 台灣）。研究依據：回報#169、
 [`docs/research/opportunity-data-correctness-and-source-evaluation.md`](../../research/opportunity-data-correctness-and-source-evaluation.md)。
 
-**狀態：施工中**（施工令 OPTION-CHASER-SHARED-CALCULATOR-IMPLEMENTATION-001，2026-12-07 台灣，Owner 與 GPT 已審核；施工前最終裁決 A–F 已併入下文）。施工票 #431–#439（V3.1-T10–T18）。本文件記錄裁決與規則；
+**狀態：開發分支本機施工完成**（施工令 OPTION-CHASER-SHARED-CALCULATOR-IMPLEMENTATION-001，2026-12-07 台灣；施工前最終裁決 A–F 已併入下文）：#431–#435、#437、#438 已在 `claude/context-mhpwv6` 施工並通過本機驗收；**#436 外部前置阻塞**（Yahoo 資料保存授權未確認）；#439 整合回歸見 §9；**未合併、未部署，正式站一律 NOT VERIFIED**（#429）。施工票 #431–#439（V3.1-T10–T18）。本文件記錄裁決與規則；
 施工細節與驗收在各票。施工完成後由 #439 把本文件、`manual-scan.md`、`../status-catalogue.md`、
 `../quote-validity-and-times.md` 與 `CONTEXT.md` 對齊實作。
 
@@ -90,3 +90,19 @@ Epic #420。施工令 OPTION-CHASER-SHARED-CALCULATOR-CORRECTNESS-001（2026-12-
 | #438 T17 | 收益率可人工驗算 | #431、#432 |
 | #439 T18 | 整合回歸與正式站驗收規格更新 | #431–#435、#437、#438（#436 延後） |
 | #429 T9 | Production 整合驗收（Owner 關閉） | 原有 + #439 |
+
+## 9. 實作對照（#439 對齊）
+
+| 規則 | 唯一實作位置 | 機會怎麼用 |
+|---|---|---|
+| 報價健全性（規格、價格界線、可執行矛盾；只標示的寬價差與 Ask 單調性） | `option_chaser/filters.py`（`apply_filters`、`executable_conflicts`、`uses_conflicted_price`、`STANDARD_MULTIPLIER`）；`OC_QUOTE_SOUNDNESS=0` 可回退成只標示 | 只送標準計算請求，不另寫過濾器 |
+| 到期日選取（六點視窗與基準期同一個函式） | `option_chaser/timeframe.select_expiries`；`AnalysisRequest.expiry_scope`（`window`／`baseline`） | `expiry_scope="baseline"`；抓鏈 `baseline_only`（每檔 2 次 Yahoo 主要請求） |
+| 估值、收益率、成本口徑、損益兩平、驗算明細 | `option_chaser/valuation.py`／`ranking.py`／`store._candidate`（`multiplier`、`baseline_value`、`value_per_contract`、`pnl_per_contract`、`_leg.premium`） | `opportunity_search.candidate_row`／`verify_detail` 只投影 |
+| 基準期候選選取 | `store.opportunity_candidates_by_family`（只讀 `view["baseline_expiry"]` 那一組，ROI > 0） | 機會不再自己挑到期日 |
+| 嘗試結算（逾時與失敗不覆蓋） | `api_app/opportunity_analysis.settle_attempt`（劇本庫同語意） | 單筆、補齊、掃描發布同一個函式 |
+| 共識版本、已發布指標、一致性讀取 | `api_app/consensus_cache`（`version_id`、`published_snapshots`）、`Storage.snapshot_read()`／`transaction()`、`consensus_published` 表 | 排行榜、展開、推薦名單只讀已發布版本 |
+| 原始推薦 | `scenarios.origin`；`opportunity_search.scenario_origin` | `POST /api/opportunity/save-as-scenario` |
+| PR 門檻線 | `option_chaser/consensus.percentile_threshold`（直接用 `dispersion_percentile`） | 展開明細 `pr_threshold`，前端只畫 |
+
+移除的重複：機會原本自己的到期日資格判斷（#424 的「到期日不得早於目標月份」與 `expiry_insufficient` 新判定）、
+機會抓取多個不需要的到期日、展開時第二個共識端點呼叫與前端逐月清單、存成劇本後的自動補齊。

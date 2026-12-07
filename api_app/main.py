@@ -441,6 +441,13 @@ class CreateScenarioRequest(BaseModel):
         return self
 
 
+class SaveOpportunityScenarioRequest(BaseModel):
+    """V3.1-T12（#433）：機會排行榜「存成劇本」——只指名哪一列，數字全部取自已發布的記錄。"""
+    symbol: str = _SYMBOL
+    family: Literal[FAMILIES]  # type: ignore[valid-type]
+    candidate_key: str = Field(min_length=1, max_length=256)
+
+
 class EditScenarioRequest(BaseModel):
     """編輯劇本（#132）。
 
@@ -768,7 +775,20 @@ def _scenario_json(sc: Scenario) -> dict:
             "target_price": sc.target_price, "target_month": sc.target_month,
             "notes": sc.notes, "strategies": list(normalize_families(sc.strategies)),
             "created_at": sc.created_at, "archived_at": sc.archived_at,
-            "best_price": sc.best_price, "worst_price": sc.worst_price}
+            "best_price": sc.best_price, "worst_price": sc.worst_price,
+            # V3.1-T12（#433）：從機會存成時的原始推薦（唯讀、永久保存），與劇本條件是否已被修改。
+            "origin": sc.origin, "origin_modified": _origin_modified(sc)}
+
+
+def _origin_modified(sc: Scenario) -> bool:
+    """劇本的目標價／目標月份已不同於原始推薦當時的條件（原始推薦本身不動，只標示）。"""
+    if not sc.origin:
+        return False
+    saved = sc.origin.get("scenario") or {}
+    price = saved.get("target_price")
+    return (saved.get("target_month") != sc.target_month
+            or price is None or abs(float(price) - sc.target_price) > 1e-9
+            or list(normalize_families(sc.strategies)) != list(saved.get("strategies") or []))
 
 
 def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
@@ -2749,7 +2769,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             target_price=float(scenario["target_price"]), target_month=month,
             consensus_as_of=item.get("as_of"), chain_source=meta.get("source"),
             chain_as_of=meta.get("fetched_at"), elapsed_seconds=elapsed, cpu_seconds=cpu,
-            result=result)
+            result=result, consensus_snapshot_id=item.get("snapshot_id"))
         return ({"status": status, "elapsed_seconds": elapsed, "cpu_seconds": cpu,
                  "families": {f: v["kept"] for f, v in families.items()}}, record)
 
@@ -2761,13 +2781,18 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         outcome, record = _analyze_core(db, symbol, item, prev, td, policy)
         if record is not None:
             # V3.1-T13（#434）：沒有全部算完的嘗試不覆蓋上一份完整結果（同一條 `settle_attempt`）。
-            # `prev` 重新讀一次：同一檔可能剛被別的操作更新。
-            current = db.opportunity_analyses().get(symbol, prev)
-            record = opportunity_analysis.settle_attempt(
-                current, record, trading_day=td, now=_now_dt(), policy=policy)
+            # V3.1-T14（#435）：讀目前紀錄（鎖住）、決定、寫入結果與已發布共識指標在同一個交易裡——
+            # 與掃描發布競爭時不會互相蓋掉，也不會讀到半新半舊。
+            with db.transaction():
+                current = db.opportunity_analyses_for_update([symbol]).get(symbol, prev)
+                record = opportunity_analysis.settle_attempt(
+                    current, record, trading_day=td, now=_now_dt(), policy=policy)
+                db.save_opportunity_analysis(record)
+                if record.consensus_snapshot_id:
+                    db.publish_consensus({symbol: record.consensus_snapshot_id},
+                                         published_at=now_utc_iso())
             if record.status in (opportunity_analysis.TIMED_OUT, opportunity_analysis.PARTIAL):
                 outcome = {**outcome, "status": record.status, "error": record.error}
-            db.save_opportunity_analysis(record)
         return outcome
 
     # ---------- 匿名擁有者生命週期清理（PB-08／#300） ----------
@@ -3715,6 +3740,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     @app.post("/api/scenarios", status_code=201)
     def create_scenario(req: CreateScenarioRequest, request: Request) -> dict:
+        return _create_scenario(req)
+
+    def _create_scenario(req: CreateScenarioRequest, *, origin: dict | None = None) -> dict:
+        """建立劇本（一般建立與「從機會存成劇本」共用：額度、月份、策略政策同一套規則）。
+        `origin`（V3.1-T12／#433）：機會原始推薦，唯讀、永久保存；不觸發任何抓取或分析。"""
         try:
             # 月級驗證（既有規則）：目標月已過完就拒絕——生下來就過期的
             # 劇本不該存在；當月仍允許。
@@ -3760,7 +3790,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                       strategies=normalize_families(tuple(req.strategies)),
                       created_at=ts,
                       best_price=req.best_price, worst_price=req.worst_price,
-                      owner_id=owner)
+                      owner_id=owner, origin=origin)
         try:
             _db().create_scenario(sc)
         except ScenarioExists as e:   # 48-bit 隨機 id，實務上碰不到；不留 500 的縫
@@ -4192,6 +4222,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         enabled = _enabled_families()
         latest = _db().latest_result(sc.id, owner=owner)
         if latest is not None:
+            return _card(sc, today, latest, enabled)
+        if sc.origin is not None:
+            # V3.1-T12（#433）：從機會存成的劇本已經帶著原始推薦——不為補足畫面自動抓取或重算；
+            # 完整計算機分析只在使用者主動「重新整理」時才跑。
             return _card(sc, today, latest, enabled)
         retry_at = _autofill_next_retry("scenario", sc.id)
         if retry_at is not None:
@@ -5155,13 +5189,22 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         today = ny_today()
         td = consensus_cache.trading_day(today).isoformat()
         watch_symbols = watchlist.symbols(stored.opportunity_watch if stored else None)
-        pick_symbols = [i["symbol"] for i in consensus_cache.selected_items(
-            db, analyst_source, opportunity, today,
-            target_month_rule=_effective_target_month_rule)]
-        items = {i["symbol"]: i for i in consensus_cache.watch_items(
-            db, analyst_source, list(dict.fromkeys([*watch_symbols, *pick_symbols])),
-            opportunity, today, target_month_rule=_effective_target_month_rule)}
-        records = db.opportunity_analyses()
+        # V3.1-T14（#435）：推薦名單、共識摘要與策略結果全部出自**已發布版本**，在一次一致性讀取
+        # 裡讀完——掃描期間分析師資料逐檔更新不會提前改變排行榜，發布到一半也讀不到半新半舊。
+        with db.snapshot_read():
+            universe = search_universe.resolve_universe(opportunity).symbols
+            all_symbols = list(dict.fromkeys([*universe, *watch_symbols]))
+            published = consensus_cache.published_snapshots(db, analyst_source, all_symbols)
+            latest = db.latest_consensus_snapshots(all_symbols, source=analyst_source.name)
+            pick_symbols = [i["symbol"] for i in consensus_cache.selected_items(
+                db, analyst_source, opportunity, today,
+                target_month_rule=_effective_target_month_rule, snapshots=published)]
+            items = {i["symbol"]: i for i in consensus_cache.watch_items(
+                db, analyst_source, list(dict.fromkeys([*watch_symbols, *pick_symbols])),
+                opportunity, today, target_month_rule=_effective_target_month_rule,
+                snapshots=published)}
+            records = db.opportunity_analyses()
+        _mark_newer_consensus(items, latest, opportunity, today)
         scheduled = {*_default_recommended(db, today), *db.opportunity_watch_symbols()}
         common = dict(records=records, items=items, trading_day=td, now_iso=_iso(_now_dt()),
                       sort=sort_key, names=watchlist.NAMES,
@@ -5207,18 +5250,67 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             stored.opportunity_search if stored else None)
         today = ny_today()
         db = _db()
-        items = consensus_cache.watch_items(db, analyst_source, [canonical], opportunity,
-                                            today, target_month_rule=_effective_target_month_rule)
+        with db.snapshot_read():                       # #435：同一個已發布版本、一次讀完
+            items = consensus_cache.watch_items(
+                db, analyst_source, [canonical], opportunity, today,
+                target_month_rule=_effective_target_month_rule,
+                snapshots=consensus_cache.published_snapshots(db, analyst_source, [canonical]))
+            latest = db.latest_consensus_snapshots([canonical], source=analyst_source.name)
+            rec = db.opportunity_analyses().get(canonical)
+            # V3.1-T16（#437）：第一層直接顯示個別券商、Yahoo 對照與 60 個月序列——同一個已發布
+            # 版本、同一次一致性讀取（巢狀 snapshot_read 併入這一個），展開時不必再打第二個端點。
+            consensus_detail = consensus_cache.detail_view(
+                db, analyst_source, canonical, opportunity, today,
+                rules=_effective_consensus_rules,
+                target_month_rule=_effective_target_month_rule)
+        _mark_newer_consensus({i["symbol"]: i for i in items}, latest, opportunity, today)
         scheduled = {*_default_recommended(db, today), *db.opportunity_watch_symbols()}
         return {**leaderboard.detail(
-            canonical, family, rec=db.opportunity_analyses().get(canonical),
+            canonical, family, rec=rec,
             item=items[0] if items else None,
             trading_day=consensus_cache.trading_day(today).isoformat(),
             now_iso=_iso(_now_dt()), names=watchlist.NAMES,
             policy=opportunity_analysis_policy, scheduled=scheduled,
             enabled=_enabled_families()),
             "market_open": market_session.market_open(_now_dt()),
-            "analyst_source": _analyst_source_view()}
+            "analyst_source": _analyst_source_view(),
+            "consensus_detail": consensus_detail}
+
+    @app.post("/api/opportunity/save-as-scenario", status_code=201)
+    def save_opportunity_as_scenario(req: SaveOpportunityScenarioRequest) -> dict:
+        """V3.1-T12（#433）：把排行榜上被點的那一列存成劇本，**直接保留原始推薦與計算依據**。
+
+        0 次上游請求、0 次重新計算：讀已發布的機會分析記錄、原樣複製那一列；劇本參數就是那一列
+        的參數（只帶這一列的策略類型）。建立走一般建立的同一套規則（額度、目標月份、策略政策）。
+        建立後**不自動補齊**——完整計算機分析只在使用者主動「重新整理」時才跑。"""
+        _require_opportunity_role()
+        canonical = canonical_symbol(req.symbol)
+        db = _db()
+        with db.snapshot_read():
+            rec = db.opportunity_analyses().get(canonical)
+        row = opportunity_search.published_row(
+            rec, family=req.family, candidate_key=req.candidate_key)
+        if row is None:
+            raise HTTPException(
+                status_code=404,
+                detail="找不到這個推薦（機會結果可能已重新發布），請重新整理機會頁後再存")
+        origin = opportunity_search.scenario_origin(rec, row, saved_at=now_utc_iso())
+        return _create_scenario(CreateScenarioRequest(**row["scenario"]), origin=origin)
+
+    def _mark_newer_consensus(items: dict, latest: dict, opportunity: dict, today) -> None:
+        """V3.1-T14（#435）：顯示用已發布版本，但「待重新分析」照舊依**最新**的平均目標價與目標月份
+        判斷——分析師資料已更新、策略還沒重算的股票照實標示，而不是拿新共識配舊策略。"""
+        newer = {s: r for s, r in latest.items()
+                 if s in items and r.snapshot_id != items[s].get("snapshot_id")}
+        if not newer:
+            return
+        fresh = {i["symbol"]: i for i in consensus_cache.watch_items(
+            _db(), analyst_source, list(newer), opportunity, today,
+            target_month_rule=_effective_target_month_rule, snapshots=newer)}
+        for symbol, it in fresh.items():
+            items[symbol]["latest_mean"] = it.get("mean")
+            items[symbol]["latest_target_month"] = it.get("target_month")
+            items[symbol]["newer_consensus_as_of"] = it.get("as_of")
 
     # ---------- 手動全量掃描（V3.1-T8／#425） ----------
     #
@@ -5390,6 +5482,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 raise HTTPException(status_code=409, detail={
                     "stage": "scan_open", "message": "已經有一個未完成的掃描",
                     "scan": _scan_view(_scan_current())})
+            # V3.1-T14（#435）：分析師資料逐檔更新**之前**，把掃描範圍內還沒有已發布版本的股票
+            # 先凍結在目前那一版——掃描期間排行榜（推薦名單、平均目標價、PR、分歧率、明細、序列）
+            # 都維持上一版，直到發布交易一起切換。
+            if analyst_source is not None:
+                seeds = db.latest_consensus_snapshots(_scan_symbols(run),
+                                                      source=analyst_source.name)
+                db.publish_consensus({s_: r.snapshot_id for s_, r in seeds.items()},
+                                     published_at=_iso(now), only_missing=True)
         else:
             run = db.get_scan_run(body.scan_id)
             if run is None or run.status not in scan.OPEN:
@@ -5517,7 +5617,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 est_cost=scan.estimate_cost(records[s].cpu_seconds if records.get(s) else None))
             for s in symbols if s in items)
         frozen = [scan.frozen_entry(c, mean=items[c.symbol].get("mean"),
-                                    month=items[c.symbol].get("target_month"), enabled=enabled)
+                                    month=items[c.symbol].get("target_month"), enabled=enabled,
+                                    snapshot_id=items[c.symbol].get("snapshot_id"))
                   for c in ordered]
         now = _iso(_now_dt())
         db.put_scan_items(run.scan_id, [
@@ -5594,9 +5695,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                         break
                     entry = frozen.get(item.symbol) or {}
                     cons = {"mean": entry.get("mean"), "target_month": entry.get("target_month")}
+                    # V3.1-T14（#435）：分析**凍結時綁定的那一版**共識（跨日續跑也一樣），不重讀最新
+                    # 資料混入；#435 之前開始的掃描沒有版本 id，才退回最新一版。
+                    sid = entry.get("snapshot_id")
+                    bound = db.consensus_snapshots_by_id([sid]) if sid else {}
                     live = {i["symbol"]: i for i in consensus_cache.watch_items(
                         db, analyst_source, [item.symbol], _opp_effective(None), ny_today(),
-                        target_month_rule=_effective_target_month_rule)}
+                        target_month_rule=_effective_target_month_rule,
+                        snapshots=({item.symbol: bound[sid]} if sid in bound else None))}
                     consensus_item = live.get(item.symbol) or cons
                     # 凍結的分析條件優先（同一次掃描、相同股票＋相同條件只分析一次）。
                     consensus_item = {**consensus_item, **{k: v for k, v in cons.items()
@@ -5703,53 +5809,100 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     def _scan_publish(run: ScanRun, items: Sequence[ScanItem]) -> dict:
         """步驟（5）：掃描走完範圍內所有項目時**一次**發布——有更新的股票換成新結果；失敗、逾時、
-        報價不足的股票保留上一版結果與各自的原始時間（只加上最近一次嘗試）。中斷的掃描不會走到這裡。"""
+        報價不足的股票保留上一版結果與各自的原始時間（只加上最近一次嘗試）。中斷的掃描不會走到這裡。
+
+        V3.1-T14（#435）：整個發布（結果列、已發布共識指標、掃描標記已發布）在**單一資料庫交易**
+        裡完成——讀取端只會看到全舊或全新；交易內鎖住目前的結果列，掃描期間別的操作寫入的較新結果
+        不會被較舊的掃描蓋掉。每檔的已發布共識版本＝現在掛在排行榜上那份結果實際使用的版本。"""
         db = _db()
         policy = opportunity_analysis_policy
         td = consensus_cache.trading_day(ny_today()).isoformat()
-        published = db.opportunity_analyses()
+        frozen_sid = {e["symbol"]: e.get("snapshot_id") for e in (run.frozen_scope or [])}
         updated = reused = 0
-        for item in items:
-            current = published.get(item.symbol)
-            rec = item.record or {}
-            if item.status == scan.DONE and item.result_state in (
-                    opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
-                new = OpportunityAnalysisRecord(**rec)
-                # 掃描期間別的操作（單筆刷新）已經寫入更新的結果就不倒退。
-                if current is None or current.computed_at is None or (
-                        new.computed_at is not None and current.computed_at <= new.computed_at):
-                    db.save_opportunity_analysis(new)
-                updated += 1
-            elif item.status == scan.DONE and item.result_state == scan.TIMED_OUT:
-                # V3.1-T13（#434，修 B2）：逾時的嘗試不當成完成寫入——有完整舊結果就沿用、另記嘗試；
-                # 沒有才存「部分完成」（不排名、不算有效完成）。與單筆刷新同一條規則。
-                attempted = _parse_iso(rec.get("attempted_at")) or _now_dt()
-                db.save_opportunity_analysis(opportunity_analysis.settle_attempt(
-                    current, OpportunityAnalysisRecord(**rec), trading_day=td, now=attempted,
-                    policy=policy))
-                reused += 1
-            elif item.result_state == "unavailable":
-                if rec:
-                    db.save_opportunity_analysis(OpportunityAnalysisRecord(**rec))
-                reused += 1
-            else:
-                attempted = _parse_iso(rec.get("attempted_at")) or _now_dt()
-                db.save_opportunity_analysis(opportunity_analysis.failure_record(
-                    current, symbol=item.symbol, trading_day=td, now=attempted,
-                    error=rec.get("error") or item.error or "沒有更新", policy=policy,
-                    status=(opportunity_analysis.QUOTE_INSUFFICIENT
-                            if item.result_state == "quote_insufficient"
-                            else opportunity_analysis.FAILED),
-                    next_retry_at=rec.get("next_retry_at")))
-                reused += 1
-        metrics = {**_scan_metrics(run, items), "updated": updated, "reused": reused}
-        status = scan.finished_status(metrics, _item_rows(items, run.frozen_scope))
-        now = _iso(_now_dt())
-        db.update_scan_run(run.scan_id, {
-            "status": status, "step": scan.STEP_DONE, "metrics": metrics,
-            "published_at": now, "finished_at": now, "updated_at": now,
-            "interrupt_reason": None, "resume_at": None})
+        with db.transaction():
+            published = db.opportunity_analyses_for_update([i.symbol for i in items])
+            pointers: dict[str, str] = {}
+            for item in items:
+                current = published.get(item.symbol)
+                rec = item.record or {}
+                written: OpportunityAnalysisRecord | None = None
+                if item.status == scan.DONE and item.result_state in (
+                        opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
+                    new = OpportunityAnalysisRecord(**rec)
+                    # 掃描期間別的操作（單筆刷新）已經寫入更新的結果就不倒退。
+                    if current is None or current.computed_at is None or (
+                            new.computed_at is not None and current.computed_at <= new.computed_at):
+                        written = new
+                    updated += 1
+                elif item.status == scan.DONE and item.result_state == scan.TIMED_OUT:
+                    # V3.1-T13（#434，修 B2）：逾時的嘗試不當成完成寫入——有完整舊結果就沿用、另記
+                    # 嘗試；沒有才存「部分完成」（不排名、不算有效完成）。與單筆刷新同一條規則。
+                    attempted = _parse_iso(rec.get("attempted_at")) or _now_dt()
+                    written = opportunity_analysis.settle_attempt(
+                        current, OpportunityAnalysisRecord(**rec), trading_day=td, now=attempted,
+                        policy=policy)
+                    reused += 1
+                elif item.result_state == "unavailable":
+                    if rec:
+                        written = OpportunityAnalysisRecord(**rec)
+                    reused += 1
+                else:
+                    attempted = _parse_iso(rec.get("attempted_at")) or _now_dt()
+                    written = opportunity_analysis.failure_record(
+                        current, symbol=item.symbol, trading_day=td, now=attempted,
+                        error=rec.get("error") or item.error or "沒有更新", policy=policy,
+                        status=(opportunity_analysis.QUOTE_INSUFFICIENT
+                                if item.result_state == "quote_insufficient"
+                                else opportunity_analysis.FAILED),
+                        next_retry_at=rec.get("next_retry_at"))
+                    reused += 1
+                if written is not None:
+                    db.save_opportunity_analysis(written)
+                # 這檔掛在排行榜上的結果實際使用的共識版本；沒有可對照的結果時用凍結的那一版。
+                shown = written or current
+                sid = ((shown.consensus_snapshot_id if shown is not None else None)
+                       or frozen_sid.get(item.symbol))
+                if sid:
+                    pointers[item.symbol] = sid
+            # 掃描範圍內沒有入選的股票：推薦名單也要換成這次掃描看到的版本（否則已經不符合門檻的
+            # 股票會一直停在舊版本、留在名單上）。它們沒有要對照的策略結果，用最新一版。
+            if analyst_source is not None:
+                rest = [s_ for s_ in _scan_symbols(run) if s_ not in pointers]
+                for s_, snap_rec in db.latest_consensus_snapshots(
+                        rest, source=analyst_source.name).items():
+                    pointers[s_] = snap_rec.snapshot_id
+            now = _iso(_now_dt())
+            db.publish_consensus(pointers, published_at=now)
+            metrics = {**_scan_metrics(run, items), "updated": updated, "reused": reused}
+            status = scan.finished_status(metrics, _item_rows(items, run.frozen_scope))
+            db.update_scan_run(run.scan_id, {
+                "status": status, "step": scan.STEP_DONE, "metrics": metrics,
+                "published_at": now, "finished_at": now, "updated_at": now,
+                "interrupt_reason": None, "resume_at": None})
+        _prune_consensus_versions()
         return _scan_response(run.scan_id)
+
+    def _scenario_consensus_refs(db) -> set[str]:
+        """已保存劇本（機會原始推薦，#433）引用的共識版本——永久保留。"""
+        return db.scenario_origin_snapshot_ids()
+
+    def _prune_consensus_versions() -> None:
+        """V3.1-T14（#435）：發布之後清掉沒有被引用的共識版本（每日稽核快照與每檔最新一筆照留）：
+        已發布結果、已發布指標、未完成掃描凍結的版本、已保存劇本的原始推薦都不得清除。清除失敗
+        不影響已完成的發布。"""
+        db = _db()
+        try:
+            keep = {r.consensus_snapshot_id for r in db.opportunity_analyses().values()
+                    if r.consensus_snapshot_id}
+            keep |= set(db.published_consensus(None).values())
+            open_run = db.open_scan_run()
+            if open_run is not None:
+                keep |= {e.get("snapshot_id") for e in (open_run.frozen_scope or [])
+                         if e.get("snapshot_id")}
+            keep |= _scenario_consensus_refs(db)
+            db.prune_consensus_versions(keep)
+        except Exception:  # noqa: BLE001 — 清理是附帶的，不能讓發布失敗
+            _logger.warning("prune consensus versions failed", exc_info=True)
 
     # ---------- 機會搜尋：更新分析師資料（LIVE-T3／#398） ----------
 

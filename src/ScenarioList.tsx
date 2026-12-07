@@ -77,6 +77,7 @@ import {
 import { statusLabel } from "./statusCatalogue";
 import { useCountdownSeconds } from "./useCountdown";
 import { useUsageSummary } from "./usageSummaryStore";
+import { ORIGIN_MODIFIED, ORIGIN_TAG } from "./ScenarioOrigin";
 
 const DIRECTION_FILTER_OPTIONS: { value: DirectionFilter; label: string }[] = [
   { value: "all", label: "全部" },
@@ -299,6 +300,9 @@ function ScenarioCard({
             {row.analysis_state === "stale_params" && (
               <span className="tag warn">參數已修改，待重新分析</span>
             )}
+            {/* V3.1-T12（#433）：從機會存成的劇本——保留原始推薦；條件改過另外標示。 */}
+            {row.origin && <span className="tag">{ORIGIN_TAG}</span>}
+            {row.origin_modified && <span className="tag warn">{ORIGIN_MODIFIED}</span>}
             {/* V3.1-T1（#421）：存的策略全被全域政策停用——只保留歷史結果。 */}
             {row.strategy_policy?.all_disabled && (
               <span className="tag">{statusLabel("strategy_disabled")}</span>

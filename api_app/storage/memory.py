@@ -9,9 +9,10 @@ from __future__ import annotations
 import copy
 import dataclasses
 import threading
+import uuid
 import json
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 
 from ..clock import now_utc_iso
@@ -63,12 +64,14 @@ class MemoryStorage:
         self._rate_cache: RateCacheEntry | None = None
         self._dividend_cache: dict[str, DividendCacheEntry] = {}
         # OS-03（#392）：分析師共識快取——鍵 (symbol, as_of)／symbol。
-        self._consensus_snapshots: dict[tuple[str, str], ConsensusSnapshotRecord] = {}
+        # V3.1-T14（#435）：共識快照與明細都以 `snapshot_id` 為鍵（版本不可覆寫）；已發布指標另存。
+        self._consensus_snapshots: dict[str, ConsensusSnapshotRecord] = {}
+        self._consensus_published: dict[str, tuple[str, str]] = {}
         self._consensus_refresh_state: dict[str, ConsensusRefreshState] = {}
         self._opportunity_analysis: dict[str, OpportunityAnalysisRecord] = {}
         # LIVE-T3（#398）：處理中標記 symbol → (holder, expires_at epoch)。
         self._consensus_refresh_leases: dict[str, tuple[str, float]] = {}
-        self._consensus_details: dict[str, ConsensusDetailRecord] = {}   # LIVE-T2／#399
+        self._consensus_details: dict[str, ConsensusDetailRecord] = {}   # LIVE-T2／#399；鍵 snapshot_id
         self._treasury_year_cache: dict[int, TreasuryYearCacheEntry] = {}
         self._chain_backoff: dict[str, ChainBackoffEntry] = {}
         # PB-01（#292，Anonymous Public Beta）：owner registry ＋
@@ -353,25 +356,89 @@ class MemoryStorage:
 
     # ---------- 分析師共識快取（OS-03／#392） ----------
 
+    @staticmethod
+    def _version_key(rec) -> tuple:
+        return (rec.as_of, rec.computed_at, rec.snapshot_id or "")
+
     def save_consensus_snapshot(self, record: ConsensusSnapshotRecord) -> None:
-        self._consensus_snapshots[(record.symbol, record.as_of)] = record
+        if record.snapshot_id is None:
+            record = dataclasses.replace(record, snapshot_id=uuid.uuid4().hex)
+        self._consensus_snapshots.setdefault(record.snapshot_id, record)   # 不可覆寫
 
     def latest_consensus_snapshots(self, symbols: Sequence[str], *,
                                    source: str) -> dict[str, ConsensusSnapshotRecord]:
         wanted = set(symbols)
         out: dict[str, ConsensusSnapshotRecord] = {}
-        for (symbol, as_of), rec in self._consensus_snapshots.items():
-            if symbol not in wanted or rec.source != source:
+        for rec in self._consensus_snapshots.values():
+            if rec.symbol not in wanted or rec.source != source:
                 continue
-            if symbol not in out or as_of > out[symbol].as_of:
-                out[symbol] = rec
+            if rec.symbol not in out or self._version_key(rec) > self._version_key(out[rec.symbol]):
+                out[rec.symbol] = rec
         return out
 
+    def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
+                                  ) -> dict[str, ConsensusSnapshotRecord]:
+        return {i: self._consensus_snapshots[i] for i in snapshot_ids
+                if i in self._consensus_snapshots}
+
     def save_consensus_detail(self, record: ConsensusDetailRecord) -> None:
-        self._consensus_details[record.symbol] = record
+        if record.snapshot_id is None:
+            record = dataclasses.replace(record, snapshot_id=uuid.uuid4().hex)
+        self._consensus_details.setdefault(record.snapshot_id, record)
 
     def get_consensus_detail(self, symbol: str) -> ConsensusDetailRecord | None:
-        return self._consensus_details.get(symbol)
+        mine = [d for d in self._consensus_details.values() if d.symbol == symbol]
+        return max(mine, key=self._version_key) if mine else None
+
+    def get_consensus_detail_by_id(self, snapshot_id: str) -> ConsensusDetailRecord | None:
+        return self._consensus_details.get(snapshot_id)
+
+    def scenario_origin_snapshot_ids(self) -> set[str]:
+        return {sc.origin["consensus_snapshot_id"] for sc in self._scenarios.values()
+                if sc.origin and sc.origin.get("consensus_snapshot_id")}
+
+    def published_consensus(self, symbols: Sequence[str] | None) -> dict[str, str]:
+        if symbols is None:
+            return {s: v[0] for s, v in self._consensus_published.items()}
+        return {s: self._consensus_published[s][0] for s in symbols
+                if s in self._consensus_published}
+
+    def publish_consensus(self, pointers: Mapping[str, str], *, published_at: str,
+                          only_missing: bool = False) -> None:
+        for symbol, snapshot_id in pointers.items():
+            if only_missing and symbol in self._consensus_published:
+                continue
+            self._consensus_published[symbol] = (snapshot_id, published_at)
+
+    def opportunity_analyses_for_update(self, symbols: Sequence[str]
+                                        ) -> dict[str, OpportunityAnalysisRecord]:
+        return {s: self._opportunity_analysis[s] for s in symbols
+                if s in self._opportunity_analysis}
+
+    def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
+        latest_detail: dict[str, str] = {}
+        for d in self._consensus_details.values():
+            cur = latest_detail.get(d.symbol)
+            if cur is None or self._version_key(d) > self._version_key(self._consensus_details[cur]):
+                latest_detail[d.symbol] = d.snapshot_id
+        latest_day: dict[tuple[str, str], str] = {}
+        for r in self._consensus_snapshots.values():
+            key, cur = (r.symbol, r.as_of), latest_day.get((r.symbol, r.as_of))
+            if cur is None or self._version_key(r) > self._version_key(self._consensus_snapshots[cur]):
+                latest_day[key] = r.snapshot_id
+        kept_d = keep | set(latest_detail.values())
+        kept_s = keep | set(latest_day.values())
+        gone_d = [i for i in self._consensus_details if i not in kept_d]
+        gone_s = [i for i in self._consensus_snapshots if i not in kept_s]
+        for i in gone_d:
+            del self._consensus_details[i]
+        for i in gone_s:
+            del self._consensus_snapshots[i]
+        return {"details": len(gone_d), "snapshots": len(gone_s)}
+
+    @contextmanager
+    def snapshot_read(self):
+        yield
 
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         self._consensus_refresh_state[state.symbol] = state

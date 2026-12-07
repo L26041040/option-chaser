@@ -53,6 +53,7 @@ import IvHistory from "./IvHistory";
 import Heatmap from "./Heatmap";
 import PriceLadder from "./PriceLadder";
 import RawData from "./RawData";
+import OriginRecommendation from "./ScenarioOrigin";
 import StockLogo from "./StockLogo";
 import {
   legQuantityPrefix, legSide,
@@ -685,7 +686,14 @@ export default function ScenarioDetail({
 
       {!detail && !error && <p className="caption">載入中……</p>}
 
-      {detail && detail.latest_result === null && (
+      {/* V3.1-T12（#433）：從機會存成的劇本——原始推薦永久獨立顯示；還沒有完整分析時照實說
+          「尚未產生」，不自動抓取。 */}
+      {detail?.origin && (
+        <OriginRecommendation origin={detail.origin} modified={!!detail.origin_modified}
+                              hasFullAnalysis={detail.latest_result !== null} />
+      )}
+
+      {detail && detail.latest_result === null && !detail.origin && (
         <section className="card">
           <p className="row-value">尚未分析</p>
           <p className="caption">回劇本庫按「重新整理」取得報價。</p>

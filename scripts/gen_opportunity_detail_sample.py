@@ -31,6 +31,7 @@ from tests._universe import set_custom_universe
 
 OUT = Path("contracts/opportunity_detail_sample.json")
 AS_OF = date(2026, 11, 21)
+NOW_TS = 1795276800.0   # 2026-11-21T16:00:00Z
 SYMBOL = "NVDA"
 _DEFAULT = {"mode": "default", "provider": None}
 
@@ -47,7 +48,8 @@ def build_sample() -> dict:
             identity_resolver=lambda: "solo", storage=storage,
             analyst_source=YahooAnalystSource(transport=ReplayTransport()),
             cron_secret="sample", consensus_rules=ConsensusRules(aliases=FIRM_ALIASES),
-            consensus_refresh_policy=RefreshPolicy(call_spacing_seconds=0)))
+            consensus_refresh_policy=RefreshPolicy(call_spacing_seconds=0),
+            clock=lambda: NOW_TS))   # 固定計算時間 → 共識版本識別碼可重現（#435）
         set_custom_universe(client, [SYMBOL])   # 直接寫 storage：PUT 新增代號會補齊（#430）
         client.app.state.refresh_pass()      # 舊每日排程的整輪核心（內部 seam，沒有路由）
         r = client.get(f"/api/opportunity/consensus-detail/{SYMBOL}")

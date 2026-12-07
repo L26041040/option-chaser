@@ -9,67 +9,51 @@
  * 沒過、資料不足的原因；明細尚未就緒、錯誤、來源未設定都照實說。
  */
 import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import detailSample from "../contracts/opportunity_detail_sample.json";
-import ConsensusDetailToggle from "./ConsensusDetail";
+import { ConsensusFirstLevel } from "./ConsensusDetail";
 import type { OpportunityConsensusDetail } from "./api";
 
 const DETAIL = detailSample as unknown as OpportunityConsensusDetail;
-
-function res(status: number, body: unknown): Response {
-  return { ok: status < 400, status, headers: new Headers(),
-           json: async () => body } as Response;
-}
-
-function mockDetail(status = 200, body: unknown = DETAIL) {
-  const spy = vi.fn(async (_url: string) => res(status, body));
-  vi.stubGlobal("fetch", spy);
-  return spy;
-}
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-async function open(symbol = "NVDA") {
-  const user = userEvent.setup();
-  render(<ConsensusDetailToggle symbol={symbol} />);
-  const button = screen.getByRole("button", { name: `${symbol} 詳細資料` });
-  expect(button).toHaveAttribute("aria-expanded", "false");
-  await user.click(button);
-  expect(button).toHaveAttribute("aria-expanded", "true");
-  const panel = await screen.findByRole("region", { name: `${symbol} 共識明細` });
-  return { user, button, panel };
+/** V3.1-T16（#437）：第一層直接顯示（沒有開關、不打第二個端點）——資料隨排行榜展開明細送來。 */
+async function open(body: OpportunityConsensusDetail = DETAIL, symbol = "NVDA") {
+  render(
+    <section aria-label={`${symbol} 共識明細`}>
+      <ConsensusFirstLevel data={body} />
+    </section>);
+  const panel = screen.getByRole("region", { name: `${symbol} 共識明細` });
+  return { panel };
 }
 
-describe("ConsensusDetail：開啟與讀取", () => {
-  it("收合時不打任何端點；打開才讀這一檔的詳細資料，收起再開不重打", async () => {
-    const spy = mockDetail();
-    const { user, button } = await open();
-    await screen.findByText("Bernstein");
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(String(spy.mock.calls[0][0])).toBe("/api/opportunity/consensus-detail/NVDA");
-    await user.click(button);
-    expect(screen.queryByRole("region", { name: "NVDA 共識明細" })).not.toBeInTheDocument();
-    await user.click(button);
-    await screen.findByText("Bernstein");
-    expect(spy).toHaveBeenCalledTimes(1);
+describe("ConsensusDetail：第一層直接顯示", () => {
+  it("不需要點開、不打任何端點（資料隨展開明細同一個回應送來）", async () => {
+    const spy = vi.fn();
+    vi.stubGlobal("fetch", spy);
+    const { panel } = await open();
+    expect(within(panel).getByText("Bernstein")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /詳細資料|完整共識資料/ })).not.toBeInTheDocument();
+    expect(spy).not.toHaveBeenCalled();
   });
 });
 
 describe("ConsensusDetail：共識怎麼算出來的", () => {
   it("平均、標準差、分析師分歧率、分歧度歷史排序（PR）、合格歷史點數、有效券商數", async () => {
-    mockDetail();
     const { panel } = await open();
     const facts = await within(panel).findByRole("list", { name: "共識數值" });
     expect(facts).toHaveTextContent("平均目標價$252.86");
     expect(facts).toHaveTextContent("標準差$71.84");
     expect(facts).toHaveTextContent("分析師分歧率（標準差 ÷ 平均）28.4%");
-    // 原百分位 96.7% → PR 3.3 → 向下取整 PR3（前 97%）。
-    expect(facts).toHaveTextContent("分歧度歷史排序PR3（前 97%）");
+    // 原百分位 96.7% → PR 3.3 → 向下取整 PR3；白話寫出比較對象（#437 E2），不再寫「前 97%」。
+    expect(facts).toHaveTextContent("分歧度歷史排序PR3");
+    expect(panel).toHaveTextContent("目前共識比自身歷史約3%的有效月份更集中。");
+    expect(panel.textContent).not.toMatch(/前 \d+%/);
     expect(facts).toHaveTextContent("合格歷史點60 / 60 個月");
     expect(facts).toHaveTextContent("有效券商數35");
     expect(facts).toHaveTextContent("資料日期2026-11-21");
@@ -78,7 +62,6 @@ describe("ConsensusDetail：共識怎麼算出來的", () => {
   });
 
   it("目前股價帶報價日期、目標漲跌幅（V2-05／#407）", async () => {
-    mockDetail();
     const { panel } = await open();
     const facts = await within(panel).findByRole("list", { name: "共識數值" });
     // 真實 NVDA 樣本：股價 125.53（2026-11-20 收盤）、平均目標價 252.857… → +101.4%
@@ -87,41 +70,37 @@ describe("ConsensusDetail：共識怎麼算出來的", () => {
   });
 
   it("目標漲跌幅不能算時顯示 — 與原因", async () => {
-    mockDetail(200, { ...DETAIL, item: { ...DETAIL.item!, target_upside_pct: null,
-                                          target_upside_reason: "price_stale" } });
-    const { panel } = await open();
+    const { panel } = await open({ ...DETAIL, item: { ...DETAIL.item!, target_upside_pct: null,
+                                          target_upside_reason: "price_stale" } } as OpportunityConsensusDetail);
     const facts = await within(panel).findByRole("list", { name: "共識數值" });
     expect(facts).toHaveTextContent("目前股價$125.53（2026-11-20 收盤）");
     expect(facts).toHaveTextContent("目標漲跌幅— · 股價過舊（超過 3 個交易日）");
   });
 
   it("不符合條件：寫出哪一道門檻沒過（以 PR 與分歧率上限說明）", async () => {
-    mockDetail();
     const { panel } = await open();
     const why = await within(panel).findByRole("list", { name: "不符合條件的原因" });
     expect(within(why).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "分歧度歷史排序 PR3（前 97%），未達門檻 PR ≥ 80",
+      "分歧度歷史排序 PR3，未達門檻 PR ≥ 80",
       "分析師分歧率 28.4%，高於上限 10%",
     ]);
   });
 
   it("每位券商一列：券商、目標價、發布日；同券商只列最新一筆", async () => {
-    mockDetail();
     const { panel } = await open();
     const list = await within(panel).findByRole("list", { name: "有效目標價（35 位）" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(35);
     const bernstein = within(list).getByRole("listitem", { name: "Bernstein" });
     expect(bernstein).toHaveTextContent("$200.00");
     expect(bernstein).toHaveTextContent("2026-11-12");
-    expect(bernstein).toHaveTextContent("前值 $400.00");
+    expect(bernstein).toHaveTextContent("前次目標價 $400.00");
     expect(within(list).getAllByRole("listitem", { name: "Morgan Stanley" })).toHaveLength(1);
   });
 
   it("分割換算過的目標價同時顯示原始值與換算後的值", async () => {
     const effective = DETAIL.effective.map((e) => e.firm === "Bernstein"
       ? { ...e, target_price: 800, adjusted_price: 200 } : e);
-    mockDetail(200, { ...DETAIL, effective });
-    const { panel } = await open();
+    const { panel } = await open({ ...DETAIL, effective } as OpportunityConsensusDetail);
     const row = await within(panel).findByRole("listitem", { name: "Bernstein" });
     expect(row).toHaveTextContent("$800.00");
     expect(row).toHaveTextContent("分割換算後 $200.00");
@@ -129,20 +108,33 @@ describe("ConsensusDetail：共識怎麼算出來的", () => {
     expect(other).not.toHaveTextContent("分割換算後");
   });
 
-  it("每月序列由新到舊；不合格的月份寫出原因", async () => {
+  it("60 個月 Trend Chart 取代逐月清單：不合格月份斷線、顯示有效月份數與兩條門檻（#437 E4）", async () => {
     const series = DETAIL.series.map((p, i) => i === DETAIL.series.length - 1
       ? { ...p, qualified: false, reason: "split_unresolved" } : p);
-    mockDetail(200, { ...DETAIL, series, qualified_points: 59 });
+    const { panel } = await open({ ...DETAIL, series, qualified_points: 59 } as OpportunityConsensusDetail);
+    expect(await within(panel).findByRole("img", { name: /60 個月分析師分歧率走勢/ }))
+      .toBeInTheDocument();
+    expect(within(panel).queryByRole("list", { name: "每月分析師分歧率" })).not.toBeInTheDocument();
+    expect(panel).toHaveTextContent("有效月份 59 / 60 個月；缺資料或不合格的月份留白、不連線。");
+    const legend = within(panel).getByRole("list", { name: "走勢圖圖例" });
+    expect(legend).toHaveTextContent("絕對門檻：分歧率 ≤ 10.0%");
+    // PR 門檻線＝後端換算好的值（16.9%，不含等號），前端只畫。
+    expect(legend).toHaveTextContent("PR ≥ 80 門檻：分歧率 < 16.9%");
+    expect(legend).toHaveTextContent("目前 28.4%（2026-11-21）");
+  });
+
+  it("第一層：最低／平均／最高、近 90 天更新、Yahoo 自家共識對照（#437 E3）", async () => {
     const { panel } = await open();
-    const months = await within(panel).findByRole("list", { name: "每月分析師分歧率" });
-    const items = within(months).getAllByRole("listitem");
-    expect(items).toHaveLength(60);
-    expect(items[0]).toHaveTextContent("2026-10-30");
-    expect(items[0]).toHaveTextContent("不計入：股票分割無法判定");
-    expect(items[1]).toHaveTextContent("2026-09-30");
-    expect(items[1]).toHaveTextContent(/\d+ 位/);
-    expect(items[1]).toHaveTextContent(/分歧率 \d+\.\d%/);
-    expect(within(panel).getByText("每月分析師分歧率（合格 59 / 60 個月）")).toBeInTheDocument();
+    const range = await within(panel).findByRole("list", { name: "目標價範圍與近期更新" });
+    expect(range).toHaveTextContent("最低目標價$174.00");
+    expect(range).toHaveTextContent("平均目標價$252.86");
+    expect(range).toHaveTextContent("最高目標價$515.00");
+    expect(range).toHaveTextContent("近 90 天更新32 / 35 家（91%）");
+    const cross = within(panel).getByRole("list", { name: "Yahoo 自家共識對照" });
+    expect(cross).toHaveTextContent("本系統（逐券商平均）$252.86 · 35 家");
+    expect(cross).toHaveTextContent("Yahoo 公布$244.18 · 56 位分析師");
+    expect(cross).toHaveTextContent("差異（本系統 − Yahoo）+$8.67（+3.55%）");
+    expect(panel).toHaveTextContent("Yahoo 自家公布的共識，非獨立第三方驗證");
   });
 });
 
@@ -152,8 +144,7 @@ describe("ConsensusDetail：資料不足與異常", () => {
                    reasons: ["insufficient_analysts: 有效券商數 1 < N_min 5",
                              "stale: 近 90 天更新比例 0.0000 < 0.5"],
                    gate: { first: false, second: false, selected: false, reasons: [] } };
-    mockDetail(200, { ...DETAIL, item });
-    const { panel } = await open();
+    const { panel } = await open({ ...DETAIL, item } as OpportunityConsensusDetail);
     const why = await within(panel).findByRole("list", { name: "資料不足的原因" });
     expect(within(panel).getByText(/分析師人數不足/)).toBeInTheDocument();
     expect(why).toHaveTextContent("有效券商數 1 < N_min 5");
@@ -162,27 +153,18 @@ describe("ConsensusDetail：資料不足與異常", () => {
   });
 
   it("明細尚未就緒：照實說，摘要數字照常", async () => {
-    mockDetail(200, { ...DETAIL, effective: [], series: [], qualified_points: 0,
-                      detail_available: false });
-    const { panel } = await open();
+    const { panel } = await open({ ...DETAIL, effective: [], series: [], qualified_points: 0,
+                      detail_available: false } as OpportunityConsensusDetail);
     expect(await within(panel).findByText(/明細尚未產生/)).toBeInTheDocument();
     expect(within(panel).getByRole("list", { name: "共識數值" }))
       .toHaveTextContent("平均目標價$252.86");
   });
 
-  it("後端錯誤：顯示後端訊息", async () => {
-    mockDetail(403, { detail: "機會搜尋目前只開放 Super User／Super Admin" });
-    const { panel } = await open();
-    expect(await within(panel).findByRole("alert"))
-      .toHaveTextContent("機會搜尋目前只開放 Super User／Super Admin");
-  });
-
   it("來源未設定：顯示後端訊息", async () => {
-    mockDetail(200, { ...DETAIL, item: null, effective: [], series: [],
+    const { panel } = await open({ ...DETAIL, item: null, effective: [], series: [],
                       qualified_points: 0, detail_available: false,
                       source: { configured: false, name: null, is_fixture: false },
-                      message: "尚未設定分析師資料來源" });
-    const { panel } = await open();
+                      message: "尚未設定分析師資料來源" } as OpportunityConsensusDetail);
     expect(await within(panel).findByText("尚未設定分析師資料來源")).toBeInTheDocument();
   });
 });

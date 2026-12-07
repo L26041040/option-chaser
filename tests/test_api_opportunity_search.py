@@ -195,7 +195,9 @@ def test_rows_carry_the_consensus_summary_and_no_banned_field_names():
             "mean", "n_analysts", "dispersion", "percentile", "as_of", "coverage",
             # V2-05（#407）只新增欄位
             "price", "price_date", "price_at", "price_kind",
-            "target_upside_pct", "target_upside_reason")}
+            "target_upside_pct", "target_upside_reason",
+            # V3.1-T14（#435）共識版本；V3.1-T16（#437）狀態與有效月份數（PR 是否排序）
+            "snapshot_id", "status", "history_points")}
         assert row["consensus"]["coverage"] == "partial"
 
     def keys(x):

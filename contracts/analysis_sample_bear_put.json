@@ -368,6 +368,7 @@
     "bear-put-spread|82|78|2026-08-07": {
       "baseline_pnl": 3.4,
       "baseline_return": 5.666666666666666,
+      "baseline_value": 4.0,
       "breakeven": 81.4,
       "breakeven_at_target": 81.49000000000001,
       "breakeven_points": [
@@ -518,6 +519,7 @@
           "last_trade_time": null,
           "open_interest": 100,
           "option_type": "put",
+          "premium": 1.1,
           "quantity": 1,
           "side": "buy",
           "strike": 82.0,
@@ -533,6 +535,7 @@
           "last_trade_time": null,
           "open_interest": 80,
           "option_type": "put",
+          "premium": 0.5,
           "quantity": 1,
           "side": "sell",
           "strike": 78.0,
@@ -625,9 +628,11 @@
       "max_profit": 3.4,
       "mid_cost": 0.5,
       "monotonicity_warning": false,
+      "multiplier": 100,
       "natural_cost": 0.6000000000000001,
       "net_delta": -0.04631516073075703,
       "pct_of_capital": null,
+      "pnl_per_contract": 340.0,
       "price_ladder": [
         {
           "label": "target",
@@ -675,12 +680,14 @@
       },
       "strategy": "bear-put-spread",
       "theta_day_rate": 0.04841744745474395,
+      "value_per_contract": 400.0,
       "vega_per_pt": 0.0313424161625267,
       "wide_spread_warning": false
     },
     "bear-put-spread|82|78|2026-08-21": {
       "baseline_pnl": 3.25,
       "baseline_return": 4.333333333333333,
+      "baseline_value": 4.0,
       "breakeven": 81.25,
       "breakeven_at_target": 81.37,
       "breakeven_points": [
@@ -831,6 +838,7 @@
           "last_trade_time": null,
           "open_interest": 120,
           "option_type": "put",
+          "premium": 1.55,
           "quantity": 1,
           "side": "buy",
           "strike": 82.0,
@@ -846,6 +854,7 @@
           "last_trade_time": null,
           "open_interest": 90,
           "option_type": "put",
+          "premium": 0.8,
           "quantity": 1,
           "side": "sell",
           "strike": 78.0,
@@ -938,9 +947,11 @@
       "max_profit": 3.25,
       "mid_cost": 0.6000000000000001,
       "monotonicity_warning": false,
+      "multiplier": 100,
       "natural_cost": 0.75,
       "net_delta": -0.046638902455612086,
       "pct_of_capital": null,
+      "pnl_per_contract": 325.0,
       "price_ladder": [
         {
           "label": "target",
@@ -988,12 +999,14 @@
       },
       "strategy": "bear-put-spread",
       "theta_day_rate": 0.02498871702166668,
+      "value_per_contract": 400.0,
       "vega_per_pt": 0.03028843690026829,
       "wide_spread_warning": true
     },
     "bear-put-spread|82|78|2026-09-18": {
       "baseline_pnl": 3.0,
       "baseline_return": 3.0,
+      "baseline_value": 4.0,
       "breakeven": 81.0,
       "breakeven_at_target": 81.19,
       "breakeven_points": [
@@ -1144,6 +1157,7 @@
           "last_trade_time": null,
           "open_interest": 150,
           "option_type": "put",
+          "premium": 2.4,
           "quantity": 1,
           "side": "buy",
           "strike": 82.0,
@@ -1159,6 +1173,7 @@
           "last_trade_time": null,
           "open_interest": 100,
           "option_type": "put",
+          "premium": 1.4,
           "quantity": 1,
           "side": "sell",
           "strike": 78.0,
@@ -1251,9 +1266,11 @@
       "max_profit": 3.0,
       "mid_cost": 0.7999999999999998,
       "monotonicity_warning": false,
+      "multiplier": 100,
       "natural_cost": 1.0,
       "net_delta": -0.04732694344675037,
       "pct_of_capital": null,
+      "pnl_per_contract": 300.0,
       "price_ladder": [
         {
           "label": "target",
@@ -1301,12 +1318,14 @@
       },
       "strategy": "bear-put-spread",
       "theta_day_rate": 0.011190877354335757,
+      "value_per_contract": 400.0,
       "vega_per_pt": 0.02686045154640209,
       "wide_spread_warning": false
     },
     "bear-put-spread|82|78|2026-11-20": {
       "baseline_pnl": 2.6000000000000005,
       "baseline_return": 1.8571428571428583,
+      "baseline_value": 4.0,
       "breakeven": 80.6,
       "breakeven_at_target": 92.83,
       "breakeven_points": [
@@ -1457,6 +1476,7 @@
           "last_trade_time": null,
           "open_interest": 180,
           "option_type": "put",
+          "premium": 4.6,
           "quantity": 1,
           "side": "buy",
           "strike": 82.0,
@@ -1472,6 +1492,7 @@
           "last_trade_time": null,
           "open_interest": 120,
           "option_type": "put",
+          "premium": 3.2,
           "quantity": 1,
           "side": "sell",
           "strike": 78.0,
@@ -1564,9 +1585,11 @@
       "max_profit": 2.6000000000000005,
       "mid_cost": 1.1249999999999991,
       "monotonicity_warning": false,
+      "multiplier": 100,
       "natural_cost": 1.3999999999999995,
       "net_delta": -0.04201222216461853,
       "pct_of_capital": null,
+      "pnl_per_contract": 260.00000000000006,
       "price_ladder": [
         {
           "label": "target",
@@ -1614,6 +1637,7 @@
       },
       "strategy": "bear-put-spread",
       "theta_day_rate": 0.0037513884774787237,
+      "value_per_contract": 400.0,
       "vega_per_pt": 0.019425943015396897,
       "wide_spread_warning": false
     }

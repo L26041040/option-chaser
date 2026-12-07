@@ -13,6 +13,7 @@ from .models import (AnalysisParams, ChainSnapshot, FAMILIES, STRATEGY_FAMILY,
                      derive_direction, family_eligibility)
 from .ranking import baseline_return, butterfly_baseline_return, spread_baseline_return
 from .report import disclaimer_text
+from .filters import STANDARD_MULTIPLIER
 from .scenarios import natural_cost
 from .service import AnalysisResult, CandidateView, candidate_key, valuation_key
 from .valuation import (ButterflyValuation, ContractValuation, SpreadValuation,
@@ -354,7 +355,10 @@ def _leg(c, side: str, quantity: int = 1) -> dict:
             "ask": c.ask, "iv": c.implied_volatility, "volume": c.volume,
             "open_interest": c.open_interest, "side": side, "quantity": quantity,
             # V3.1-T10（#431）：最後成交時間（不是報價時間）與來源申報的合約規格，純加法。
-            "last_trade_time": c.last_trade_time, "contract_size": c.contract_size}
+            "last_trade_time": c.last_trade_time, "contract_size": c.contract_size,
+            # V3.1-T17（#438）：這一腿實際採用的權利金（最差成交口徑：買進用 Ask、賣出用 Bid，
+            # 附錄 A14.2，與 `natural_cost` 同一個口徑），讓使用者能逐腿驗算成本。
+            "premium": c.ask if side == "buy" else c.bid}
 
 
 def _validate_leg_count(legs: list) -> None:
@@ -532,7 +536,7 @@ def _candidate(cv: CandidateView, strategy: str, capital: float | None,
     # T12（附錄 A14.2，MVP-v2 舊票，非本輪 #228）：資本／最大虧損以
     # 最差成交成本計（natural_cost 即買 Ask／賣 Bid 口徑）；mid_cost
     # 保留為次要顯示欄位。
-    cap_per = natural_cost(v) * 100
+    cap_per = natural_cost(v) * STANDARD_MULTIPLIER
     max_loss_per_contract = (max_loss_override * 100
                              if max_loss_override is not None else cap_per)
     return {
@@ -639,6 +643,14 @@ def _candidate(cv: CandidateView, strategy: str, capital: float | None,
                       if cv.comparator is not None else None),
         # spec §3 新增四組（乘除法與日期差，非估值邏輯）
         "capital_per_contract": cap_per,
+        # V3.1-T17（#438）：可人工驗算的收益率明細（機會與劇本庫共用；前端只顯示）。
+        # 合約乘數只對規格確認為標準 100 股的合約成立（#431：規格不明的合約不進候選）；
+        # `baseline_value`＝到期股價剛好等於目標價時每股的合約價值（估值日＝候選自身到期日），
+        # 每口數字＝每股 × 乘數。`baseline_return`＝`baseline_pnl` ÷ `natural_cost`。
+        "multiplier": STANDARD_MULTIPLIER,
+        "baseline_value": v.baseline_value,
+        "value_per_contract": v.baseline_value * STANDARD_MULTIPLIER,
+        "pnl_per_contract": cv.baseline_pnl * STANDARD_MULTIPLIER,
         # V7（#55）：劇本區間三價位對照。兩端都沒設時是空陣列，呈現層據此
         # 不畫這一區（不是畫一個只有一格的表）。
         "price_ladder": [{"label": pt.label, "price": pt.price, "return": pt.ret}

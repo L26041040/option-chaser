@@ -783,6 +783,40 @@ export interface ScenarioSummary {
    * （不是假造一份「全部可選」）。
    */
   family_eligibility: Record<string, FamilyEligibility> | null;
+  /**
+   * V3.1-T12（#433）：從機會存成時保存的原始推薦（唯讀、永久保存；重新分析或修改劇本都不覆蓋）。
+   * `null`＝一般建立的劇本。後端沒帶時視為 `null`（舊版回應）。
+   */
+  origin?: ScenarioOrigin | null;
+  /** 劇本條件（目標價／目標月份／策略）已不同於原始推薦當時的條件。 */
+  origin_modified?: boolean;
+}
+
+/** V3.1-T12（#433）：機會原始推薦。所有數字都是保存當時機會結果的原值（後端複製，前端只顯示）。 */
+export interface ScenarioOrigin {
+  source: "opportunity";
+  scope: "baseline";
+  /** 「來自機會的基準到期日分析」。 */
+  scope_label: string;
+  saved_at: string;
+  recommendation: Omit<OpportunityRow, "scenario">;
+  scenario: { target_price: number; target_month: string; strategies: string[] };
+  consensus_snapshot_id: string | null;
+  selection_rule: string | null;
+  expiry_selection: {
+    target_month: string; anchor: string; expiry: string | null; gap_days: number | null;
+  } | null;
+  chain_source: string | null;
+  times: Partial<DataTimes>;
+  /** 機會只存精簡結果；缺少的完整分析照實標「尚未產生」。 */
+  missing: { full_analysis: string };
+}
+
+/** V3.1-T12（#433）：排行榜「存成劇本」只指名哪一列。 */
+export interface SaveOpportunityRequest {
+  symbol: string;
+  family: string;
+  candidate_key: string;
 }
 
 /**
@@ -1025,6 +1059,17 @@ export function createScenario(
   req: CreateScenarioRequest,
 ): Promise<ScenarioSummary> {
   return request<ScenarioSummary>("/api/scenarios",
+                                  { ...POST_JSON(req), mayCreateUser: true });
+}
+
+/**
+ * V3.1-T12（#433）：把機會排行榜上的一列存成劇本。後端直接複製已發布結果的那一列當原始推薦，
+ * 0 次上游請求、0 次重新計算；建立後不自動補齊（完整分析等使用者主動「重新整理」）。
+ */
+export function saveOpportunityAsScenario(
+  req: SaveOpportunityRequest,
+): Promise<ScenarioSummary> {
+  return request<ScenarioSummary>("/api/opportunity/save-as-scenario",
                                   { ...POST_JSON(req), mayCreateUser: true });
 }
 
@@ -1566,7 +1611,8 @@ export interface ConsensusSeriesPoint {
 }
 
 /** LIVE-T2（#399）：`GET /api/opportunity/consensus-detail/{symbol}`（只限 SU／SA，
- *  只讀快取）。形狀以 `contracts/opportunity_detail_sample.json` 為準。
+ *  只讀快取）。形狀以 `contracts/opportunity_detail_sample.json` 為準。V3.1-T16（#437）起
+ *  畫面改讀排行榜展開明細裡同一個形狀的 `consensus_detail`（同一個已發布版本、同一次讀取）。
  *  `item` 與共識清單的項目同一份；`detail_available` 為假時明細（`effective`／
  *  `series`）尚未就緒、兩者為空。來源未設定時 `item` 為 null、帶 `message`。 */
 export interface OpportunityConsensusDetail {
@@ -1580,14 +1626,16 @@ export interface OpportunityConsensusDetail {
   qualified_points: number;
   detail_available: boolean;
   message?: string;
-}
-
-export function getOpportunityConsensusDetail(
-  symbol: string,
-  signal?: AbortSignal,
-): Promise<OpportunityConsensusDetail> {
-  return request<OpportunityConsensusDetail>(
-    `/api/opportunity/consensus-detail/${encodeURIComponent(symbol)}`, { signal });
+  /** V3.1-T16（#437）：第一層衍生值（後端算好；同一個已發布版本）。沒有快照時不帶。 */
+  range?: { low: number | null; mean: number | null; high: number | null };
+  fresh?: { days: number; count: number | null; total: number; share: number | null };
+  /** Yahoo 自家公布的共識（只供對照，不是計算依據）；`null`＝這一版沒有。 */
+  cross_check?: {
+    ours_mean: number | null; ours_n: number; yahoo_mean: number | null;
+    yahoo_n: number | null; diff: number | null; diff_pct: number | null; note: string;
+  } | null;
+  /** PR 門檻換算成的分歧率界線（後端同一個 midrank 函式）；有效月份不足時 `null`。 */
+  pr_threshold?: { dispersion: number | null; inclusive: boolean; all_pass: boolean } | null;
 }
 
 /** OS-04（#393）：`POST /api/opportunity/search` 的請求（每個欄位都可省略：
@@ -1605,6 +1653,29 @@ export interface OpportunitySearchRequest {
  *  `max_loss_per_contract`（每口、100 股；結果表與詳細頁都同時顯示每股與每口，
  *  換算只在 `contractUnits.ts`，V2-06／#408）／`breakeven`／`buffer_days` 取同一個候選。
  *  `scenario` 原封不動送進 `createScenario()` 即為「存成劇本」。 */
+/** V3.1-T17（#438）：可人工驗算的收益率明細——全部是共用計算機的值，前端只顯示（不重算）。 */
+export interface YieldVerify {
+  multiplier: number | null;
+  legs: {
+    contract_symbol: string; side: "buy" | "sell"; option_type: string; strike: number;
+    expiry: string; bid: number; ask: number; premium: number | null; quantity: number;
+    /** 最後成交時間（不是 Bid／Ask 報價時間）。 */
+    last_trade_time: string | null;
+  }[];
+  quote_check: "passed";
+  quality_flags: string[];
+  cost_per_share: number;
+  cost_per_contract: number;
+  breakeven: number | null;
+  target_price: number;
+  value_per_share: number | null;
+  value_per_contract: number | null;
+  pnl_per_share: number;
+  pnl_per_contract: number | null;
+  return: number;
+  note: string;
+}
+
 export interface OpportunityRow {
   symbol: string;
   family: string;
@@ -1629,7 +1700,14 @@ export interface OpportunityRow {
     percentile: number;
     as_of: string;
     coverage: string;
+    /** V3.1-T14（#435）：這份摘要出自哪一個共識版本。 */
+    snapshot_id?: string | null;
+    /** V3.1-T16（#437）：共識狀態與有效月份數（`insufficient_history` 時 PR 不排序）；舊結果沒有。 */
+    status?: string | null;
+    history_points?: number | null;
   };
+  /** V3.1-T17（#438）：驗算明細；#438 之前的舊結果沒有。 */
+  verify?: YieldVerify;
   scenario: CreateScenarioRequest;
 }
 
@@ -2516,6 +2594,8 @@ export interface LeaderboardDetail {
   direction?: DirectionInfo | null;
   /** 分析師資料來源（與排行榜頁首同一份）。 */
   analyst_source: { configured: boolean; name: string | null; is_fixture: boolean };
+  /** V3.1-T16（#437）：第一層共識明細（同一個已發布版本、同一次讀取）。舊版回應沒有。 */
+  consensus_detail?: OpportunityConsensusDetail;
   consensus: {
     status: string; as_of: string | null; n_analysts: number; mean: number | null;
     dispersion: number | null; percentile: number | null; coverage: string | null;

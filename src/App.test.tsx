@@ -2389,6 +2389,7 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
                                           sort: "return" } });
       }
       if (url === "/api/scenarios" && init?.method === "POST") return ok(created);
+      if (url === "/api/opportunity/save-as-scenario" && init?.method === "POST") return ok(created);
       if (url === "/api/scenarios") return ok([]);
       if (url === "/api/scenarios/opp-new/refresh") return ok(created);
       if (url.startsWith("/api/scenarios/opp-new")) return ok({ ...created, latest_result: null });
@@ -2407,8 +2408,8 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
     window.location.hash = "";
   });
 
-  it("手機 SU：底部導覽多一格「機會」且為目前頁；存成劇本送出該列 scenario、" +
-     "接著刷新那個新劇本，原地顯示「看劇本」連結", async () => {
+  it("手機 SU：底部導覽多一格「機會」且為目前頁；存成劇本只指名該列、" +
+     "不自動刷新（#433），原地顯示「看劇本」連結", async () => {
     window.location.hash = "#/opportunity";
     const spy = opportunityBackend("superuser");
     render(<App />);
@@ -2422,22 +2423,22 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
     const board = await screen.findByRole("region", { name: "系統推薦：Spread" });
     await userEvent.click(within(board).getAllByRole("button", { name: /存成劇本$/ })[0]);
 
-    const posts = spy.mock.calls.filter(
-      ([u, init]) => u === "/api/scenarios" && init?.method === "POST");
-    await waitFor(() => expect(posts.length + spy.mock.calls.filter(
-      ([u, init]) => u === "/api/scenarios" && init?.method === "POST").length).toBeGreaterThan(0));
-    const sent = spy.mock.calls.filter(
-      ([u, init]) => u === "/api/scenarios" && init?.method === "POST");
-    expect(sent).toHaveLength(1);
-    const expected = (leaderboardSample as { picks: { boards: Record<string, {
-      entries: { best: { scenario: unknown } | null }[] }> } })
-      .picks.boards["vertical-spread"].entries[0].best!.scenario;
-    expect(JSON.parse(String(sent[0][1]?.body))).toEqual(expected);
+    // V3.1-T12（#433）：走專用端點，只指名哪一列（數字由後端從已發布結果原樣保存）；
+    // 不走一般建立端點、存完**不**自動補齊（refresh-run 0 次）。
+    const saveCall = () => spy.mock.calls.filter(
+      ([u, init]) => u === "/api/opportunity/save-as-scenario" && init?.method === "POST");
+    await waitFor(() => expect(saveCall()).toHaveLength(1));
+    const best = (leaderboardSample as { picks: { boards: Record<string, {
+      entries: { best: { symbol: string; family: string; candidate_key: string } | null }[] }> } })
+      .picks.boards["vertical-spread"].entries[0].best!;
+    expect(JSON.parse(String(saveCall()[0][1]?.body))).toEqual({
+      symbol: best.symbol, family: best.family, candidate_key: best.candidate_key });
+    expect(spy.mock.calls.filter(([u, init]) => u === "/api/scenarios" && init?.method === "POST"))
+      .toHaveLength(0);
     expect(await within(board).findByRole("link", { name: "看劇本" }))
       .toHaveAttribute("href", "#/s/opp-new");
-    await waitFor(() => expect(spy.mock.calls.some(
-      ([u, init]) => u === "/api/scenarios/refresh-run"
-        && JSON.parse(String(init?.body)).scenario_ids?.includes("opp-new"))).toBe(true));
+    expect(spy.mock.calls.some(([u]) => String(u).startsWith("/api/scenarios/refresh-run")))
+      .toBe(false);
   });
 
   it("手機 Normal：沒有「機會」分頁；直接打網址導回首頁", async () => {

@@ -421,6 +421,54 @@ describe("詳細頁的空狀態", () => {
   });
 });
 
+describe("從機會存成的劇本（V3.1-T12／#433）", () => {
+  const origin = {
+    source: "opportunity", scope: "baseline", scope_label: "來自機會的基準到期日分析",
+    saved_at: "2026-09-28T15:00:00Z",
+    recommendation: {
+      symbol: "XYZ", family: "vertical-spread", subtype: "bull_call_spread",
+      candidate_key: "k1",
+      legs: [{ type: "call", side: "long", strike: 100, expiry: "2027-08-20" },
+             { type: "call", side: "short", strike: 120, expiry: "2027-08-20" }],
+      expiry: "2027-08-20", target_month: "2027-09", anchor: "2027-09-17", gap_days: -28,
+      buffer_days: 0, entry_cost: 5.5, max_loss_per_contract: 550, target_return: 2.6364,
+      breakeven: 105.5,
+      consensus: { mean: 130, n_analysts: 8, dispersion: 0.05, percentile: 0.1,
+                   as_of: "2026-09-28", coverage: "full", snapshot_id: "v-abc" },
+    },
+    scenario: { target_price: 130, target_month: "2027-09", strategies: ["vertical-spread"] },
+    consensus_snapshot_id: "v-abc", selection_rule: "baseline-expiry-12m",
+    expiry_selection: { target_month: "2027-09", anchor: "2027-09-17", expiry: "2027-08-20",
+                        gap_days: -28 },
+    chain_source: "yahoo",
+    times: { fetched_at: "2026-09-28T14:00:00Z", computed_at: "2026-09-28T14:01:00Z",
+             option_quote_time: null },
+    missing: { full_analysis: "尚未產生" },
+  };
+
+  it("還沒有完整分析：顯示原始推薦，照實說完整分析尚未產生（不顯示「尚未分析」空卡）", async () => {
+    mockDetail(detail({ latest_result: null, latest_analyzed_at: null, best_return: null,
+                        origin, origin_modified: false }));
+    render(<ScenarioDetail id="s1" />);
+    const box = await screen.findByRole("region", { name: "機會原始推薦（保存當時）" });
+    expect(within(box).getByText("來自機會的基準到期日分析")).toBeInTheDocument();
+    expect(within(box).getByText(/2027-08-20（比 12 個月錨點早 28 天）/)).toBeInTheDocument();
+    expect(within(box).getByText("v-abc")).toBeInTheDocument();
+    expect(within(box).getByText(/完整分析尚未產生，按「重新整理」執行完整計算機分析/))
+      .toBeInTheDocument();
+    expect(screen.queryByText("尚未分析")).not.toBeInTheDocument();
+    expect(within(box).queryByText("劇本條件已修改")).not.toBeInTheDocument();
+  });
+
+  it("有完整分析、條件改過：原始推薦照舊顯示並標「劇本條件已修改」", async () => {
+    mockDetail(detail({ origin, origin_modified: true }));
+    render(<ScenarioDetail id="s1" />);
+    const box = await screen.findByRole("region", { name: "機會原始推薦（保存當時）" });
+    expect(within(box).getByText("劇本條件已修改")).toBeInTheDocument();
+    expect(within(box).queryByText(/完整分析尚未產生/)).not.toBeInTheDocument();
+  });
+});
+
 describe("刷新完成後詳細頁跟著更新（V5／#53 檢視回饋）", () => {
   it("直接開詳細頁網址時，不會永遠停在刷新前的那份快照", async () => {
     // 開站的刷新輪跑在背景，詳細頁沒有功能列也沒有刷新入口——不跟著

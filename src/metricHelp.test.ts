@@ -50,12 +50,12 @@ describe("指標說明（V2-04／#406）：集中管理、名稱照 #405 定稿"
 });
 
 describe("說明裡的範例數字與程式口徑一致", () => {
-  it("PR：原百分位 12% → PR88（前 12%）；20.4% → PR79（向下取整）", () => {
+  it("PR：原百分位 10% → PR90（白話）；20.4% → PR79（向下取整）", () => {
     const text = allText("dispersionRank");
-    expect(prLabel(0.12)).toBe("PR88（前 12%）");
-    expect(text).toContain("PR88");
-    expect(text).toContain("前 12%");
-    expect(text).toContain("比過去 88% 的月份更集中");
+    expect(prLabel(0.1)).toBe("PR90");
+    expect(text).toContain("PR90＝目前共識比自身歷史約90%的有效月份更集中");
+    expect(text).not.toMatch(/前 \d+%/);
+    expect(text).toContain("分析師分歧率是目前各家券商目標價的分散程度");
     expect(prDisplay(0.204)).toBe(79);
     expect(text).toContain("原百分位 20.4% → PR79");
     // 口徑：60 個月、月底最後一個平日、嚴格早於資料日期、至少 24 個有效月份、midrank。

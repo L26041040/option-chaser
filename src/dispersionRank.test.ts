@@ -13,7 +13,9 @@ import {
   prDisplay,
   prInputError,
   prInputFromPercentileMax,
+  PR_NOT_RANKED,
   prLabel,
+  prSentence,
   prThresholdLabel,
 } from "./dispersionRank";
 
@@ -23,16 +25,23 @@ function backendPasses(percentile: number, percentileMax: number): boolean {
 }
 
 describe("PR 換算（#405 驗收條件）", () => {
-  it("12% → PR88（前 12%）", () => {
+  it("12% → PR88；白話寫出比較對象（#437 E2）", () => {
     expect(prDisplay(0.12)).toBe(88);
-    expect(prLabel(0.12)).toBe("PR88（前 12%）");
+    expect(prLabel(0.12)).toBe("PR88");
+    expect(prSentence(0.12)).toBe("目前共識比自身歷史約88%的有效月份更集中。");
+    expect(prSentence(0.1)).toBe("目前共識比自身歷史約90%的有效月份更集中。");
+  });
+
+  it("有效月份不足或沒有百分位：照實說不足，不顯示 PR", () => {
+    expect(prSentence(null)).toBe(PR_NOT_RANKED);
+    expect(prSentence(0.7, "insufficient_history")).toBe(PR_NOT_RANKED);
   });
 
   it("0% → PR100；100% → PR0", () => {
     expect(prDisplay(0)).toBe(100);
     expect(prDisplay(1)).toBe(0);
-    expect(prLabel(0)).toBe("PR100（前 0%）");
-    expect(prLabel(1)).toBe("PR0（前 100%）");
+    expect(prLabel(0)).toBe("PR100");
+    expect(prLabel(1)).toBe("PR0");
   });
 
   it("20.4% → 顯示 PR79（向下取整），在預設門檻下不入選", () => {

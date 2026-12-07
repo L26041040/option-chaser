@@ -4,7 +4,8 @@
  * 釘住（#414 票面、#159 設計與 Owner/GPT 七項修訂）：
  * - 沒有任何需要先按才會計算的按鈕；「我的關注」在上、「系統推薦」在下。
  * - 勾選的策略類型各自一張排行榜，不混排；勾選存回設定。
- * - 列上沒有 PR、分歧率、券商數（只在展開區）；成本與最大損失以每口為主。
+ * - 列上一眼看到 E1 八項（V3.1-T16／#437 取代 #414「列上沒有 PR」）：現價→平均目標價（漲跌幅）、
+ *   分歧率、集中度 PR、有效券商數、最佳策略＋實際到期日、條件收益率；成本與最大損失以每口為主。
  * - 六種狀態各有清楚的畫面；展開區不稱「全部策略」並顯示引擎保留數。
  * - 存成劇本原地顯示「已存成劇本」；星號加入／移出關注；顯示更多。
  * - Normal 導回首頁。
@@ -16,7 +17,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import boardSample from "../contracts/opportunity_leaderboard_sample.json";
 import detailSample from "../contracts/opportunity_leaderboard_detail_sample.json";
-import consensusDetailSample from "../contracts/opportunity_detail_sample.json";
 import OpportunityPage from "./OpportunityPage";
 import type { LeaderboardResponse } from "./api";
 import type { Role } from "./superuser";
@@ -47,10 +47,6 @@ function mockApi({ role = "superuser" as Role, board = BOARD, policy = ALL } = {
                                               sort: body?.opportunity_search?.sort ?? "return" } });
     }
     if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, detailSample);
-    if (u.startsWith("/api/opportunity/consensus-detail/")) {
-      return res(200, { ...consensusDetailSample, symbol: "AAA",
-                        item: { ...consensusDetailSample.item, symbol: "AAA" } });
-    }
     if (u.startsWith("/api/opportunity/leaderboard")) {
       const fam = new URL(u, "http://x").searchParams.get("families")?.split(",") ?? policy;
       return res(200, { ...board, families: fam,
@@ -132,12 +128,21 @@ describe("機會頁：打開就是排行榜", () => {
     }
   });
 
-  it("列上沒有 PR、分歧率、券商數；成本與最大損失以每口為主", async () => {
+  it("列上一眼看到 E1 八項（#437）；成本與最大損失以每口為主", async () => {
     await renderReady();
     const board = screen.getByRole("region", { name: "系統推薦：Spread" });
     const row = within(board).getAllByRole("listitem")[0];
+    const best = BOARD.picks.boards["vertical-spread"].entries[0].best!;
     expect(row).toHaveTextContent("AAA");
-    expect(row.textContent).not.toMatch(/PR\d|分歧|券商/);
+    // 現價 → 平均目標價（目標漲跌幅）
+    expect(row).toHaveTextContent(/\$[\d,.]+ → \$[\d,.]+（[+−-]?[\d.]+%）/);
+    const line = within(row).getByLabelText("共識指標");
+    expect(line).toHaveTextContent(/分歧率 \d+\.\d%/);
+    expect(line).toHaveTextContent(/集中度 PR\d+/);
+    expect(line).toHaveTextContent(/約\d+%的有效月份更集中/);      // 比較對象一定寫出來（sr-only）
+    expect(line).toHaveTextContent(`${best.consensus.n_analysts} 家券商`);
+    expect(line.textContent).not.toMatch(/前 \d+%/);
+    expect(row).toHaveTextContent(`到期 ${best.expiry}`);
     const cost = within(row).getByLabelText("成本");
     expect(cost.textContent).toMatch(/^成本\$81\.00／口\$0\.81／股$/);
     expect(within(row).getByLabelText("最大損失").textContent).toContain("／口");
@@ -268,14 +273,17 @@ describe("機會頁：打開就是排行榜", () => {
     expect(await within(board).findByText(/引擎已分析的合格策略（顯示 10／保留 10）/))
       .toBeInTheDocument();
     expect(board.textContent).not.toContain("全部策略");
-    expect(within(board).getByText("分析師分歧率")).toBeInTheDocument();
-    expect(within(board).getByText(/PR\d+（前 \d+%）/)).toBeInTheDocument();
-    expect(within(board).getByText(/家$/)).toBeInTheDocument();
     expect(within(board).getByText("分析師資料來源")).toBeInTheDocument();
-    // 連到完整共識資料（各家目標價、每月變化）：打開才讀。
-    await userEvent.click(within(board).getByRole("button",
-      { name: "AAA 完整共識資料（各家目標價、每月變化）" }));
-    expect(await within(board).findByRole("list", { name: /^有效目標價/ })).toBeInTheDocument();
+    // V3.1-T16（#437）：個別券商、Yahoo 對照與 60 個月 Trend Chart 直接在第一層——沒有
+    // 「完整共識資料」按鈕，也不另打共識明細端點（同一個回應、同一個已發布版本）。
+    expect(within(board).queryByRole("button", { name: /完整共識資料/ })).not.toBeInTheDocument();
+    const panel = within(board).getByRole("region", { name: "AAA 共識明細" });
+    expect(within(panel).getByRole("list", { name: /^有效目標價/ })).toBeInTheDocument();
+    expect(within(panel).getByText("分析師分歧率（標準差 ÷ 平均）")).toBeInTheDocument();
+    expect(panel.querySelector(".opp-pr-sentence")?.textContent)
+      .toMatch(/^目前共識比自身歷史約\d+%的有效月份更集中。$|^有效月份不足/);
+    expect(within(panel).getByRole("img", { name: /60 個月分析師分歧率走勢/ })).toBeInTheDocument();
+    expect(panel.textContent).not.toMatch(/前 \d+%/);
   });
 
   it("沒有任何輪詢：即使還有計算中的列，頁面開著 30 分鐘排行榜 API 也不會再被打" +
@@ -297,13 +305,15 @@ describe("機會頁：打開就是排行榜", () => {
     }
   });
 
-  it("存成劇本：送出該列的劇本參數（只含該類型），原地顯示已存成劇本與連結", async () => {
+  it("存成劇本：只指名被點的那一列（#433），原地顯示已存成劇本與連結", async () => {
     const onSave = vi.fn(async () => ({ id: "new-1" }));
     await renderReady({}, onSave);
     const board = screen.getByRole("region", { name: "系統推薦：Spread" });
     await userEvent.click(within(board).getAllByRole("button", { name: /存成劇本$/ })[0]);
-    expect(onSave).toHaveBeenCalledWith(BOARD.picks.boards["vertical-spread"].entries[0].best!.scenario);
-    expect(BOARD.picks.boards["vertical-spread"].entries[0].best!.scenario.strategies).toEqual(["vertical-spread"]);
+    // V3.1-T12（#433）：只指名哪一列；原始推薦由後端從已發布結果原樣保存。
+    const best = BOARD.picks.boards["vertical-spread"].entries[0].best!;
+    expect(onSave).toHaveBeenCalledWith({
+      symbol: best.symbol, family: best.family, candidate_key: best.candidate_key });
     expect(await within(board).findByText(/已存成劇本/)).toBeInTheDocument();
     expect(within(board).getByRole("link", { name: "看劇本" })).toHaveAttribute(
       "href", "#/s/new-1");

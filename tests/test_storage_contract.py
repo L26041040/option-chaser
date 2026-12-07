@@ -94,7 +94,7 @@ def storage(request):
                      "owners, browser_identities, superuser_audit_log, "
                      "role_sessions, rate_limits, feedback, identity_tombstones, "
                      "consensus_snapshots, consensus_refresh_state, consensus_refresh_leases, "
-                     "consensus_details, system_settings, job_runs, "
+                     "consensus_details, consensus_published, opportunity_analysis, system_settings, job_runs, "
                      "scan_runs, scan_items "
                      "RESTART IDENTITY")
     yield st
@@ -106,6 +106,28 @@ def test_created_scenario_can_be_read_back(storage):
     sc = _scenario()
     storage.create_scenario(sc)
     assert storage.get_scenario("s1", owner=OWNER) == sc
+
+
+def test_scenario_origin_is_stored_once_and_never_rewritten(storage):
+    """V3.1-T12（#433）：機會原始推薦隨劇本保存；編輯劇本不改寫它；引用的共識版本可查。"""
+    import dataclasses
+    origin = {"source": "opportunity", "consensus_snapshot_id": "v-abc",
+              "recommendation": {"subtype": "long_call", "legs": [{"strike": 100.0}]},
+              "scenario": {"target_price": 120.0, "target_month": "2028-05",
+                           "strategies": ["single-leg"]}}
+    sc = dataclasses.replace(_scenario(), origin=origin)
+    storage.create_scenario(sc)
+    storage.create_scenario(_scenario("s2"))
+    assert storage.get_scenario("s1", owner=OWNER).origin == origin
+    assert storage.get_scenario("s2", owner=OWNER).origin is None
+    assert storage.scenario_origin_snapshot_ids() == {"v-abc"}
+    edited = dataclasses.replace(sc, target_price=130.0, origin=None)
+    assert storage.update_scenario(edited, owner=OWNER)
+    got = storage.get_scenario("s1", owner=OWNER)
+    assert got.target_price == 130.0
+    if isinstance(storage, MemoryStorage):
+        return                     # 記憶體實作整個物件替換；不改寫是 main 層 dataclasses.replace 的保證
+    assert got.origin == origin    # Postgres：UPDATE 不碰 origin 欄位
 
 
 def test_missing_scenario_is_none_not_an_error(storage):
@@ -567,7 +589,12 @@ def test_consensus_cache_starts_empty(storage):
 def test_consensus_snapshot_roundtrips(storage):
     rec = _consensus_record()
     storage.save_consensus_snapshot(rec)
-    assert storage.latest_consensus_snapshots(["AAA"], source="fixture") == {"AAA": rec}
+    got = storage.latest_consensus_snapshots(["AAA"], source="fixture")["AAA"]
+    # V3.1-T14（#435）：沒帶版本識別碼的寫入由 storage 配一個（不可覆寫的唯一版本）。
+    assert got.snapshot_id and got == replace(rec, snapshot_id=got.snapshot_id)
+    explicit = replace(_consensus_record(as_of="2026-09-29"), snapshot_id="v-explicit")
+    storage.save_consensus_snapshot(explicit)
+    assert storage.consensus_snapshots_by_id(["v-explicit"]) == {"v-explicit": explicit}
 
 
 def test_consensus_snapshot_quote_field_roundtrips_without_schema_change(storage):
@@ -590,11 +617,17 @@ def test_consensus_snapshots_keep_one_row_per_trading_day_and_return_the_latest(
     assert got["AAA"].as_of == "2026-09-28"
 
 
-def test_consensus_snapshot_same_day_is_overwritten_not_duplicated(storage):
-    storage.save_consensus_snapshot(_consensus_record(status="stale"))
-    storage.save_consensus_snapshot(_consensus_record(status="ok"))
-    got = storage.latest_consensus_snapshots(["AAA"], source="fixture")
-    assert got["AAA"].snapshot["status"] == "ok"
+def test_consensus_snapshot_same_day_versions_are_kept_and_never_overwritten(storage):
+    """V3.1-T14（#435，取代舊的「同日覆蓋」）：同一天兩次刷新是兩個版本；最新的那個是 latest，
+    舊的那個仍可依版本識別碼讀回（已發布結果可能還指向它）；同一個識別碼再寫一次不覆寫。"""
+    first = replace(_consensus_record(status="stale"), snapshot_id="v-1")
+    second = replace(_consensus_record(status="ok"), snapshot_id="v-2",
+                     computed_at="2026-09-28T15:00:00+00:00")
+    storage.save_consensus_snapshot(first)
+    storage.save_consensus_snapshot(second)
+    storage.save_consensus_snapshot(replace(first, snapshot={**first.snapshot, "mean": "999"}))
+    assert storage.latest_consensus_snapshots(["AAA"], source="fixture")["AAA"] == second
+    assert storage.consensus_snapshots_by_id(["v-1", "v-2"]) == {"v-1": first, "v-2": second}
 
 
 def test_consensus_snapshots_are_filtered_by_symbol_and_source(storage):
@@ -647,15 +680,18 @@ def test_consensus_detail_starts_empty(storage):
 def test_consensus_detail_roundtrips(storage):
     rec = _detail_record()
     storage.save_consensus_detail(rec)
-    assert storage.get_consensus_detail("AAA") == rec
+    got = storage.get_consensus_detail("AAA")
+    assert got.snapshot_id and got == replace(rec, snapshot_id=got.snapshot_id)
+    assert storage.get_consensus_detail_by_id(got.snapshot_id) == got
 
 
-def test_consensus_detail_keeps_only_the_latest_row_per_symbol(storage):
+def test_consensus_detail_reads_the_latest_version_per_symbol(storage):
     storage.save_consensus_detail(_detail_record(as_of="2026-09-25"))
     later = _detail_record(as_of="2026-09-28", source="other")
     storage.save_consensus_detail(later)
     storage.save_consensus_detail(_detail_record("BBB"))
-    assert storage.get_consensus_detail("AAA") == later
+    got = storage.get_consensus_detail("AAA")
+    assert got == replace(later, snapshot_id=got.snapshot_id)
     assert storage.get_consensus_detail("BBB").symbol == "BBB"
 # ---------- 分析師資料更新：重試狀態、處理中標記、每日上游上限（LIVE-T3／#398） ----------
 

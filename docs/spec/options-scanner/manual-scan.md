@@ -1,6 +1,6 @@
 # 手動全量掃描與續跑（V3.1-T8／#425）
 
-> **REVISION-005**：選擇權步驟只分析唯一基準到期日（#432 已施工，見 CONTEXT.md「Baseline Expiry」）；發布改為單一交易並讀已發布的共識版本（#435）；逾時不覆蓋舊結果（#434 已施工：掃描發布遇到逾時的股票改走 `settle_attempt`，見 CONTEXT.md「Attempt Settlement」）。本文件在 #439 施工時對齊；裁決見 [`shared-calculator-correctness.md`](shared-calculator-correctness.md)。
+> **REVISION-005**：選擇權步驟只分析唯一基準到期日（#432 已施工，見 CONTEXT.md「Baseline Expiry」）；發布為單一交易、排行榜只讀已發布的共識版本（#435 已施工，見 CONTEXT.md「Consensus Version」）；逾時不覆蓋舊結果（#434 已施工：掃描發布遇到逾時的股票改走 `settle_attempt`，見 CONTEXT.md「Attempt Settlement」）。本文件在 #439 施工時對齊；裁決見 [`shared-calculator-correctness.md`](shared-calculator-correctness.md)。
 
 Epic #420。取代「每天自動輪替／背景分析」（歷史文件：[`daily-rotation.md`](daily-rotation.md)、
 [`background-analysis.md`](background-analysis.md)；規則見 `CONTEXT.md` 的 Refresh Trigger）。

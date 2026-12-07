@@ -95,7 +95,11 @@ def consensus_summary(item: dict) -> dict:
     return {key: item[key] for key in
             ("mean", "n_analysts", "dispersion", "percentile", "as_of", "coverage",
              "price", "price_date", "price_at", "price_kind",
-             "target_upside_pct", "target_upside_reason")}
+             "target_upside_pct", "target_upside_reason")} | {
+        # V3.1-T16（#437）：有效月份不足（`insufficient_history`）時 PR 不排序——畫面照實說，不顯示 PR。
+        "status": item.get("status"), "history_points": item.get("history_points"),
+        # V3.1-T14（#435）：這份共識摘要出自哪一個共識版本（可追溯）。
+        "snapshot_id": item.get("snapshot_id")}
 
 
 #: V3.1-T11（#432）：選取規則版本（定義在 `opportunity_analysis`，`inputs_changed` 用它判斷舊結果）。
@@ -152,7 +156,83 @@ def candidate_row(view: dict, rep: dict, *, item: dict, scenario: dict,
         "target_return": rep["baseline_return"],
         "breakeven": candidate["breakeven"],
         "consensus": consensus_summary(item),
+        # V3.1-T17（#438）：可人工驗算的收益率明細——共用計算機已算好的值原樣投影，不另算。
+        "verify": verify_detail(candidate, target_price=float(scenario["target_price"])),
         "scenario": {**scenario, "strategies": [family]},
+    }
+
+
+#: 「條件收益率」的固定說明（畫面原文）。
+CONDITIONAL_RETURN_NOTE = "條件收益率＝股價到期時剛好等於平均目標價的情況"
+_VERIFY_LEG_FIELDS = ("contract_symbol", "side", "option_type", "strike", "expiry",
+                      "bid", "ask", "premium", "quantity", "last_trade_time")
+
+
+def verify_detail(candidate: dict, *, target_price: float) -> dict:
+    """V3.1-T17（#438）：一個候選的收益率驗算明細。**全部是共用計算機序列化好的值**（`store._candidate`）：
+    各腿合約代碼／買賣／履約價／到期日／Bid／Ask／實際採用的權利金／最後成交時間（不是報價時間），
+    合約乘數、每股與每口成本、損益兩平、目標價、到期達標時的合約價值、淨獲利、條件收益率。
+    這裡只挑欄位，不做任何金融運算；舊版候選缺欄位時照實為 None（畫面說「舊結果沒有驗算明細」）。
+
+    進得了候選的腿都已通過共用計算機的報價健全性檢查（#431：確定不合理的報價與可執行矛盾的價格面
+    不參與排名）；`quality_flags` 是只標示、不排除的品質提醒（寬價差、Ask 單調性）。"""
+    flags = [name for name, on in (("wide_spread", candidate.get("wide_spread_warning")),
+                                   ("ask_monotonicity", candidate.get("monotonicity_warning")))
+             if on]
+    return {
+        "multiplier": candidate.get("multiplier"),
+        "legs": [{k: leg.get(k) for k in _VERIFY_LEG_FIELDS} for leg in candidate["legs"]],
+        "quote_check": "passed",
+        "quality_flags": flags,
+        "cost_per_share": candidate["natural_cost"],
+        "cost_per_contract": candidate["capital_per_contract"],
+        "breakeven": candidate["breakeven"],
+        "target_price": target_price,
+        "value_per_share": candidate.get("baseline_value"),
+        "value_per_contract": candidate.get("value_per_contract"),
+        "pnl_per_share": candidate["baseline_pnl"],
+        "pnl_per_contract": candidate.get("pnl_per_contract"),
+        "return": candidate["baseline_return"],
+        "note": CONDITIONAL_RETURN_NOTE,
+    }
+
+
+#: V3.1-T12（#433）：存成劇本時保存的原始推薦標示（畫面原文）。
+ORIGIN_SCOPE_LABEL = "來自機會的基準到期日分析"
+ORIGIN_MISSING_LABEL = "尚未產生"
+
+
+def published_row(rec, *, family: str, candidate_key: str) -> dict | None:
+    """已發布機會分析記錄裡、這個策略類型的某一列（排行榜顯示的同一份）；找不到 → None。"""
+    if rec is None or not isinstance(rec.result, dict):
+        return None
+    block = (rec.result.get("families") or {}).get(family) or {}
+    return next((r for r in block.get("rows") or [] if r.get("candidate_key") == candidate_key),
+                None)
+
+
+def scenario_origin(rec, row: dict, *, saved_at: str) -> dict:
+    """V3.1-T12（#433）：存成劇本時保存的原始推薦——`published_row()` 取出的那一列原樣保存。
+
+    零額外上游請求、零重新計算：所有數字都是記錄裡已存的那一列（與排行榜顯示的同一份），
+    另附可追溯的依據（共識版本、資料時間、選擇權來源、選取規則）。機會只存精簡結果——完整
+    計算機分析（Heatmap、全部到期日、原始行情快照、歷史）**不偽造**：`missing` 照實列出
+    「尚未產生」，等使用者主動「重新整理」才跑完整分析。"""
+    times = rec.result.get("times") or {}
+    return {
+        "source": "opportunity",
+        "scope": "baseline",
+        "scope_label": ORIGIN_SCOPE_LABEL,
+        "saved_at": saved_at,
+        "recommendation": {k: v for k, v in row.items() if k != "scenario"},
+        # 保存當時的劇本條件（判斷「劇本條件已修改」用；原始推薦本身永遠不改）。
+        "scenario": {k: row["scenario"][k] for k in ("target_price", "target_month", "strategies")},
+        "consensus_snapshot_id": rec.consensus_snapshot_id,
+        "selection_rule": rec.result.get("selection_rule"),
+        "expiry_selection": rec.result.get("expiry_selection"),
+        "chain_source": rec.chain_source,
+        "times": {**times, "fetched_at": rec.chain_as_of, "computed_at": rec.computed_at},
+        "missing": {"full_analysis": ORIGIN_MISSING_LABEL},
     }
 
 

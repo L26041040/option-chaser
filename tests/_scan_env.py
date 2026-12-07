@@ -69,11 +69,12 @@ def analyst_fixture_with_errors(symbols) -> str:
 class Env:
     def __init__(self, *, budget: float | None = None, watch=(), owners=("solo",),
                  analyst_path: str = ANALYST_FIXTURE, cpu_per_fetch: float = 0.0,
-                 custom=FIXTURE_SYMBOLS, **app_kw):
+                 custom=FIXTURE_SYMBOLS, storage=None, **app_kw):
         # 一天內可以連續掃兩次（每次 ~503 檔分析師資料）：預設上限開大；測上限的測試自己傳。
         policy = app_kw.pop("consensus_refresh_policy", None) or consensus_cache.RefreshPolicy(
             call_spacing_seconds=0, batch_size=600, daily_upstream_cap=10_000)
-        self.storage = MemoryStorage()
+        # `storage`（V3.1-T14／#435）：Postgres contract 測試注入真的 Postgres 後端。
+        self.storage = storage if storage is not None else MemoryStorage()
         for owner in owners:
             grant_role(self.storage, "superuser", owner_id=owner)
         self.who = Who(owners[0])

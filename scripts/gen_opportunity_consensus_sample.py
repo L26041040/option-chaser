@@ -30,6 +30,7 @@ from tests._universe import set_custom_universe
 FIXTURE = Path("tests/fixtures/analyst_targets_fixture.json")
 OUT = Path("contracts/opportunity_consensus_sample.json")
 AS_OF = date(2026, 9, 28)
+NOW_TS = 1790611200.0   # 2026-09-28T16:00:00Z
 SYMBOLS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"]
 _DEFAULT = {"mode": "default", "provider": None}
 
@@ -44,7 +45,8 @@ def build_sample(storage: MemoryStorage | None = None) -> dict:
     try:
         client = TestClient(main_module.create_app(
             identity_resolver=lambda: "solo", storage=storage,
-            analyst_source=FixtureAnalystSource(FIXTURE), cron_secret="sample"))
+            analyst_source=FixtureAnalystSource(FIXTURE), cron_secret="sample",
+            clock=lambda: NOW_TS))   # 固定計算時間 → 共識版本識別碼可重現（#435）
         set_custom_universe(client, SYMBOLS)   # 直接寫 storage：PUT 新增代號會補齊（#430）
         client.app.state.refresh_pass()      # 舊每日排程的整輪核心（內部 seam，沒有路由）
         r = client.get("/api/opportunity/consensus")

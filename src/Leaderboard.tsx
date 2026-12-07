@@ -30,16 +30,17 @@ import {
   type LeaderboardEntry,
   type OpportunityRow,
 } from "./api";
-import ConsensusDetailToggle from "./ConsensusDetail";
+import { ConsensusFirstLevel } from "./ConsensusDetail";
 import { costAndMaxLoss } from "./contractUnits";
 import { lastAttemptText, recencyLabel, rowTimeLabel, spotTitle, timeRows } from "./dataTimes";
 import { strategyLabel } from "./detail";
-import { prLabel } from "./dispersionRank";
+import { prLabel, prSentence } from "./dispersionRank";
 import MetricInfo from "./MetricInfo";
 import { formatReturn, money } from "./scenarios";
 import { detailHash } from "./route";
 import { statusLabel } from "./statusCatalogue";
 import { upsideText } from "./targetUpside";
+import YieldVerify from "./YieldVerify";
 
 /** 策略類型的白話名稱（#413／#414：Call / Put、Spread、Butterfly）。 */
 export const BOARD_LABELS: Record<string, string> = {
@@ -146,6 +147,23 @@ function statusSentence(e: LeaderboardEntry): string {
 const perContract = (x: number) => `${money(x)}／口`;
 const perShare = (x: number) => `${money(x)}／股`;
 
+/** E1（#437）：共識指標一行——分歧率、歷史集中度（PR 簡稱＋白話）、有效券商數。性質不同的
+ *  百分比分開標示（分歧率是券商之間的分散程度；PR 是它在自身歷史中的位置）。 */
+function ConsensusLine({ c }: { c: NonNullable<LeaderboardEntry["consensus"]> }) {
+  const sentence = prSentence(c.percentile, c.status);
+  const ranked = c.status !== "insufficient_history" && c.percentile !== null;
+  return (
+    <div className="lb-consensus-line" aria-label="共識指標">
+      <span>分歧率 {c.dispersion === null ? "—" : `${(c.dispersion * 100).toFixed(1)}%`}
+        <MetricInfo metric="dispersionRate" /></span>
+      <span title={sentence}>集中度 {ranked ? prLabel(c.percentile) : "—"}
+        <MetricInfo metric="dispersionRank" />
+        <span className="sr-only">：{sentence}</span></span>
+      <span>{c.n_analysts} 家券商</span>
+    </div>
+  );
+}
+
 export function priceLine(e: { consensus: LeaderboardEntry["consensus"] }): string {
   const c = e.consensus;
   if (!c) return "—";
@@ -233,6 +251,7 @@ function EntryRow({
           {entry.name && <span className="lb-name">{entry.name}</span>}
         </div>
         <div className="lb-price" title={spotTitle(entry.times)}>{priceLine(entry)}</div>
+        {entry.consensus && <ConsensusLine c={entry.consensus} />}
         {best && units ? (
           <>
             <div className="lb-strategy">
@@ -379,6 +398,11 @@ function EntryDetail({ symbol, family, actions }: {
                   <span>成本 {perContract(u.cost.perContract)}</span>
                   <span>最大損失 {perContract(u.maxLoss.perContract)}</span>
                   <SaveButton row={r} actions={actions} />
+                  {/* V3.1-T17（#438）：可人工驗算的收益率明細（最佳策略預設展開）。 */}
+                  <details className="lb-verify" open={i === 0}>
+                    <summary>驗算明細</summary>
+                    <YieldVerify verify={r.verify} />
+                  </details>
                 </li>
               );
             })}
@@ -394,13 +418,6 @@ function EntryDetail({ symbol, family, actions }: {
       </div>
       {c && (
         <dl className="lb-consensus">
-          <div><dt>分歧度歷史排序 <MetricInfo metric="dispersionRank" /></dt>
-            <dd>{prLabel(c.percentile)}</dd></div>
-          <div><dt>分析師分歧率 <MetricInfo metric="dispersionRate" /></dt>
-            <dd>{c.dispersion === null ? "—" : `${(c.dispersion * 100).toFixed(1)}%`}</dd></div>
-          <div><dt>有效券商數 <MetricInfo metric="validBrokerCount" /></dt>
-            <dd>{c.n_analysts} 家</dd></div>
-          <div><dt>分析師資料日期</dt><dd>{c.as_of ?? "—"}</dd></div>
           <div><dt>分析師資料來源</dt>
             <dd>{d.analyst_source?.name ?? "—"}{d.analyst_source?.is_fixture ? "（測試資料）" : ""}</dd></div>
           <div><dt>資料品質</dt><dd>{c.status === "ok" ? "合格" : c.reasons[0] ?? c.status}</dd></div>
@@ -418,9 +435,15 @@ function EntryDetail({ symbol, family, actions }: {
           <div><dt>最近嘗試</dt><dd>{lastAttemptText(d.last_attempt)}</dd></div>
         )}
       </dl>
-      <div className="lb-full-consensus">
-        <ConsensusDetailToggle symbol={symbol} label="完整共識資料（各家目標價、每月變化）" />
-      </div>
+      {/* V3.1-T16（#437）：個別券商、Yahoo 對照與 60 個月 Trend Chart 直接在第一層（不再有
+          「完整共識資料」第二層），與排行榜同一個已發布版本。 */}
+      {d.consensus_detail ? (
+        <section className="lb-first-level opp-detail-panel" aria-label={`${symbol} 共識明細`}>
+          <ConsensusFirstLevel data={d.consensus_detail} />
+        </section>
+      ) : (
+        <p className="caption">共識明細尚未產生。</p>
+      )}
     </div>
   );
 }

@@ -71,7 +71,8 @@
       "price_at": "2026-09-25T20:00:01+00:00",
       "price_kind": "close",
       "target_upside_pct": 20.0,
-      "target_upside_reason": null
+      "target_upside_reason": null,
+      "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb"
     },
     {
       "symbol": "BBB",
@@ -106,7 +107,8 @@
       "price_at": "2026-09-25T20:00:01+00:00",
       "price_kind": "close",
       "target_upside_pct": -9.1,
-      "target_upside_reason": null
+      "target_upside_reason": null,
+      "snapshot_id": "6306ce154ecf851b049e09807f7ee656"
     },
     {
       "symbol": "CCC",
@@ -141,7 +143,8 @@
       "price_at": "2026-09-25T20:00:01+00:00",
       "price_kind": "close",
       "target_upside_pct": 0.0,
-      "target_upside_reason": null
+      "target_upside_reason": null,
+      "snapshot_id": "2db88714ab690339a5f77b5cce051518"
     },
     {
       "symbol": "DDD",
@@ -180,7 +183,8 @@
       "price_at": "2026-09-21T20:00:01+00:00",
       "price_kind": "close",
       "target_upside_pct": null,
-      "target_upside_reason": "price_stale"
+      "target_upside_reason": "price_stale",
+      "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81"
     },
     {
       "symbol": "EEE",
@@ -213,7 +217,8 @@
       "price_at": "2025-05-30T20:00:01+00:00",
       "price_kind": "close",
       "target_upside_pct": null,
-      "target_upside_reason": "split_mismatch"
+      "target_upside_reason": "split_mismatch",
+      "snapshot_id": "f18cb25241f6d32b3381abc0bb16ce9e"
     },
     {
       "symbol": "FFF",
@@ -252,7 +257,8 @@
       "price_at": "2026-09-25T20:00:01+00:00",
       "price_kind": "close",
       "target_upside_pct": null,
-      "target_upside_reason": "no_mean"
+      "target_upside_reason": "no_mean",
+      "snapshot_id": "7911375a214aa2ba2a2672ff96a05e74"
     },
     {
       "symbol": "GGG",

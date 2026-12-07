@@ -381,6 +381,8 @@ NUMERIC_BASELINE_FIELDS = (
     "breakeven", "breakeven_points",
     "breakeven_at_target", "max_profit", "max_loss_per_contract",
     "natural_cost", "mid_cost", "capital_per_contract", "pct_of_capital",
+    # V3.1-T17（#438）：驗算明細（乘數、到期達標時的每股／每口價值、每口淨獲利）。
+    "multiplier", "baseline_value", "value_per_contract", "pnl_per_contract",
     "effective_leverage", "l2", "l3",
     "scenario_vector", "retention", "buffer_days",
     "completion_curve", "completion_prices", "completion_threshold",

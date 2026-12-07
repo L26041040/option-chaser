@@ -73,9 +73,10 @@ import {
   refreshFailureFromBatchResult,
   refreshRun,
   refreshScenario,
+  saveOpportunityAsScenario,
   toFailure,
-  type CreateScenarioRequest,
   type RefreshFailure,
+  type SaveOpportunityRequest,
   type ScenarioSummary,
 } from "./api";
 import {
@@ -477,18 +478,16 @@ export default function App() {
   }
 
   /**
-   * OS-05（#394）機會搜尋頁的「存成劇本」：走跟 `create()` 同一條既有
-   * 路徑——既有建立端點（額度等規則照舊，失敗時例外原樣往外拋給機會搜尋
-   * 頁顯示）→ 併進清單 → usage summary 失效 → 只刷新這一個新劇本。
-   * 不碰建立表單（收合／捲動／聚焦是劇本庫畫面的收尾，這裡呼叫端接著會
-   * 導到詳細頁）。`scenario` 原封不動送出，與手動建立同參數劇本相同。
+   * 機會頁的「存成劇本」。V3.1-T12（#433）：改走專用端點——後端直接保留被點那一列的原始推薦
+   * 與計算依據（0 次上游請求、0 次重新計算），額度等建立規則照舊（失敗時例外原樣往外拋給
+   * 機會頁顯示）→ 併進清單 → usage summary 失效。**不**自動補齊：完整計算機分析只在使用者
+   * 主動「重新整理」時才跑（原始推薦已足夠顯示，不為補足畫面自動抓取）。
    */
-  async function saveAsScenario(scenario: CreateScenarioRequest): Promise<ScenarioSummary> {
-    const created = await createScenario(scenario);
+  async function saveAsScenario(req: SaveOpportunityRequest): Promise<ScenarioSummary> {
+    const created = await saveOpportunityAsScenario(req);
     setRows((prev) => [...prev, created]);
     setError(null);
     invalidateUsageSummary();
-    void runBatch([created.id], false, true);     // 新增當下的補齊（#430）
     return created;
   }
 

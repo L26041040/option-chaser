@@ -294,11 +294,13 @@ export function useChartScrubber(pointCount: number, viewBoxWidth: number) {
 /** 桌面 hover／手機 tap 共用的同一個 tooltip——固定含日期與這一項的值。
  *  位置貼著資料點，靠左右邊緣時往內收，不出界（沿用 Spread 淨成本走勢
  *  圖既有作法）。export 給 `./IvTrend` 的多序列走勢圖原樣複用。 */
-export function ChartTooltip({ point, value, width, height }: {
+export function ChartTooltip({ point, value, width, height, format = num }: {
   point: ChartPoint;
-  value: number;
+  value: number | null;
   width: number;
   height: number;
+  /** 值的格式（預設 `num()`；V3.1-T16／#437 分歧率走勢圖傳百分比格式）。`null`＝這一點沒有資料。 */
+  format?: (value: number) => string;
 }) {
   const { px, py } = toPixel(point, width, height);
   const boxWidth = 84;
@@ -313,7 +315,7 @@ export function ChartTooltip({ point, value, width, height }: {
         {point.label}
       </text>
       <text x={x + boxWidth / 2} y={y + 24} textAnchor="middle">
-        {num(value)}
+        {value === null ? "無有效資料" : format(value)}
       </text>
     </g>
   );

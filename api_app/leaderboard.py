@@ -143,6 +143,8 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "status": status,
         "best": best,
         "partial_best": partial_best,
+        # V3.1-T14（#435）：這份策略結果實際使用的共識版本；#435 之前的舊結果是 None（版本未知）。
+        "consensus_snapshot_id": rec.consensus_snapshot_id if rec else None,
         "kept": fam["kept"] if fam else 0,
         # `computed_at`＝分析完成時間；`chain_as_of`＝抓取時間（舊欄位名，值是**抓取時間**，
         # 不是行情時間，畫面標「抓取」）。五種時間完整見 `times`。
@@ -179,10 +181,11 @@ def _order(entries: list[dict], sort: str) -> list[dict]:
 def _status(symbol: str, *, rec: OpportunityAnalysisRecord | None, item: dict | None,
             trading_day: str, now_iso: str, policy: oa.AnalysisPolicy,
             scheduled: Container[str], enabled: Sequence[str] | None = None) -> str:
-    return oa.display_status(
-        rec, item.get("mean") if item else None, trading_day, now_iso, policy,
-        scheduled=symbol in scheduled,
-        month=item.get("target_month") if item else None, enabled=enabled)
+    # V3.1-T14（#435）：畫面顯示已發布版本，但輸入有沒有變依**最新**版本（`latest_mean`）判斷。
+    mean = (item.get("latest_mean", item.get("mean")) if item else None)
+    month = (item.get("latest_target_month", item.get("target_month")) if item else None)
+    return oa.display_status(rec, mean, trading_day, now_iso, policy,
+                             scheduled=symbol in scheduled, month=month, enabled=enabled)
 
 
 def boards(symbols: Sequence[str], families: Iterable[str], *,

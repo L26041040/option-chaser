@@ -123,13 +123,16 @@ def order(candidates: Iterable[Candidate]) -> list[Candidate]:
 
 
 def frozen_entry(c: Candidate, *, mean: float | None, month: str | None,
-                 enabled: Sequence[str]) -> dict:
+                 enabled: Sequence[str], snapshot_id: str | None = None) -> dict:
     """凍結名單裡的一筆（存在 `scan_runs.frozen_scope`）：來源與分析條件。同一次掃描、相同
-    股票＋相同分析條件只分析一次；續跑使用這份凍結的範圍，不重新篩選。"""
+    股票＋相同分析條件只分析一次；續跑使用這份凍結的範圍，不重新篩選。
+
+    `snapshot_id`（V3.1-T14／#435）：凍結當下綁定的共識版本——分析與發布都用這一版，跨日續跑也
+    不重讀最新資料。"""
     return {"symbol": c.symbol, "origin": c.origin, "watched": c.watched,
             "recommended": c.recommended, "personal": c.personal,
             "mean": mean, "target_month": month, "enabled": list(enabled),
-            "est_cost": c.est_cost}
+            "est_cost": c.est_cost, "snapshot_id": snapshot_id}
 
 
 # ---- 完成指標 ----

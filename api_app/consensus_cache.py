@@ -35,13 +35,15 @@
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import time
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Callable, Sequence
+from typing import Callable, Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 from option_chaser import consensus
@@ -444,11 +446,15 @@ def _refresh_one(storage: Storage, source: AnalystSource, symbol: str,
         # V2-05（#407）：同一次抓取的目前股價跟快照一起存（JSON 欄位，additive；
         # 舊快照沒有這個鍵 → 畫面「尚未取得股價」）。
         stored["quote"] = quote_record(result.quote, result.splits, today)
-        storage.save_consensus_snapshot(ConsensusSnapshotRecord(
-            symbol=symbol, as_of=day, source=source.name,
-            is_fixture=bool(source.is_fixture), snapshot=stored,
-            computed_at=at.isoformat()))
-        save_detail(storage, source, snap)
+        # V3.1-T14（#435）：每次計算是一個新版本（唯一、不可覆寫的 snapshot_id）；快照與明細同一個
+        # id、同一個交易寫入——不會出現「有快照沒明細」的半狀態。
+        snapshot_id = version_id(source.name, symbol, day, at.isoformat(), stored)
+        with storage.transaction():
+            storage.save_consensus_snapshot(ConsensusSnapshotRecord(
+                symbol=symbol, as_of=day, source=source.name,
+                is_fixture=bool(source.is_fixture), snapshot=stored,
+                computed_at=at.isoformat(), snapshot_id=snapshot_id))
+            save_detail(storage, source, snap, snapshot_id=snapshot_id)
         next_retry_at, last_success_at = None, at.isoformat()
     else:
         if attempts >= 1 + policy.max_retries:
@@ -753,10 +759,39 @@ def _snapshot_item(snap: ConsensusSnapshot, today: date, p_max: Decimal,
                  target_month=month, quote=quote, today=today)
 
 
+def version_id(source: str, symbol: str, as_of: str, computed_at: str, stored: dict) -> str:
+    """V3.1-T14（#435）：共識版本識別碼＝（來源、股票、日期、計算時間、內容）的雜湊。每次刷新的
+    計算時間不同 → 不同版本；同一次計算重送 → 同一個 id（`INSERT … DO NOTHING`，不可覆寫）。
+    可重現（契約樣本、稽核比對都拿得到同一個值）。"""
+    payload = json.dumps([source, symbol, as_of, computed_at, stored], sort_keys=True,
+                         ensure_ascii=False, default=str)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+
+
+def published_snapshots(storage: Storage, source: AnalystSource, symbols: Sequence[str]
+                        ) -> dict[str, ConsensusSnapshotRecord]:
+    """V3.1-T14（#435）：每檔**已發布**的共識版本——排行榜、展開明細、機會頁只讀這一版。
+    有已發布指標就用指標指向的那一版；從沒發布過（第一次使用、或 #435 之前的舊資料）才用最新一版。
+    掃描期間分析師資料逐檔更新只會產生新版本，不會改變這裡（指標在發布交易裡才切換）。"""
+    symbols = list(symbols)
+    pointers = storage.published_consensus(symbols)
+    by_id = storage.consensus_snapshots_by_id(list(pointers.values()))
+    out = {s: by_id[sid] for s, sid in pointers.items()
+           if sid in by_id and by_id[sid].source == source.name}
+    missing = [s for s in symbols if s not in out]
+    if missing:
+        out.update(storage.latest_consensus_snapshots(missing, source=source.name))
+    return out
+
+
 def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
            today: date, p_max: Decimal, d_max: Decimal,
-           target_month_rule: str) -> list[dict]:
-    snapshots = storage.latest_consensus_snapshots(symbols, source=source.name)
+           target_month_rule: str,
+           snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None) -> list[dict]:
+    """`snapshots`（#435）：呼叫端已經在同一個一致性讀取裡讀好的版本（通常是已發布版本）；
+    不給＝最新版本（分析師資料頁與更新流程）。"""
+    if snapshots is None:
+        snapshots = storage.latest_consensus_snapshots(symbols, source=source.name)
     states = storage.consensus_refresh_states()
     items = []
     for symbol in symbols:
@@ -772,6 +807,7 @@ def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
             continue
         item = _snapshot_item(snapshot_from_dict(rec.snapshot), today, p_max, d_max,
                               target_month_rule, quote=rec.snapshot.get("quote"))
+        item["snapshot_id"] = rec.snapshot_id          # #435：這一項來自哪一個共識版本
         if failure is not None and failure.attempted_day > rec.as_of:
             # 最新一次嘗試失敗：沿用上一份成功資料，as_of 照實是那一天。
             item["refresh_error"] = {"day": failure.attempted_day,
@@ -782,32 +818,38 @@ def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
 
 def _universe_items(storage: Storage, source: AnalystSource,
                     opportunity: dict, today: date,
-                    target_month_rule: str) -> list[dict]:
+                    target_month_rule: str,
+                    snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None) -> list[dict]:
     """這位使用者母體裡每一檔的清單項目（含依其門檻算出的 `gate`）——
     共識清單與搜尋（`selected_items()`）共用同一份，入選集合不會分家。"""
     universe = search_universe.resolve_universe(opportunity)
     return _items(storage, source, universe.symbols, today,
                   _pct_to_ratio(opportunity["percentile_max"]),
-                  _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule)
+                  _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule,
+                  snapshots=snapshots)
 
 
 def watch_items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
                 opportunity: dict, today: date, *,
-                target_month_rule: str = DEFAULT_TARGET_MONTH_RULE) -> list[dict]:
+                target_month_rule: str = DEFAULT_TARGET_MONTH_RULE,
+                snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None) -> list[dict]:
     """「我的關注」（V3-02／#411）每一檔的清單項目，與共識清單同一個形狀；
     `gate` 依這位使用者的門檻計算，但呼叫端**不**用它過濾——關注不受門檻限制。"""
     return _items(storage, source, list(symbols), today,
                   _pct_to_ratio(opportunity["percentile_max"]),
-                  _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule)
+                  _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule,
+                  snapshots=snapshots)
 
 
 def selected_items(storage: Storage, source: AnalystSource,
                    opportunity: dict, today: date, *,
-                   target_month_rule: str = DEFAULT_TARGET_MONTH_RULE) -> list[dict]:
+                   target_month_rule: str = DEFAULT_TARGET_MONTH_RULE,
+                   snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None) -> list[dict]:
     """共識清單裡 `gate.selected` 的項目（母體順序）——機會搜尋（OS-04／
-    #393）省略 `symbols` 時的預設集合，與 `consensus_view()` 逐項相同。"""
+    #393）省略 `symbols` 時的預設集合，與 `consensus_view()` 逐項相同。
+    `snapshots`（#435）：排行榜傳入已發布版本，推薦名單因此在掃描期間維持上一版。"""
     return [i for i in _universe_items(storage, source, opportunity, today,
-                                       target_month_rule)
+                                       target_month_rule, snapshots=snapshots)
             if i["gate"]["selected"]]
 
 
@@ -872,16 +914,64 @@ def consensus_view(storage: Storage, source: AnalystSource | None,
 
 # ---------- 個股詳細資料（LIVE-T2／#399） ----------
 
-def save_detail(storage: Storage, source: AnalystSource, snap: ConsensusSnapshot) -> None:
-    """與 Snapshot 同一次計算的明細，每個 symbol 只留最新一筆。"""
+def save_detail(storage: Storage, source: AnalystSource, snap: ConsensusSnapshot, *,
+                snapshot_id: str | None = None) -> None:
+    """與 Snapshot 同一次計算的明細（#435：同一個 `snapshot_id`，版本化保存）。"""
     storage.save_consensus_detail(ConsensusDetailRecord(
         symbol=snap.symbol, as_of=snap.as_of.isoformat(), source=source.name,
         detail=detail_to_dict(snap),
-        computed_at=(snap.computed_at or datetime.now(timezone.utc)).isoformat()))
+        computed_at=(snap.computed_at or datetime.now(timezone.utc)).isoformat(),
+        snapshot_id=snapshot_id))
 
 
 def _float_fields(row: dict, names: Sequence[str]) -> dict:
     return {k: (float(v) if k in names and v is not None else v) for k, v in row.items()}
+
+
+#: Yahoo 自家共識對照的固定說明（畫面原文；不是獨立第三方驗證、不是計算依據）。
+CROSS_CHECK_NOTE = "Yahoo 自家公布的共識，非獨立第三方驗證；策略計算仍以本系統逐券商平均為準"
+
+
+def first_level_view(snap: ConsensusSnapshot, percentile_max_pct, rules: ConsensusRules) -> dict:
+    """V3.1-T16（#437）：機會頁展開第一層的衍生值——後端算好，前端只顯示。
+
+    - `range`：最低／平均／最高目標價（快照本來就算好的 low／mean／high，分割換算後）。
+    - `fresh`：近 F（預設 90）天有更新的券商數與比例（快照的 `freshness_share` × 有效券商數）。
+    - `cross_check`：本系統平均與有效券商數 vs Yahoo 公布的平均與分析師人數、兩者差異；只供對照，
+      不參與計算、不設門檻（L9）。
+    - `pr_threshold`：第一道門檻（PR 門檻）換算成分歧率的界線，用同一個 midrank 函式
+      （`consensus.percentile_threshold`）；有效月份不足 `h_min`、沒有排序時為 `None`。"""
+    n = snap.n_analysts
+    fresh = (round(float(snap.freshness_share) * n)
+             if snap.freshness_share is not None and n else None)
+    cross = None
+    if snap.cross_check is not None:
+        theirs = snap.cross_check.consensus_mean_from_source
+        diff = (float(snap.mean - theirs) if snap.mean is not None and theirs is not None
+                else None)
+        cross = {"ours_mean": _float_or_none(snap.mean), "ours_n": n,
+                 "yahoo_mean": _float_or_none(theirs),
+                 "yahoo_n": snap.cross_check.n_from_source,
+                 "diff": diff,
+                 "diff_pct": (round(diff / float(theirs) * 100, 2)
+                              if diff is not None and theirs else None),
+                 "note": CROSS_CHECK_NOTE}
+    # 有效月份不足 h_min（預設 24）時不排序：第一道門檻本來就過不了，不畫一條誤導的門檻線。
+    ranked = (snap.percentile is not None and snap.history
+              and snap.history_points >= rules.h_min)
+    threshold = (consensus.percentile_threshold([d for _, d in snap.history],
+                                                _pct_to_ratio(percentile_max_pct))
+                 if ranked else None)
+    return {"range": {"low": _float_or_none(snap.low), "mean": _float_or_none(snap.mean),
+                      "high": _float_or_none(snap.high)},
+            "fresh": {"days": rules.freshness_days, "count": fresh, "total": n,
+                      "share": _float_or_none(snap.freshness_share)},
+            "cross_check": cross,
+            "pr_threshold": threshold}
+
+
+def _float_or_none(x) -> float | None:
+    return None if x is None else float(x)
 
 
 def detail_view(storage: Storage, source: AnalystSource | None, symbol: str,
@@ -906,11 +996,21 @@ def detail_view(storage: Storage, source: AnalystSource | None, symbol: str,
         return body
     body["source"] = {"configured": True, "name": source.name,
                       "is_fixture": bool(source.is_fixture)}
-    [item] = _items(storage, source, [symbol], today,
-                    _pct_to_ratio(opportunity["percentile_max"]),
-                    _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule)
+    # V3.1-T14（#435）：與排行榜同一個**已發布**版本；摘要、券商明細、每月序列都出自同一個
+    # snapshot_id，在一次一致性讀取裡讀完（不會一半新一半舊）。
+    with storage.snapshot_read():
+        snaps = published_snapshots(storage, source, [symbol])
+        [item] = _items(storage, source, [symbol], today,
+                        _pct_to_ratio(opportunity["percentile_max"]),
+                        _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule,
+                        snapshots=snaps)
+        sid = item.get("snapshot_id")
+        rec = storage.get_consensus_detail_by_id(sid) if sid else None
     body["item"] = item
-    rec = storage.get_consensus_detail(symbol)
+    if symbol in snaps:
+        # V3.1-T16（#437）：第一層要的衍生值，全部出自同一個已發布版本（同一份快照）。
+        body.update(first_level_view(snapshot_from_dict(snaps[symbol].snapshot),
+                                     opportunity["percentile_max"], rules))
     if rec is None or rec.source != source.name or rec.as_of != item["as_of"]:
         return body
     body["effective"] = [_float_fields(e, ("target_price", "adjusted_price",

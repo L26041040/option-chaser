@@ -28,11 +28,11 @@ import {
   getSettings,
   removeFromWatchlist,
   saveSettings,
-  type CreateScenarioRequest,
   type LeaderboardResponse,
   type OpportunityConsensusResponse,
   type OpportunityRow,
   type OpportunitySearchPatch,
+  type SaveOpportunityRequest,
   type SettingsView,
 } from "./api";
 import { setAuthStatusCache, subscribeAuthStatus } from "./fetchCache";
@@ -64,7 +64,8 @@ export default function OpportunityPage({
 }: {
   /** 既有建立劇本流程（`App.tsx`：`createScenario` → 併入清單）。失敗時往外拋
    *  （例如既有的額度訊息），這頁照實顯示。 */
-  onSaveAsScenario: (scenario: CreateScenarioRequest) => Promise<{ id: string }>;
+  /** V3.1-T12（#433）：只指名哪一列；數字由後端從已發布結果原樣保存。 */
+  onSaveAsScenario: (row: SaveOpportunityRequest) => Promise<{ id: string }>;
 }) {
   const enabledFamilies = useEnabledFamilies();
   // `null`＝還不知道角色——不能預設 Normal，否則 SU/SA 會先被導走。
@@ -161,7 +162,8 @@ export default function OpportunityPage({
   const refresh = () => setVersion((v) => v + 1);
   // V3.1-T8（#425）：手動掃描。排行榜只在**發布之後**才重讀（掃描中 DOM 不動）。
   const scan = useScan({ enabled: allowed, onPublished: refresh });
-  const save = async (row: OpportunityRow) => (await onSaveAsScenario(row.scenario)).id;
+  const save = async (row: OpportunityRow) => (await onSaveAsScenario({
+    symbol: row.symbol, family: row.family, candidate_key: row.candidate_key })).id;
   const toggleWatch = async (symbol: string) => {
     setWatchError(null);
     setWatchNote(null);
