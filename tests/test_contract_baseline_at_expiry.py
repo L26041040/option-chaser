@@ -26,14 +26,14 @@ ANCHOR = params().anchor   # 舊的共用估值日；本票之後基準值不該
 
 
 def call_leg(expiry: str, iv: float = 0.30) -> OptionContract:
-    return OptionContract(contract_symbol="C", option_type="call",
+    return OptionContract(contract_size="REGULAR", contract_symbol="C", option_type="call",
                           strike=STRIKE, expiry=expiry, bid=3.0, ask=3.25,
                           last=None, volume=10, open_interest=100,
                           implied_volatility=iv)
 
 
 def put_leg(expiry: str, iv: float = 0.30) -> OptionContract:
-    return OptionContract(contract_symbol="P", option_type="put",
+    return OptionContract(contract_size="REGULAR", contract_symbol="P", option_type="put",
                           strike=STRIKE, expiry=expiry, bid=3.0, ask=3.25,
                           last=None, volume=10, open_interest=100,
                           implied_volatility=iv)

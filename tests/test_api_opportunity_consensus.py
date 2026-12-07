@@ -27,6 +27,8 @@ from api_app.main import create_app
 from api_app.storage.memory import MemoryStorage
 from option_chaser.consensus import AnalystTargetRecord
 from tests._role_session import grant_role
+from tests._refresh_pass import cron
+from tests._universe import set_custom_universe
 
 FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
 FIXTURE_SYMBOLS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"]
@@ -57,11 +59,9 @@ def _app(storage, *, source=None, role="superuser", **overrides):
 
 
 def _use_custom_universe(client, symbols=FIXTURE_SYMBOLS, **extra):
-    r = client.put("/api/settings", json={
-        "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-        "opportunity_search": {"universe_id": "custom", "custom_symbols": symbols,
-                               **extra}})
-    assert r.status_code == 200, r.text
+    # 直接寫 storage：`PUT /api/settings` 新增代號會補齊缺的分析師資料（#430），
+    # 這裡只是準備「母體是這幾檔、還沒抓過」的前提。
+    set_custom_universe(client, symbols, **extra)
 
 
 def _consensus(client):
@@ -87,7 +87,7 @@ def test_unconfigured_source_lists_nothing_and_says_so():
 def test_unconfigured_source_cron_is_skipped_and_touches_nothing():
     storage = MemoryStorage()
     client = _app(storage)
-    r = client.get("/api/cron/consensus-refresh", headers=CRON)
+    r = cron(client)
     assert r.status_code == 200
     assert r.json() == {"skipped": "source_not_configured"}
     assert storage.consensus_refresh_states() == {}
@@ -107,7 +107,7 @@ def _fixture_client(storage=None, *, source=None, **kw):
 
 
 def _run_cron(client):
-    r = client.get("/api/cron/consensus-refresh", headers=CRON)
+    r = cron(client)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -304,14 +304,6 @@ def test_changing_thresholds_changes_the_list_without_refetching():
 
 
 # ---------- cron：同日不重抓、失敗保留上一份、游標接續 ----------
-
-def test_cron_requires_the_secret():
-    client, storage = _fixture_client()
-    assert client.get("/api/cron/consensus-refresh").status_code == 401
-    assert client.get("/api/cron/consensus-refresh",
-                      headers={"Authorization": "Bearer nope"}).status_code == 401
-    assert storage.consensus_refresh_states() == {}
-
 
 def test_cron_refreshes_sample_universe_union_every_owner_custom_list():
     source = CountingSource(FixtureAnalystSource(FIXTURE))
@@ -514,54 +506,6 @@ def _status(client):
     return r.json()
 
 
-def test_status_says_the_schedule_has_not_run_when_no_authorized_cron_call_happened():
-    """正式站沒有 CRON_SECRET 時每次 cron 都是 401——狀態照實說「排程尚未執行」，
-    不從「有設定 cron」推論它有在跑。被拒絕的呼叫不留任何紀錄。"""
-    client, _ = _fixture_client()
-    assert client.get("/api/cron/consensus-refresh").status_code == 401
-    assert client.get("/api/cron/consensus-refresh",
-                      headers={"Authorization": "Bearer nope"}).status_code == 401
-    assert _status(client)["cron"] == {"known": True, "runs_today": 0, "symbols_today": 0,
-                                       "last_run_day": None, "lookback_days": 30}
-
-
-def test_status_says_the_schedule_is_unknown_when_metrics_are_disabled(monkeypatch):
-    """`enable_metrics=False` 時排程執行紀錄根本不會寫——不能因此說「排程尚未
-    執行」。照實回報「無法確認」（`known: False`、數字為 `None`），摘要同樣。"""
-    client, _ = _fixture_client(enable_metrics=False)
-    _run_cron(client)                       # 授權成功，但不留紀錄
-    assert _status(client)["cron"] == {"known": False, "runs_today": None,
-                                       "symbols_today": None, "last_run_day": None,
-                                       "lookback_days": 30}
-    text = _digest_text(client, monkeypatch)
-    assert "排程：無法確認（觀測指標已關閉，沒有排程執行紀錄）" in text
-    assert "尚未執行" not in text
-
-
-def test_each_authorized_cron_run_is_recorded_with_the_symbols_it_processed():
-    client, _ = _fixture_client(cron_run_budget=timedelta(0))
-    _run_cron(client)
-    _run_cron(client)
-    cron = _status(client)["cron"]
-    assert cron["runs_today"] == 2
-    assert cron["symbols_today"] == 2          # 預算 0：每次一檔
-    assert cron["last_run_day"] == "2026-09-28"
-
-
-def test_status_reports_the_last_day_the_schedule_ran(monkeypatch):
-    client, _ = _fixture_client()
-    _run_cron(client)
-    monkeypatch.setattr(main_module, "ny_today", lambda: date(2026, 9, 30))
-    cron = _status(client)["cron"]
-    assert cron["runs_today"] == 0 and cron["last_run_day"] == "2026-09-28"
-
-
-def test_cron_runs_are_recorded_even_before_a_source_is_configured():
-    client = _app(MemoryStorage())
-    assert client.get("/api/cron/consensus-refresh", headers=CRON).status_code == 200
-    assert _status(client)["cron"]["runs_today"] == 1
-
-
 # ---------- 權限 ----------
 
 def test_normal_user_gets_403():
@@ -603,18 +547,17 @@ def test_daily_digest_reports_consensus_refresh_counts(monkeypatch):
     assert "符合條件（預設 PR ≥ 80、分析師分歧率 ≤ 10%）：2" in text
     assert "入選" not in text and "20%／10%" not in text
     assert "尚未輪到：0（每日更新範圍 57 檔）" in text
-    assert "排程：今天已執行 1 次（處理 57 檔）" in text
+    assert "排程：" not in text               # 沒有任何自動排程，摘要不再有這一行
 
 
-def test_daily_digest_reports_symbols_not_reached_and_a_schedule_that_never_ran(monkeypatch):
-    """SU 手動更新了一部分、cron 從沒成功授權過：摘要照實寫出尚未輪到的檔數，
-    並明說排程尚未執行（不假裝排程正常）。"""
+def test_daily_digest_reports_symbols_not_reached(monkeypatch):
+    """SU 手動更新了一部分：摘要照實寫出尚未輪到的檔數（沒有自動排程會替它補完）。"""
     client, _ = _fixture_client()
     r = client.post("/api/opportunity/consensus/update", json={})
     assert r.status_code == 200, r.text
     text = _digest_text(client, monkeypatch)
     assert "尚未輪到：47（每日更新範圍 57 檔）" in text
-    assert "排程：尚未執行（近 30 天沒有任何一次授權成功的排程呼叫）" in text
+    assert "排程：" not in text
 
 
 def test_daily_digest_says_when_the_source_is_not_configured(monkeypatch):
@@ -628,60 +571,6 @@ def _crons():
     import json
     from pathlib import Path
     return json.loads(Path("vercel.json").read_text())["crons"]
-
-
-# 實測（V3-01／#410，docs/spec/options-scanner/daily-rotation.md）：一次 cron
-# 受 `CRON_RUN_BUDGET`（240 秒）約束。V2-02 在 45 秒預算下觀測到每次最少 23 檔
-# （每檔約 1.7 秒，含 1 秒間隔），按預算等比例換算再取整：這裡用保守下限。
-SYMBOLS_PER_RUN = 120
-# 容錯：同一天漏掉這麼多個時段（Hobby 不重試失敗的觸發），剩下的時段仍要
-# 跑得完整個每日更新範圍加重試緩衝。
-MISSED_SLOTS_TOLERATED = 2
-
-
-def test_consensus_refresh_slots_cover_the_whole_update_universe_each_trading_day():
-    """Hobby：每個 cron 條目一天最多一次、觸發時間在該小時內浮動，上限 100 個。
-    同一路徑排多個錯開的每日條目。即使每次都只跑出保守下限的檔數、而且漏掉
-    `MISSED_SLOTS_TOLERATED` 個時段，每天的容量也要涵蓋整個每日更新範圍
-    （上限 600：S&P 500＋自訂清單＋我的關注）再多 20% 給失敗重試。"""
-    from api_app.consensus_cache import DEFAULT_REFRESH_SYMBOL_CAP
-    entries = _crons()
-    slots = []
-    for c in entries:
-        if c["path"] != "/api/cron/consensus-refresh":
-            continue
-        minute, hour, dom, month, dow = c["schedule"].split()
-        assert minute.isdigit() and hour.isdigit() and dom == "*" and month == "*"
-        assert dow == "1-5"                     # 只排交易日（週一到週五）
-        slots.append((int(hour), int(minute)))
-    assert len(slots) == len(set(slots))        # 同一路徑、不同 schedule
-    assert ((len(slots) - MISSED_SLOTS_TOLERATED) * SYMBOLS_PER_RUN
-            >= 1.2 * DEFAULT_REFRESH_SYMBOL_CAP)
-    assert len(entries) <= 100
-
-
-def test_consensus_refresh_slots_stay_on_the_same_new_york_trading_day_and_off_peak():
-    """UTC 05–23 點在美東永遠是同一個週一到週五（EST／EDT 都是）：每個時段都算
-    同一個交易日、共用同一份每日上限。避開 13:00–16:00 UTC 的尖峰。V3-01
-    （#410）：一次最長約 5 分鐘，時段彼此至少隔 2 小時——Hobby 在該小時內任
-    一時刻觸發，相鄰兩小時也可能撞在一起；就算撞上，全站執行鎖也只讓一個跑。"""
-    hours = [int(c["schedule"].split()[1]) for c in _crons()
-             if c["path"] == "/api/cron/consensus-refresh"]
-    assert all(5 <= h <= 23 for h in hours)
-    assert not any(13 <= h < 16 for h in hours)
-    hours.sort()
-    assert all(b - a >= 2 for a, b in zip(hours, hours[1:]))
-
-
-def test_most_of_the_daily_pass_runs_before_the_digest():
-    """每日摘要（UTC 13 點）寫的是當天到那時為止的統計：摘要之前的時段，即使
-    每次都只跑出觀測到的最少檔數，也涵蓋 S&P 500 的七成以上。"""
-    entries = _crons()
-    digest_hour = int(next(c for c in entries
-                           if c["path"] == "/api/cron/daily-digest")["schedule"].split()[1])
-    before = [c for c in entries if c["path"] == "/api/cron/consensus-refresh"
-              and int(c["schedule"].split()[1]) < digest_hour]
-    assert len(before) * SYMBOLS_PER_RUN >= 0.7 * len(sp500_constituents.CONSTITUENTS)
 
 
 def test_vercel_runs_fluid_compute_with_the_function_limit_the_code_assumes():
@@ -701,10 +590,16 @@ def test_vercel_runs_fluid_compute_with_the_function_limit_the_code_assumes():
     assert main.REFRESH_RUN_BUDGET.total_seconds() == 45
 
 
-def test_the_other_crons_are_kept():
-    paths = {c["path"] for c in _crons()}
-    assert {"/api/cron/warm-rate-cache", "/api/cron/cleanup-abandoned-owners",
-            "/api/cron/daily-digest"} <= paths
+def test_there_is_no_automatic_market_data_refresh_schedule():
+    """V3.1-T0（#430）：`vercel.json` 沒有任何市場資料排程（分析師資料或選擇權），
+    只剩三個維護排程；`/api/cron/consensus-refresh` 路由也不存在。"""
+    paths = [c["path"] for c in _crons()]
+    assert sorted(paths) == ["/api/cron/cleanup-abandoned-owners",
+                             "/api/cron/daily-digest", "/api/cron/warm-rate-cache"]
+    assert not any("consensus" in p or "opportunity" in p for p in paths)
+    client = _app(MemoryStorage(), source=FixtureAnalystSource(FIXTURE))
+    assert client.get("/api/cron/consensus-refresh", headers=CRON).status_code in (404, 405)
+    assert not any("consensus-refresh" in getattr(r, "path", "") for r in client.app.routes)
 
 
 # ---------- 契約樣本（前端 mock 與後端共用） ----------

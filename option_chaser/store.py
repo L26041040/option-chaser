@@ -13,6 +13,7 @@ from .models import (AnalysisParams, ChainSnapshot, FAMILIES, STRATEGY_FAMILY,
                      derive_direction, family_eligibility)
 from .ranking import baseline_return, butterfly_baseline_return, spread_baseline_return
 from .report import disclaimer_text
+from .filters import STANDARD_MULTIPLIER
 from .scenarios import natural_cost
 from .service import AnalysisResult, CandidateView, candidate_key, valuation_key
 from .valuation import (ButterflyValuation, ContractValuation, SpreadValuation,
@@ -217,6 +218,64 @@ def baseline_candidates_by_family(view: dict | None) -> dict:
     return out
 
 
+# V3.1-T3（#424）：機會「最佳策略」選取的三個結果（`status`）。只用在 Opportunity
+# 的選取（機會掃描與補齊、排行榜、手動機會搜尋、存成劇本）；使用者劇本的卡片、詳細頁
+# 與 headline 仍走上面的 baseline 規則，不套用這裡的到期日下限（QA1-03）。
+SELECTION_OK = "ok"
+SELECTION_EXPIRY_INSUFFICIENT = "expiry_insufficient"   # V3.1-T11（#432）起新結果不再產生；只留給舊紀錄顯示
+SELECTION_NO_PROFITABLE = "no_profitable_strategy"
+
+
+def opportunity_candidates_by_family(view: dict | None, *, target_month: str) -> dict:
+    """機會「最佳策略」的選取（V3.1-T11／#432，Owner 裁決「12 個月公平比較」，取代 #424 的
+    「到期日不得早於目標月份」）。
+
+    機會只要求共用計算機分析**唯一的基準到期日**（`expiry_scope="baseline"`）：離目標月份錨點
+    最近的掛牌到期日、平手取較晚、**不限制晚於目標月份**——由引擎在計算前就決定
+    （`view["baseline_expiry"]`），單腿與 Spread 用同一期。這裡**不選期**：不依收益率、候選數或
+    策略類型改選，也不到別期補缺；只在基準期內按策略類型取 `baseline_return > 0` 的候選
+    （由高到低）。基準期這個策略類型有候選但最佳的 ROI ≤ 0 → `no_profitable_strategy`
+    （`candidates` 照實帶完整結果）；完全沒有候選 → 不在回傳中（呼叫端判成「沒有合格策略」）。
+
+    給它一份六點視窗的 View（劇本庫）也只看基準期——所以同一快照、同一目標價下，機會選出的
+    最佳策略與計算機在基準期的結果相同（核心不變式）。`target_month` 只為相容舊的呼叫形狀。
+
+    回傳 `{family: {"status", "expiry", "candidates", "available_expiries"}}`；`candidates` 的元素
+    與 `baseline_candidates_by_family()` 同一個輕量投影；第一個是這個 family 的最佳策略。
+    純函式、不改寫任何資料。"""
+    if not view:
+        return {}
+    baseline = view.get("baseline_expiry")
+    group = next((g for g in view.get("expiry_groups") or ()
+                  if g["expiry"] == baseline and g["rows"]), None)
+    if baseline is None or group is None:
+        return {}
+    pool: dict[str, dict[str, dict]] = {}
+    for row in group["rows"]:
+        family = STRATEGY_FAMILY.get(row["strategy"], row["strategy"])
+        if _candidate_of(view, row) is not None:
+            pool.setdefault(family, {})[row["candidate_key"]] = row
+    for r in view.get("results") or ():
+        family = STRATEGY_FAMILY.get(r.get("strategy"), r.get("strategy"))
+        for top in r.get("expiry_top10") or ():
+            if top.get("expiry") != baseline:
+                continue
+            for key in top.get("candidate_keys") or ():
+                row = {"candidate_key": key, "strategy": r["strategy"]}
+                if _candidate_of(view, row) is not None:
+                    pool.setdefault(family, {}).setdefault(key, row)
+    out: dict[str, dict] = {}
+    for family, rows in pool.items():
+        projected = sorted((_project_representative_row(view, group, row) for row in rows.values()),
+                           key=lambda c: c["baseline_return"], reverse=True)
+        positive = [c for c in projected if c["baseline_return"] > 0]
+        out[family] = {"status": SELECTION_OK if positive else SELECTION_NO_PROFITABLE,
+                       "expiry": baseline,
+                       "candidates": positive if positive else projected,
+                       "available_expiries": [baseline]}
+    return out
+
+
 def best_return(view: dict | None) -> float | None:
     """baseline 期（最接近目標年月的到期日）本身的最高收益率——與 Step 2
     主圖同一口徑（QA1-03／#30：先前誤取全部到期日的全域最大值，較早到期日
@@ -294,7 +353,12 @@ def _leg(c, side: str, quantity: int = 1) -> dict:
     return {"contract_symbol": c.contract_symbol, "option_type": c.option_type,
             "strike": c.strike, "expiry": c.expiry, "bid": c.bid,
             "ask": c.ask, "iv": c.implied_volatility, "volume": c.volume,
-            "open_interest": c.open_interest, "side": side, "quantity": quantity}
+            "open_interest": c.open_interest, "side": side, "quantity": quantity,
+            # V3.1-T10（#431）：最後成交時間（不是報價時間）與來源申報的合約規格，純加法。
+            "last_trade_time": c.last_trade_time, "contract_size": c.contract_size,
+            # V3.1-T17（#438）：這一腿實際採用的權利金（最差成交口徑：買進用 Ask、賣出用 Bid，
+            # 附錄 A14.2，與 `natural_cost` 同一個口徑），讓使用者能逐腿驗算成本。
+            "premium": c.ask if side == "buy" else c.bid}
 
 
 def _validate_leg_count(legs: list) -> None:
@@ -322,6 +386,9 @@ def raw_snapshot_json(snap: ChainSnapshot) -> dict:
     return {
         "meta": {"symbol": snap.symbol, "spot": snap.spot,
                  "fetched_at": snap.fetched_at, "source": snap.source,
+                 # V3.1-T2（#423）：`fetched_at` 是抓取時間；這兩個是上游行情時間（可能 None）。
+                 "spot_as_of": snap.spot_as_of,
+                 "option_quote_time": snap.option_quote_time,
                  "contract_count": len(snap.contracts)},
         "contracts": [dataclasses.asdict(c) for c in snap.contracts],
     }
@@ -469,7 +536,7 @@ def _candidate(cv: CandidateView, strategy: str, capital: float | None,
     # T12（附錄 A14.2，MVP-v2 舊票，非本輪 #228）：資本／最大虧損以
     # 最差成交成本計（natural_cost 即買 Ask／賣 Bid 口徑）；mid_cost
     # 保留為次要顯示欄位。
-    cap_per = natural_cost(v) * 100
+    cap_per = natural_cost(v) * STANDARD_MULTIPLIER
     max_loss_per_contract = (max_loss_override * 100
                              if max_loss_override is not None else cap_per)
     return {
@@ -576,6 +643,14 @@ def _candidate(cv: CandidateView, strategy: str, capital: float | None,
                       if cv.comparator is not None else None),
         # spec §3 新增四組（乘除法與日期差，非估值邏輯）
         "capital_per_contract": cap_per,
+        # V3.1-T17（#438）：可人工驗算的收益率明細（機會與劇本庫共用；前端只顯示）。
+        # 合約乘數只對規格確認為標準 100 股的合約成立（#431：規格不明的合約不進候選）；
+        # `baseline_value`＝到期股價剛好等於目標價時每股的合約價值（估值日＝候選自身到期日），
+        # 每口數字＝每股 × 乘數。`baseline_return`＝`baseline_pnl` ÷ `natural_cost`。
+        "multiplier": STANDARD_MULTIPLIER,
+        "baseline_value": v.baseline_value,
+        "value_per_contract": v.baseline_value * STANDARD_MULTIPLIER,
+        "pnl_per_contract": cv.baseline_pnl * STANDARD_MULTIPLIER,
         # V7（#55）：劇本區間三價位對照。兩端都沒設時是空陣列，呈現層據此
         # 不畫這一區（不是畫一個只有一格的表）。
         "price_ladder": [{"label": pt.label, "price": pt.price, "return": pt.ret}
@@ -689,6 +764,10 @@ def serialize_result(result: AnalysisResult, scenario_id: str,
                              # 代碼組成），供診斷指認「是哪兩腿」。
                              "b_layer_removed_examples":
                                  list(r.pair_report.b_layer_removed_examples),
+                             # V3.1-T10（#431）：以可執行矛盾價格成交而不排名的配對（稽核）。
+                             "removed_quote_conflict": r.pair_report.removed_quote_conflict,
+                             "removed_quote_conflict_examples":
+                                 list(r.pair_report.removed_quote_conflict_examples),
                              "passed": r.pair_report.passed}
                             if r.pair_report else None),
             "candidates": [cand_key(cv, r.strategy) for cv in r.candidates],
@@ -791,7 +870,10 @@ def serialize_result(result: AnalysisResult, scenario_id: str,
         "meta": {"symbol": m.symbol, "spot": m.spot,
                  "fetched_at": m.fetched_at, "source": m.source,
                  "snapshot_path": m.snapshot_path,
-                 "target_move": m.target_move},
+                 "target_move": m.target_move,
+                 # V3.1-T2（#423）：上游行情時間（股票現價時間／選擇權報價時間，可能 None）。
+                 "spot_as_of": m.spot_as_of,
+                 "option_quote_time": m.option_quote_time},
         "capital_assumed": capital,
         "data_quality": {"fetched_at": m.fetched_at,
                          "all_quotes_filtered": all_quotes_filtered},
@@ -815,6 +897,8 @@ def serialize_result(result: AnalysisResult, scenario_id: str,
         # 與 `default_selection`（v4 舊有、跨到期日全域最高報酬避警示語意）
         # 刻意分開，兩者服務不同的產品決策。
         "baseline_expiry": result.baseline_expiry,
+        # V3.1-T11（#432）：這份結果分析的到期日範圍（`window` 六點視窗／`baseline` 只有基準期）。
+        "expiry_scope": result.request.expiry_scope,
         "baseline_selection": (list(result.baseline_selection)
                                if result.baseline_selection else None),
         "comparison": [dataclasses.asdict(c) for c in result.comparison],

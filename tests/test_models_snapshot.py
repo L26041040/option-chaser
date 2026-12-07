@@ -14,7 +14,7 @@ import pytest
 
 
 def make_snap():
-    c = OptionContract(
+    c = OptionContract(contract_size="REGULAR", 
         contract_symbol="XYZ261016C00110000", strike=110.0, expiry="2026-10-16",
         bid=3.0, ask=3.25, last=3.1, volume=152, open_interest=830,
         implied_volatility=0.38, option_type="call",
@@ -107,14 +107,15 @@ def test_snapshot_to_csv_header_and_one_row():
     rows = list(csv.reader(io.StringIO(snapshot_to_csv(snap))))
     assert rows[0] == ["contract_symbol", "option_type", "strike", "expiry",
                        "bid", "ask", "last", "volume", "open_interest",
-                       "implied_volatility"]
+                       "implied_volatility", "last_trade_time", "contract_size"]
+    # V3.1-T10（#431）：最後成交時間與合約規格是加性欄位，原始資料 CSV 一併帶出供稽核。
     assert rows[1] == ["XYZ261016C00110000", "call", "110.0", "2026-10-16",
-                       "3.0", "3.25", "3.1", "152", "830", "0.38"]
+                       "3.0", "3.25", "3.1", "152", "830", "0.38", "", "REGULAR"]
     assert len(rows) == 2
 
 
 def test_snapshot_to_csv_none_fields_are_blank_not_the_string_none():
-    c = OptionContract(
+    c = OptionContract(contract_size="REGULAR", 
         contract_symbol="XYZ261016C00999000", strike=999.0, expiry="2026-10-16",
         bid=None, ask=None, last=None, volume=0, open_interest=0,
         implied_volatility=None, option_type="call",
@@ -129,10 +130,10 @@ def test_snapshot_to_csv_none_fields_are_blank_not_the_string_none():
 
 
 def test_snapshot_to_csv_covers_every_contract_in_order():
-    c1 = OptionContract(contract_symbol="A", strike=100.0, expiry="2026-10-16",
+    c1 = OptionContract(contract_size="REGULAR", contract_symbol="A", strike=100.0, expiry="2026-10-16",
                         bid=1.0, ask=1.1, last=1.05, volume=1, open_interest=1,
                         implied_volatility=0.3, option_type="call")
-    c2 = OptionContract(contract_symbol="B", strike=105.0, expiry="2026-10-16",
+    c2 = OptionContract(contract_size="REGULAR", contract_symbol="B", strike=105.0, expiry="2026-10-16",
                         bid=2.0, ask=2.1, last=2.05, volume=2, open_interest=2,
                         implied_volatility=0.4, option_type="call")
     snap = ChainSnapshot(schema_version=SCHEMA_VERSION, symbol="XYZ",
@@ -153,10 +154,10 @@ def test_snapshot_to_csv_empty_chain_is_header_only():
 # ---------- 精確合約查找（D1／#14：找同履約價的另一 option_type 合約） ----------
 
 def test_find_contract_returns_the_matching_contract():
-    call = OptionContract(contract_symbol="C100", option_type="call", strike=100.0,
+    call = OptionContract(contract_size="REGULAR", contract_symbol="C100", option_type="call", strike=100.0,
                           expiry="2026-10-16", bid=2.4, ask=2.5, last=2.45,
                           volume=10, open_interest=20, implied_volatility=0.3)
-    put = OptionContract(contract_symbol="P100", option_type="put", strike=100.0,
+    put = OptionContract(contract_size="REGULAR", contract_symbol="P100", option_type="put", strike=100.0,
                          expiry="2026-10-16", bid=1.4, ask=1.5, last=1.45,
                          volume=10, open_interest=20, implied_volatility=0.3)
     snap = ChainSnapshot(schema_version=SCHEMA_VERSION, symbol="XYZ",

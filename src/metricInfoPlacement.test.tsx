@@ -26,7 +26,7 @@ function mockPage() {
     if (u.startsWith("/api/settings")) {
       return res(200, { market_data: { mode: "default", provider: null },
                         historical_iv: { mode: "default", provider: null },
-                        opportunity_search: { strategies: ["single-leg", "vertical-spread", "butterfly"],
+                        opportunity_search: { strategies: ["single-leg", "vertical-spread"],
                                               sort: "return" } });
     }
     if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, boardDetailSample);
@@ -74,18 +74,22 @@ describe("機會頁的 ⓘ（V3-05／#414）", () => {
     for (const key of ["scenarioReturn", "costAndMaxLoss", "targetUpside"] as const) {
       expectHelp(picks, key);
     }
-    const board = within(picks).getByRole("region", { name: "系統推薦：Butterfly" });
+    const board = within(picks).getByRole("region", { name: "系統推薦：Spread" });
     await user.click(within(board).getByRole("button", { name: /展開 AAA/ }));
     await within(board).findByText(/顯示 \d+／保留 \d+/);
+    // V3.1-T16（#437）：列上的分歧率與集中度 PR 共用區塊頂端「怎麼看」的 ⓘ；展開第一層同樣有。
+    const legend = picks.querySelector(".lb-help") as HTMLElement;
+    for (const key of ["dispersionRank", "dispersionRate"] as const) expectHelp(legend, key);
+    const panel = within(board).getByRole("region", { name: "AAA 共識明細" });
     for (const key of ["dispersionRank", "dispersionRate", "validBrokerCount"] as const) {
-      expectHelp(board, key);
+      expectHelp(panel, key);
     }
   });
 });
 
 const DEFAULTS: Opp = {
   universe_id: "sample-large-cap", custom_symbols: [], percentile_max: 20,
-  dispersion_max: 10, strategies: ["single-leg", "vertical-spread", "butterfly"],
+  dispersion_max: 10, strategies: ["single-leg", "vertical-spread"],
   sort: "return",
 };
 
@@ -99,7 +103,7 @@ const SETTINGS: SettingsView = {
   opportunity_search: DEFAULTS,
   opportunity_search_options: {
     universes: [{ id: "custom", label: "自訂清單", provisional: false, symbol_count: null }],
-    strategies: ["single-leg", "vertical-spread", "butterfly"],
+    strategies: ["single-leg", "vertical-spread"],
     sorts: [{ id: "return", label: "股價達標時的策略報酬（高→低）" }],
     custom_symbols_max: 50,
     defaults: DEFAULTS,

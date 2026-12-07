@@ -52,6 +52,13 @@ Marketplace 的 Neon 免費層，全程在 Vercel 後台點：
 5. 建好後在 **Connect Project** 把它連到 `option-chaser` 專案，
    Environment 三個（Production／Preview／Development）都勾
 
+> **警告：Preview 與 Production 會連到同一個資料庫。** 上面「三個環境都勾」的結果是：資料庫連線變數是同一筆、同時套用
+> production／preview／development，Neon 又只有一條 `main` 分支（2026-12-07 唯讀查證，
+> `docs/research/evidence/v3.1-closeout/production-readonly-audit.json`）。Preview 部署第一個碰資料庫的請求會對**正式庫**
+> 執行 schema 初始化（`PostgresStorage._ensure_schema()`），而且在 Preview 登入 SU／SA 後的操作改的是正式資料。
+> 要安全地用 Preview，先在 Neon 建一條專給 Preview 的分支，再在 Vercel 以**只給 preview**的資料庫變數覆寫
+> （或用 Neon 整合的「每個 Preview 一條分支」選項）；做完之前不要打開 Preview 網址。
+
 連好之後 Vercel 會自動把連線字串注入成環境變數（`DATABASE_URL`、
 `POSTGRES_URL`、`POSTGRES_PRISMA_URL` 等數個別名），**不需要手動貼**。
 程式會依序找這些變數（見 `api_app/storage/factory.py`），優先用連線池
@@ -80,11 +87,11 @@ Marketplace 的 Neon 免費層，全程在 Vercel 後台點：
 **現況（2026-11-30 台灣）**：Agent 經 Owner 授權，用 Vercel 工具在 Production 建立了
 `CRON_SECRET`（sensitive 類型，只給 Production；值沒有寫進任何檔案、Issue 或回報）。
 環境變數在部署時綁定，所以**下一次 Production 部署之後**才生效；在那之前，`vercel.json`
-裡所有 cron（分析師資料每日續跑、利率預熱、匿名清理、每日摘要）仍被
+裡所有 cron（利率預熱、匿名清理、每日摘要；V3.1 起已沒有任何分析師資料或選擇權的自動更新排程）仍被
 `_cron_authorized()` 回 **401**，什麼都沒做。
 
 下面是手動設定或輪替的步驟（Agent 權限不足或要換值時用）。程式刻意 fail-closed：沒有 secret 就一律拒絕，也**不**接受
-`x-vercel-cron`、User-Agent 之類可以偽造的 header。分析師資料的「資料狀態 → 排程」與每日
+`x-vercel-cron`、User-Agent 之類可以偽造的 header。每日
 摘要會照實顯示「排程尚未執行」，直到下面的步驟做完、cron 真的授權成功跑過一次。
 
 步驟（不要把值貼到任何對話、issue 或 commit 裡）：
@@ -98,16 +105,14 @@ Marketplace 的 Neon 免費層，全程在 Vercel 後台點：
    - Environments：勾 **Production**（cron 只在 Production 觸發；不需要 Preview）
    - 跟 `SUPERUSER_PASSWORD`／`SUPERADMIN_PASSWORD`／`ABUSE_HASH_KEY` 都用不同的值
 3. **Redeploy** Production（環境變數在部署時綁定，不重新部署不會生效）。
-4. 驗證（任選，皆不需要知道 secret）：
-   - 等下一個整點時段（例如 UTC 05:00–05:59 之間會觸發一次），以 SU 登入 →
-     機會搜尋 →「分析師資料」→「資料狀態 → 排程」應變成「今天已執行 N 次（處理 M 檔）」；
-   - 或 Vercel → 專案 → **Logs**，篩 `/api/cron/consensus-refresh`，狀態碼應是 **200**
-     （設好之前都是 401）。
+4. 驗證（皆不需要知道 secret）：Vercel → 專案 → **Logs**，篩 `/api/cron/warm-rate-cache`
+   （每個交易日 UTC 11:00）或 `/api/cron/daily-digest`（每天 UTC 13:00），狀態碼應是 **200**
+   （設好之前都是 401）。
 5. 輪替：照第 1–3 步換一個新值即可，舊值立即失效。
 
 Vercel 排程觸發 Cron 時會自動帶上 `Authorization: Bearer <CRON_SECRET>`，不需要另外設定
-header。排程時段、每次處理量與額度見
-[`docs/spec/options-scanner/daily-rotation.md`](spec/options-scanner/daily-rotation.md)。
+header。分析師資料與選擇權機會的更新只由使用者手動「刷新全部」觸發（沒有排程），預算與中斷規則見
+[`docs/spec/options-scanner/manual-scan.md`](spec/options-scanner/manual-scan.md)。
 
 ## Treasury Cron 預熱（SCALE-07／#257，需求方操作一次，選用）
 

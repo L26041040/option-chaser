@@ -9,7 +9,6 @@ import type {
 } from "./api";
 import {
   builtCount,
-  cronText,
   dataPhase,
   formatWait,
   isFailed,
@@ -49,23 +48,23 @@ describe("retryGate", () => {
 
   it("重試用完、別人正在處理、今天已成功：停用並說明", () => {
     expect(retryGate(sym({ state: "exhausted" }), NOW).reason)
-      .toBe("今天的重試次數已用完，明天自動更新");
+      .toBe("今天的重試次數已用完，明天可再手動更新");
     expect(retryGate(sym({ state: "in_progress" }), NOW).reason)
       .toBe("另一個更新正在處理這一檔");
     expect(retryGate(sym({ state: "done" }), NOW).enabled).toBe(false);
   });
 
-  it("用完時依美東日期說「明天」或「下週一」自動更新", () => {
+  it("用完時依美東日期說「明天」或「下週一」可再手動更新", () => {
     expect(retryGate(sym({ state: "exhausted" }), NOW, { today: "2026-09-25" }).reason)
-      .toBe("今天的重試次數已用完，下週一自動更新");
+      .toBe("今天的重試次數已用完，下週一可再手動更新");
   });
 
-  it("今日上游呼叫已達每日上限：失敗與待更新的都停用，說明明天自動更新", () => {
+  it("今日上游呼叫已達每日上限：失敗與待更新的都停用，說明明天可再手動更新", () => {
     const cap = { capReached: true, today: "2026-09-28" };
     for (const state of ["retry_ready", "cooling", "pending"] as const) {
       expect(retryGate(sym({ state, next_retry_at: null }), NOW, cap)).toEqual({
         enabled: false, remainingSeconds: null,
-        reason: "今日上游呼叫已達每日上限，明天自動更新" });
+        reason: "今日上游呼叫已達每日上限，明天可再手動更新" });
     }
   });
 
@@ -85,78 +84,32 @@ describe("retryGate", () => {
   });
 });
 
-describe("nextAutoUpdate（排程只在平日跑）", () => {
-  it("明天是平日：明天；明天是週末：下週一", () => {
-    expect(nextAutoUpdate("2026-09-28")).toBe("明天自動更新");   // 週一
-    expect(nextAutoUpdate("2026-09-24")).toBe("明天自動更新");   // 週四
-    expect(nextAutoUpdate("2026-09-25")).toBe("下週一自動更新"); // 週五
-    expect(nextAutoUpdate("2026-09-26")).toBe("下週一自動更新"); // 週六
-    expect(nextAutoUpdate("2026-09-27")).toBe("明天自動更新");   // 週日
+describe("nextAutoUpdate（V3.1-T0／#430：沒有自動更新，只說何時可再手動更新）", () => {
+  it("週一到週四：明天可再手動更新", () => {
+    expect(nextAutoUpdate("2026-09-28")).toBe("明天可再手動更新");
+  });
+
+  it("週五、週六、週日：下週一可再手動更新", () => {
+    expect(nextAutoUpdate("2026-09-25")).toBe("下週一可再手動更新");
+    expect(nextAutoUpdate("2026-09-26")).toBe("下週一可再手動更新");
   });
 
   it("沒有日期或讀不懂：照樣說明天", () => {
-    expect(nextAutoUpdate(undefined)).toBe("明天自動更新");
-    expect(nextAutoUpdate("garbage")).toBe("明天自動更新");
+    expect(nextAutoUpdate(undefined)).toBe("明天可再手動更新");
+    expect(nextAutoUpdate("garbage")).toBe("明天可再手動更新");
   });
 
-  it("排程有執行紀錄：照樣說明天／下週一自動更新", () => {
-    const ran = { runs_today: 0, symbols_today: 0, last_run_day: "2026-09-25",
-                  lookback_days: 30 };
-    expect(nextAutoUpdate("2026-09-28", ran)).toBe("明天自動更新");
-    expect(nextAutoUpdate("2026-09-25", ran)).toBe("下週一自動更新");
-  });
-
-  it("排程尚未執行（沒有任何授權成功的紀錄）：不說會自動更新", () => {
-    const never = { runs_today: 0, symbols_today: 0, last_run_day: null, lookback_days: 30 };
-    expect(nextAutoUpdate("2026-09-28", never))
-      .toBe("排程尚未執行，不會自動更新，明天請手動「繼續更新」");
-    expect(nextAutoUpdate("2026-09-25", never))
-      .toBe("排程尚未執行，不會自動更新，下週一請手動「繼續更新」");
-  });
-
-  it("無法確認排程狀態（known: false）：不承諾自動更新", () => {
-    const unknown = { known: false, runs_today: null, symbols_today: null,
-                      last_run_day: null, lookback_days: 30 };
-    expect(nextAutoUpdate("2026-09-28", unknown))
-      .toBe("無法確認排程狀態，明天請手動「繼續更新」");
+  it("任何情況都不說「自動」或「排程」", () => {
+    for (const day of ["2026-09-28", "2026-09-25", undefined, "garbage"]) {
+      expect(nextAutoUpdate(day)).not.toMatch(/自動更新|排程/);
+    }
   });
 });
 
-describe("cronText（排程實際執行情形，只依授權成功的紀錄）", () => {
-  it("今天跑過：次數與檔數", () => {
-    expect(cronText({ runs_today: 3, symbols_today: 84, last_run_day: "2026-09-28",
-                      lookback_days: 30 }))
-      .toBe("今天已執行 3 次（處理 84 檔）");
-  });
-
-  it("今天還沒跑：說最近一次是哪天", () => {
-    expect(cronText({ runs_today: 0, symbols_today: 0, last_run_day: "2026-09-25",
-                      lookback_days: 30 }))
-      .toBe("今天尚未執行；最近一次在 2026-09-25");
-  });
-
-  it("從沒跑過：排程尚未執行", () => {
-    expect(cronText({ runs_today: 0, symbols_today: 0, last_run_day: null,
-                      lookback_days: 30 }))
-      .toBe("排程尚未執行（近 30 天沒有紀錄）");
-  });
-
-  it("後端沒回報（舊版）：不猜", () => {
-    expect(cronText(undefined)).toBeNull();
-  });
-
-  it("後端無法確認（觀測指標關閉，known: false）：照實說無法確認，不說尚未執行", () => {
-    expect(cronText({ known: false, runs_today: null, symbols_today: null,
-                      last_run_day: null, lookback_days: 30 }))
-      .toBe("無法確認排程狀態");
-  });
-});
-
-describe("retryGate 在排程尚未執行時", () => {
-  it("重試用完：不說明天自動更新", () => {
-    const never = { runs_today: 0, symbols_today: 0, last_run_day: null, lookback_days: 30 };
-    expect(retryGate(sym({ state: "exhausted" }), NOW, { today: "2026-09-28", cron: never })
-      .reason).toBe("今天的重試次數已用完，排程尚未執行，不會自動更新，明天請手動「繼續更新」");
+describe("retryGate 重試用完", () => {
+  it("說何時可再手動更新，不說自動", () => {
+    expect(retryGate(sym({ state: "exhausted" }), NOW, { today: "2026-09-28" }).reason)
+      .toBe("今天的重試次數已用完，明天可再手動更新");
   });
 });
 

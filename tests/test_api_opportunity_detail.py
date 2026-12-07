@@ -23,6 +23,8 @@ from option_chaser.consensus import ConsensusRules
 from option_chaser.data.yahoo_analyst import FIRM_ALIASES
 from tests._role_session import grant_role
 from tests.test_yahoo_analyst_source import ReplayTransport
+from tests._refresh_pass import cron, publish_latest
+from tests._universe import set_custom_universe
 
 CRON = {"Authorization": "Bearer test-secret"}
 _DEFAULT = {"mode": "default", "provider": None}
@@ -54,14 +56,10 @@ def cached(monkeypatch):
     monkeypatch.setattr(main_module, "ny_today", lambda: DAY)
     storage = MemoryStorage()
     client = _client(storage, YahooAnalystSource(transport=ReplayTransport()))
-    r = client.put("/api/settings", json={
-        "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-        "opportunity_search": {"universe_id": "custom",
-                               "custom_symbols": ["NVDA", "AAPL", "BABA",
-                                                  "WDFC", "TSM"]}})
+    set_custom_universe(client, ["NVDA", "AAPL", "BABA", "WDFC", "TSM"])
+    r = cron(client)
     assert r.status_code == 200, r.text
-    r = client.get("/api/cron/consensus-refresh", headers=CRON)
-    assert r.status_code == 200, r.text
+    publish_latest(storage)          # 排行榜與展開只讀已發布版本：模擬一次掃描發布
     return storage
 
 
@@ -178,20 +176,31 @@ def test_fixture_source_detail_is_flagged_as_fixture():
     client.put("/api/settings", json={
         "market_data": _DEFAULT, "historical_iv": _DEFAULT,
         "opportunity_search": {"universe_id": "custom", "custom_symbols": ["AAA"]}})
-    client.get("/api/cron/consensus-refresh", headers=CRON)
+    cron(client)
+    publish_latest(storage)
     body = _detail(client, "AAA")
     assert body["source"] == {"configured": True, "name": "fixture", "is_fixture": True}
     assert body["detail_available"] is True
 
 
 def test_detail_from_another_day_than_the_snapshot_is_not_shown_as_current(cached):
+    """V3.1-T14（#435）起明細依已發布快照的 `snapshot_id` 讀取：那一版沒有明細、或明細的日期對不上
+    快照（例如 #435 之前中斷的寫入），都不拿來冒充目前的明細，摘要數字照常。"""
     from dataclasses import replace
-    rec = cached.get_consensus_detail("NVDA")
-    cached.save_consensus_detail(replace(rec, as_of="2026-11-20"))
-    body = _detail(_client(cached, NoUpstream()), "NVDA")
+    snap = cached.latest_consensus_snapshots(["NVDA"], source="yahoo-udh")["NVDA"]
+    newer = replace(snap, snapshot_id="nvda-v2", computed_at="2026-11-21T23:00:00+00:00")
+    cached.save_consensus_snapshot(newer)
+    cached.publish_consensus({"NVDA": "nvda-v2"}, published_at="2026-11-21T23:00:00+00:00")
+    client = _client(cached, NoUpstream())
+    body = _detail(client, "NVDA")                    # 這一版沒有明細
+    assert body["item"]["snapshot_id"] == "nvda-v2"
     assert body["detail_available"] is False
     assert body["effective"] == [] and body["series"] == []
     assert body["item"]["status"] == "ok"            # 摘要數字照常（來自 Snapshot）
+    rec = cached.get_consensus_detail_by_id(snap.snapshot_id)
+    cached.save_consensus_detail(replace(rec, as_of="2026-11-20", snapshot_id="nvda-v2"))
+    body = _detail(client, "NVDA")                    # 明細日期與快照不同
+    assert body["detail_available"] is False and body["effective"] == []
 
 
 def test_opportunity_detail_sample_matches_the_live_response():
@@ -219,7 +228,8 @@ def test_daily_refresh_uses_the_fetched_weekly_closes_to_clear_false_split_flags
         "opportunity_search": {"universe_id": "custom",
                                "custom_symbols": ["AMD", "INTC"]}})
     assert r.status_code == 200, r.text
-    assert client.get("/api/cron/consensus-refresh", headers=CRON).status_code == 200
+    assert cron(client).status_code == 200
+    publish_latest(storage)
     assert sum("/chart/AMD" in u for u in transport.calls) == 1     # 不多打上游
     reader = _client(storage, NoUpstream())
     for symbol in ("AMD", "INTC"):
@@ -246,7 +256,8 @@ def test_share_class_custom_list_refreshes_from_yahoo_and_detail_accepts_both_sp
                                "custom_symbols": ["BRK-B", "BF.B", "GOOGL"]}})
     assert r.status_code == 200, r.text
     assert r.json()["opportunity_search"]["custom_symbols"] == ["BRK.B", "BF.B", "GOOGL"]
-    assert client.get("/api/cron/consensus-refresh", headers=CRON).status_code == 200
+    assert cron(client).status_code == 200
+    publish_latest(storage)
     upstream = [u for u in transport.calls if "quoteSummary" in u]
     assert any("/BRK-B?" in u for u in upstream) and any("/BF-B?" in u for u in upstream)
     assert not any("/BRK.B?" in u or "/BF.B?" in u for u in transport.calls)
@@ -259,3 +270,48 @@ def test_share_class_custom_list_refreshes_from_yahoo_and_detail_accepts_both_sp
         assert item["status"] not in ("no_data", "source_error")
     bf = _detail(reader, "BF-B")
     assert bf["item"]["symbol"] == "BF.B" and bf["effective"]
+
+
+# ---------- V3.1-T16（#437）：第一層衍生值——同一份已發布快照、同一個 midrank ----------
+
+def test_first_level_values_come_from_the_same_snapshot_and_the_same_midrank(cached):
+    from decimal import Decimal
+
+    from option_chaser.consensus import percentile_threshold
+    body = _detail(_client(cached, NoUpstream()), "NVDA")
+    item = body["item"]
+    snap = cached.consensus_snapshots_by_id([item["snapshot_id"]])[item["snapshot_id"]].snapshot
+    adjusted = [e["adjusted_price"] for e in body["effective"]]
+    assert body["range"] == {"low": float(snap["low"]), "mean": float(snap["mean"]),
+                             "high": float(snap["high"])}
+    assert body["range"]["low"] == pytest.approx(min(adjusted))
+    assert body["range"]["high"] == pytest.approx(max(adjusted))
+    as_of = date.fromisoformat(item["as_of"])
+    fresh = body["fresh"]
+    assert fresh["days"] == 90 and fresh["total"] == item["n_analysts"] == len(body["effective"])
+    assert fresh["count"] == sum(
+        1 for e in body["effective"]
+        if (as_of - date.fromisoformat(e["published_on"])).days <= 90)
+    cross = body["cross_check"]
+    assert cross["yahoo_mean"] == float(snap["cross_check"]["consensus_mean_from_source"])
+    assert cross["yahoo_n"] == snap["cross_check"]["n_from_source"]
+    assert cross["ours_mean"] == item["mean"] and cross["ours_n"] == item["n_analysts"]
+    assert cross["diff"] == pytest.approx(item["mean"] - cross["yahoo_mean"])
+    assert "非獨立第三方驗證" in cross["note"]
+    thr = body["pr_threshold"]
+    history = [Decimal(d) for _, d in snap["history"]]
+    assert thr == percentile_threshold(
+        history, Decimal(str(body["thresholds"]["percentile_max"])) / 100)
+    # 今天的第一道門檻結果與這條線一致（同一個函式，不是另算一份）。
+    d = Decimal(snap["dispersion"])
+    if not thr["all_pass"]:
+        line = Decimal(str(thr["dispersion"]))
+        assert (d <= line if thr["inclusive"] else d < line) == item["gate"]["first"]
+
+
+@pytest.mark.parametrize("symbol", ["WDFC", "TSM"])
+def test_insufficient_history_has_no_pr_line(cached, symbol):
+    body = _detail(_client(cached, NoUpstream()), symbol)
+    # 有效月份不足 h_min（TSM 只有 10 個月，仍算得出 midrank 但不排序）→ 不畫 PR 門檻線。
+    assert body["item"]["history_points"] < body["rules"]["h_min"]
+    assert body["pr_threshold"] is None

@@ -3,7 +3,7 @@
 
 走正式程式路徑：`create_app()` ＋ `GET /api/cron/consensus-refresh`（分析師資料
 這一輪結束後，同一個排程接著跑背景分析）。抽樣用「我的關注」放進指定股票，
-`AnalysisPolicy(daily_cap=N, personal_daily_cap=0)` 讓這次最多算 N 檔——控制上游
+只放進指定的股票（沒有任何固定的分析檔數上限，#425）——用股票清單控制上游
 呼叫量。分析師資料這邊用 `CONSENSUS_DAILY_UPSTREAM_CAP` 讓它馬上停（今天已經抓過
 的就不再抓），排程直接進到背景分析。
 
@@ -53,7 +53,7 @@ def main() -> int:
     storage = PostgresStorage(args.dsn)
     grant_role(storage, "superuser", owner_id="live-412")
     secret = secrets.token_urlsafe(32)
-    policy = AnalysisPolicy(daily_cap=len(symbols), personal_daily_cap=0)
+    policy = AnalysisPolicy()
     client = TestClient(create_app(
         identity_resolver=lambda: "live-412", storage=storage,
         analyst_source=YahooAnalystSource(UrllibTransport()),
@@ -66,10 +66,7 @@ def main() -> int:
     started, cpu0 = time.monotonic(), time.process_time()
     processed: list[dict] = []
     for call in range(1, 6):
-        r = client.get("/api/cron/consensus-refresh",
-                       headers={"Authorization": f"Bearer {secret}"})
-        r.raise_for_status()
-        body = r.json()
+        body = client.app.state.refresh_pass()   # 內部 seam（沒有排程路由）
         analysis = body.get("option_analysis") or {}
         processed.extend(analysis.get("processed") or [])
         print(f"排程第 {call} 次：分析師 {body.get('processed')} 檔、停止={body.get('stopped_reason')}；"

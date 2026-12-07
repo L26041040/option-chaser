@@ -14,8 +14,8 @@
  * - LIVE-T5（#401）：區塊頂端是「資料狀態」——資料來源（真實或測試）、資料日期、
  *   已建立／掃描範圍檔數、符合條件檔數——與目前的狀態（`dataPhase()`：就緒／建立中／
  *   更新失敗／已達今日上限）。每個狀態一句話說下一步，主按鈕跟著狀態換字：
- *   建立中是「開始建立」或「繼續更新」，已達今日上限時停用並說明何時自動更新；
- *   V3-05（#414）起收在機會頁頁尾的「分析師資料（進階）」裡；排行榜的選擇權策略由背景分析自動計算，這裡的更新鈕是次要樣式。
+ *   建立中是「開始建立」或「繼續更新」，已達今日上限時停用並說明何時可再手動更新；
+ *   V3-05（#414）起收在機會頁頁尾的「分析師資料（進階）」裡；排行榜的選擇權策略由機會頁的手動「刷新全部」計算並統一發布（V3.1-T8／#425），這裡的更新鈕是次要樣式。
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -25,7 +25,6 @@ import type { MetricHelpKey } from "./metricHelp";
 import {
   getConsensusRefreshStatus,
   updateConsensus,
-  type ConsensusCronStatus,
   type ConsensusRefreshProgress,
   type ConsensusRefreshStatusResponse,
   type ConsensusRefreshSymbol,
@@ -34,7 +33,6 @@ import {
 import {
   builtCount,
   capReached,
-  cronText,
   dataPhase,
   formatWait,
   inScopeTotal,
@@ -89,6 +87,7 @@ const STOPPED_FALLBACK = {
   daily_cap: "今日上游呼叫已達每日上限",
   rate_limited: "資料來源限流（429）",
   another_run_active: "另一個分析師資料更新正在執行，請稍後再按「繼續更新」",
+  daily_cpu_budget: "今日程式測得 CPU 預算已用完，已更新的資料與待辦都保留，額度恢復後請手動繼續",
 } as const;
 
 export default function AnalystUpdatePanel({
@@ -135,8 +134,7 @@ export default function AnalystUpdatePanel({
   const busy = run.state === "running" || retrying !== null;
   const phase = dataPhase(consensus, data, now);
   const retryCtx: RetryContext = { capReached: capReached(data), today: data?.today,
-                                   rateLimitedUntil: pausedUntil, cron: data?.cron };
-  const schedule = cronText(data?.cron);
+                                   rateLimitedUntil: pausedUntil };
   const built = builtCount(consensus);
   const total = inScopeTotal(consensus);
   const outOfScope = outOfScopeText(consensus);
@@ -147,11 +145,16 @@ export default function AnalystUpdatePanel({
   async function update() {
     setRun({ state: "running", progress: null });
     try {
+      // V3.1-T0（#430）：手動「全部」＝完整範圍、不因「今天已更新」而跳過——同一輪的
+      // 續跑要帶回第一次回應的 `run_since`，這一輪已處理過的才不會被重抓。
+      let since: string | undefined;
       for (;;) {
-        const r = await updateConsensus();
+        const r = await updateConsensus(undefined, since);
         if (!mounted.current) return;
+        since = r.run_since ?? since;
         if (r.stopped_reason === "daily_cap" || r.stopped_reason === "rate_limited"
-            || r.stopped_reason === "another_run_active") {
+            || r.stopped_reason === "another_run_active"
+            || r.stopped_reason === "daily_cpu_budget") {
           setRun({ state: "stopped", progress: r.progress,
                    message: r.message ?? STOPPED_FALLBACK[r.stopped_reason] });
           break;
@@ -210,7 +213,6 @@ export default function AnalystUpdatePanel({
             {data.upstream_calls_today}／{data.daily_cap} 次
           </StatusFact>
         )}
-        {schedule && <StatusFact label="排程">{schedule}</StatusFact>}
       </ul>
       {status.state === "loading" && <p className="caption">載入中……</p>}
       {status.state === "error" && (
@@ -220,7 +222,7 @@ export default function AnalystUpdatePanel({
       )}
       <p className={`notice opp-phase${phase.kind === "ready" ? "" : " warn"}`} role="status">
         {phaseText(phase, { built, total, selected, today: data?.today, now,
-                            cron: data?.cron })}
+                          })}
       </p>
       {outOfScope && <p className="caption">{outOfScope}</p>}
       <div className="opp-actions">
@@ -280,25 +282,25 @@ function StatusFact({
 /** 每個狀態一句話：現在怎樣、下一步做什麼。 */
 function phaseText(
   phase: DataPhase,
-  { built, total, selected, today, now, cron }:
+  { built, total, selected, today, now }:
     { built: number; total: number; selected: number; today: string | undefined;
-      now: number; cron: ConsensusCronStatus | undefined },
+      now: number },
 ): string {
   switch (phase.kind) {
     case "ready":
       return selected > 0
-        ? "資料已就緒，排行榜的選擇權策略會自動計算。"
+        ? "資料已就緒。排行榜的選擇權策略要由你手動「刷新全部」才會計算。"
         : "資料已就緒，但目前沒有股票同時通過兩道門檻，可以調整門檻後再看。";
     case "building":
       return built === 0
         ? `資料建立中：掃描股票範圍內 ${total} 檔都還沒建立。按「開始建立」抓取分析師資料，建好後才知道哪些股票符合條件。`
-        : `資料建立中：已建立 ${built}／${total} 檔。按「繼續更新」接著建立；已建立的股票會自動排入選擇權計算。`;
+        : `資料建立中：已建立 ${built}／${total} 檔。按「繼續更新」接著建立；沒有自動更新，建好之後的選擇權策略由你手動計算。`;
     case "failed":
       return `${phase.failed} 檔更新失敗：原因與重試方式列在下方。其餘股票照常計算。`;
     case "rate_limited":
       return `資料來源限流（429），所有更新暫停，還要約 ${formatWait(secondsUntil(phase.until, now))}才會再更新或重試。已建立的資料照常可以用。`;
     case "capped":
-      return `今日上游呼叫已達每日上限（${phase.calls}／${phase.cap} 次），今天不能再更新或重試，${nextAutoUpdate(today, cron)}。已建立的資料照常可以用。`;
+      return `今日上游呼叫已達每日上限（${phase.calls}／${phase.cap} 次），今天不能再更新或重試，${nextAutoUpdate(today)}。已建立的資料照常可以用。`;
   }
 }
 

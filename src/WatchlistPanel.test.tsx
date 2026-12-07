@@ -83,7 +83,7 @@ describe("WatchlistPanel（V3-02／#411）", () => {
 
 describe("watchStatus", () => {
   it("把資料狀態說成白話", () => {
-    expect(watchStatus(item("X"), true).text).toBe("已排入更新，下一次更新優先處理");
+    expect(watchStatus(item("X"), true).text).toBe("尚無資料：請按「刷新我的關注」更新");
     expect(watchStatus(item("X", { in_refresh_scope: false }), true).tone).toBe("error");
     expect(watchStatus(item("X"), false).text).toBe("尚未設定分析師資料來源");
     const failed = item("X", { consensus: { status: "source_error",

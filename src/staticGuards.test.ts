@@ -1,0 +1,62 @@
+/**
+ * 靜態斷言（V3.1-T9／#428）：守住「沒有輪詢排行榜」「程式 CPU 不被說成 Vercel 用量」
+ * 「沒有固定分析檔數」三條，以及 vercel.json 沒有任何市場資料排程。
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const SRC = join(__dirname);
+const read = (name: string) => readFileSync(join(SRC, name), "utf-8");
+const sources = readdirSync(SRC)
+  .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\./.test(f) && f !== "scanTestKit.ts");
+
+describe("沒有輪詢排行榜", () => {
+  it("機會頁與排行榜元件沒有任何計時器；排行榜 API 只有機會頁一個呼叫點", () => {
+    for (const f of ["OpportunityPage.tsx", "Leaderboard.tsx"]) {
+      expect(read(f), f).not.toMatch(/setInterval\(|setTimeout\(/);
+    }
+    const callers = sources.filter((f) => /\bgetLeaderboard\(/.test(read(f))
+      && f !== "api.ts");
+    expect(callers).toEqual(["OpportunityPage.tsx"]);
+  });
+
+  it("掃描狀態只在「別的分頁／裝置正在跑」時輪詢（useScan 只有一個 setInterval，受 foreignRunning 控制）", () => {
+    const src = read("useScan.ts");
+    expect(src.match(/setInterval\(/g)).toHaveLength(1);
+    expect(src).toMatch(/if \(!enabled \|\| !foreignRunning\) return;/);
+    expect(src).not.toMatch(/setTimeout\(/);                 // 沒有自動續跑／重試計時器
+  });
+});
+
+describe("程式 CPU 不被說成 Vercel 用量", () => {
+  it("畫面文字裡提到 Vercel 的地方，一律是在說「程式內量測，非 Vercel 計費用量」", () => {
+    const text = read("scanUi.ts");
+    expect(text).toContain("程式內量測，非 Vercel 計費用量");
+    for (const f of sources) {
+      for (const line of read(f).split("\n")) {
+        // 只檢查字串字面量（不是註解）裡的 Vercel：必須帶「非」或「不是」。
+        const literal = line.match(/["`][^"`]*Vercel[^"`]*["`]/);
+        if (!literal || /^\s*(\*|\/\/|\/\*)/.test(line)) continue;
+        expect(literal[0], `${f}: ${line.trim()}`).toMatch(/非 Vercel|不是 Vercel|對得回 Vercel/);
+      }
+    }
+  });
+});
+
+describe("沒有固定分析檔數", () => {
+  it("畫面沒有「每日／每次最多分析 N 檔」這類文字", () => {
+    for (const f of sources) {
+      expect(read(f), f).not.toMatch(/每日最多|每次最多|最多分析 ?\d+ ?檔|daily_cap:\s*25|personal_daily_cap/);
+    }
+  });
+});
+
+describe("vercel.json 沒有任何市場資料排程", () => {
+  it("只剩利率預熱、匿名清理、每日摘要三個非市場資料的排程", () => {
+    const cfg = JSON.parse(readFileSync(join(SRC, "..", "vercel.json"), "utf-8"));
+    expect((cfg.crons as { path: string }[]).map((c) => c.path).sort()).toEqual([
+      "/api/cron/cleanup-abandoned-owners", "/api/cron/daily-digest", "/api/cron/warm-rate-cache",
+    ]);
+  });
+});

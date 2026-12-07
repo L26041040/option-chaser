@@ -15,7 +15,8 @@
    "last": null,
    "volume": 0,
    "open_interest": 30,
-   "implied_volatility": 0.4
+   "implied_volatility": 0.4,
+   "contract_size": "REGULAR"
   },
   {
    "contract_symbol": "XYZC122_0807",
@@ -27,7 +28,8 @@
    "last": null,
    "volume": 0,
    "open_interest": 20,
-   "implied_volatility": 0.42
+   "implied_volatility": 0.42,
+   "contract_size": "REGULAR"
   },
   {
    "contract_symbol": "XYZC118_0918",
@@ -39,7 +41,8 @@
    "last": null,
    "volume": 0,
    "open_interest": 30,
-   "implied_volatility": 0.36
+   "implied_volatility": 0.36,
+   "contract_size": "REGULAR"
   },
   {
    "contract_symbol": "XYZC122_0918",
@@ -51,7 +54,8 @@
    "last": null,
    "volume": 0,
    "open_interest": 20,
-   "implied_volatility": 0.38
+   "implied_volatility": 0.38,
+   "contract_size": "REGULAR"
   }
  ]
 }

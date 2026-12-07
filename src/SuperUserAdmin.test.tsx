@@ -31,6 +31,9 @@ vi.mock("./api", () => ({
   superuserResetBetaData: (...args: unknown[]) => resetBetaDataMock(...args),
   superuserListFeedback: (...args: unknown[]) => listFeedbackMock(...args),
   getOpsMetrics: (...args: unknown[]) => getOpsMetricsMock(...args),
+  // V3.1-T5（#422）：執行紀錄面板（本檔不測它，只讓它安靜載入；面板本身見
+  // `JobRunsPanel.test.tsx`）。
+  getJobRuns: () => new Promise(() => {}),
 }));
 
 import SuperUserAdmin from "./SuperUserAdmin";

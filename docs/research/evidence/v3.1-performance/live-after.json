@@ -1,0 +1,8 @@
+{
+  "mode": "live",
+  "target_month": "2027-12",
+  "measured_at_utc": "2026-12-04T07:12:37+00:00",
+  "note": "修改前（baseline_*）取自 2026-12-01 盤中保存的量測（完整抓取）；修改後（lean_*）為現場一次精簡抓取。請求數含 cookie／crumb。",
+  "stopped": "BAC: 429（Retry-After=None）——量測中止",
+  "rows": []
+}

@@ -7,6 +7,9 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 
+import { describeAutoFill } from "./autoFill";
+import { statusLabel } from "./statusCatalogue";
+
 import {
   addToWatchlist,
   getWatchlist,
@@ -25,7 +28,7 @@ export function watchStatus(
   const c = item.consensus;
   if (!c || c.status === "no_data") {
     return item.in_refresh_scope
-      ? { text: "已排入更新，下一次更新優先處理", tone: "pending" }
+      ? { text: `${statusLabel("no_data")}：請按「刷新我的關注」更新`, tone: "pending" }
       : { text: "不在每日更新範圍", tone: "error" };
   }
   if (c.status === "source_error") {
@@ -61,6 +64,7 @@ export default function WatchlistPanel({
   const [suggestions, setSuggestions] = useState<WatchSuggestion[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const inputId = useId();
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -103,8 +107,12 @@ export default function WatchlistPanel({
     if (!s || busy) return;
     setBusy(s);
     setError(null);
+    setNote(null);
     try {
-      apply(await addToWatchlist(s));
+      const added = await addToWatchlist(s);
+      apply(added);
+      // 加入已成功；補齊沒做完（失敗／冷卻／預算用完）要照實說，沒有背景重試。
+      setNote(describeAutoFill(added.auto_fill));
       setQuery("");
       setSuggestions([]);
     } catch (e) {
@@ -183,14 +191,15 @@ export default function WatchlistPanel({
             ))}
           </ul>
         )}
-        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入後會自動算好策略，不用再按任何按鈕。</p>
+        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入時會算一次選擇權策略；之後要更新，按「刷新我的關注」或「刷新全部」。</p>
       </form>}
 
       {error && <div className="notice error" role="alert">{error}</div>}
+      {note && <div className="notice warn" role="status">{note}</div>}
       {load.state === "loading" && <p className="caption">載入中……</p>}
       {load.state === "error" && <div className="notice error" role="alert">{load.message}</div>}
       {data && data.items.length === 0 && (
-        <p className="caption">加入你想追的股票，系統會自動算好它們的選擇權策略。</p>
+        <p className="caption">加入你想追的股票，加入時會算一次它們的選擇權策略；之後要更新請手動刷新。</p>
       )}
       {compact && data && data.items.length > 0 && (
         <ul className="watch-chips" aria-label="關注的股票">

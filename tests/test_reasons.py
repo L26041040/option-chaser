@@ -8,7 +8,7 @@ P = AnalysisParams(target_price=120.0, target_month="2026-08")
 
 
 def make_val(sym, strike, bid, ask, iv, expiry="2026-11-20"):
-    c = OptionContract(contract_symbol=sym, option_type="call", strike=strike, expiry=expiry,
+    c = OptionContract(contract_size="REGULAR", contract_symbol=sym, option_type="call", strike=strike, expiry=expiry,
                        bid=bid, ask=ask, last=None, volume=10,
                        open_interest=100, implied_volatility=iv)
     return evaluate_contract(c, spot=100.0, today=TODAY, p=P)
@@ -92,7 +92,7 @@ def test_guidance_judgments_included_in_cons():
 
 def test_conservative_put_gets_no_total_loss_warning():
     p_put = AnalysisParams(target_price=80.0, target_month="2026-08", strategy="long-put")
-    c = OptionContract(contract_symbol="P115", option_type="put", strike=115.0,
+    c = OptionContract(contract_size="REGULAR", contract_symbol="P115", option_type="put", strike=115.0,
                        expiry="2026-11-20", bid=16.6, ask=17.0, last=None,
                        volume=50, open_interest=200, implied_volatility=0.30)
     from option_chaser.valuation import evaluate_contract
@@ -126,7 +126,7 @@ def test_half_way_profit_claim_is_judged_at_the_candidates_own_expiry():
     它落在別的級距，修法前也照樣綠），且「錨點判定」與「到期真相」必須
     真的相反（16.32 > 16.0 但 15.00 < 16.0）。"""
     p = AnalysisParams(target_price=120.0, target_month="2026-10")
-    c = OptionContract(contract_symbol="C95", option_type="call", strike=95.0,
+    c = OptionContract(contract_size="REGULAR", contract_symbol="C95", option_type="call", strike=95.0,
                        expiry="2026-12-18", bid=15.8, ask=16.0, last=None,
                        volume=10, open_interest=100, implied_volatility=0.30)
     v = evaluate_contract(c, spot=100.0, today=TODAY, p=p)

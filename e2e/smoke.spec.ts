@@ -2717,8 +2717,8 @@ test("手機版：建立劇本一個 family 都沒勾就送出，擋在前端並
     .not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: "Vertical Spread" }))
     .not.toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Butterfly" }))
-    .not.toBeChecked();
+  // V3.1（#421）：Butterfly 全站停用，建立表單沒有它。
+  await expect(page.getByRole("checkbox", { name: "Butterfly" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "建立", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("請至少勾選一個策略類型");
@@ -2733,11 +2733,10 @@ test("手機版：編輯表單顯示不可選的 family 與原因，checkbox 仍
     ...libraryRow({ id: "s1", symbol: "TLT" }),
     strategies: ["vertical-spread"],
     family_eligibility: {
-      "single-leg": { family: "single-leg", eligible: true, reason: null },
+      "single-leg": { family: "single-leg", eligible: false,
+                     reason: "這個策略家族目前還沒有任何已啟用的具體結構。" },
       "vertical-spread": { family: "vertical-spread", eligible: true,
                           reason: null },
-      "butterfly": { family: "butterfly", eligible: false,
-                    reason: "這個策略家族目前還沒有任何已啟用的具體結構。" },
     },
   };
   await page.route("**/api/scenarios", (route) =>
@@ -2759,10 +2758,12 @@ test("手機版：編輯表單顯示不可選的 family 與原因，checkbox 仍
   // 不可選的 family 有原因文字，checkbox 本身仍可互動（不是 disabled）。
   await expect(page.getByText(
     "這個策略家族目前還沒有任何已啟用的具體結構。")).toBeVisible();
-  const butterflyBox = page.getByRole("checkbox", { name: /Butterfly/ });
-  await expect(butterflyBox).toBeEnabled();
-  await butterflyBox.check();
-  await expect(butterflyBox).toBeChecked();
+  // 不可選只是說明，checkbox 仍可勾選（不做推薦／不推薦）；Butterfly 全站停用，沒有它。
+  const singleBox = page.getByRole("checkbox", { name: /Call \/ Put/ });
+  await expect(singleBox).toBeEnabled();
+  await singleBox.check();
+  await expect(singleBox).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Butterfly/ })).toHaveCount(0);
 
   // 只有事實陳述，沒有評語（AC 明文列出的禁詞）。
   for (const banned of ["推薦", "較適合", "Weak Fit"]) {
@@ -2799,10 +2800,10 @@ test("手機版：編輯可以增減 family，儲存後送出目前完整的勾�
   expect(patched[0].strategies).toEqual(["vertical-spread", "single-leg"]);
 });
 
-test("手機版：全選一次勾起三個 family，已全選時再點同一顆按鈕即取消" +
+test("手機版：全選一次勾起全部啟用的 family，已全選時再點同一顆按鈕即取消" +
   "全選，全選後可正常送出（REPAIR-06／#243）", async ({ page }) => {
   const created = { ...libraryRow({ id: "s2", symbol: "SPY" }),
-                    strategies: ["single-leg", "vertical-spread", "butterfly"] };
+                    strategies: ["single-leg", "vertical-spread"] };
   let postedBody: any = null;
   await page.route("**/api/scenarios", (route) => {
     if (route.request().method() === "POST") {
@@ -2823,7 +2824,7 @@ test("手機版：全選一次勾起三個 family，已全選時再點同一顆�
     .toBeVisible();
 
   await page.getByRole("button", { name: "全選", exact: true }).click();
-  for (const label of ["Call / Put", "Vertical Spread", "Butterfly"]) {
+  for (const label of ["Call / Put", "Vertical Spread"]) {
     await expect(page.getByRole("checkbox", { name: label })).toBeChecked();
   }
 
@@ -2831,11 +2832,11 @@ test("手機版：全選一次勾起三個 family，已全選時再點同一顆�
   await expect(page.getByRole("button", { name: "全選", exact: true }))
     .toHaveCount(0);
   await page.getByRole("button", { name: "取消全選" }).click();
-  for (const label of ["Call / Put", "Vertical Spread", "Butterfly"]) {
+  for (const label of ["Call / Put", "Vertical Spread"]) {
     await expect(page.getByRole("checkbox", { name: label })).not.toBeChecked();
   }
 
-  // 全選後正常送出，後端收到全部三個 family 代碼。
+  // 全選後正常送出，後端收到全部啟用的 family 代碼。
   await page.getByLabel("標的代號").fill("spy");
   await page.getByLabel("目標價位").fill("700");
   await page.getByLabel("目標年月").click();
@@ -2846,7 +2847,7 @@ test("手機版：全選一次勾起三個 family，已全選時再點同一顆�
 
   await expect(page.getByRole("link", { name: /SPY/ })).toBeVisible();
   expect(postedBody.strategies).toEqual(
-    ["single-leg", "vertical-spread", "butterfly"]);
+    ["single-leg", "vertical-spread"]);
 });
 
 /* ---------- T11（#229）：Strategy Family 分頁 ---------- */
@@ -3266,8 +3267,8 @@ function flatMultiFamilyView() {
   };
 }
 
-test("T17（#234）：建立持平劇本（目標價＝現價）全程不被拒絕，看得到 " +
-     "Butterfly 候選；Call/Put 與 Vertical Spread 顯示不可選並說明原因",
+test("T17（#234）：建立持平劇本（目標價＝現價）全程不被拒絕；舊結果裡的 " +
+     "Butterfly 候選仍可讀，Call/Put 與 Vertical Spread 顯示不可選並說明原因",
    async ({ page }) => {
   const flatSpot = sampleCallFly.meta.spot;   // 100.0
   const flatView = flatMultiFamilyView();
@@ -3306,7 +3307,9 @@ test("T17（#234）：建立持平劇本（目標價＝現價）全程不被拒�
   await page.getByRole("button", { name: "10 月" }).click();
   await page.getByRole("checkbox", { name: "Call / Put" }).check();
   await page.getByRole("checkbox", { name: "Vertical Spread" }).check();
-  await page.getByRole("checkbox", { name: "Butterfly" }).check();
+  // V3.1（#421）：建立表單已沒有 Butterfly；下面詳細頁回的是「舊資料」（建立當時的
+  // 結果含 Butterfly 候選，歷史結果一律保留可讀）。
+  await expect(page.getByRole("checkbox", { name: "Butterfly" })).toHaveCount(0);
   await page.getByRole("button", { name: "建立", exact: true }).click();
 
   // 建立没被拒絕——劇本卡片真的出現在清單上。
@@ -3700,4 +3703,38 @@ test("#416：開站、重新整理頁面、離開再返回都不打刷新端點�
   await page.getByRole("button", { name: "重新整理" }).click();
   await expect.poll(() => refreshes.length).toBe(1);
   expect(refreshes[0]).toContain("/api/scenarios/refresh-run");
+});
+
+test("V3.1-T0（#430）：編輯劇本儲存後不發任何刷新請求，列標成「參數已修改，待重新分析」、" +
+     "舊 headline 不再當目前結果（手機版）", async ({ page }) => {
+  let current: any = { ...libraryRow({ id: "s1", symbol: "TLT" }),
+                       strategies: ["vertical-spread"], best_return: 1.5,
+                       analysis_state: "current" };
+  const refreshCalls: string[] = [];
+  await page.route("**/api/scenarios", (route) => route.fulfill({ json: [current] }));
+  await page.route("**/api/scenarios/s1", (route) => {
+    if (route.request().method() === "PATCH") {
+      // 後端只存設定：結果保留，但標成 stale_params、headline 清空。
+      current = { ...current, ...route.request().postDataJSON(), best_return: null,
+                  representative_candidate: null, analysis_state: "stale_params",
+                  previous_result: { best_return: 1.5, representative_candidate: null,
+                                     inputs: null } };
+    }
+    return route.fulfill({ json: current });
+  });
+  await page.route(/\/api\/scenarios\/(s1\/refresh|refresh-run)/, (route) => {
+    refreshCalls.push(route.request().url());
+    return route.fulfill({ json: { results: [], remaining: [] } });
+  });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: /編輯 TLT/ }).click();
+  await page.getByLabel("目標價位").fill("140");
+  await page.getByRole("button", { name: "儲存變更" }).click();
+
+  await expect(page.getByText("編輯劇本")).toHaveCount(0);
+  await expect(page.getByText("參數已修改，待重新分析")).toBeVisible();
+  await expect(page.getByText("150.0%")).toHaveCount(0);       // 舊 headline 不當目前結果
+  await page.waitForTimeout(500);
+  expect(refreshCalls).toEqual([]);                            // 0 次刷新請求
 });

@@ -162,6 +162,27 @@ describe("手機頭條 Hero 卡（SW-10／#340 起併吞 `Summary` 摘要卡的�
     expect(hero.getByText(view.meta.source)).toBeInTheDocument();
   });
 
+  it("資料時間是抓取時間（不是行情時間）：選擇權報價時間沒有可靠值就照實說未知" +
+     "（V3.1-T2／#423）", async () => {
+    mockDetail(detail({ latest_result: {
+      ...view, meta: { ...view.meta, spot_as_of: "2026-09-28T14:58:30+00:00",
+                       option_quote_time: null } } }));
+    const first = render(<ScenarioDetail id="s1" />);
+    await screen.findByText(/劇本主圖/);
+    const hero = heroSection();
+    expect(hero.getByText("選擇權報價時間未知")).toBeInTheDocument();
+    // 抓取時間那一行標明是「資料抓取時間」，股票現價時間不會被拿去頂替
+    expect(first.container.querySelector('[title="資料抓取時間"]')).not.toBeNull();
+  });
+
+  it("選擇權報價時間有可靠值時，不再說未知（V3.1-T2／#423）", async () => {
+    mockDetail(detail({ latest_result: {
+      ...view, meta: { ...view.meta, option_quote_time: "2026-09-28T14:45:00+00:00" } } }));
+    render(<ScenarioDetail id="s1" />);
+    await screen.findByText(/劇本主圖/);
+    expect(screen.queryByText("選擇權報價時間未知")).not.toBeInTheDocument();
+  });
+
   it("最高／最低（原 `Summary` 唯一的獨有欄位）條件式顯示——它們是" +
      "Heatmap 價格軸上下限的來源（QA 修正既有裁示，沿用到新位置）",
      async () => {
@@ -397,6 +418,54 @@ describe("詳細頁的空狀態", () => {
     render(<ScenarioDetail id="s1" />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("劇本不存在");
+  });
+});
+
+describe("從機會存成的劇本（V3.1-T12／#433）", () => {
+  const origin = {
+    source: "opportunity", scope: "baseline", scope_label: "來自機會的基準到期日分析",
+    saved_at: "2026-09-28T15:00:00Z",
+    recommendation: {
+      symbol: "XYZ", family: "vertical-spread", subtype: "bull_call_spread",
+      candidate_key: "k1",
+      legs: [{ type: "call", side: "long", strike: 100, expiry: "2027-08-20" },
+             { type: "call", side: "short", strike: 120, expiry: "2027-08-20" }],
+      expiry: "2027-08-20", target_month: "2027-09", anchor: "2027-09-17", gap_days: -28,
+      buffer_days: 0, entry_cost: 5.5, max_loss_per_contract: 550, target_return: 2.6364,
+      breakeven: 105.5,
+      consensus: { mean: 130, n_analysts: 8, dispersion: 0.05, percentile: 0.1,
+                   as_of: "2026-09-28", coverage: "full", snapshot_id: "v-abc" },
+    },
+    scenario: { target_price: 130, target_month: "2027-09", strategies: ["vertical-spread"] },
+    consensus_snapshot_id: "v-abc", selection_rule: "baseline-expiry-12m",
+    expiry_selection: { target_month: "2027-09", anchor: "2027-09-17", expiry: "2027-08-20",
+                        gap_days: -28 },
+    chain_source: "yahoo",
+    times: { fetched_at: "2026-09-28T14:00:00Z", computed_at: "2026-09-28T14:01:00Z",
+             option_quote_time: null },
+    missing: { full_analysis: "尚未產生" },
+  };
+
+  it("還沒有完整分析：顯示原始推薦，照實說完整分析尚未產生（不顯示「尚未分析」空卡）", async () => {
+    mockDetail(detail({ latest_result: null, latest_analyzed_at: null, best_return: null,
+                        origin, origin_modified: false }));
+    render(<ScenarioDetail id="s1" />);
+    const box = await screen.findByRole("region", { name: "機會原始推薦（保存當時）" });
+    expect(within(box).getByText("來自機會的基準到期日分析")).toBeInTheDocument();
+    expect(within(box).getByText(/2027-08-20（比 12 個月錨點早 28 天）/)).toBeInTheDocument();
+    expect(within(box).getByText("v-abc")).toBeInTheDocument();
+    expect(within(box).getByText(/完整分析尚未產生，按「重新整理」執行完整計算機分析/))
+      .toBeInTheDocument();
+    expect(screen.queryByText("尚未分析")).not.toBeInTheDocument();
+    expect(within(box).queryByText("劇本條件已修改")).not.toBeInTheDocument();
+  });
+
+  it("有完整分析、條件改過：原始推薦照舊顯示並標「劇本條件已修改」", async () => {
+    mockDetail(detail({ origin, origin_modified: true }));
+    render(<ScenarioDetail id="s1" />);
+    const box = await screen.findByRole("region", { name: "機會原始推薦（保存當時）" });
+    expect(within(box).getByText("劇本條件已修改")).toBeInTheDocument();
+    expect(within(box).queryByText(/完整分析尚未產生/)).not.toBeInTheDocument();
   });
 });
 
@@ -1017,5 +1086,43 @@ describe("SW-06（#335，Seed Warm）：手機詳細頁 60px header／Hero 白�
     for (const banned of BANNED_JARGON) {
       expect(text).not.toContain(banned);
     }
+  });
+});
+
+describe("V3.1-T0（#430）：編輯後待重新分析——舊結果不冒充目前結果", () => {
+  const stale = () => detail({
+    analysis_state: "stale_params", best_return: null, representative_candidate: null,
+    target_price: 140,
+    previous_result: { best_return: 5.67, representative_candidate: null,
+      inputs: { target_price: 130, target_month: view.params.target_month,
+                best_price: null, worst_price: null, families: ["vertical-spread"] } },
+  });
+
+  it("顯示「參數已修改，待重新分析」橫幅，舊結果只在標示「舊參數結果」的區塊裡", async () => {
+    mockDetail(stale());
+    render(<ScenarioDetail id="s1" />);
+
+    const notice = await screen.findByText(/參數已修改，待重新分析/);
+    expect(notice).toBeInTheDocument();
+    const block = screen.getByRole("region", { name: "舊參數結果" });
+    expect(within(block).getByRole("heading", { name: /舊參數結果.*目標.*130/ }))
+      .toBeInTheDocument();
+    expect(within(block).getByText(/劇本主圖/)).toBeInTheDocument();   // 舊結果完整還在
+  });
+
+  it("橫幅上的「重新分析」走單筆刷新（使用者明確操作）", async () => {
+    mockDetail(stale());
+    const onRefresh = vi.fn();
+    render(<ScenarioDetail id="s1" onRefresh={onRefresh} />);
+    await userEvent.click(await screen.findByRole("button", { name: "重新分析" }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("目前有效的結果沒有橫幅、也沒有「舊參數結果」區塊", async () => {
+    mockDetail(detail({ analysis_state: "current" }));
+    render(<ScenarioDetail id="s1" />);
+    await screen.findByText(/劇本主圖/);
+    expect(screen.queryByText(/參數已修改，待重新分析/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "舊參數結果" })).not.toBeInTheDocument();
   });
 });

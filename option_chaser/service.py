@@ -10,12 +10,14 @@ from typing import Callable
 
 from .data.snapshot import find_contract, load_snapshot, save_snapshot, snapshot_today
 from .dividends import DividendHistory, compute_q
-from .filters import (apply_filters, generate_butterfly_triples, generate_spread_pairs,
+from .filters import (_MAX_REMOVED_EXAMPLES, apply_filters, executable_conflicts,
+                      generate_butterfly_triples, generate_spread_pairs,
                       is_spread_wide, monotonicity_violations, quality_flag_counts,
-                      validate_derived_values)
+                      soundness_checks_enabled, validate_derived_values)
 from .matrix import GUI_MAX_GAP_DAYS, date_axis, matrix_grid, price_axis
 from .models import (AnalysisParams, BUTTERFLY_STRATEGIES, ChainSnapshot, FetchError,
-                     FilterReport, PairReport, ParamError, QualityFlagCount,
+                     FilterReport, FilterStageResult, OptionContract, PairReport,
+                     ParamError, QualityFlagCount,
                      SPREAD_STRATEGIES, STRATEGIES, DIRECTION_LABELS, derive_direction,
                      is_bullish, subtype_eligible)
 from .ranking import (BAND_ORDER, _butterfly_tie_key, _spread_tie_key, _tie_break_key,
@@ -77,6 +79,15 @@ class AnalysisRequest:
     symbol: str
     base_params: AnalysisParams
     strategies: tuple[str, ...]
+    # V3.1-T11（#432）：到期日範圍。`window`（預設）＝既有六點視窗，劇本庫與手動分析行為完全不變；
+    # `baseline`＝只分析基準到期日（離目標月份錨點最近、平手取較晚，與六點視窗的基準同一個函式）
+    # ——機會用它，讓每檔在同一個時間條件下比較。
+    expiry_scope: str = "window"
+
+
+EXPIRY_SCOPE_WINDOW = "window"
+EXPIRY_SCOPE_BASELINE = "baseline"
+EXPIRY_SCOPES = (EXPIRY_SCOPE_WINDOW, EXPIRY_SCOPE_BASELINE)
 
 
 @dataclass(frozen=True)
@@ -281,6 +292,9 @@ class SnapshotMeta:
     source: str
     snapshot_path: str
     target_move: float
+    # V3.1-T2（#423）：上游行情時間（可能 None）；`fetched_at` 是抓取時間，不是行情時間。
+    spot_as_of: str | None = None
+    option_quote_time: str | None = None
 
 
 @dataclass(frozen=True)
@@ -745,9 +759,29 @@ def _baseline_selection(expiry_groups: tuple[ExpiryGroup, ...],
     return (baseline_expiry, candidate_key(group.rows[0].candidate))
 
 
+def _quote_conflicts(qualified: list[OptionContract]) -> frozenset[tuple[str, str]]:
+    """V3.1-T10（#431）：同一批合格合約的可執行矛盾只算一次（關閉開關時為空集合）。"""
+    return executable_conflicts(qualified) if soundness_checks_enabled() else frozenset()
+
+
 def _single_leg_result(p: AnalysisParams, snap: ChainSnapshot,
                        today: date) -> StrategyResult:
-    qualified, freport = apply_filters(snap.contracts, p)
+    qualified, freport = apply_filters(snap.contracts, p, spot=snap.spot,
+                                       underlying=snap.symbol)
+    # V3.1-T10（#431）：單腿一律買進（Ask 成交）。Ask 與同期其他合約構成可執行矛盾的
+    # 合約，不能當單腿候選（它仍可以在價差裡以 Bid 賣出，見 `generate_spread_pairs`）。
+    # 無套利標示與品質計數照舊以完整的 `qualified` 計算。
+    conflicts = _quote_conflicts(qualified)
+    all_qualified = qualified
+    if soundness_checks_enabled():
+        dropped = [c for c in qualified if (c.contract_symbol, "ask") in conflicts]
+        qualified = [c for c in qualified if (c.contract_symbol, "ask") not in conflicts]
+        freport = dataclasses.replace(freport, passed=len(qualified), stages=freport.stages + (
+            FilterStageResult(
+                label="以矛盾報價買進（Ask 與同期其他合約的可執行報價矛盾）",
+                removed=len(dropped), filter_class="A",
+                removed_examples=tuple(c.contract_symbol
+                                       for c in dropped[:_MAX_REMOVED_EXAMPLES])),))
     if not qualified:
         return StrategyResult(
             strategy=p.strategy, status="empty", candidates=(),
@@ -757,8 +791,8 @@ def _single_leg_result(p: AnalysisParams, snap: ChainSnapshot,
             message="目前沒有符合流動性與報價條件的合約。")
     # FB5-03（#64）：無套利一致性只在**通過 A/B 類硬門檻的合約**之間比較
     # ——跟不合格的報價比較沒有意義，也算一次就好，不必每個候選各自重算。
-    violations = monotonicity_violations(qualified)
-    quality_flags = quality_flag_counts(qualified, violations, p)
+    violations = monotonicity_violations(all_qualified)
+    quality_flags = quality_flag_counts(all_qualified, violations, p)
     # REPAIR-03（#240）：貫穿本次呼叫的 carry 快取——單腿路徑每張合約
     # 只出現一次，此處不是重複度來源，但三個估值函式共用同一套
     # memoization 呼叫慣例（見 `calibrate_leg()` docstring）。
@@ -859,8 +893,10 @@ def _single_leg_result(p: AnalysisParams, snap: ChainSnapshot,
 
 def _spread_result(p: AnalysisParams, snap: ChainSnapshot,
                    today: date) -> StrategyResult:
-    qualified, freport = apply_filters(snap.contracts, p)
-    pairs, pair_report = generate_spread_pairs(qualified, p)
+    qualified, freport = apply_filters(snap.contracts, p, spot=snap.spot,
+                                       underlying=snap.symbol)
+    # V3.1-T10（#431）：買腿 Ask、賣腿 Bid，任一腿用到可執行矛盾的價格面就不配對。
+    pairs, pair_report = generate_spread_pairs(qualified, p, _quote_conflicts(qualified))
     if not pairs:
         return StrategyResult(
             strategy=p.strategy, status="empty", candidates=(),
@@ -981,7 +1017,10 @@ def _butterfly_result(p: AnalysisParams, snap: ChainSnapshot,
     `out` 清單。枚舉逾時後這裡直接走 `timed_out`，不會誤報成
     `empty`（那句「目前沒有符合流動性與報價條件的合約」對逾時是假話）。
     """
-    qualified, freport = apply_filters(snap.contracts, p)
+    # V3.1-T10（#431）：合約規格與單張界線照樣套用。Butterfly 已全站停用（#421），沒有任何
+    # 產品入口會走到這裡，因此可執行矛盾的配對排除沒有接到三腿枚舉。
+    qualified, freport = apply_filters(snap.contracts, p, spot=snap.spot,
+                                       underlying=snap.symbol)
     # CLOSEOUT-004（Finding 3）：政策（時鐘、deadline）留在這裡，
     # `filters.py` 只收到一個不帶語意的「該停了嗎」謂詞——見
     # `generate_butterfly_triples()` docstring 說明為何刻意如此。
@@ -1136,10 +1175,12 @@ def _validate_request(request: AnalysisRequest) -> None:
     invalid = [s for s in request.strategies if s not in STRATEGIES]
     if invalid:
         raise ParamError(f"未知策略: {', '.join(invalid)}")
+    if request.expiry_scope not in EXPIRY_SCOPES:
+        raise ParamError(f"未知的到期日範圍: {request.expiry_scope}")
 
 
 def _scoped_to_selected_expiries(snap: ChainSnapshot, anchor: date,
-                                 today: date
+                                 today: date, scope: str = EXPIRY_SCOPE_WINDOW,
                                  ) -> tuple[ChainSnapshot, str | None]:
     """把快照收斂到六點規則選中的至多五檔到期日——窮舉只發生在這個範圍內。
     同時交回 baseline（T10／附錄A8.5：詳細頁預設選中的到期日），供
@@ -1159,7 +1200,10 @@ def _scoped_to_selected_expiries(snap: ChainSnapshot, anchor: date,
     if not tradable:
         return dataclasses.replace(snap, contracts=()), None
     selection = select_expiries(tradable, anchor)
-    selected = set(selection.expiries)
+    # V3.1-T11（#432）：`baseline` 範圍只留基準到期日——同一個 `select_expiries` 選出的同一期，
+    # 不另寫選期規則，也不依收益率、候選數或策略類型改選。
+    selected = ({selection.baseline} if scope == EXPIRY_SCOPE_BASELINE
+                else set(selection.expiries))
     scoped = dataclasses.replace(
         snap, contracts=tuple(c for c in snap.contracts
                               if c.expiry in selected))
@@ -1253,7 +1297,8 @@ def _analyze(request: AnalysisRequest, snap: ChainSnapshot,
     month = ensure_month_open(TargetMonth.from_key(base.target_month), today)
     anchor = calendar_anchor(month)
     _emit(progress, "正在依日曆錨點選取到期日……")
-    snap, baseline_expiry = _scoped_to_selected_expiries(snap, anchor, today)
+    snap, baseline_expiry = _scoped_to_selected_expiries(snap, anchor, today,
+                                                         request.expiry_scope)
     _emit(progress, "正在解析無風險利率……")
     base = _resolve_rates(base, snap, today, rate_curve_loader)
     _emit(progress, "正在解析股利殖利率……")
@@ -1317,7 +1362,9 @@ def _analyze(request: AnalysisRequest, snap: ChainSnapshot,
         meta=SnapshotMeta(symbol=snap.symbol, spot=snap.spot,
                           fetched_at=snap.fetched_at, source=snap.source,
                           snapshot_path=snapshot_path,
-                          target_move=(base.target_price - snap.spot) / snap.spot),
+                          target_move=(base.target_price - snap.spot) / snap.spot,
+                          spot_as_of=snap.spot_as_of,
+                          option_quote_time=snap.option_quote_time),
         snapshot=snap, today=today, results=tuple(results),
         comparison=comparison, best_strategy=best,
         expiry_groups=expiry_groups, hidden_expiries=hidden_expiries,

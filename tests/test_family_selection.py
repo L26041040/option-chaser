@@ -145,10 +145,10 @@ def test_edit_family_change_takes_effect_on_the_next_refresh():
         "long-call", "long-put"}
 
 
-def test_changing_only_strategies_clears_the_stale_result():
-    """family 選擇改變視同 thesis 改變——舊結果是對著另一組 family
-    跑出來的，不該冒充新的。"""
-    client = _client()
+def test_changing_only_strategies_keeps_the_result_but_marks_it_stale():
+    """family 選擇改變：舊結果是對著另一組 family 跑出來的，不能冒充新的——
+    V3.1-T0（#430）起不再清掉它，而是保留並標成 `stale_params`（headline 清空、
+    舊結果只放 `previous_result`）；單筆刷新後回到 `current`。"""
     db = MemoryStorage()
     client = _client(db)
     sid = _create(client)["id"]
@@ -158,8 +158,15 @@ def test_changing_only_strategies_clears_the_stale_result():
     body = client.patch(f"/api/scenarios/{sid}", json={
         "target_price": 130.0, "target_month": "2026-09",
         "strategies": ["single-leg"]}).json()
-    assert db.latest_result(sid, owner="solo") is None
-    assert body["latest_analyzed_at"] is None
+    assert db.latest_result(sid, owner="solo") is not None     # 舊結果不刪
+    assert body["analysis_state"] == "stale_params"
+    assert body["best_return"] is None and body["representative_candidate"] is None
+    assert body["previous_result"]["inputs"]["families"] == ["vertical-spread"]   # 舊結果當時的選擇
+    assert body["latest_analyzed_at"] is not None              # 舊結果的時間仍在
+
+    again = client.post(f"/api/scenarios/{sid}/refresh").json()
+    assert again["analysis_state"] == "current"
+    assert again["previous_result"] is None
 
 
 def test_legacy_subtype_string_normalizes_before_comparing_for_thesis_change():
@@ -201,11 +208,10 @@ def test_family_eligibility_appears_on_the_row_after_refresh():
     client = _client()
     sid = _create(client)["id"]
     row = client.post(f"/api/scenarios/{sid}/refresh").json()
-    assert set(row["family_eligibility"]) == {
-        "single-leg", "vertical-spread", "butterfly"}
-    # T15（#230）：Butterfly 是三個方向都可選的 family（Owner 2026-08-27
-    # 「可選／不可選矩陣定案」），不論這個劇本的方向為何都應是 True。
-    assert row["family_eligibility"]["butterfly"]["eligible"] is True
+    # V3.1（#421）：Butterfly 全站停用——卡片列的 verdict 只剩啟用的兩個 family
+    # （落盤的完整 verdict 保留，讀取時依全域政策過濾）。
+    assert set(row["family_eligibility"]) == {"single-leg", "vertical-spread"}
+    assert "butterfly" not in row["family_eligibility"]
 
 
 def test_family_eligibility_appears_in_the_list_endpoint():
@@ -242,27 +248,24 @@ def test_flat_scenario_creates_analyses_and_refreshes_without_being_rejected():
     ——這是 T17 要修的兩件事（方向閘門＋價格網格塌陷）合起來的端到端
     證明。
 
-    改用 T15（#230）既有的中密度 Butterfly fixture
-    （`xyz_v7_butterfly_moderate.json`，spot 同樣是 100.0）而非本檔案
-    其餘測試共用的 `xyz_v4_six_expiries.json`——後者履約價梯子太稀疏，
-    C(n,3) 枚舉排不出任何正 max_profit 的三腿組合（`status="empty"`，
-    這是候選池密度不足，不是方向閘門或本票要修的問題），T15 施工時已
-    確認過這個限制、專門為此另建了這份 fixture。"""
-    client = _client()
+    V3.1（#421）：Butterfly 全站停用後，持平目標下啟用的 family（單腿與
+    價差）全部被既有方向閘門擋下——這是**明確結果**（`skipped_direction`，
+    每個 family 的 verdict 都說「持平」），不是拒絕也不是分析失敗：請求
+    成功、沒有 500、沒有被當成失敗，只是沒有代表候選可顯示。"""
     snap = load_snapshot("tests/fixtures/xyz_v7_butterfly_moderate.json")
-    client = TestClient(create_app(identity_resolver=lambda: "solo", 
+    client = TestClient(create_app(identity_resolver=lambda: "solo",
         fetch=lambda symbol: snap, storage=MemoryStorage(),
         rate_loader=_offline_rate_loader, dividend_loader=_offline_dividend_loader))
     sid = _create(client, target_price=100.0,
-                  strategies=["single-leg", "vertical-spread", "butterfly"])["id"]
+                  strategies=["single-leg", "vertical-spread"])["id"]
 
-    row = client.post(f"/api/scenarios/{sid}/refresh").json()
-    assert row["representative_candidate"] is not None, (
-        "持平劇本被全面拒絕——一個候選都沒有")
+    refreshed = client.post(f"/api/scenarios/{sid}/refresh")
+    assert refreshed.status_code == 200, refreshed.text
+    row = refreshed.json()
+    assert row["representative_candidate"] is None   # 持平：沒有方向，沒有冠軍
 
     elig = row["family_eligibility"]
-    assert elig["butterfly"]["eligible"] is True
-    assert elig["butterfly"]["reason"] is None
+    assert set(elig) == {"single-leg", "vertical-spread"}
     for family in ("single-leg", "vertical-spread"):
         assert elig[family]["eligible"] is False
         assert "持平" in elig[family]["reason"]
@@ -273,10 +276,30 @@ def test_flat_scenario_creates_analyses_and_refreshes_without_being_rejected():
     for strategy in ("long-call", "long-put",
                      "bull-call-spread", "bear-put-spread"):
         assert results_by_strategy[strategy]["status"] == "skipped_direction"
-    # Butterfly 兩個 subtype 至少一個真的產生候選（同一個合格池，call-fly／
-    # put-fly 兩者皆為 flat-eligible，取決於哪邊報價撐得出正的 max_profit）。
-    # 契約形狀：候選鍵在 `expiry_top10[].candidate_keys`（T13／#231 payload
-    # 投影後的既有形狀），不是頂層 `candidates` 欄位。
+    assert "call-fly" not in results_by_strategy
+    assert "put-fly" not in results_by_strategy
+
+    # 刷新（第二次）同樣不被拒絕——AC 明文要求「建立、分析、刷新」三者
+    # 全程都要走得通，不只是建立那一刻。
+    assert client.post(f"/api/scenarios/{sid}/refresh").status_code == 200
+
+
+def test_flat_target_engine_still_prices_butterfly_without_collapsing_the_grid():
+    """T17 的引擎層覆蓋（價格網格不塌陷）原樣保留：Butterfly 雖已不在任何
+    產品入口，底層程式與內部分析 seam 仍在（Owner 裁示「保留原始 Butterfly
+    計算程式碼」），這裡走內部 seam 證明持平目標下的 Butterfly 估值沒有退化。"""
+    from tests._adhoc import post_adhoc
+
+    snap = load_snapshot("tests/fixtures/xyz_v7_butterfly_moderate.json")
+    client = TestClient(create_app(identity_resolver=lambda: "solo",
+        fetch=lambda symbol: snap, storage=MemoryStorage(),
+        rate_loader=_offline_rate_loader, dividend_loader=_offline_dividend_loader))
+    got = post_adhoc(client, {"symbol": "XYZ", "target_price": 100.0,
+                              "target_month": "2026-09",
+                              "strategies": ["call-fly", "put-fly"]})
+    assert got.status_code == 200, got.text
+    view = got.json()
+    results_by_strategy = {r["strategy"]: r for r in view["results"]}
     butterfly_results = [results_by_strategy[s] for s in ("call-fly", "put-fly")]
 
     def _keys(r):
@@ -299,8 +322,3 @@ def test_flat_scenario_creates_analyses_and_refreshes_without_being_rejected():
             entries = dict(cand["scenario_vector"]["entries"])
             assert len({entries["S1"], entries["S2"], entries["S3"]}) > 1, (
                 f"{key} 的七情境向量 S1/S2/S3 仍然塌成同一個數字")
-
-    # 刷新（第二次）同樣不被拒絕——AC 明文要求「建立、分析、刷新」三者
-    # 全程都要走得通，不只是建立那一刻。
-    row2 = client.post(f"/api/scenarios/{sid}/refresh").json()
-    assert row2["representative_candidate"] is not None

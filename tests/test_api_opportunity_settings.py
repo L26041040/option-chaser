@@ -25,7 +25,7 @@ EXPECTED_DEFAULTS = {
     "custom_symbols": [],
     "percentile_max": 20,
     "dispersion_max": 10,
-    "strategies": ["single-leg", "vertical-spread", "butterfly"],
+    "strategies": ["single-leg", "vertical-spread"],
     "sort": "return",
 }
 
@@ -68,7 +68,8 @@ def test_view_carries_the_options_the_settings_block_needs(client):
     assert universes["sp500"]["symbol_count"] == len(sp500_constituents.CONSTITUENTS)
     assert universes["sp500"]["version_date"] == sp500_constituents.VERSION
     assert universes["custom"]["label"] == "自訂清單"
-    assert options["strategies"] == ["single-leg", "vertical-spread", "butterfly"]
+    # V3.1（#421）：Butterfly 全站停用，可選家族只剩全域政策啟用的兩個。
+    assert options["strategies"] == ["single-leg", "vertical-spread"]
     assert options["sorts"] == [
         {"id": "return", "label": "股價達標時的策略報酬（高→低）"},
         {"id": "cost", "label": "投入成本（低→高）"},
@@ -82,7 +83,7 @@ def test_view_carries_the_options_the_settings_block_needs(client):
 def test_full_opportunity_search_survives_a_reload(client):
     wanted = {"universe_id": "custom", "custom_symbols": ["TSLA", "AAPL"],
               "percentile_max": 35, "dispersion_max": 7.5,
-              "strategies": ["butterfly"], "sort": "max_loss"}
+              "strategies": ["vertical-spread"], "sort": "max_loss"}
     resp = _put(client, wanted)
     assert resp.status_code == 200, resp.text
     assert resp.json()["opportunity_search"] == wanted
@@ -127,8 +128,8 @@ def test_fifty_unique_symbols_after_dedupe_are_accepted(client):
 
 
 def test_strategies_follow_canonical_family_order_without_duplicates(client):
-    _put(client, {"strategies": ["butterfly", "single-leg", "butterfly"]})
-    assert _opp(client)["strategies"] == ["single-leg", "butterfly"]
+    _put(client, {"strategies": ["vertical-spread", "single-leg", "vertical-spread"]})
+    assert _opp(client)["strategies"] == ["single-leg", "vertical-spread"]
 
 
 def test_switching_back_to_sp500_keeps_the_custom_list(client):

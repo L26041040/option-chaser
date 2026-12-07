@@ -368,6 +368,7 @@
     "bear-put-spread|82|78|2026-08-07": {
       "baseline_pnl": 3.4,
       "baseline_return": 5.666666666666666,
+      "baseline_value": 4.0,
       "breakeven": 81.4,
       "breakeven_at_target": 81.49000000000001,
       "breakeven_points": [
@@ -511,11 +512,14 @@
         {
           "ask": 1.1,
           "bid": 1.0,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP08200807_0",
           "expiry": "2026-08-07",
           "iv": 0.4,
+          "last_trade_time": null,
           "open_interest": 100,
           "option_type": "put",
+          "premium": 1.1,
           "quantity": 1,
           "side": "buy",
           "strike": 82.0,
@@ -524,11 +528,14 @@
         {
           "ask": 0.6,
           "bid": 0.5,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP07800807_1",
           "expiry": "2026-08-07",
           "iv": 0.42,
+          "last_trade_time": null,
           "open_interest": 80,
           "option_type": "put",
+          "premium": 0.5,
           "quantity": 1,
           "side": "sell",
           "strike": 78.0,
@@ -621,9 +628,11 @@
       "max_profit": 3.4,
       "mid_cost": 0.5,
       "monotonicity_warning": false,
+      "multiplier": 100,
       "natural_cost": 0.6000000000000001,
       "net_delta": -0.04631516073075703,
       "pct_of_capital": null,
+      "pnl_per_contract": 340.0,
       "price_ladder": [
         {
           "label": "target",
@@ -671,12 +680,14 @@
       },
       "strategy": "bear-put-spread",
       "theta_day_rate": 0.04841744745474395,
+      "value_per_contract": 400.0,
       "vega_per_pt": 0.0313424161625267,
       "wide_spread_warning": false
     },
     "bear-put-spread|82|78|2026-08-21": {
       "baseline_pnl": 3.25,
       "baseline_return": 4.333333333333333,
+      "baseline_value": 4.0,
       "breakeven": 81.25,
       "breakeven_at_target": 81.37,
       "breakeven_points": [
@@ -820,11 +831,14 @@
         {
           "ask": 1.55,
           "bid": 1.4,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP08200821_2",
           "expiry": "2026-08-21",
           "iv": 0.38,
+          "last_trade_time": null,
           "open_interest": 120,
           "option_type": "put",
+          "premium": 1.55,
           "quantity": 1,
           "side": "buy",
           "strike": 82.0,
@@ -833,11 +847,14 @@
         {
           "ask": 0.95,
           "bid": 0.8,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP07800821_3",
           "expiry": "2026-08-21",
           "iv": 0.4,
+          "last_trade_time": null,
           "open_interest": 90,
           "option_type": "put",
+          "premium": 0.8,
           "quantity": 1,
           "side": "sell",
           "strike": 78.0,
@@ -930,9 +947,11 @@
       "max_profit": 3.25,
       "mid_cost": 0.6000000000000001,
       "monotonicity_warning": false,
+      "multiplier": 100,
       "natural_cost": 0.75,
       "net_delta": -0.046638902455612086,
       "pct_of_capital": null,
+      "pnl_per_contract": 325.0,
       "price_ladder": [
         {
           "label": "target",
@@ -980,12 +999,14 @@
       },
       "strategy": "bear-put-spread",
       "theta_day_rate": 0.02498871702166668,
+      "value_per_contract": 400.0,
       "vega_per_pt": 0.03028843690026829,
       "wide_spread_warning": true
     },
     "bear-put-spread|82|78|2026-09-18": {
       "baseline_pnl": 3.0,
       "baseline_return": 3.0,
+      "baseline_value": 4.0,
       "breakeven": 81.0,
       "breakeven_at_target": 81.19,
       "breakeven_points": [
@@ -1129,11 +1150,14 @@
         {
           "ask": 2.4,
           "bid": 2.2,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP08200918_4",
           "expiry": "2026-09-18",
           "iv": 0.36,
+          "last_trade_time": null,
           "open_interest": 150,
           "option_type": "put",
+          "premium": 2.4,
           "quantity": 1,
           "side": "buy",
           "strike": 82.0,
@@ -1142,11 +1166,14 @@
         {
           "ask": 1.6,
           "bid": 1.4,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP07800918_5",
           "expiry": "2026-09-18",
           "iv": 0.38,
+          "last_trade_time": null,
           "open_interest": 100,
           "option_type": "put",
+          "premium": 1.4,
           "quantity": 1,
           "side": "sell",
           "strike": 78.0,
@@ -1239,9 +1266,11 @@
       "max_profit": 3.0,
       "mid_cost": 0.7999999999999998,
       "monotonicity_warning": false,
+      "multiplier": 100,
       "natural_cost": 1.0,
       "net_delta": -0.04732694344675037,
       "pct_of_capital": null,
+      "pnl_per_contract": 300.0,
       "price_ladder": [
         {
           "label": "target",
@@ -1289,12 +1318,14 @@
       },
       "strategy": "bear-put-spread",
       "theta_day_rate": 0.011190877354335757,
+      "value_per_contract": 400.0,
       "vega_per_pt": 0.02686045154640209,
       "wide_spread_warning": false
     },
     "bear-put-spread|82|78|2026-11-20": {
       "baseline_pnl": 2.6000000000000005,
       "baseline_return": 1.8571428571428583,
+      "baseline_value": 4.0,
       "breakeven": 80.6,
       "breakeven_at_target": 92.83,
       "breakeven_points": [
@@ -1438,11 +1469,14 @@
         {
           "ask": 4.6,
           "bid": 4.3,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP08201120_6",
           "expiry": "2026-11-20",
           "iv": 0.34,
+          "last_trade_time": null,
           "open_interest": 180,
           "option_type": "put",
+          "premium": 4.6,
           "quantity": 1,
           "side": "buy",
           "strike": 82.0,
@@ -1451,11 +1485,14 @@
         {
           "ask": 3.45,
           "bid": 3.2,
+          "contract_size": "REGULAR",
           "contract_symbol": "XYZP07801120_7",
           "expiry": "2026-11-20",
           "iv": 0.35,
+          "last_trade_time": null,
           "open_interest": 120,
           "option_type": "put",
+          "premium": 3.2,
           "quantity": 1,
           "side": "sell",
           "strike": 78.0,
@@ -1548,9 +1585,11 @@
       "max_profit": 2.6000000000000005,
       "mid_cost": 1.1249999999999991,
       "monotonicity_warning": false,
+      "multiplier": 100,
       "natural_cost": 1.3999999999999995,
       "net_delta": -0.04201222216461853,
       "pct_of_capital": null,
+      "pnl_per_contract": 260.00000000000006,
       "price_ladder": [
         {
           "label": "target",
@@ -1598,6 +1637,7 @@
       },
       "strategy": "bear-put-spread",
       "theta_day_rate": 0.0037513884774787237,
+      "value_per_contract": 400.0,
       "vega_per_pt": 0.019425943015396897,
       "wide_spread_warning": false
     }
@@ -1680,6 +1720,7 @@
       ]
     }
   ],
+  "expiry_scope": "window",
   "family_eligibility": {
     "butterfly": {
       "eligible": true,
@@ -1700,9 +1741,11 @@
   "hidden_expiries": [],
   "meta": {
     "fetched_at": "2026-07-15T21:30:00-04:00",
+    "option_quote_time": null,
     "snapshot_path": "(in-memory)",
     "source": "test",
     "spot": 100.0,
+    "spot_as_of": null,
     "symbol": "XYZ",
     "target_move": -0.3
   },
@@ -1861,6 +1904,24 @@
           "removed_examples": []
         },
         {
+          "filter_class": "A",
+          "label": "合約規格非標準（調整後或非 100 股）",
+          "removed": 0,
+          "removed_examples": []
+        },
+        {
+          "filter_class": "A",
+          "label": "合約規格未確認",
+          "removed": 0,
+          "removed_examples": []
+        },
+        {
+          "filter_class": "A",
+          "label": "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）",
+          "removed": 0,
+          "removed_examples": []
+        },
+        {
           "filter_class": "B",
           "label": "IV 異常",
           "removed": 0,
@@ -1873,6 +1934,8 @@
         "b_layer_removed": 0,
         "b_layer_removed_examples": [],
         "passed": 4,
+        "removed_quote_conflict": 0,
+        "removed_quote_conflict_examples": [],
         "removed_sanity": 0,
         "total_pairs": 4
       },

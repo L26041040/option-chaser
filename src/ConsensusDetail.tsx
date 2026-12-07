@@ -1,110 +1,32 @@
 /**
- * 個股共識詳細資料（LIVE-T2／#399）：機會頁排行榜展開區的「完整共識資料」
- * （V3-05／#414：連到各家目標價、每月變化）。
+ * 個股共識詳細資料（LIVE-T2／#399 起）。V3.1-T16（#437）起直接放在機會頁排行榜展開的**第一層**
+ * （`ConsensusFirstLevel`），取消原本「完整共識資料」那一次額外點擊與第二個端點呼叫：資料隨
+ * 排行榜展開明細同一個回應送來（同一個已發布版本、同一次一致性讀取）。
  *
- * 讓使用者看到共識是怎麼算出來的——目前有效的個別券商目標價（原始值、發布
- * 日、分割換算後的值）、平均／標準差／分析師分歧率／分歧度歷史排序（PR，
- * V2-03／#405）、每月分析師分歧率序列與合格點數、資料不足或不符合條件的
- * 具體原因。數字全是後端原值（`GET /api/opportunity/
- * consensus-detail/{symbol}`，只讀全站快取），這裡只格式化。
- *
- * - 收合時不打端點；第一次打開才讀，之後收起再開沿用同一份（不重打）。
- * - 全部用直排清單（不用寬表格），手機寬度下不出現水平捲動；每月序列放在
- *   限高、可垂直捲動的框裡。
+ * 讓使用者看到共識是怎麼算出來的——目前有效的個別券商目標價（原始值、發布日、分割換算後的值、
+ * 前次目標價）、平均／標準差／分析師分歧率／分歧度歷史排序（PR 簡稱＋白話）、最低／平均／最高、
+ * 近 90 天更新、Yahoo 自家共識對照、60 個月分歧率 Trend Chart、資料不足或不符合條件的具體原因。
+ * 數字全是後端原值，這裡只格式化。全部用直排清單（不用寬表格），手機寬度下不出現水平捲動。
  */
-import { useEffect, useId, useRef, useState } from "react";
-
 import {
-  getOpportunityConsensusDetail,
   type ConsensusEffectiveTarget,
   type ConsensusItem,
-  type ConsensusSeriesPoint,
   type OpportunityConsensusDetail,
 } from "./api";
-import { PR_HISTORY_EXPLAINER, prLabel } from "./dispersionRank";
+import DispersionTrend from "./DispersionTrend";
+import { PR_HISTORY_EXPLAINER, prInputFromPercentileMax, prLabel, prSentence } from "./dispersionRank";
 import MetricInfo from "./MetricInfo";
 import type { MetricHelpKey } from "./metricHelp";
 import { gateFailureReasons, ratioPct, reasonText, STATUS_LABELS } from "./opportunity";
 import { money } from "./scenarios";
 import { priceText, upsideText } from "./targetUpside";
 
-type Load =
-  | { state: "loading" }
-  | { state: "error"; message: string }
-  | { state: "ok"; data: OpportunityConsensusDetail };
-
-/** 打開／收起與讀取（LIVE-T5／#401 起，搜尋結果列也用同一套：按鈕與明細
- *  分開放在表格的兩列裡）。 */
-export function useConsensusDetail(symbol: string) {
-  const [open, setOpen] = useState(false);
-  const [load, setLoad] = useState<Load | null>(null);
-  const ctrl = useRef<AbortController | null>(null);
-  const panelId = useId();
-  useEffect(() => () => ctrl.current?.abort(), []);
-
-  // 在點擊事件裡讀（不是 effect）：只有使用者第一次打開才打端點，
-  // StrictMode 的重複掛載也不會多打一次。
-  function toggle() {
-    setOpen((v) => !v);
-    if (load !== null) return;
-    setLoad({ state: "loading" });
-    ctrl.current = new AbortController();
-    const signal = ctrl.current.signal;
-    getOpportunityConsensusDetail(symbol, signal)
-      .then((data) => setLoad({ state: "ok", data }))
-      .catch((e: unknown) => {
-        if (signal.aborted) return;
-        setLoad({ state: "error", message: e instanceof Error ? e.message : String(e) });
-      });
-  }
-
-  return { open, load, toggle, panelId };
-}
-
-export type ConsensusDetailState = ReturnType<typeof useConsensusDetail>;
-
-/** 明細本體；收起或還沒讀時不渲染。 */
-export function ConsensusDetailPanel({
-  symbol, detail,
-}: {
-  symbol: string;
-  detail: ConsensusDetailState;
-}) {
-  const { open, load, panelId } = detail;
-  if (!open || load === null) return null;
-  return (
-    <section id={panelId} className="opp-detail-panel" aria-label={`${symbol} 共識明細`}>
-      {load.state === "loading" && <p className="caption">載入中……</p>}
-      {load.state === "error" && (
-        <div className="notice error" role="alert">{load.message}</div>
-      )}
-      {load.state === "ok" && <DetailBody data={load.data} />}
-    </section>
-  );
-}
-
-export default function ConsensusDetailToggle({
-  symbol, label = "詳細資料",
-}: { symbol: string; label?: string }) {
-  const detail = useConsensusDetail(symbol);
-  return (
-    <div className="opp-detail">
-      <button
-        type="button"
-        className="pbtn sm line opp-detail-toggle"
-        aria-label={`${symbol} ${label}`}
-        aria-expanded={detail.open}
-        aria-controls={detail.panelId}
-        onClick={detail.toggle}
-      >
-        {detail.open ? `收起${label}` : label}
-      </button>
-      <ConsensusDetailPanel symbol={symbol} detail={detail} />
-    </div>
-  );
-}
-
-function DetailBody({ data }: { data: OpportunityConsensusDetail }) {
+/**
+ * V3.1-T16（#437）：機會頁展開第一層（不再收在「完整共識資料」第二層）——共識數值與 PR 白話、
+ * 最低／平均／最高、近 90 天更新、Yahoo 自家共識對照、個別券商目標價、60 個月 Trend Chart。
+ * 全部是後端同一個已發布版本的原值，這裡只格式化（前端不另算）。
+ */
+export function ConsensusFirstLevel({ data }: { data: OpportunityConsensusDetail }) {
   const item = data.item;
   if (item === null) {
     return <p className="caption">{data.message ?? "沒有這一檔的共識資料"}</p>;
@@ -112,17 +34,73 @@ function DetailBody({ data }: { data: OpportunityConsensusDetail }) {
   return (
     <>
       <Facts item={item} data={data} />
+      <p className="caption opp-pr-sentence">{prSentence(item.percentile, item.status)}</p>
       <FactsNote />
       <Why item={item} thresholds={data.thresholds} />
+      <RangeAndFresh data={data} />
+      <CrossCheck data={data} />
       {data.detail_available ? (
         <>
           <Effective rows={data.effective} />
-          <Series points={data.series} qualified={data.qualified_points} />
+          <div className="opp-detail-block">
+            <h3 className="opp-detail-title">60 個月分析師分歧率</h3>
+            <DispersionTrend
+              series={data.series}
+              current={{ dispersion: item.dispersion, as_of: item.as_of }}
+              dispersionMaxPct={data.thresholds.dispersion_max}
+              prThreshold={data.pr_threshold ?? null}
+              prMin={prInputFromPercentileMax(data.thresholds.percentile_max)} />
+          </div>
         </>
       ) : (
         <p className="caption">明細尚未產生：下一次共識更新後才有個別券商與每月序列。</p>
       )}
     </>
+  );
+}
+
+function RangeAndFresh({ data }: { data: OpportunityConsensusDetail }) {
+  const r = data.range;
+  const f = data.fresh;
+  if (!r && !f) return null;
+  return (
+    <ul className="opp-detail-facts" aria-label="目標價範圍與近期更新">
+      {r && <Fact label="最低目標價" value={moneyOrDash(r.low)} />}
+      {r && <Fact label="平均目標價" value={moneyOrDash(r.mean)} />}
+      {r && <Fact label="最高目標價" value={moneyOrDash(r.high)} />}
+      {f && (
+        <Fact label={`近 ${f.days} 天更新`}
+              value={f.count === null || f.share === null ? "—"
+                : `${f.count} / ${f.total} 家（${Math.round(f.share * 100)}%）`} />
+      )}
+    </ul>
+  );
+}
+
+function CrossCheck({ data }: { data: OpportunityConsensusDetail }) {
+  const c = data.cross_check;
+  if (c === undefined) return null;
+  return (
+    <div className="opp-detail-block opp-cross-check">
+      <h3 className="opp-detail-title">Yahoo 自家共識對照</h3>
+      {c === null ? (
+        <p className="caption">這一版資料沒有 Yahoo 公布的共識數字。</p>
+      ) : (
+        <>
+          <ul className="opp-detail-facts" aria-label="Yahoo 自家共識對照">
+            <Fact label="本系統（逐券商平均）"
+                  value={`${moneyOrDash(c.ours_mean)} · ${c.ours_n} 家`} />
+            <Fact label="Yahoo 公布"
+                  value={`${moneyOrDash(c.yahoo_mean)} · ${c.yahoo_n ?? "—"} 位分析師`} />
+            <Fact label="差異（本系統 − Yahoo）"
+                  value={c.diff === null ? "—"
+                    : `${c.diff >= 0 ? "+" : "−"}${money(Math.abs(c.diff))}`
+                      + (c.diff_pct === null ? "" : `（${c.diff_pct >= 0 ? "+" : ""}${c.diff_pct.toFixed(2)}%）`)} />
+          </ul>
+          <p className="caption">{c.note}</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -211,34 +189,11 @@ function Effective({ rows }: { rows: ConsensusEffectiveTarget[] }) {
             <span className="row-note">
               {e.published_on}
               {e.action ? ` · ${e.action}` : ""}
-              {e.prior_target !== null ? ` · 前值 ${money(e.prior_target)}` : ""}
+              {e.prior_target !== null ? ` · 前次目標價 ${money(e.prior_target)}` : ""}
             </span>
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function Series({ points, qualified }: { points: ConsensusSeriesPoint[]; qualified: number }) {
-  const newestFirst = [...points].reverse();
-  return (
-    <div className="opp-detail-block">
-      <h3 className="opp-detail-title">
-        每月分析師分歧率（合格 {qualified} / {points.length} 個月）
-      </h3>
-      <ol className="opp-detail-series" aria-label="每月分析師分歧率">
-        {newestFirst.map((p) => (
-          <li key={p.on} className={p.qualified ? undefined : "muted"}>
-            <span className="num">{p.on}</span>
-            <span className="num">{p.n_analysts} 位</span>
-            <span className="num">分歧率 {ratioPct(p.dispersion)}</span>
-            {!p.qualified && (
-              <span>不計入：{STATUS_LABELS[p.reason ?? ""] ?? p.reason}</span>
-            )}
-          </li>
-        ))}
-      </ol>
     </div>
   );
 }

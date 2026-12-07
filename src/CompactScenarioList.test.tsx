@@ -777,3 +777,20 @@ describe("文案去術語（SW-09／#339 全站掃描，手機劇本庫）", () 
     }
   });
 });
+
+describe("策略已被全域政策停用的劇本（V3.1-T1／#421）", () => {
+  it("存的策略全被停用：卡片標示「策略已停用，僅保留歷史結果」", () => {
+    list([row({ strategy_policy: { active: [], disabled: ["butterfly"], all_disabled: true } })]);
+    expect(screen.getByText("策略已停用，僅保留歷史結果")).toBeInTheDocument();
+  });
+
+  it("還有啟用中的策略（只是部分被停用）：不顯示停用標示", () => {
+    list([row({ strategy_policy: { active: ["single-leg"], disabled: ["butterfly"], all_disabled: false } })]);
+    expect(screen.queryByText("策略已停用，僅保留歷史結果")).not.toBeInTheDocument();
+  });
+
+  it("舊版回應沒有 strategy_policy 欄位：照常顯示、不報錯", () => {
+    list([row()]);
+    expect(screen.queryByText("策略已停用，僅保留歷史結果")).not.toBeInTheDocument();
+  });
+});

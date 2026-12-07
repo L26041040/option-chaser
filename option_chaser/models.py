@@ -80,6 +80,13 @@ class OptionContract:
     volume: int
     open_interest: int
     implied_volatility: float | None
+    # V3.1-T10（#431）：加性欄位，舊快照讀成 None。
+    # `last_trade_time`：這張合約**最後成交**的時間（ISO 8601 UTC）——不是 bid／ask 的報價時間，
+    # 永遠不得寫進或冒充任何報價時間欄位（#423），只當「最後成交」顯示。
+    # `contract_size`：來源申報的合約規格（Yahoo `contractSize`，標準合約是 "REGULAR"）；
+    # 來源沒給就是 None——規格判定見 `filters.contract_spec`。
+    last_trade_time: str | None = None
+    contract_size: str | None = None
 
 
 @dataclass(frozen=True)
@@ -90,6 +97,14 @@ class ChainSnapshot:
     spot: float
     source: str
     contracts: tuple[OptionContract, ...]
+    # V3.1-T2（#423）：上游行情時間，**各自獨立、都可能是 None**（UTC ISO 8601）。
+    # `fetched_at` 是抓取時間，不是任何一種行情時間。見 `data/quote_time.py`。
+    #  - `spot_as_of`：標的（股票）現價的時間戳。
+    #  - `option_quote_time`：選擇權合約 bid／ask 報價的實際時間；上游沒有可靠的值就是
+    #    None（目前 Yahoo 直連與 Cboe 的真實回應都沒有）。不得用 `spot_as_of`、最後成交時間
+    #    或 `fetched_at` 填入。
+    spot_as_of: str | None = None
+    option_quote_time: str | None = None
 
 
 @dataclass(frozen=True)
@@ -418,3 +433,7 @@ class PairReport:
     # removed_examples` 同一個模式——兩者都是「一個計數配一份可指認的
     # 範例清單」。預設空 tuple，理由與 `b_layer_removed` 相同。
     b_layer_removed_examples: tuple[str, ...] = ()
+    # V3.1-T10（#431）：任一腿以「可執行矛盾」牽涉的價格面成交而不參與有效排名的配對數與範例
+    # （`filters.executable_conflicts`）——原始報價不改、配對身份可指認，供稽核。
+    removed_quote_conflict: int = 0
+    removed_quote_conflict_examples: tuple[str, ...] = ()

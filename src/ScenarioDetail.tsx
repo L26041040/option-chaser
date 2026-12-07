@@ -53,6 +53,7 @@ import IvHistory from "./IvHistory";
 import Heatmap from "./Heatmap";
 import PriceLadder from "./PriceLadder";
 import RawData from "./RawData";
+import OriginRecommendation from "./ScenarioOrigin";
 import StockLogo from "./StockLogo";
 import {
   legQuantityPrefix, legSide,
@@ -71,6 +72,7 @@ import {
   rateLimitHeadline, type DirectionTag,
 } from "./scenarios";
 import { perContract } from "./contractUnits";
+import { OPTION_QUOTE_UNKNOWN } from "./dataTimes";
 import { useCountdownSeconds } from "./useCountdown";
 import { useIsDesktop } from "./useIsDesktop";
 
@@ -288,7 +290,12 @@ function MobileHero({ view, candidate, analyzedAt, daysToAnchor, strategies }: {
         <Stat label="來源">
           <span className="mobile-hero-source">
             <span>{view.meta.source}</span>
-            <span className="row-note">{formatAnalyzedAt(analyzedAt)}</span>
+            {/* 這個時間是向上游**抓取**的時間，不是行情時間（V3.1-T2／#423）；選擇權報價
+                時間上游沒有可靠值時照實說未知，不拿抓取時間或股票現價時間頂替。 */}
+            <span className="row-note" title="資料抓取時間">{formatAnalyzedAt(analyzedAt)}</span>
+            {!view.meta.option_quote_time && (
+              <span className="row-note">{OPTION_QUOTE_UNKNOWN}</span>
+            )}
           </span>
         </Stat>
         {hasPriceRange(view.params) && (
@@ -498,6 +505,9 @@ export default function ScenarioDetail({
   // 刷新造成的重取不清空——那只是同一個劇本換一份較新的數字。
   useEffect(() => { setDetail(null); }, [id]);
 
+  // V3.1-T0（#430）：結果是舊參數算的——header 不放舊的 headline／現價摘要，
+  // 整份結果只在明確標示「舊參數結果」的區塊裡顯示。
+  const stale = detail?.analysis_state === "stale_params";
   return (
     <div className="screen">
       {isDesktop ? (
@@ -546,7 +556,7 @@ export default function ScenarioDetail({
               （artifact「右側冠軍報酬 800 大字」），跟手機版 `MobileHero`
               同一組既有欄位、同一套格式化函式——這裡刻意重複渲染同一個
               `championCandidate(view)`，不是另外重新選一次冠軍。 */}
-          {detail?.latest_result && (() => {
+          {detail?.latest_result && !stale && (() => {
             const champion = championCandidate(detail.latest_result);
             if (!champion) return null;
             const family = familyOf(champion.strategy);
@@ -583,7 +593,7 @@ export default function ScenarioDetail({
               兩張卡僅有的獨有欄位（啟用的策略類型；最高／最低，條件式，
               沿用 `hasPriceRange()` 既有「沒填就整個不畫」慣例）的唯一
               落點，不再是重複的第二份。 */}
-          {detail?.latest_result && (
+          {detail?.latest_result && !stale && (
             <div className="toolbar-row detail-identity-meta">
               <span className="cell-sub">
                 現價 {moneyOrDash(detail.latest_result.meta.spot)}
@@ -639,6 +649,15 @@ export default function ScenarioDetail({
         </header>
       )}
 
+      {/* V3.1-T1（#421）：這個劇本存著、但目前被全域策略政策停用的類型——
+          結果仍在（只讀），不再重新計算。 */}
+      {detail?.strategy_policy && detail.strategy_policy.disabled.length > 0 && (
+        <p className="caption strategy-disabled-note" role="note">
+          已停用：{detail.strategy_policy.disabled.map((f) => FAMILY_LABELS[f] ?? f).join("、")}
+          （僅保留歷史結果，不再重新計算）
+        </p>
+      )}
+
       {/* T08／#196 P1：正在被刷新（Refresh Run 或單一劇本刷新）——桌面
           右側常駐面板最容易讓使用者誤以為畫面已經更新完，所以放在最
           上面、搶在其他任何內容之前。純資訊性提示，不影響下面內容是否
@@ -667,18 +686,54 @@ export default function ScenarioDetail({
 
       {!detail && !error && <p className="caption">載入中……</p>}
 
-      {detail && detail.latest_result === null && (
+      {/* V3.1-T12（#433）：從機會存成的劇本——原始推薦永久獨立顯示；還沒有完整分析時照實說
+          「尚未產生」，不自動抓取。 */}
+      {detail?.origin && (
+        <OriginRecommendation origin={detail.origin} modified={!!detail.origin_modified}
+                              hasFullAnalysis={detail.latest_result !== null} />
+      )}
+
+      {detail && detail.latest_result === null && !detail.origin && (
         <section className="card">
           <p className="row-value">尚未分析</p>
           <p className="caption">回劇本庫按「重新整理」取得報價。</p>
         </section>
       )}
 
+      {/* V3.1-T0（#430）：編輯後尚未重新分析。 */}
+      {stale && (
+        <div className="notice warn stale-params-notice" role="status">
+          參數已修改，待重新分析。下方是舊參數的結果，不是目前設定的結果。
+          {!detail?.expired && (
+            <button className="pill secondary" onClick={onRefresh} disabled={busy}>
+              {busy ? "刷新中……" : "重新分析"}
+            </button>
+          )}
+        </div>
+      )}
+
       {detail && detail.latest_result && (
-        <DetailBody scenarioId={id} view={detail.latest_result}
-                    analyzedAt={detail.latest_analyzed_at}
-                    strategies={detail.strategies}
-                    daysToAnchor={detail.days_to_anchor} />
+        stale ? (
+          <section className="stale-result" aria-label="舊參數結果">
+            <h2 className="caption stale-result-title">
+              舊參數結果
+              {detail.previous_result?.inputs
+                && detail.previous_result.inputs.target_price !== null && (
+                <>（目標 {money(detail.previous_result.inputs.target_price)}
+                  {" · "}{detail.previous_result.inputs.target_month}）</>
+              )}
+            </h2>
+            <DetailBody scenarioId={id} view={detail.latest_result}
+                        analyzedAt={detail.latest_analyzed_at}
+                        strategies={detail.strategies}
+                        daysToAnchor={detail.days_to_anchor} />
+          </section>
+        ) : (
+          <DetailBody scenarioId={id} view={detail.latest_result}
+                      analyzedAt={detail.latest_analyzed_at}
+                      strategies={detail.strategies}
+                      daysToAnchor={detail.days_to_anchor} />
+        )
       )}
     </div>
   );

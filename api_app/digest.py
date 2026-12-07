@@ -56,6 +56,8 @@ class DigestSnapshot:
     consensus: dict | None = None
     # V3-03（#412）：`opportunity_analysis.digest_counts()`；`None`＝沒有分析師資料來源。
     option_analysis: dict | None = None
+    # V3.1-T5（#422）：`job_runs.digest_summary()`；`None`＝沒有帶這一節（舊呼叫端）。
+    job_runs: dict | None = None
 
 
 def build_digest_text(snapshot: DigestSnapshot) -> str:
@@ -110,9 +112,6 @@ def build_digest_text(snapshot: DigestSnapshot) -> str:
         lines.append(f"  符合條件（{_DEFAULT_GATE_LABEL}）：{c['selected']}")
         if "not_reached" in c:
             lines.append(f"  尚未輪到：{c['not_reached']}（每日更新範圍 {c['universe']} 檔）")
-        cron = c.get("cron")
-        if cron is not None:
-            lines.append(f"  排程：{cron_line(cron)}")
     lines.append("")
 
     lines.append("選擇權背景分析（option analysis）——機會頁排行榜的資料")
@@ -127,6 +126,21 @@ def build_digest_text(snapshot: DigestSnapshot) -> str:
         lines.append(f"  耗時：經過時間 {a['elapsed_seconds']:g} 秒、CPU {a['cpu_seconds']:g} 秒")
     lines.append("")
 
+    if snapshot.job_runs is not None:
+        lines.append("市場資料更新紀錄（job_runs）——沒有人操作就不該有任何一筆")
+        j = snapshot.job_runs
+        if j["count"] == 0:
+            lines.append("  無市場資料更新")
+        else:
+            names = {"auto_fill": "新增補齊", "manual_single": "手動單筆",
+                     "manual_all": "手動全部"}
+            lines.append("  次數：" + "、".join(
+                f"{names.get(k, k)} {v}" for k, v in sorted(j["by_trigger"].items())))
+            lines.append(f"  沒有結束（被中止或仍在跑）：{j['unfinished']}")
+            lines.append(f"  程式測得 CPU（process_time，非 Vercel 計費用量）：{j['cpu_seconds']:g} 秒")
+            lines.append(f"  上游請求：{j['upstream_requests']}")
+        lines.append("")
+
     lines.append("系統健康 ／ vendor 用量 ／ 異常訊號（system health ＋ "
                  "vendor usage-quota ＋ security-abuse）——決定要不要介入")
     for a in snapshot.alerts:
@@ -134,18 +148,6 @@ def build_digest_text(snapshot: DigestSnapshot) -> str:
         lines.append(f"  {mark} {a.message}")
 
     return "\n".join(lines)
-
-
-def cron_line(cron: dict) -> str:
-    """排程實際執行情形的一句話（V2-02／#403）——只依授權成功的執行紀錄
-    （`consensus_cache.cron_view()`），不從 vercel.json 有設定去推論。"""
-    if cron.get("known") is False:
-        return "無法確認（觀測指標已關閉，沒有排程執行紀錄）"
-    if cron["runs_today"] > 0:
-        return f"今天已執行 {cron['runs_today']} 次（處理 {cron['symbols_today']} 檔）"
-    if cron["last_run_day"] is None:
-        return (f"尚未執行（近 {cron['lookback_days']} 天沒有任何一次授權成功的排程呼叫）")
-    return f"今天尚未執行；最近一次在 {cron['last_run_day']}"
 
 
 def send_digest_email(

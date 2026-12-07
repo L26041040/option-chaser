@@ -23,7 +23,8 @@ const boardDetail = contract("opportunity_leaderboard_detail_sample.json");
 const sampleRow = contract("scenario_row_sample.json");
 const refreshStatus = contract("opportunity_consensus_status_sample.json");
 const refreshUpdate = contract("opportunity_consensus_update_sample.json");
-const ALL = ["single-leg", "vertical-spread", "butterfly"];
+// V3.1（#421）：Butterfly 全站停用，排行榜只剩全域政策啟用的兩個類型。
+const ALL = ["single-leg", "vertical-spread"];
 
 const isDesktop = () => test.info().project.name === "Desktop";
 
@@ -43,11 +44,35 @@ function boardFor(url: string, base = board) {
 }
 
 interface Hits { search: number; leaderboard: string[]; settingsPut: unknown[];
-                 watchPost: unknown[]; consensus: number }
+                 watchPost: unknown[]; consensus: number; scanGets: number;
+                 scanPosts: unknown[] }
+
+// V3.1-T8（#425）：掃描狀態預設＝沒有未完成的掃描、預算還有、市場開著。
+const BUDGET = { used: 12, budget: 300, over_budget: false, budget_day: "2026-09-28",
+                 resume_at: null, label: "" };
+const IDLE_SCAN = { scan: null, last_published: null, budget: BUDGET, market_open: true,
+                    can_start: true, source: board.source };
+function scanView(over: Record<string, unknown> = {}) {
+  return {
+    scan_id: "s1", scope: "all", status: "running", step: "analyst", step_number: 1,
+    steps_total: 5, step_label: "更新分析師資料", started_at: "2026-09-28T01:00:00Z",
+    updated_at: "2026-09-28T01:00:30Z", published_at: null, finished_at: null,
+    elapsed_seconds: 30, interrupt: null,
+    metrics: { analyst: { total: 5, done: 2, failed: 0, rate: 0.4 },
+               options: { population: 3, valid: 0, rate: 0, provisional: true, items_total: 0,
+                          items_done: 0, pending: 0, by_state: {} },
+               analyst_incomplete: true },
+    cooling: { count: 0, earliest: null }, can_continue: true, banner: null, ...over,
+  };
+}
+const batch = (scan: unknown, over: Record<string, unknown> = {}) =>
+  ({ scan, budget: BUDGET, market_open: true, stopped_reason: null, message: null,
+     done: false, ...over });
 
 async function routeBase(page: Page, role: "normal" | "superuser" | "superadmin",
                          base = board): Promise<Hits> {
-  const hits: Hits = { search: 0, leaderboard: [], settingsPut: [], watchPost: [], consensus: 0 };
+  const hits: Hits = { search: 0, leaderboard: [], settingsPut: [], watchPost: [], consensus: 0,
+                       scanGets: 0, scanPosts: [] };
   await page.route("**/api/scenarios", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/scenarios/refresh-run", (route) =>
     route.fulfill({ json: { results: [], remaining: [] } }));
@@ -71,6 +96,14 @@ async function routeBase(page: Page, role: "normal" | "superuser" | "superadmin"
   await page.route("**/api/opportunity/search", (route) => {
     hits.search += 1;
     return route.fulfill({ status: 500, json: { detail: "不該被呼叫" } });
+  });
+  await page.route("**/api/opportunity/scan", (route) => {
+    if (route.request().method() === "POST") {
+      hits.scanPosts.push(route.request().postDataJSON());
+      return route.fulfill({ status: 500, json: { detail: "不該被呼叫" } });
+    }
+    hits.scanGets += 1;
+    return route.fulfill({ json: IDLE_SCAN });
   });
   await page.route("**/api/opportunity/leaderboard?*", (route) => {
     hits.leaderboard.push(route.request().url());
@@ -110,12 +143,15 @@ test("SU：導覽進頁 → 關注在上、推薦在下 → 每類型一張排�
   const created = { ...sampleRow, id: "opp-new", symbol: "AAA", target_price: 120,
                     target_month: "2027-09", latest_analyzed_at: null, best_return: null };
   const posted: unknown[] = [];
+  const legacyPosts: unknown[] = [];
   await page.route("**/api/scenarios", (route) => {
-    if (route.request().method() === "POST") {
-      posted.push(route.request().postDataJSON());
-      return route.fulfill({ status: 201, json: created });
-    }
+    if (route.request().method() === "POST") legacyPosts.push(route.request().postDataJSON());
     return route.fulfill({ json: posted.length ? [created] : [] });
+  });
+  // V3.1-T12（#433）：存成劇本走專用端點，只指名哪一列（0 次上游、0 次重算、不自動補齊）。
+  await page.route("**/api/opportunity/save-as-scenario", (route) => {
+    posted.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { ...created, origin: null } });
   });
   await page.route("**/api/scenarios/opp-new", (route) =>
     route.fulfill({ json: { ...created, latest_result: null } }));
@@ -131,34 +167,58 @@ test("SU：導覽進頁 → 關注在上、推薦在下 → 每類型一張排�
   const wBox = (await watch.boundingBox())!;
   const pBox = (await picks.boundingBox())!;
   expect(wBox.y + wBox.height).toBeLessThanOrEqual(pBox.y + 1);
-  for (const name of ["Call / Put", "Spread", "Butterfly"]) {
+  for (const name of ["Call / Put", "Spread"]) {
     await expect(picks.getByRole("region", { name: `系統推薦：${name}` })).toBeVisible();
     await expect(watch.getByRole("region", { name: `我的關注：${name}` })).toBeVisible();
   }
 
-  const fly = picks.getByRole("region", { name: "系統推薦：Butterfly" });
+  const fly = picks.getByRole("region", { name: "系統推薦：Spread" });
   const aaa = fly.locator('li[data-symbol="AAA"]');
-  await expect(aaa.getByLabel("成本")).toContainText("$259.00／口");
+  await expect(aaa.getByLabel("成本")).toContainText("$81.00／口");
   await expect(aaa.getByLabel("最大損失")).toContainText("／口");
-  await expect(aaa).not.toContainText("分歧");
+  // V3.1-T16（#437）E1：列上一眼看到分歧率、集中度 PR、有效券商數（不再單獨寫「前 X%」）。
+  const line = aaa.getByLabel("共識指標");
+  await expect(line).toContainText(/分歧率 \d+\.\d%/);
+  await expect(line).toContainText(/集中度 PR\d+/);
+  await expect(line).toContainText(/\d+ 家券商/);
+  await expect(aaa).not.toContainText(/前 \d+%/);
   await expect(fly.locator('li[data-symbol="EEE"]')).toContainText("失敗");
   await noHorizontalScroll(page);
 
   // 手機：一列收成緊湊的三行，不是大卡片。
   if (!isDesktop()) {
+    // V3.1-T16（#437）E1 在列上多一行共識指標、#432 多了到期日與錨點差距：實測約 215px，仍是緊湊列
+    // （每項一行、不是大卡片）；上限由 180 調為 230。
     const h = (await aaa.locator(".lb-main").boundingBox())!.height;
-    expect(h).toBeLessThan(180);
+    expect(h).toBeLessThan(230);
   }
 
   await aaa.getByRole("button", { name: /展開 AAA/ }).click();
   await expect(fly.getByText(/引擎已分析的合格策略（顯示 \d+／保留 \d+）/)).toBeVisible();
-  await expect(fly.getByText("分析師分歧率")).toBeVisible();
+  // V3.1-T16（#437）E3／E4：第一層直接看到個別券商與 60 個月 Trend Chart（沒有第二層按鈕）。
+  const firstLevel = fly.getByRole("region", { name: "AAA 共識明細" });
+  await expect(firstLevel.getByRole("list", { name: /^有效目標價/ })).toBeVisible();
+  await expect(fly.getByRole("button", { name: /完整共識資料/ })).toHaveCount(0);
+  const chart = firstLevel.getByRole("img", { name: /60 個月分析師分歧率走勢/ });
+  await expect(chart).toBeVisible();
+  const box = (await chart.boundingBox())!;
+  await chart.click({ position: { x: box.width * 0.5, y: box.height * 0.5 } });  // 點擊／觸控看月份值
+  await expect(chart.locator(".chart-tooltip")).toBeVisible();
+  await expect(chart.locator(".chart-tooltip")).toContainText(/\d{4}-\d{2}/);
+  // V3.1-T17（#438）：最佳策略的驗算明細預設展開，可人工驗算。
+  const verify = fly.getByRole("group", { name: "收益率驗算明細" }).first();
+  await expect(verify).toBeVisible();
+  await expect(verify).toContainText("合約乘數100 股／口");
+  await expect(verify).toContainText("條件收益率");
   await noHorizontalScroll(page);
 
   await aaa.getByRole("button", { name: /^把 AAA .* 存成劇本$/ }).first().click();
   const link = aaa.getByRole("link", { name: "看劇本" });
   await expect(link).toBeVisible();
-  expect(posted).toEqual([board.picks.boards.butterfly.entries[0].best.scenario]);
+  const best = board.picks.boards["vertical-spread"].entries[0].best;
+  expect(posted).toEqual([{ symbol: best.symbol, family: best.family,
+                            candidate_key: best.candidate_key }]);
+  expect(legacyPosts).toEqual([]);
   await link.click();
   await expect(page).toHaveURL(/#\/s\/opp-new$/);
   expect(hits.search).toBe(0);
@@ -168,21 +228,23 @@ test("取消勾選一個策略類型：那張排行榜消失、只要其他類�
   const hits = await routeBase(page, "superuser");
   await page.goto("/#/opportunity");
   const picks = page.getByRole("region", { name: "系統推薦", exact: true });
-  await expect(picks.getByRole("region", { name: "系統推薦：Butterfly" })).toBeVisible();
-  await page.getByRole("checkbox", { name: "Butterfly" }).click();
-  await expect(picks.getByRole("region", { name: "系統推薦：Butterfly" })).toHaveCount(0);
   await expect(picks.getByRole("region", { name: "系統推薦：Spread" })).toBeVisible();
-  expect(hits.leaderboard.at(-1)).toContain("families=single-leg%2Cvertical-spread");
+  await expect(page.getByRole("checkbox", { name: "Butterfly" })).toHaveCount(0);   // 全站停用
+  await page.getByRole("checkbox", { name: "Spread" }).click();
+  await expect(picks.getByRole("region", { name: "系統推薦：Spread" })).toHaveCount(0);
+  await expect(picks.getByRole("region", { name: "系統推薦：Call / Put" })).toBeVisible();
+  expect(hits.leaderboard.at(-1)).toContain("families=single-leg");
+  expect(hits.leaderboard.at(-1)).not.toContain("vertical-spread");
   await expect.poll(() => hits.settingsPut.length).toBe(1);
   expect((hits.settingsPut[0] as any).opportunity_search)
-    .toEqual({ strategies: ["single-leg", "vertical-spread"] });
+    .toEqual({ strategies: ["single-leg"] });
   await noHorizontalScroll(page);
 });
 
 test("系統推薦的星號：加入我的關注、重讀排行榜", async ({ page }) => {
   const hits = await routeBase(page, "superuser");
   await page.goto("/#/opportunity");
-  const fly = page.getByRole("region", { name: "系統推薦：Butterfly" });
+  const fly = page.getByRole("region", { name: "系統推薦：Spread" });
   const before = hits.leaderboard.length;
   await fly.getByRole("button", { name: "把 EEE 加入我的關注" }).click();
   await expect.poll(() => hits.watchPost).toEqual([{ symbol: "EEE" }]);
@@ -251,7 +313,8 @@ test("分析師資料（進階）：預設收起不讀共識；打開後更新�
     .getByRole("listitem", { name: "今日更新" })).toContainText("已完成 24／57 檔、失敗 1 檔");
   await panel.getByRole("button", { name: "更新分析師資料" }).click();
   await expect(panel.getByText("更新完成：已完成 56／57 檔、失敗 1 檔")).toBeVisible();
-  expect(bodies).toEqual([{}, {}]);
+  // 第二次（續跑）帶回第一次回應的 `run_since`（V3.1-T0／#430：同一輪手動「全部」）。
+  expect(bodies).toEqual([{}, { since: refreshUpdate.run_since }]);
   await noHorizontalScroll(page);
 });
 
@@ -298,7 +361,7 @@ test("指標說明：怎麼看那一列與展開區的 ⓘ 都打得開、在視
     await expectInsideViewport(page, await tooltipOf(page, b));
     await closeByPointer(page, b);
   }
-  const fly = picks.getByRole("region", { name: "系統推薦：Butterfly" });
+  const fly = picks.getByRole("region", { name: "系統推薦：Spread" });
   await fly.getByRole("button", { name: /展開 AAA/ }).click();
   const pr = fly.getByRole("button", { name: "分歧度歷史排序（PR）說明" });
   await pr.scrollIntoViewIfNeeded();
@@ -320,4 +383,118 @@ test("指標說明：鍵盤可聚焦，Enter 開、Esc 關且焦點留在圖示"
   await expect(icon).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("tooltip")).toHaveCount(1);
+});
+
+
+// ---- 手動全量掃描（V3.1-T8／#425）----
+
+test("刷新全部：進頁 0 次掃描 POST；逐批續跑期間排行榜 DOM 不動，發布後才重讀並顯示標示", async ({ page }) => {
+  const hits = await routeBase(page, "superuser");
+  const published = scanView({
+    status: "partial", step: "done", step_number: 5, step_label: "已發布", can_continue: false,
+    published_at: "2026-09-28T01:05:00Z", finished_at: "2026-09-28T01:05:00Z",
+    banner: { kind: "partial", label: "部分結果：3 檔已更新、2 檔沿用上次結果" },
+  });
+  // 發布之後排行榜回應帶標示
+  let publishedFlag = false;
+  await page.route("**/api/opportunity/leaderboard?*", (route) => {
+    hits.leaderboard.push(route.request().url());
+    return route.fulfill({ json: { ...boardFor(route.request().url()),
+                                    scan: publishedFlag ? published : null } });
+  });
+  const posts: unknown[] = [];
+  let releaseLast: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => { releaseLast = resolve; });
+  const responses = [batch(scanView()), batch(scanView({ step: "options", step_number: 3,
+    step_label: "取得選擇權資料並計算策略" })), batch(published, { done: true })];
+  await page.route("**/api/opportunity/scan", async (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: IDLE_SCAN });
+    posts.push(route.request().postDataJSON());
+    const next = responses[posts.length - 1];
+    if (posts.length === 3) { await gate; publishedFlag = true; }   // 最後一批卡住，期間檢查畫面
+    return route.fulfill({ json: next });
+  });
+
+  await page.goto("/#/opportunity");
+  const picks = page.getByRole("region", { name: "系統推薦", exact: true });
+  await expect(picks).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(posts).toHaveLength(0);                                 // 進頁 0 次掃描 POST
+  expect(hits.leaderboard).toHaveLength(1);
+  const before = await picks.innerHTML();
+
+  await page.getByRole("button", { name: "刷新全部", exact: true }).click();
+  await expect.poll(() => posts.length).toBe(3);
+  await expect(page.getByText(/步驟 3\/5/)).toBeVisible();
+  expect(hits.leaderboard).toHaveLength(1);                      // 掃描中排行榜沒有重讀
+  expect(await picks.innerHTML()).toBe(before);                  // DOM 不動（不跳動）
+  await noHorizontalScroll(page);
+
+  releaseLast();
+  await expect.poll(() => hits.leaderboard.length).toBe(2);      // 發布後才重讀
+  const banner = page.getByRole("status", { name: "排行榜結果完整度" });
+  await expect(banner).toContainText("部分結果");
+  await expect(banner).toContainText("3 檔已更新、2 檔沿用上次結果");
+  expect(posts).toEqual([{ scope: "all" }, { scan_id: "s1" }, { scan_id: "s1" }]);
+  await noHorizontalScroll(page);
+});
+
+test("中斷：顯示步驟、原因與可恢復時間，不自動繼續；手動「繼續上次掃描」只帶 scan_id", async ({ page }) => {
+  await routeBase(page, "superuser");
+  const interrupted = scanView({
+    status: "interrupted",
+    interrupt: { reason: "daily_cpu", label: "今日程式測得 CPU 預算已用完",
+                 resume_at: "2026-09-28T16:00:00Z" },
+  });
+  const posts: unknown[] = [];
+  await page.route("**/api/opportunity/scan", (route) => {
+    if (route.request().method() === "POST") {
+      posts.push(route.request().postDataJSON());
+      return route.fulfill({ json: batch(interrupted, { stopped_reason: "daily_cpu",
+        message: "今日預算用盡" }) });
+    }
+    return route.fulfill({ json: { ...IDLE_SCAN, scan: interrupted, can_start: false } });
+  });
+  await page.goto("/#/opportunity");
+  const panel = page.getByRole("region", { name: "刷新全部", exact: true });
+  await expect(panel).toContainText("掃描中斷於步驟 1/5「更新分析師資料」");
+  await expect(panel).toContainText("今日程式測得 CPU 預算已用完");
+  await expect(panel).toContainText("台灣時間 9/29 00:00 後可繼續");
+  await expect(panel).toContainText("不會自動繼續");
+  await expect(panel).toContainText("程式內量測，非 Vercel 計費用量");
+  await expect(panel.getByRole("button", { name: "刷新全部", exact: true })).toHaveCount(0);
+  await page.waitForTimeout(600);
+  expect(posts).toHaveLength(0);                                 // 沒有自動繼續
+  await noHorizontalScroll(page);
+
+  await panel.getByRole("button", { name: /^繼續上次掃描/ }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts).toEqual([{ scan_id: "s1" }]);
+  await page.waitForTimeout(400);
+  expect(posts).toHaveLength(1);                                 // 又被預算擋下：不再送
+});
+
+test("休市：「刷新全部」先提醒；先不要＝0 次 POST，仍要開始才送出", async ({ page }) => {
+  await routeBase(page, "superuser");
+  const posts: unknown[] = [];
+  await page.route("**/api/opportunity/scan", (route) => {
+    if (route.request().method() === "POST") {
+      posts.push(route.request().postDataJSON());
+      return route.fulfill({ json: batch(null, { done: true, market_open: false }) });
+    }
+    return route.fulfill({ json: { ...IDLE_SCAN, market_open: false } });
+  });
+  await page.goto("/#/opportunity");
+  await page.getByRole("button", { name: "刷新全部", exact: true }).click();
+  const dialog = page.getByRole("alertdialog", { name: "休市提醒" });
+  await expect(dialog).toContainText("美股目前休市");
+  await noHorizontalScroll(page);
+  await dialog.getByRole("button", { name: "先不要" }).click();
+  await page.waitForTimeout(300);
+  expect(posts).toHaveLength(0);
+  await page.getByRole("button", { name: "刷新全部", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "休市提醒" })
+    .getByRole("button", { name: "仍要開始" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts).toEqual([{ scope: "all" }]);
 });

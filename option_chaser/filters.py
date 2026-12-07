@@ -27,6 +27,10 @@ Bid，T12／附錄 A14.2），流動性差的候選成本已經被誠實算高�
 而不是把資訊定價進去。實測未平倉量是 OCC 收盤後才發布的 T+1 落後數字，
 硬門檻換來的是把候選池砍到只剩唯一倖存者，而不是篩掉真正有問題的報價。
 
+V3.1-T10（#431）：FB5-03 的「只標不刪」**部分修訂**——Ask 對 Ask 的單調性仍只標示；但同期同類型以
+可成交價格（Bid 對 Ask）比較出的「可執行矛盾」，以矛盾價格面成交的候選不參與有效排名（見下方
+`executable_conflicts`）。另新增合約規格與單張價格界線兩道 A 類關卡（`contract_spec`／`price_bound_violation`）。
+
 FB5-04（#65）：分類本身現在是程式碼裡的一個結構，不只是文件——`FILTER_CLASS_LABELS`
 是三類的人話對照表；A／B 兩類的分類標籤隨 `apply_filters()` 逐關寫進
 `FilterStageResult.filter_class`；C 類則由 `quality_flag_counts()` 把既有的
@@ -38,6 +42,8 @@ FB5-04（#65）：分類本身現在是程式碼裡的一個結構，不只是�
 from __future__ import annotations
 
 import math
+import os
+import re
 from itertools import combinations
 from typing import Callable, Iterable
 
@@ -133,6 +139,130 @@ def iv_ok(c: OptionContract) -> bool:
             and 0.01 <= c.implied_volatility <= 5.0)
 
 
+# ---------------------------------------------------------------------------
+# V3.1-T10（#431）：共用計算機的報價健全性——劇本庫與機會走同一份規則，這裡是唯一來源。
+#
+# 1. 合約規格（`contract_spec`）：只有確認是標準合約的才進得了有效排名；非標準（調整後、
+#    非 100 股）與規格無法確認的分開標示，**不假定為標準 100 股合約**。
+# 2. 單張可確認的不合理報價（`price_bound_violation`）：Ask 低於內含價值、Bid 高於上界
+#    （Call：股價；Put：履約價）——美式選擇權在任何時點都不可能成交在這裡，與同期其他合約無關。
+# 3. 同期同類型的可執行矛盾（`executable_conflicts`）：只用可成交價格比較（Bid 對 Ask）。
+#    矛盾不代表能確定哪一張錯——兩張都不刪、原始報價不改；記下牽涉的「合約＋價格面」，
+#    候選若**正好以那個價格成交**（買進用到被牽涉的 Ask、賣出用到被牽涉的 Bid）就不參與
+#    有效排名（Owner 採認的保守規則：誤傷正常候選的代價由量測證據記錄）。
+#    Ask 對 Ask 的單調性（`monotonicity_violations`）仍只是品質標示，與這裡無關。
+# 不因成交量為零、未平倉量低或最後成交時間舊而排除；不設任何收益率上限。
+# ---------------------------------------------------------------------------
+
+#: 單張界線的容忍值：max(絕對值, 相對值 × 參考價)。股價與選擇權報價不是同一時刻，
+#: 1% 的相對容忍吸收時間差造成的偏移；0.05 是一個最小跳動。
+QUOTE_BOUND_TOL_ABS = 0.05
+QUOTE_BOUND_TOL_REL = 0.01
+#: 可執行矛盾的容忍值：一個最小跳動。
+CONFLICT_TICK = 0.05
+#: 浮點比較的保護邊界（避免 0.1 + 0.2 這類誤差把剛好相等判成違反）。
+_EPS = 1e-9
+
+SPEC_STANDARD = "standard"
+SPEC_NONSTANDARD = "nonstandard"
+SPEC_UNKNOWN = "unknown"
+
+_OCC = re.compile(r"^(?P<root>[A-Z0-9]+?)(?P<date>\d{6})(?P<cp>[CP])(?P<strike>\d{8})$")
+
+
+def soundness_checks_enabled() -> bool:
+    """回復開關（#431 風險與回復）：`OC_QUOTE_SOUNDNESS=0` 關閉單張界線與可執行矛盾兩項，
+    回到只標示。合約規格檢查不受這個開關影響（規格不明本來就不能當標準合約算）。"""
+    return os.environ.get("OC_QUOTE_SOUNDNESS", "1").strip() != "0"
+
+
+def _norm_symbol(s: str | None) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (s or "").upper())
+
+
+def contract_spec(c: OptionContract, underlying: str) -> str:
+    """合約規格：`standard`／`nonstandard`／`unknown`。
+
+    - 來源申報的規格（`contract_size`）不是 REGULAR → 非標準。
+    - 合約代碼是 OCC 格式時看代號根：等於標的（去掉 `-`、`.` 等符號後比較）→ 標準；
+      標的後面接數字（OCC 對調整後合約的慣例，例 `AAPL1`）→ 非標準；其他代號根 → 無法確認。
+      OCC 代號根與標的相同，就是標準交割（100 股）的確認依據——Cboe 不申報規格時靠它。
+    - 不是 OCC 格式：只有來源明確申報 REGULAR 才算標準，否則無法確認。"""
+    size = (c.contract_size or "").strip().upper() or None
+    if size is not None and size != "REGULAR":
+        return SPEC_NONSTANDARD
+    m = _OCC.match((c.contract_symbol or "").strip().upper())
+    if m:
+        root, und = m["root"], _norm_symbol(underlying)
+        if und and root == und:
+            return SPEC_STANDARD
+        if und and root.startswith(und) and root[len(und):].isdigit():
+            return SPEC_NONSTANDARD
+        return SPEC_UNKNOWN
+    return SPEC_STANDARD if size == "REGULAR" else SPEC_UNKNOWN
+
+
+#: 標準合約的乘數（每口股數）。只有 `contract_spec == standard` 的合約會進到估值，
+#: 所以引擎裡寫死的 100 只套用在已確認的標準合約上；後端也把它交給畫面（#438）。
+STANDARD_MULTIPLIER = 100
+
+
+def _tol(ref: float) -> float:
+    return max(QUOTE_BOUND_TOL_ABS, QUOTE_BOUND_TOL_REL * ref)
+
+
+def price_bound_violation(c: OptionContract, spot: float) -> str | None:
+    """單張可確認的不合理報價；回傳原因代碼或 None。呼叫前提：`quote_ok(c)` 為真。
+
+    - `ask_below_intrinsic`：Ask 低於內含價值超過容忍值（買進立刻履約就有無風險利潤）。
+    - `bid_above_upper`：Bid 高於上界超過容忍值（Call 不可能比股票貴；Put 不可能比履約價貴）。"""
+    if c.option_type == "call":
+        intrinsic, upper = max(0.0, spot - c.strike), spot
+    else:
+        intrinsic, upper = max(0.0, c.strike - spot), c.strike
+    if intrinsic > 0 and c.ask < intrinsic - _tol(intrinsic) - _EPS:
+        return "ask_below_intrinsic"
+    if c.bid > upper + _tol(upper) + _EPS:
+        return "bid_above_upper"
+    return None
+
+
+def executable_conflicts(contracts: Iterable[OptionContract]) -> frozenset[tuple[str, str]]:
+    """同一到期日、同一類型的所有配對（不只相鄰）之間的**可執行**矛盾，回傳牽涉的
+    `(contract_symbol, "bid"|"ask")` 價格面。「應較貴」的是低履約價 Call／高履約價 Put：
+
+    (i)  應較貴的 Ask < 應較便宜的 Bid − 一跳：買貴的、賣便宜的，收到錢還必然不虧；
+    (ii) 應較貴的 Bid − 應較便宜的 Ask > 履約價差 + 一跳：賣出價差收到的錢大於最大損失。
+
+    不判定哪一張錯，兩邊的價格面都記下；不使用任何「刪掉最可疑的那張再重算」的貪婪演算法。"""
+    groups: dict[tuple[str, str], list[OptionContract]] = {}
+    for c in contracts:
+        groups.setdefault((c.expiry, c.option_type), []).append(c)
+    out: set[tuple[str, str]] = set()
+    for (_, kind), group in groups.items():
+        ordered = sorted(group, key=lambda c: c.strike)
+        for i, lo in enumerate(ordered):
+            for hi in ordered[i + 1:]:
+                if hi.strike == lo.strike:
+                    continue
+                rich, cheap = (lo, hi) if kind == "call" else (hi, lo)
+                width = hi.strike - lo.strike
+                if rich.ask < cheap.bid - CONFLICT_TICK - _EPS:
+                    out.add((rich.contract_symbol, "ask"))
+                    out.add((cheap.contract_symbol, "bid"))
+                if rich.bid - cheap.ask > width + CONFLICT_TICK + _EPS:
+                    out.add((rich.contract_symbol, "bid"))
+                    out.add((cheap.contract_symbol, "ask"))
+    return frozenset(out)
+
+
+def uses_conflicted_price(fills: Iterable[tuple[OptionContract, str]],
+                          conflicts: frozenset[tuple[str, str]]) -> bool:
+    """候選的每一腿以哪個價格面成交（買進＝"ask"、賣出＝"bid"）；任何一腿用到矛盾價格面
+    → 這個候選不參與有效排名。單腿、價差、蝶式共用這一個判斷。"""
+    return any((c.contract_symbol, side) in conflicts for c, side in fills)
+
+
 def spread_structural_ok(long_leg: OptionContract, short_leg: OptionContract) -> bool:
     """Vertical Spread 配對層級的結構合法性（`generate_spread_pairs()`
     既有判準逐字抽出）：平均成本（`net_mid`）必須是真正的 debit，且
@@ -158,16 +288,26 @@ def butterfly_structural_ok(
 
 
 def apply_filters(
-    contracts: Iterable[OptionContract], p: AnalysisParams
+    contracts: Iterable[OptionContract], p: AnalysisParams, *,
+    spot: float | None = None, underlying: str | None = None,
 ) -> tuple[list[OptionContract], FilterReport]:
+    """`spot`／`underlying`（V3.1-T10，#431）：每一條產品分析路徑（`service` 的單腿／價差／
+    蝶式）都會傳入，啟用合約規格與單張價格界線兩關；只為了測其他關卡而直接呼叫本函式的
+    單元測試可以不給（那兩關就不跑）。"""
     side = leg_option_type(p.strategy)
     remaining = [c for c in contracts if c.option_type == side]
     total = len(remaining)
 
-    stages = (
-        ("A", "報價異常", quote_ok),
-        ("B", "IV 異常", iv_ok),
-    )
+    stages: list = [("A", "報價異常", quote_ok)]
+    if underlying is not None:
+        stages.append(("A", "合約規格非標準（調整後或非 100 股）",
+                       lambda c: contract_spec(c, underlying) != SPEC_NONSTANDARD))
+        stages.append(("A", "合約規格未確認",
+                       lambda c: contract_spec(c, underlying) != SPEC_UNKNOWN))
+    if spot is not None and soundness_checks_enabled():
+        stages.append(("A", "報價越過價格界線（Ask 低於內含價值或 Bid 高於上界）",
+                       lambda c: price_bound_violation(c, spot) is None))
+    stages.append(("B", "IV 異常", iv_ok))
     results: list[FilterStageResult] = []
     for filter_class, label, pred in stages:
         kept = [c for c in remaining if pred(c)]
@@ -278,15 +418,21 @@ def quality_flag_counts(
 
 
 def generate_spread_pairs(
-    legs: list[OptionContract], p: AnalysisParams
+    legs: list[OptionContract], p: AnalysisParams,
+    conflicts: frozenset[tuple[str, str]] = frozenset(),
 ) -> tuple[list[tuple[OptionContract, OptionContract]], PairReport]:
-    """Spec §4.2: same-expiry exhaustive pairing over qualified legs + sanity."""
+    """Spec §4.2: same-expiry exhaustive pairing over qualified legs + sanity.
+
+    `conflicts`（V3.1-T10，#431）：`executable_conflicts()` 的輸出；買腿用 Ask、賣腿用 Bid
+    成交，任一腿用到矛盾價格面的配對不參與有效排名，計入 `removed_quote_conflict`。"""
     by_expiry: dict[str, list[OptionContract]] = {}
     for c in legs:
         by_expiry.setdefault(c.expiry, []).append(c)
     long_is_lower = p.strategy == "bull-call-spread"
     total = 0
     removed = 0
+    conflict_removed = 0
+    conflict_examples: list[str] = []
     out: list[tuple[OptionContract, OptionContract]] = []
     for expiry in sorted(by_expiry):
         group = sorted(by_expiry[expiry], key=lambda c: (c.strike, c.contract_symbol))
@@ -298,8 +444,15 @@ def generate_spread_pairs(
             if not spread_structural_ok(lng, sht):
                 removed += 1
                 continue
+            if conflicts and uses_conflicted_price(((lng, "ask"), (sht, "bid")), conflicts):
+                conflict_removed += 1
+                if len(conflict_examples) < _MAX_REMOVED_EXAMPLES:
+                    conflict_examples.append(f"{lng.contract_symbol}/{sht.contract_symbol}")
+                continue
             out.append((lng, sht))
-    return out, PairReport(total_pairs=total, removed_sanity=removed, passed=len(out))
+    return out, PairReport(total_pairs=total, removed_sanity=removed, passed=len(out),
+                           removed_quote_conflict=conflict_removed,
+                           removed_quote_conflict_examples=tuple(conflict_examples))
 
 
 # 枚舉迴圈每隔幾個組合徵詢一次 `should_stop`。徵詢本身有成本（呼叫端

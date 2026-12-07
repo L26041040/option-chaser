@@ -20,12 +20,16 @@ from api_app.main import create_app
 from api_app.storage.memory import MemoryStorage
 from option_chaser.data.snapshot import load_snapshot
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
+from tests._chain import load_long_dated
 from tests._role_session import grant_role
+from tests._refresh_pass import cron
+from tests._universe import set_custom_universe
 
 ANALYST_FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
 CHAIN_FIXTURE = "tests/fixtures/xyz_v7_butterfly_moderate.json"
 FIXTURE_SYMBOLS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"]
-ALL = ["single-leg", "vertical-spread", "butterfly"]
+# V3.1（#421）：Butterfly 全站停用——排行榜只剩全域政策啟用的兩個家族。
+ALL = ["single-leg", "vertical-spread"]
 CRON = {"Authorization": "Bearer test-secret"}
 BOARD = "/api/opportunity/leaderboard"
 _DEFAULT = {"mode": "default", "provider": None}
@@ -41,7 +45,7 @@ class Who:
 
 class CountingFetch:
     def __init__(self):
-        self.snap = load_snapshot(CHAIN_FIXTURE)
+        self.snap = load_long_dated(CHAIN_FIXTURE)
         self.calls: list[str] = []
 
     def __call__(self, symbol):
@@ -65,14 +69,11 @@ def _app(owners=("solo", "bob"), policy=None):
 
 
 def _ready(client, watch=("DDD",)):
-    r = client.put("/api/settings", json={
-        "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-        "opportunity_search": {"universe_id": "custom", "custom_symbols": FIXTURE_SYMBOLS}})
-    assert r.status_code == 200, r.text
+    set_custom_universe(client, FIXTURE_SYMBOLS)
     for s in watch:
         assert client.post("/api/opportunity/watchlist", json={"symbol": s}).status_code == 201
     for _ in range(10):
-        body = client.get("/api/cron/consensus-refresh", headers=CRON).json()
+        body = cron(client).json()
         if "option_analysis" in body and body["option_analysis"]["processed"] == []:
             break
 
@@ -88,7 +89,7 @@ def test_reading_the_leaderboard_never_hits_upstream():
     _ready(client)
     before = len(fetch.calls)
     _board(client)
-    client.get(f"{BOARD}/AAA", params={"family": "butterfly"})
+    client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"})
     assert len(fetch.calls) == before
 
 
@@ -139,10 +140,10 @@ def test_watch_and_picks_cross_mark_each_other_and_owners_are_isolated():
     client, _, _, who = _app()
     _ready(client, watch=("AAA",))
     body = _board(client)
-    watch_entry = body["watch"]["boards"]["butterfly"]["entries"][0]
+    watch_entry = body["watch"]["boards"]["vertical-spread"]["entries"][0]
     assert watch_entry["symbol"] == "AAA"
-    assert watch_entry["other_section"]["picks_rank"]["butterfly"] >= 1
-    pick = next(e for e in body["picks"]["boards"]["butterfly"]["entries"]
+    assert watch_entry["other_section"]["picks_rank"]["vertical-spread"] >= 1
+    pick = next(e for e in body["picks"]["boards"]["vertical-spread"]["entries"]
                 if e["symbol"] == "AAA")
     assert pick["other_section"] == {"watched": True}
     who.current = "bob"
@@ -152,11 +153,12 @@ def test_watch_and_picks_cross_mark_each_other_and_owners_are_isolated():
 def test_detail_lists_the_engine_kept_candidates_and_says_so():
     client, _, _, _ = _app()
     _ready(client)
-    r = client.get(f"{BOARD}/AAA", params={"family": "butterfly"})
+    r = client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"})
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["kept"] >= d["shown"] == len(d["rows"]) >= 1
-    assert "引擎已分析" in d["scope_note"] and "全部" not in d["scope_note"]
+    assert "已分析" in d["scope_note"] and "基準到期日" in d["scope_note"]
+    assert "全部" not in d["scope_note"]
     returns = [row["target_return"] for row in d["rows"]]
     assert returns == sorted(returns, reverse=True)
     assert d["consensus"]["n_analysts"] >= 1
@@ -172,19 +174,31 @@ def test_save_params_carry_only_that_row_s_family():
                 assert e["best"]["scenario"]["strategies"] == [family]
 
 
-def test_statuses_are_reported_and_stale_results_are_flagged():
+def test_statuses_are_reported_and_changed_inputs_are_flagged():
     client, storage, _, _ = _app()
     _ready(client)
     rec = storage.opportunity_analyses()["AAA"]
+
+    def aaa():
+        body = _board(client)
+        return next(e for e in body["picks"]["boards"]["vertical-spread"]["entries"]
+                    if e["symbol"] == "AAA"), body
+
+    # 美東日期換了：不再因此變「過期」（V3.1-T2／#423）——沒有任何自動動作會因為過期而重算。
     storage.save_opportunity_analysis(dataclasses.replace(rec, trading_day="2026-01-02"))
-    body = _board(client)
-    aaa = next(e for e in body["picks"]["boards"]["butterfly"]["entries"]
-               if e["symbol"] == "AAA")
-    assert aaa["status"] == oa.STATUS_STALE and aaa["stale"] is True and aaa["best"]
+    entry, body = aaa()
+    assert entry["status"] == oa.STATUS_DONE and entry["best"] and entry["valid_completion"]
+    assert "stale" not in entry
+    # 算這份結果時的平均目標價和現在不同 → 待重新分析（舊結果仍在）。
+    storage.save_opportunity_analysis(dataclasses.replace(rec, target_price=rec.target_price + 5))
+    entry, body = aaa()
+    assert entry["status"] == oa.STATUS_NEEDS_REANALYSIS and entry["best"] is not None
+    assert entry["valid_completion"] is False
     # 推薦裡還沒算過的股票排在有結果的後面，狀態是計算中。
     statuses = {e["status"] for b in body["picks"]["boards"].values() for e in b["entries"]}
-    assert statuses <= {oa.STATUS_DONE, oa.STATUS_STALE, oa.STATUS_QUEUED,
-                        oa.STATUS_NO_CANDIDATES, oa.STATUS_FAILED, oa.STATUS_UNAVAILABLE}
+    assert statuses <= {oa.STATUS_DONE, oa.STATUS_NEEDS_REANALYSIS, oa.STATUS_QUEUED,
+                        oa.STATUS_NO_CANDIDATES, oa.STATUS_FAILED, oa.STATUS_UNAVAILABLE,
+                        oa.STATUS_QUOTE_INSUFFICIENT}
 
 
 def test_pagination_applies_to_picks_only_and_bad_inputs_are_400():
@@ -200,7 +214,7 @@ def test_pagination_applies_to_picks_only_and_bad_inputs_are_400():
 def test_normal_users_are_refused():
     client, _, _, _ = _app(owners=())
     assert client.get(BOARD).status_code == 403
-    assert client.get(f"{BOARD}/AAA", params={"family": "butterfly"}).status_code == 403
+    assert client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"}).status_code == 403
 
 
 def test_leaderboard_samples_match_the_live_responses():
@@ -218,28 +232,36 @@ def test_leaderboard_samples_match_the_live_responses():
                                 .read_text(encoding="utf-8"))
 
 
-def test_personal_scope_waits_as_pending_and_detail_names_the_analyst_source():
-    """系統排程本來就會算的是「系統推薦」（S&P 500＋預設門檻）與大家的「我的
-    關注」；只因個人掃描範圍／門檻才入選的股票走有每日額度的待計算流程。測試
-    資料的股票不在 S&P 500，所以這位使用者自訂範圍入選的 AAA、EEE 都屬於個人
-    範圍：個人額度一天 1 檔 → 一檔算好、另一檔顯示「待計算」（不是「計算中」，
-    也不是沒有機會）。把它加進我的關注，就變成排程會算的「計算中」。"""
-    client, _, _, _ = _app(policy=oa.AnalysisPolicy(personal_daily_cap=1))
+def test_personal_scope_stocks_are_analysed_too_and_detail_names_the_analyst_source():
+    """V3.1-T8（#425）：沒有「個人門檻額外股票每次最多 5 檔」的額度了——只因個人掃描範圍／門檻入選的
+    股票（測試資料不在 S&P 500，所以 AAA、EEE 都屬於個人範圍）和系統推薦、我的關注一樣**全部都分析**，
+    沒有任何一檔被留成「待計算」等額度。"""
+    client, _, _, _ = _app()
     _ready(client, watch=("BBB",))
     body = _board(client)
     assert body["picks"]["symbols"] == ["AAA", "EEE"]
     for family, board in body["picks"]["boards"].items():
-        statuses = sorted(e["status"] for e in board["entries"])
-        assert statuses.count(oa.STATUS_PENDING) == 1, (family, statuses)
-    waiting = next(e["symbol"] for e in body["picks"]["boards"]["butterfly"]["entries"]
-                   if e["status"] == oa.STATUS_PENDING)
+        statuses = {e["status"] for e in board["entries"]}
+        assert statuses <= {oa.STATUS_DONE, oa.STATUS_NO_CANDIDATES}, (family, statuses)
     for board in body["watch"]["boards"].values():
         assert all(e["status"] != oa.STATUS_PENDING for e in board["entries"])
 
-    assert client.post("/api/opportunity/watchlist", json={"symbol": waiting}).status_code == 201
-    entry = next(e for e in _board(client)["picks"]["boards"]["butterfly"]["entries"]
-                 if e["symbol"] == waiting)
-    assert entry["status"] == oa.STATUS_QUEUED
-
-    d = client.get(f"{BOARD}/AAA", params={"family": "butterfly"}).json()
+    d = client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"}).json()
     assert d["analyst_source"] == {"configured": True, "name": "fixture", "is_fixture": True}
+
+
+def test_expanding_shows_the_first_level_consensus_detail_from_the_published_version():
+    """V3.1-T16（#437）：展開第一層直接帶個別券商、每月序列、範圍、近 90 天、Yahoo 對照與 PR 門檻線，
+    與排行榜同一個已發布版本；展開 0 次上游請求。"""
+    client, storage, fetch, _ = _app()
+    _ready(client)
+    board = _board(client)
+    entry = next(e for e in board["picks"]["boards"]["vertical-spread"]["entries"]
+                 if e["symbol"] == "AAA")
+    before = len(fetch.calls)
+    d = client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"}).json()
+    assert len(fetch.calls) == before
+    cd = d["consensus_detail"]
+    assert cd["item"]["snapshot_id"] == entry["consensus"]["snapshot_id"]
+    assert cd["detail_available"] is True and cd["effective"] and cd["series"]
+    assert set(cd) >= {"range", "fresh", "cross_check", "pr_threshold", "thresholds"}

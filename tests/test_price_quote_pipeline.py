@@ -225,6 +225,8 @@ def test_detail_item_and_search_summary_carry_the_same_price_fields():
                                     sleep=lambda _s: None)
     opportunity = effective({"universe_id": "custom", "custom_symbols": ["NVDA"]})
     [listed] = consensus_cache.consensus_view(storage, source, opportunity, today)["items"]
+    from tests._refresh_pass import publish_latest
+    publish_latest(storage)          # 展開明細只讀已發布版本：模擬一次掃描發布
     detail = consensus_cache.detail_view(storage, source, "NVDA", opportunity, today)
     fields = ("price", "price_date", "price_at", "price_kind",
               "target_upside_pct", "target_upside_reason")

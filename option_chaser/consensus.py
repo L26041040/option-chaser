@@ -159,6 +159,9 @@ class ConsensusSnapshot:
     reasons: tuple[str, ...]
     freshness_share: Decimal | None = None
     median_published_on: date | None = None
+    # V3.1-T2（#423）：有效目標價裡最近一筆的發布日（與 `median_published_on` 同一份 `dates`，
+    # 只是取最晚的）——「分析師目標價發布時間」的最新一筆；純衍生欄位，不改任何共識計算。
+    latest_published_on: date | None = None
     coverage: str = "unknown"
     source: str = ""
     rules_version: str = ""
@@ -191,6 +194,39 @@ def dispersion_percentile(history: Iterable, today) -> Decimal:
         lower = sum(1 for v in values if v < t - EPSILON)
         equal = sum(1 for v in values if abs(v - t) <= EPSILON)
         return (Decimal(lower) + Decimal(equal) / 2) / len(values)
+
+
+def percentile_threshold(history: Iterable, percentile_max) -> dict | None:
+    """V3.1-T16（#437）：第一道門檻（分歧度歷史排序 ≤ `percentile_max`）換算成分歧率的界線，
+    給 Trend Chart 畫「PR 門檻線」。**直接用 `dispersion_percentile()` 判斷**（同一個 midrank、同一個
+    容差），不另寫第二套排序：midrank 對今天分歧率是階梯、單調不減，所以通過的範圍是
+    「≤ 某值」或「< 某值」。探測點＝每個歷史值本身與相鄰兩值之間；最高的通過點決定界線。
+
+    回傳 `{"dispersion": float, "inclusive": bool, "all_pass": False}`（`inclusive`＝剛好等於
+    界線也通過；同值多時 midrank 可能不含等號），任何分歧率都通過時 `{"dispersion": None,
+    "inclusive": True, "all_pass": True}`；沒有歷史（有效月份不足、無法排序）回 `None`。"""
+    values = [_dec(h) for h in history]
+    if not values:
+        return None
+    p_max = _dec(percentile_max)
+    distinct = sorted(set(values))
+
+    def passes(d: Decimal) -> bool:
+        return dispersion_percentile(values, d) <= p_max + EPSILON
+
+    if passes(distinct[-1] + 1):
+        return {"dispersion": None, "inclusive": True, "all_pass": True}
+    best: tuple[Decimal, bool] | None = None     # (界線, 含等號)
+    for i, u in enumerate(distinct):
+        below = distinct[i - 1] if i else None
+        gap = (u - 1) if below is None else (below + u) / 2
+        if passes(gap):
+            best = (u, False)                     # 低於 u 通過
+        if passes(u):
+            best = (u, True)                      # u 本身也通過
+    if best is None:                              # p_max < 0 才會發生；照實回「沒有通過範圍」
+        return {"dispersion": float(distinct[0]), "inclusive": False, "all_pass": False}
+    return {"dispersion": float(best[0]), "inclusive": best[1], "all_pass": False}
 
 
 def _add_months(d: date, months: int) -> date:
@@ -536,6 +572,7 @@ def compute_snapshot(records: Iterable[AnalystTargetRecord],
         freshness_share=freshness,
         # 偶數筆取較早的中間值，保證是一個真實的發布日
         median_published_on=dates[(len(dates) - 1) // 2] if dates else None,
+        latest_published_on=dates[-1] if dates else None,
         coverage=coverage, source=source, rules_version=rules.version,
         cross_check=cross_check, computed_at=computed_at,
         effective=effective, series=tuple(series))

@@ -25,8 +25,6 @@ import type { Role } from "./superuser";
 
 const CONSENSUS = consensusSample as unknown as OpportunityConsensusResponse;
 const STATUS = statusSample as unknown as ConsensusRefreshStatusResponse;
-/** 排程有授權成功的執行紀錄（V2-02／#403）——只有這時才說「明天自動更新」。 */
-const CRON_RAN = { runs_today: 2, symbols_today: 56, last_run_day: "2026-09-28", lookback_days: 30 };
 const UPDATE = updateSample as unknown as ConsensusUpdateResponse;
 
 type Reply = { status: number; body: unknown };
@@ -159,9 +157,8 @@ describe("分析師資料：權限", () => {
       .toHaveTextContent("已完成 24／57 檔、失敗 1 檔");
     expect(within(facts).getByRole("listitem", { name: "今日上游呼叫" }))
       .toHaveTextContent("25／900 次");
-    // 契約樣本沒有任何授權成功的排程執行：照實說排程尚未執行（V2-02／#403）。
-    expect(within(facts).getByRole("listitem", { name: "排程" }))
-      .toHaveTextContent("排程尚未執行（近 30 天沒有紀錄）");
+    // V3.1-T0（#430）：沒有任何自動排程，畫面也不再有「排程」這一列。
+    expect(within(facts).queryByRole("listitem", { name: "排程" })).not.toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "更新分析師資料" })).toBeEnabled();
   });
 });
@@ -199,7 +196,10 @@ describe("分析師資料：更新（自動續跑）", () => {
                                               pending: 0 } } });
     expect(await within(panel).findByText("更新完成：已完成 56／57 檔、失敗 1 檔"))
       .toBeInTheDocument();
-    expect(updateBodies(spy)).toEqual([{}, {}]);
+    // V3.1-T0（#430）：第一次不帶起點；續跑帶回第一次回應的 `run_since`（同一輪手動
+    // 「全部」：已處理的不重抓、今天已成功的也不被跳過）。
+    expect(updateBodies(spy)).toEqual([{}, { since: UPDATE.run_since }]);
+    expect(UPDATE.run_since).toBe("2026-09-28T12:53:20Z");
     await waitFor(() => {
       expect(callsTo(spy, "/api/opportunity/consensus/status").length).toBe(2);
       expect(callsTo(spy, "/api/opportunity/consensus").length).toBe(consensusBefore + 1);
@@ -210,7 +210,7 @@ describe("分析師資料：更新（自動續跑）", () => {
   it("每日上限：停下、照實顯示原因，不再續跑", async () => {
     const { spy, panel } = await renderPanel({ update: [{ status: 200, body: {
       ...UPDATE, stopped_reason: "daily_cap",
-      message: "今日分析師資料的上游呼叫已達每日上限，下一個交易日自動恢復" } }] });
+      message: "今日分析師資料的上游呼叫已達每日上限，下一個交易日可再手動更新" } }] });
     await userEvent.click(within(panel).getByRole("button", { name: "更新分析師資料" }));
     expect(await within(panel).findByRole("alert")).toHaveTextContent(
       "已停止（已完成 24／57 檔、失敗 1 檔）：今日分析師資料的上游呼叫已達每日上限");
@@ -231,10 +231,10 @@ describe("分析師資料：更新（自動續跑）", () => {
     const { spy, panel } = await renderPanel({ update: [{ status: 200, body: {
       ...UPDATE, processed: 0, processed_symbols: [], remaining: [],
       stopped_reason: "another_run_active",
-      message: "另一個分析師資料更新（排程或其他 SU）正在執行，這次沒有更新；請稍後再按「繼續更新」" } }] });
+      message: "另一個分析師資料更新（其他使用者或另一次手動更新）正在執行，這次沒有更新；請稍後再按「繼續更新」" } }] });
     await userEvent.click(within(panel).getByRole("button", { name: "更新分析師資料" }));
     expect(await within(panel).findByRole("alert")).toHaveTextContent(
-      "另一個分析師資料更新（排程或其他 SU）正在執行");
+      "另一個分析師資料更新（其他使用者或另一次手動更新）正在執行");
     expect(updateBodies(spy)).toEqual([{}]);
   });
 
@@ -281,32 +281,22 @@ describe("分析師資料：重試", () => {
       status: [{ status: 200, body: ready }],
       update: [{ status: 429, body: { detail: {
         stage: "consensus_daily_cap",
-        message: "今日分析師資料的上游呼叫已達每日上限，下一個交易日自動恢復" } } }] });
+        message: "今日分析師資料的上游呼叫已達每日上限，下一個交易日可再手動更新" } } }] });
     await userEvent.click(within(panel).getByRole("button", { name: "重試 GGG" }));
     const item = within(panel).getByRole("listitem", { name: "GGG" });
     expect(await within(item).findByRole("alert"))
       .toHaveTextContent("今日分析師資料的上游呼叫已達每日上限");
   });
 
-  it("重試用完：停用並說明明天自動更新", async () => {
-    const { panel } = await renderPanel({ status: [{ status: 200, body: { ...withSymbol("GGG", {
-      state: "exhausted", retries_today: 3,
-      next_retry_at: "2026-09-29T04:00:00+00:00" }), cron: CRON_RAN } }] });
-    const item = within(panel).getByRole("listitem", { name: "GGG" });
-    expect(within(item).getByRole("button", { name: "重試 GGG" })).toBeDisabled();
-    expect(item).toHaveTextContent("今日已重試 3 次");
-    expect(item).toHaveTextContent("今天的重試次數已用完，明天自動更新");   // 美東 9/28 是週一
-    expect(fact(panel, "排程")).toHaveTextContent("今天已執行 2 次（處理 56 檔）");
-  });
-
-  it("排程尚未執行（V2-02／#403）：重試用完時不說會自動更新", async () => {
+  it("重試用完：停用並說明明天可再手動更新（沒有自動更新）", async () => {
     const { panel } = await renderPanel({ status: [{ status: 200, body: withSymbol("GGG", {
       state: "exhausted", retries_today: 3,
       next_retry_at: "2026-09-29T04:00:00+00:00" }) }] });
     const item = within(panel).getByRole("listitem", { name: "GGG" });
-    expect(item).toHaveTextContent(
-      "今天的重試次數已用完，排程尚未執行，不會自動更新，明天請手動「繼續更新」");
-    expect(item).not.toHaveTextContent("明天自動更新");
+    expect(within(item).getByRole("button", { name: "重試 GGG" })).toBeDisabled();
+    expect(item).toHaveTextContent("今日已重試 3 次");
+    expect(item).toHaveTextContent("今天的重試次數已用完，明天可再手動更新");   // 美東 9/28 是週一
+    expect(item).not.toHaveTextContent("自動更新");
   });
 });
 
@@ -346,7 +336,7 @@ describe("資料狀態（LIVE-T5／#401）", () => {
     expect(fact(panel, "已建立")).toHaveTextContent("6／7 檔");   // GGG 抓取失敗不算
     expect(fact(panel, "符合條件")).toHaveTextContent("2 檔");
     expect(within(panel).getByRole("status"))
-      .toHaveTextContent("資料已就緒，排行榜的選擇權策略會自動計算。");
+      .toHaveTextContent("資料已就緒。排行榜的選擇權策略要由你手動「刷新全部」才會計算。");
     expect(screen.queryByText("測試資料，非真實市場資料")).not.toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "更新分析師資料" })).toBeEnabled();
 
@@ -403,7 +393,7 @@ describe("資料狀態（LIVE-T5／#401）", () => {
     expect(phaseTag(panel)).toHaveTextContent("建立中");
     expect(fact(panel, "已建立")).toHaveTextContent("4／7 檔");
     expect(within(panel).getByRole("status")).toHaveTextContent(
-      "資料建立中：已建立 4／7 檔。按「繼續更新」接著建立；已建立的股票會自動排入選擇權計算。");
+      "資料建立中：已建立 4／7 檔。按「繼續更新」接著建立；沒有自動更新，建好之後的選擇權策略由你手動計算。");
     // 已建立且符合條件的股票（AAA、EEE）照常可以搜尋。
 
     await userEvent.click(within(panel).getByRole("button", { name: "繼續更新" }));
@@ -412,7 +402,10 @@ describe("資料狀態（LIVE-T5／#401）", () => {
     finish({ status: 200, body: { ...UPDATE, remaining: [],
                                   progress: { total: 7, done: 6, failed: 1, pending: 0, in_progress: 0 } } });
     expect(await within(panel).findByText("更新完成：已完成 6／7 檔、失敗 1 檔")).toBeInTheDocument();
-    expect(updateBodies(spy)).toEqual([{}, {}]);
+    // V3.1-T0（#430）：第一次不帶起點；續跑帶回第一次回應的 `run_since`（同一輪手動
+    // 「全部」：已處理的不重抓、今天已成功的也不被跳過）。
+    expect(updateBodies(spy)).toEqual([{}, { since: UPDATE.run_since }]);
+    expect(UPDATE.run_since).toBe("2026-09-28T12:53:20Z");
   });
 
   it("失敗（冷卻中）：狀態說幾檔失敗，重試停用並顯示剩餘時間；更新鈕仍可按", async () => {
@@ -429,18 +422,18 @@ describe("資料狀態（LIVE-T5／#401）", () => {
     expect(within(panel).getByRole("button", { name: "更新分析師資料" })).toBeEnabled();
   });
 
-  it("已達今日上限：更新與重試都停用，說明明天自動更新，不送任何更新請求", async () => {
+  it("已達今日上限：更新與重試都停用，說明明天可再手動更新，不送任何更新請求", async () => {
     const capped = withSymbol("GGG", { state: "retry_ready", next_retry_at: null,
                                        retryable_now: true });
     const { spy, panel } = await renderPanel({ consensus: [REAL], status: [{ status: 200,
-      body: { ...capped, upstream_calls_today: 400, daily_cap: 400, cron: CRON_RAN } }] });
+      body: { ...capped, upstream_calls_today: 400, daily_cap: 400 } }] });
     expect(phaseTag(panel)).toHaveTextContent("已達今日上限");
     expect(within(panel).getByRole("status")).toHaveTextContent(
-      "今日上游呼叫已達每日上限（400／400 次），今天不能再更新或重試，明天自動更新。");
+      "今日上游呼叫已達每日上限（400／400 次），今天不能再更新或重試，明天可再手動更新。");
     expect(within(panel).getByRole("button", { name: "更新分析師資料" })).toBeDisabled();
     const item = within(panel).getByRole("listitem", { name: "GGG" });
     expect(within(item).getByRole("button", { name: "重試 GGG" })).toBeDisabled();
-    expect(item).toHaveTextContent("今日上游呼叫已達每日上限，明天自動更新");
+    expect(item).toHaveTextContent("今日上游呼叫已達每日上限，明天可再手動更新");
     expect(updateBodies(spy)).toEqual([]);
     // 已建立的資料照常可以用。
   });
@@ -471,11 +464,11 @@ describe("資料狀態（LIVE-T5／#401）", () => {
     expect(screen.queryByText(/資料建立中/)).not.toBeInTheDocument();
   });
 
-  it("已達今日上限且當天是美東週五：說下週一自動更新", async () => {
+  it("已達今日上限且當天是美東週五：說下週一可再手動更新", async () => {
     const { panel } = await renderPanel({ consensus: [REAL], status: [{ status: 200,
       body: { ...STATUS, today: "2026-09-25", upstream_calls_today: 400, daily_cap: 400,
-              cron: CRON_RAN } }] });
-    expect(within(panel).getByRole("status")).toHaveTextContent("下週一自動更新");
+              } }] });
+    expect(within(panel).getByRole("status")).toHaveTextContent("下週一可再手動更新");
   });
 
   it("緊急關閉：說明來源已關閉，沒有任何更新、重試或搜尋按鈕，也不打狀態端點", async () => {

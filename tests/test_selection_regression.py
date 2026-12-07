@@ -23,6 +23,8 @@ expiry_best／expiry_top10／representative candidate／best_return。
 """
 from __future__ import annotations
 
+import pytest
+
 from option_chaser import service, store
 from option_chaser.models import AnalysisParams, normalize_families, subtypes_of
 
@@ -45,6 +47,12 @@ SCENARIOS = {
         target_price=80.0, target_month="2026-10", strategy="long-put"),
 }
 
+
+
+@pytest.fixture(autouse=True)
+def _isolate_from_quote_soundness(monkeypatch):
+    """數值基準守的是**估值核心**（同一組候選的數字不漂移）；`xyz_v2` 這份 fixture 帶著兩張合成的凍結報價（95C Bid 30.6、120P Bid 41），報價健全性會改變候選集合而不是數字——兩件事分開，這裡關閉單張界線與可執行矛盾（V3.1-T10／#431），規則本身在 `tests/test_quote_soundness.py`。"""
+    monkeypatch.setenv("OC_QUOTE_SOUNDNESS", "0")
 
 def _run(strategy: str):
     p = SCENARIOS[strategy]
@@ -373,6 +381,8 @@ NUMERIC_BASELINE_FIELDS = (
     "breakeven", "breakeven_points",
     "breakeven_at_target", "max_profit", "max_loss_per_contract",
     "natural_cost", "mid_cost", "capital_per_contract", "pct_of_capital",
+    # V3.1-T17（#438）：驗算明細（乘數、到期達標時的每股／每口價值、每口淨獲利）。
+    "multiplier", "baseline_value", "value_per_contract", "pnl_per_contract",
     "effective_leverage", "l2", "l3",
     "scenario_vector", "retention", "buffer_days",
     "completion_curve", "completion_prices", "completion_threshold",

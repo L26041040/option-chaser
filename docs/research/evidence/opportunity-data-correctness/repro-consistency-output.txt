@@ -1,0 +1,10 @@
+B1a  mid-scan AAPL: consensus.mean 120.0 → 150.0 | best.target_return still 1.5 | status done → needs_reanalysis
+.
+B1b  picks before: ['AAPL', 'GOOGL'] | mid-scan (unpublished): ['AAPL']
+.
+B1c  published AAPL: strategy target 120.0 | displayed consensus 150.0 | status right after publish: needs_reanalysis
+.
+B1d  reads during publish that mixed old and new results: 1 of 2
+.
+B2   AAPL before: done rows 10 computed_at 2026-12-06T14:27:58+00:00 | after timed-out rescan: families {} computed_at 2026-12-06T14:27:59+00:00 status no_candidates | last_attempt None
+.

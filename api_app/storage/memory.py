@@ -9,9 +9,10 @@ from __future__ import annotations
 import copy
 import dataclasses
 import threading
+import uuid
 import json
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 
 from ..clock import now_utc_iso
@@ -20,7 +21,7 @@ from . import (RevokedCredential, identity_token_hash, require_tombstone_reason,
                ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
                ConsensusSnapshotRecord, ContractHistory,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
-               IvObservation, LineageReport, MetricEntry, Owner,
+               IvObservation, JobRun, LineageReport, MetricEntry, Owner, ScanItem, ScanRun,
                OwnerLifecycleFacts, OwnerMigrationConflict, OwnerSettingsBundle,
                OWNER_RATE_LIMIT_SCOPE, ProviderCredential, ProviderVerification,
                RateCacheEntry, RateLimitBucket,
@@ -63,12 +64,14 @@ class MemoryStorage:
         self._rate_cache: RateCacheEntry | None = None
         self._dividend_cache: dict[str, DividendCacheEntry] = {}
         # OS-03（#392）：分析師共識快取——鍵 (symbol, as_of)／symbol。
-        self._consensus_snapshots: dict[tuple[str, str], ConsensusSnapshotRecord] = {}
+        # V3.1-T14（#435）：共識快照與明細都以 `snapshot_id` 為鍵（版本不可覆寫）；已發布指標另存。
+        self._consensus_snapshots: dict[str, ConsensusSnapshotRecord] = {}
+        self._consensus_published: dict[str, tuple[str, str]] = {}
         self._consensus_refresh_state: dict[str, ConsensusRefreshState] = {}
         self._opportunity_analysis: dict[str, OpportunityAnalysisRecord] = {}
         # LIVE-T3（#398）：處理中標記 symbol → (holder, expires_at epoch)。
         self._consensus_refresh_leases: dict[str, tuple[str, float]] = {}
-        self._consensus_details: dict[str, ConsensusDetailRecord] = {}   # LIVE-T2／#399
+        self._consensus_details: dict[str, ConsensusDetailRecord] = {}   # LIVE-T2／#399；鍵 snapshot_id
         self._treasury_year_cache: dict[int, TreasuryYearCacheEntry] = {}
         self._chain_backoff: dict[str, ChainBackoffEntry] = {}
         # PB-01（#292，Anonymous Public Beta）：owner registry ＋
@@ -116,6 +119,15 @@ class MemoryStorage:
         # CROSS-DEVICE-ACCOUNT-001：主帳號的持久對應（`main_account` 單列表），
         # 與併入時沒被採用的衝突列（`owner_merge_archive`）。
         self._main_account: str | None = None
+        # V3.1-T1（#421）：全站層級設定（`system_settings`）。
+        self._system_settings: dict[str, dict] = {}
+        # V3.1-T5（#422）：執行紀錄（`job_runs`）與每日 CPU 帳。
+        self._job_runs: dict[str, JobRun] = {}
+        self._job_runs_lock = threading.Lock()
+        # V3.1-T8（#425）：手動全量掃描的進度（`scan_runs`／`scan_items`）。
+        self._scan_runs: dict[str, ScanRun] = {}
+        self._scan_items: dict[tuple[str, str, str], ScanItem] = {}
+        self._scan_lock = threading.Lock()
         self._owner_merge_archive: list[dict] = []
         # `transaction()` 的巢狀深度——只有最外層負責快照／還原。
         self._txn_depth = 0
@@ -134,7 +146,8 @@ class MemoryStorage:
         Postgres-only 的 adapter 層測試）。"""
         yield
 
-    _NON_STATE_ATTRS = ("_claim_lock", "_settings_lock", "_txn_depth")
+    _NON_STATE_ATTRS = ("_claim_lock", "_settings_lock", "_txn_depth",
+                        "_job_runs_lock", "_scan_lock")
 
     @contextmanager
     def transaction(self):
@@ -251,7 +264,9 @@ class MemoryStorage:
                     analyzed_at=rec.analyzed_at, best_return=rec.best_return,
                     representative_candidate=rec.representative_candidate,
                     spot=rec.spot, per_family=rec.per_family,
-                    family_eligibility=rec.family_eligibility)
+                    family_eligibility=rec.family_eligibility,
+                    resolved_params=rec.resolved_params,
+                    requested_strategies=rec.requested_strategies)
                 for sid, rec in self._current_results.items()
                 if rec.owner_id == owner}
 
@@ -341,25 +356,89 @@ class MemoryStorage:
 
     # ---------- 分析師共識快取（OS-03／#392） ----------
 
+    @staticmethod
+    def _version_key(rec) -> tuple:
+        return (rec.as_of, rec.computed_at, rec.snapshot_id or "")
+
     def save_consensus_snapshot(self, record: ConsensusSnapshotRecord) -> None:
-        self._consensus_snapshots[(record.symbol, record.as_of)] = record
+        if record.snapshot_id is None:
+            record = dataclasses.replace(record, snapshot_id=uuid.uuid4().hex)
+        self._consensus_snapshots.setdefault(record.snapshot_id, record)   # 不可覆寫
 
     def latest_consensus_snapshots(self, symbols: Sequence[str], *,
                                    source: str) -> dict[str, ConsensusSnapshotRecord]:
         wanted = set(symbols)
         out: dict[str, ConsensusSnapshotRecord] = {}
-        for (symbol, as_of), rec in self._consensus_snapshots.items():
-            if symbol not in wanted or rec.source != source:
+        for rec in self._consensus_snapshots.values():
+            if rec.symbol not in wanted or rec.source != source:
                 continue
-            if symbol not in out or as_of > out[symbol].as_of:
-                out[symbol] = rec
+            if rec.symbol not in out or self._version_key(rec) > self._version_key(out[rec.symbol]):
+                out[rec.symbol] = rec
         return out
 
+    def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
+                                  ) -> dict[str, ConsensusSnapshotRecord]:
+        return {i: self._consensus_snapshots[i] for i in snapshot_ids
+                if i in self._consensus_snapshots}
+
     def save_consensus_detail(self, record: ConsensusDetailRecord) -> None:
-        self._consensus_details[record.symbol] = record
+        if record.snapshot_id is None:
+            record = dataclasses.replace(record, snapshot_id=uuid.uuid4().hex)
+        self._consensus_details.setdefault(record.snapshot_id, record)
 
     def get_consensus_detail(self, symbol: str) -> ConsensusDetailRecord | None:
-        return self._consensus_details.get(symbol)
+        mine = [d for d in self._consensus_details.values() if d.symbol == symbol]
+        return max(mine, key=self._version_key) if mine else None
+
+    def get_consensus_detail_by_id(self, snapshot_id: str) -> ConsensusDetailRecord | None:
+        return self._consensus_details.get(snapshot_id)
+
+    def scenario_origin_snapshot_ids(self) -> set[str]:
+        return {sc.origin["consensus_snapshot_id"] for sc in self._scenarios.values()
+                if sc.origin and sc.origin.get("consensus_snapshot_id")}
+
+    def published_consensus(self, symbols: Sequence[str] | None) -> dict[str, str]:
+        if symbols is None:
+            return {s: v[0] for s, v in self._consensus_published.items()}
+        return {s: self._consensus_published[s][0] for s in symbols
+                if s in self._consensus_published}
+
+    def publish_consensus(self, pointers: Mapping[str, str], *, published_at: str,
+                          only_missing: bool = False) -> None:
+        for symbol, snapshot_id in pointers.items():
+            if only_missing and symbol in self._consensus_published:
+                continue
+            self._consensus_published[symbol] = (snapshot_id, published_at)
+
+    def opportunity_analyses_for_update(self, symbols: Sequence[str]
+                                        ) -> dict[str, OpportunityAnalysisRecord]:
+        return {s: self._opportunity_analysis[s] for s in symbols
+                if s in self._opportunity_analysis}
+
+    def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
+        latest_detail: dict[str, str] = {}
+        for d in self._consensus_details.values():
+            cur = latest_detail.get(d.symbol)
+            if cur is None or self._version_key(d) > self._version_key(self._consensus_details[cur]):
+                latest_detail[d.symbol] = d.snapshot_id
+        latest_day: dict[tuple[str, str], str] = {}
+        for r in self._consensus_snapshots.values():
+            key, cur = (r.symbol, r.as_of), latest_day.get((r.symbol, r.as_of))
+            if cur is None or self._version_key(r) > self._version_key(self._consensus_snapshots[cur]):
+                latest_day[key] = r.snapshot_id
+        kept_d = keep | set(latest_detail.values())
+        kept_s = keep | set(latest_day.values())
+        gone_d = [i for i in self._consensus_details if i not in kept_d]
+        gone_s = [i for i in self._consensus_snapshots if i not in kept_s]
+        for i in gone_d:
+            del self._consensus_details[i]
+        for i in gone_s:
+            del self._consensus_snapshots[i]
+        return {"details": len(gone_d), "snapshots": len(gone_s)}
+
+    @contextmanager
+    def snapshot_read(self):
+        yield
 
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         self._consensus_refresh_state[state.symbol] = state
@@ -891,6 +970,128 @@ class MemoryStorage:
             for h in dead:
                 del self._identity_tombstones[h]
         return len(dead)
+
+    # ---------- 執行紀錄與每日 CPU 帳（V3.1-T5／#422） ----------
+
+    def _ledger_locked(self, budget_day: str, stale_before: str) -> dict:
+        finished = reserved = over = 0.0
+        runs = 0
+        for r in self._job_runs.values():
+            if r.budget_day != budget_day:
+                continue
+            runs += 1
+            over += r.cpu_over_budget or 0.0
+            if r.finished_at is not None or r.started_at < stale_before:
+                finished += r.cpu_seconds if r.cpu_seconds is not None else r.reserved_cpu
+            else:
+                reserved += r.reserved_cpu
+        return {"cpu_finished": finished, "cpu_reserved": reserved,
+                "cpu_over_budget": over, "runs": runs}
+
+    def try_start_job_run(self, run, *, budget, stale_before):
+        with self._job_runs_lock:
+            ledger = self._ledger_locked(run.budget_day, stale_before)
+            if budget is not None and ledger["cpu_finished"] + ledger["cpu_reserved"] >= budget:
+                return False, ledger
+            self._job_runs[run.run_id] = run
+            return True, ledger
+
+    def finish_job_run(self, run_id, fields):
+        with self._job_runs_lock:
+            run = self._job_runs.get(run_id)
+            if run is None:
+                return False
+            self._job_runs[run_id] = dataclasses.replace(run, **fields)
+            return True
+
+    def list_job_runs(self, *, limit=20, job=None, trigger=None):
+        # 同一秒啟動的兩列以「插入順序」破平手（dict 保序），不靠隨機的
+        # run_id——否則「最新一列」在同一秒內是不確定的。
+        indexed = [(i, r) for i, r in enumerate(self._job_runs.values())
+                   if (job is None or r.job == job)
+                   and (trigger is None or r.trigger == trigger)]
+        indexed.sort(key=lambda ir: (ir[1].started_at, ir[0]), reverse=True)
+        return [r for _i, r in indexed[:limit]]
+
+    def job_runs_ledger(self, budget_day, *, stale_before):
+        with self._job_runs_lock:
+            return self._ledger_locked(budget_day, stale_before)
+
+    def purge_job_runs(self, before):
+        with self._job_runs_lock:
+            old = [k for k, r in self._job_runs.items() if r.started_at < before]
+            for k in old:
+                del self._job_runs[k]
+            return len(old)
+
+    # ---------- 手動全量掃描的進度（V3.1-T8／#425） ----------
+
+    _OPEN_SCAN = ("running", "interrupted")
+
+    def create_scan_run(self, run):
+        with self._scan_lock:
+            if any(r.status in self._OPEN_SCAN for r in self._scan_runs.values()):
+                return False
+            self._scan_runs[run.scan_id] = run
+            return True
+
+    def get_scan_run(self, scan_id):
+        with self._scan_lock:
+            return self._scan_runs.get(scan_id)
+
+    def open_scan_run(self):
+        with self._scan_lock:
+            open_ = [r for r in self._scan_runs.values() if r.status in self._OPEN_SCAN]
+            return max(open_, key=lambda r: r.started_at) if open_ else None
+
+    def latest_published_scan(self):
+        with self._scan_lock:
+            done = [r for r in self._scan_runs.values() if r.published_at is not None]
+            return max(done, key=lambda r: (r.published_at, r.started_at)) if done else None
+
+    def update_scan_run(self, scan_id, fields):
+        with self._scan_lock:
+            run = self._scan_runs.get(scan_id)
+            if run is None:
+                return False
+            self._scan_runs[scan_id] = dataclasses.replace(run, **fields)
+            return True
+
+    def put_scan_items(self, scan_id, items):
+        with self._scan_lock:
+            for item in items:
+                self._scan_items.setdefault((scan_id, item.symbol, item.step), item)
+
+    def update_scan_item(self, scan_id, symbol, fields, *, step="options"):
+        with self._scan_lock:
+            key = (scan_id, symbol, step)
+            item = self._scan_items.get(key)
+            if item is None:
+                return False
+            self._scan_items[key] = dataclasses.replace(item, **fields)
+            return True
+
+    def list_scan_items(self, scan_id):
+        with self._scan_lock:
+            items = [i for (sid, _sym, _step), i in self._scan_items.items() if sid == scan_id]
+        return sorted(items, key=lambda i: (i.position, i.symbol))
+
+    def purge_scan_runs(self, before):
+        with self._scan_lock:
+            old = [k for k, r in self._scan_runs.items() if r.started_at < before]
+            for k in old:
+                del self._scan_runs[k]
+            for key in [k for k in self._scan_items if k[0] in old]:
+                del self._scan_items[key]
+            return len(old)
+
+    def get_system_setting(self, key: str) -> dict | None:
+        entry = self._system_settings.get(key)
+        return None if entry is None else copy.deepcopy(entry)
+
+    def set_system_setting(self, key: str, value: object, *, now: str) -> None:
+        self._system_settings[key] = {"value": copy.deepcopy(value),
+                                      "updated_at": now}
 
     def get_main_account(self) -> str | None:
         return self._main_account

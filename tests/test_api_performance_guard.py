@@ -46,10 +46,13 @@ from tests._production_scale_fixtures import (
     ACCEPTANCE_THRESHOLD_SECONDS, PRODUCTION_SCALE_FIXTURE as FIX,
     offline_rate_loader, real_dividend_loader)
 
-# bullish 目標下真正跑完整估值的三個 subtype（另外三個是既有方向閘門
+# bullish 目標下真正跑完整估值的兩個 subtype（另外兩個是既有方向閘門
 # `skipped_direction`，結構上不會走到昂貴計算，見下方測試的專屬斷言）。
-_OK_SUBTYPES = ("long-call", "bull-call-spread", "call-fly")
-_SKIPPED_SUBTYPES = ("long-put", "bear-put-spread", "put-fly")
+# V3.1（#421）：Butterfly 全站停用，這條 HTTP 層守門不再把 call-fly／put-fly
+# 納入——它們走不進任何產品入口；引擎層的 Butterfly 守門
+# （`test_butterfly_performance.py`、`test_repair03_performance.py`）原樣保留。
+_OK_SUBTYPES = ("long-call", "bull-call-spread")
+_SKIPPED_SUBTYPES = ("long-put", "bear-put-spread")
 
 
 def _client():
@@ -63,16 +66,16 @@ def _client():
 def _create_production_scale_scenario(client):
     r = client.post("/api/scenarios", json={
         "symbol": "XYZ", "target_price": 110.0, "target_month": "2026-09",
-        "strategies": ["single-leg", "vertical-spread", "butterfly"]})
+        "strategies": ["single-leg", "vertical-spread"]})
     assert r.status_code == 201, r.text
     return r.json()["id"]
 
 
-def _assert_all_three_families_genuinely_succeeded(client, sc_id):
+def _assert_all_enabled_families_genuinely_succeeded(client, sc_id):
     """`/code-review` Spec 軸抓到的真缺口：先前的版本只檢查
     `representative_candidate is not None`（跨 family 冠軍），這個
     欄位即使兩個 family 全部失敗、只剩一個成功，一樣會是非 None——
-    沒有真的證明「三個 family 都成功」，也沒有證明 IV 反解真的被
+    沒有真的證明「兩個 family 都成功」，也沒有證明 IV 反解真的被
     觸發（`representative_candidate` 不含 `carry_calibrated`）。
 
     改為直接讀 `GET /api/scenarios/{id}` 的 `latest_result.results[]`
@@ -103,12 +106,12 @@ def _assert_all_three_families_genuinely_succeeded(client, sc_id):
             if pool[key]["carry_calibrated"]:
                 calibrated_seen = True
     assert calibrated_seen, (
-        "三個成功的 family 裡沒有任何候選 carry_calibrated=True——"
+        "兩個成功的 family 裡沒有任何候選 carry_calibrated=True——"
         "代表真實 q≠0 的 dividend_loader 沒有真的觸發 IV 反解分支")
 
 
 def test_refresh_endpoint_completes_within_twenty_seconds_at_production_scale():
-    """AC 本體：單一劇本三個 family 全開的完整 `POST /api/scenarios/
+    """AC 本體：單一劇本兩個啟用 family 全開的完整 `POST /api/scenarios/
     {id}/refresh`（即 `_refresh_and_save()` 的 HTTP 入口），在
     production-scale 規模（5 到期日×60 履約價/側，600 張合約）＋
     真實非零 q 下，wall-clock 必須 ≤ 20 秒。
@@ -135,7 +138,7 @@ def test_refresh_endpoint_completes_within_twenty_seconds_at_production_scale():
         f"POST /api/scenarios/{{id}}/refresh 在 production-scale 規模下"
         f"耗時 {elapsed:.3f}s，超過 20 秒 acceptance threshold")
 
-    _assert_all_three_families_genuinely_succeeded(client, sc_id)
+    _assert_all_enabled_families_genuinely_succeeded(client, sc_id)
 
 
 def test_refresh_endpoint_stays_fast_on_a_second_run_as_a_stability_check():
@@ -154,4 +157,4 @@ def test_refresh_endpoint_stays_fast_on_a_second_run_as_a_stability_check():
     print(f"\n[REPAIR-10 效能守門／第二輪] 耗時 {elapsed:.3f}s")
     assert elapsed < ACCEPTANCE_THRESHOLD_SECONDS
 
-    _assert_all_three_families_genuinely_succeeded(client, sc_id)
+    _assert_all_enabled_families_genuinely_succeeded(client, sc_id)

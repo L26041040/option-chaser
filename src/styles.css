@@ -5158,7 +5158,8 @@ body {
   grid-template-columns: minmax(130px, 1.1fr) minmax(150px, 1.2fr) minmax(180px, 1.6fr)
                          minmax(90px, 0.8fr) minmax(110px, 0.9fr) minmax(110px, 0.9fr) auto;
   grid-template-areas: "stock price strategy return cost loss actions"
-                       "meta  meta  meta     meta   meta meta actions";
+                       "cons  cons  meta     meta   meta meta actions"
+                       "times times times    times  times times actions";
   align-items: center;
   gap: 2px 14px;
 }
@@ -5197,6 +5198,22 @@ body {
 .lb-sub { font-size: 12px; color: var(--mute); }
 .lb-empty { grid-column: 3 / 7; color: var(--ink-2); font-size: 13px; }
 .lb-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 6px; }
+/* V3.1-T16（#437，E1）：共識指標一行（分歧率／集中度 PR／有效券商數），次於股價與策略收益。 */
+.lb-consensus-line { grid-area: cons; display: flex; flex-wrap: wrap; gap: 0 12px;
+                     font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.lb-consensus-line > span { display: inline-flex; align-items: center; gap: 2px; }
+/* V3.1-T2（#423）：列上的時間標籤（抓取時間／選擇權報價時間未知／新舊／最近嘗試）。
+ * 各自一小行字，放在自己的 grid 區域，不撐高列。 */
+.lb-times { grid-area: times; display: flex; flex-wrap: wrap; gap: 0 10px;
+            font-size: 11px; color: var(--mute); }
+.lb-time { white-space: normal; }
+.lb-recency { color: var(--warn-text); }
+.lb-attempt { color: var(--down); }
+.lb-times-detail { display: grid; gap: 2px 12px; margin: 8px 0 0;
+                   grid-template-columns: max-content 1fr; font-size: 12px; }
+.lb-times-detail > div { display: contents; }
+.lb-times-detail dt { color: var(--mute); }
+.lb-times-detail dd { margin: 0; color: var(--ink-2); }
 .lb-meta:empty { display: none; }
 .lb-actions { grid-area: actions; display: flex; gap: 6px; justify-content: flex-end; }
 
@@ -5212,6 +5229,7 @@ body {
 .lb-chip-queued { background: var(--soft); color: var(--warn-text); }
 .lb-chip-failed { background: var(--down-soft); color: var(--down); }
 .lb-chip-stale { background: var(--soft); color: var(--warn-text); }
+.lb-chip-timed_out { background: var(--soft); color: var(--warn-text); }
 .lb-chip-pending { background: var(--soft); color: var(--ink-2); }
 .lb-chip-no_candidates,
 .lb-chip-unavailable { background: var(--soft); color: var(--ink-2); }
@@ -5254,7 +5272,6 @@ body {
 .lb-consensus dt { color: var(--ink-2); display: inline-flex; align-items: center; gap: 4px; }
 .lb-consensus dd { margin: 0; font-variant-numeric: tabular-nums; }
 .lb-note { margin-top: 10px; }
-.lb-full-consensus { flex: 1 1 100%; min-width: 0; }
 
 .lb-advanced { margin-top: 16px; }
 .lb-advanced > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
@@ -5282,9 +5299,11 @@ body {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     grid-template-areas: "stock    stock    return"
                          "price    price    price"
+                         "cons     cons     cons"
                          "strategy strategy strategy"
                          "cost     loss     actions"
-                         "meta     meta     meta";
+                         "meta     meta     meta"
+                         "times    times    times";
     gap: 2px 10px;
   }
   .lb-strategy { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 13px; }
@@ -5298,3 +5317,86 @@ body {
 }
 .lb-help { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0 0; }
 .lb-help > span { display: inline-flex; align-items: center; gap: 2px; }
+
+/* ---- 手動全量掃描（V3.1-T8／#425） ---- */
+.scan-panel { margin-top: 16px; }
+.scan-progress { margin-top: 8px; }
+.scan-line { font-weight: 600; margin: 0; }
+.scan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.scan-confirm p { margin: 0 0 4px; }
+.scan-last { margin-top: 10px; }
+.scan-watch-row { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.scan-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--ink);
+}
+.scan-banner-complete { background: var(--up-soft); border-color: var(--up); }
+.scan-banner-incomplete { background: var(--acc-soft); border-color: var(--acc); }
+
+/* ---- V3.1-T16（#437）：機會頁展開第一層——Yahoo 對照、60 個月分歧率 Trend Chart ---- */
+.lb-first-level { grid-column: 1 / -1; }
+.opp-pr-sentence { margin: 2px 0 6px; }
+.opp-cross-check .opp-detail-facts { margin-bottom: 2px; }
+.dispersion-trend { margin-top: 4px; }
+/* 桌面不讓走勢圖隨展開區撐到滿版（viewBox 等比放大會讓字與圖過大）；手機照常滿寬。 */
+.dispersion-trend-chart { max-width: 560px; display: block; }
+.dispersion-trend-chart .dt-threshold line { stroke-width: 1; }
+.dispersion-trend-chart .dt-threshold-abs line { stroke: var(--warn); }
+.dispersion-trend-chart .dt-threshold-pr line { stroke: var(--mute); }
+.dispersion-trend-chart .dt-single { fill: var(--acc-text); }
+.dispersion-trend-chart .dt-current { fill: var(--card); stroke: var(--acc-text); stroke-width: 2; }
+.dispersion-trend-chart .chart-scrub-line { stroke: var(--line); stroke-width: 1; }
+.dt-legend { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap;
+             gap: 2px 12px; font-size: 11px; color: var(--ink-2); }
+.dt-legend li { display: inline-flex; align-items: center; gap: 4px; }
+.dt-key { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--acc-text); }
+.dt-key-current { width: 8px; height: 8px; border: 2px solid var(--acc-text); border-radius: 50%; }
+.dt-key-abs { border-top: 2px dashed var(--warn); }
+.dt-key-pr { border-top: 2px dashed var(--mute); }
+
+/* ---- V3.1-T17（#438）：收益率可人工驗算明細 ---- */
+.lb-verify { flex: 1 1 100%; min-width: 0; margin-top: 4px; }
+.lb-verify > summary { cursor: pointer; font-size: 12px; color: var(--acc-text); }
+.yield-verify { margin-top: 4px; }
+.yv-scroll { overflow-x: auto; max-width: 100%; }
+.yv-legs { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.yv-legs caption { text-align: left; margin-bottom: 2px; }
+.yv-legs th, .yv-legs td { padding: 2px 6px; text-align: right; white-space: nowrap;
+                           border-bottom: 1px solid var(--line); }
+.yv-legs th[scope="row"], .yv-legs thead th:first-child { text-align: left; }
+.yv-symbol { display: block; font-weight: 600; }
+.yv-sub { display: block; font-size: 11px; color: var(--mute); }
+.yv-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+             gap: 2px 12px; margin: 6px 0 2px; font-size: 12px; }
+.yv-totals dt { color: var(--mute); }
+.yv-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+/* 手機：各腿表改成一腿一塊（合約一行，方向／Bid／Ask／採用／最後成交各帶標籤），不需要橫向捲動。 */
+@media (max-width: 760px) {
+  .yv-legs thead { position: absolute; width: 1px; height: 1px; overflow: hidden;
+                   clip: rect(0 0 0 0); white-space: nowrap; }
+  .yv-legs, .yv-legs tbody, .yv-legs tr { display: block; width: 100%; }
+  .yv-legs caption { display: block; }
+  .yv-legs tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+                gap: 2px 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .yv-legs th[scope="row"] { grid-column: 1 / -1; border: 0; padding: 0; white-space: normal; }
+  .yv-legs td { border: 0; padding: 0; text-align: left; white-space: normal; }
+  .yv-legs td::before { content: attr(data-label); display: block; font-size: 11px;
+                        color: var(--mute); }
+}
+
+/* ---- V3.1-T12（#433）：劇本詳細頁的機會原始推薦 ---- */
+.origin-recommendation .origin-scope { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.origin-rows { display: grid; grid-template-columns: minmax(96px, auto) 1fr; gap: 4px 12px;
+               margin: 6px 0; font-size: 13px; }
+.origin-row { display: contents; }
+.origin-rows dt { color: var(--mute); }
+.origin-rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere;
+                  font-variant-numeric: tabular-nums; }

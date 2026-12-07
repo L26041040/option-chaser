@@ -16,7 +16,7 @@ SMALL_EXPIRY = "2026-08-21"   # 2 檔履約價 → 1 組，且收益率遠低於
 
 
 def _leg(sym, strike, expiry, bid, ask):
-    return {"contract_symbol": sym, "option_type": "call", "strike": strike,
+    return {"contract_size": "REGULAR", "contract_symbol": sym, "option_type": "call", "strike": strike,
             "expiry": expiry, "bid": bid, "ask": ask, "last": None,
             "volume": 50, "open_interest": 100, "implied_volatility": 0.3}
 

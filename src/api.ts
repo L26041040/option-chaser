@@ -17,9 +17,14 @@ import type { Role } from "./superuser";
 export interface AnalysisMeta {
   symbol: string;
   spot: number;
+  /** 抓取時間（不是行情時間）。 */
   fetched_at: string;
   source: string;
   target_move: number;
+  /** V3.1-T2（#423）：上游行情時間，各自獨立、可能是 `null`（舊結果沒有這兩欄）。
+   *  `option_quote_time` 為空＝「選擇權報價時間未知」，不得用其他時間頂替。 */
+  spot_as_of?: string | null;
+  option_quote_time?: string | null;
 }
 
 export interface Leg {
@@ -560,11 +565,15 @@ export function resolveCandidate(
 export type FailureStage =
   | "fetch" | "analyze" | "params" | "archived" | "rate_limited"
   | "vendor_budget_exhausted" | "usage_limited"
-  | "consensus_daily_cap" | "consensus_not_retryable" | null;
+  | "consensus_daily_cap" | "consensus_not_retryable"
+  | "strategies_disabled" | "daily_cpu_budget" | "autofill_cooldown"
+  | "quote_insufficient" | "timed_out" | null;
 
 const STAGES = ["fetch", "analyze", "params", "archived", "rate_limited",
                 "vendor_budget_exhausted", "usage_limited",
-                "consensus_daily_cap", "consensus_not_retryable"] as const;
+                "consensus_daily_cap", "consensus_not_retryable",
+                "strategies_disabled", "daily_cpu_budget",
+                "autofill_cooldown", "quote_insufficient", "timed_out"] as const;
 
 /**
  * SCALE-05（#260）：`stage === "rate_limited"` 時，後端額外揭露的
@@ -686,9 +695,43 @@ export function refreshFailureFromBatchResult(r: {
  * 端點一起帶回（後端 V3／#51），前端不必為每張卡再打一次 detail。
  * 兩者為 null ＝ 這個劇本還沒跑過分析，卡片顯示「—」。
  */
+export type AnalysisState = "current" | "stale_params" | "missing";
+
+/** 舊參數結果（只在明確標示「舊參數結果」的區塊才顯示）。 */
+export interface PreviousResult {
+  best_return: number | null;
+  representative_candidate: unknown;
+  inputs: {
+    target_price: number | null;
+    target_month: string | null;
+    best_price: number | null;
+    worst_price: number | null;
+    families: string[] | null;
+  } | null;
+}
+
 export interface ScenarioSummary {
   id: string;
   symbol: string;
+  /**
+   * V3.1-T1（#421）：這個劇本的策略在目前全域政策下的狀態。`all_disabled`
+   * ＝存的策略全被停用：只保留歷史結果、不再重新計算。後端沒帶時視為沒有
+   * 被停用（舊版回應）。
+   */
+  strategy_policy?: {
+    active: string[];
+    disabled: string[];
+    all_disabled: boolean;
+  };
+  /**
+   * V3.1-T0（#430）：這份列的結果相對目前設定的狀態。`stale_params`＝結果是用
+   * 舊參數算的（例如編輯了目標價）：headline 欄位（`best_return`／
+   * `representative_candidate`）已被後端清成 `null`，舊結果只放在
+   * `previous_result`；畫面要標「參數已修改，待重新分析」，使用者按單筆
+   * 「刷新」才重算。`missing`＝沒有任何結果。後端沒帶時視為 `current`。
+   */
+  analysis_state?: AnalysisState;
+  previous_result?: PreviousResult | null;
   target_price: number;
   target_month: string;
   /**
@@ -740,6 +783,40 @@ export interface ScenarioSummary {
    * （不是假造一份「全部可選」）。
    */
   family_eligibility: Record<string, FamilyEligibility> | null;
+  /**
+   * V3.1-T12（#433）：從機會存成時保存的原始推薦（唯讀、永久保存；重新分析或修改劇本都不覆蓋）。
+   * `null`＝一般建立的劇本。後端沒帶時視為 `null`（舊版回應）。
+   */
+  origin?: ScenarioOrigin | null;
+  /** 劇本條件（目標價／目標月份／策略）已不同於原始推薦當時的條件。 */
+  origin_modified?: boolean;
+}
+
+/** V3.1-T12（#433）：機會原始推薦。所有數字都是保存當時機會結果的原值（後端複製，前端只顯示）。 */
+export interface ScenarioOrigin {
+  source: "opportunity";
+  scope: "baseline";
+  /** 「來自機會的基準到期日分析」。 */
+  scope_label: string;
+  saved_at: string;
+  recommendation: Omit<OpportunityRow, "scenario">;
+  scenario: { target_price: number; target_month: string; strategies: string[] };
+  consensus_snapshot_id: string | null;
+  selection_rule: string | null;
+  expiry_selection: {
+    target_month: string; anchor: string; expiry: string | null; gap_days: number | null;
+  } | null;
+  chain_source: string | null;
+  times: Partial<DataTimes>;
+  /** 機會只存精簡結果；缺少的完整分析照實標「尚未產生」。 */
+  missing: { full_analysis: string };
+}
+
+/** V3.1-T12（#433）：排行榜「存成劇本」只指名哪一列。 */
+export interface SaveOpportunityRequest {
+  symbol: string;
+  family: string;
+  candidate_key: string;
 }
 
 /**
@@ -986,6 +1063,17 @@ export function createScenario(
 }
 
 /**
+ * V3.1-T12（#433）：把機會排行榜上的一列存成劇本。後端直接複製已發布結果的那一列當原始推薦，
+ * 0 次上游請求、0 次重新計算；建立後不自動補齊（完整分析等使用者主動「重新整理」）。
+ */
+export function saveOpportunityAsScenario(
+  req: SaveOpportunityRequest,
+): Promise<ScenarioSummary> {
+  return request<ScenarioSummary>("/api/opportunity/save-as-scenario",
+                                  { ...POST_JSON(req), mayCreateUser: true });
+}
+
+/**
  * 刷新單一劇本（V4／#52）：後端抓鏈→分析→入庫，回傳的是**卡片列**，
  * 與清單同一形狀，所以拿到就能直接換掉清單裡那一列。
  *
@@ -997,9 +1085,13 @@ export function createScenario(
  * 系統觸發的既有語意不變。
  */
 export function refreshScenario(
-  id: string, manual = false,
+  id: string, manual = false, autoFill = false,
 ): Promise<ScenarioSummary> {
-  const q = manual ? "?manual=true" : "";
+  // V3.1-T0（#430）：`autoFill` ＝「新增當下的補齊」——後端對已有結果的劇本一律
+  // no-op（0 上游），不信任前端；預設（沒帶）就是使用者明確要求的手動單筆刷新。
+  const params = [manual ? "manual=true" : "", autoFill ? "auto_fill=true" : ""]
+    .filter(Boolean).join("&");
+  const q = params ? `?${params}` : "";
   return request<ScenarioSummary>(
     `/api/scenarios/${encodeURIComponent(id)}/refresh${q}`,
     { method: "POST" },
@@ -1024,17 +1116,34 @@ export type RefreshRunResult =
     // additive metadata，見 `RateLimitInfo`／`refreshFailureFromBatchResult`。
     & Partial<RateLimitInfo>);
 
+/** 每日 CPU 預算守門的拒絕資訊（V3.1-T5／#422；`stage`／`stopped_reason` 都是
+ *  `"daily_cpu_budget"`）。數字都是「程式測得 CPU」，不是 Vercel 計費用量。 */
+export interface BudgetInfo {
+  reason: string;
+  used: number;
+  budget: number;
+  over_budget: number;
+  budget_day: string;
+  /** 額度恢復的時間（ISO UTC）。 */
+  resume_at: string;
+}
+
 export interface RefreshRunResponse {
   results: RefreshRunResult[];
   remaining: string[];
+  /** V3.1-T0（#430）：`"daily_cpu_budget"` ＝今日預算用完，這一輪沒有（或只做了一部分）
+   *  上游請求；`remaining` 原樣保留。前端必須停止續跑，等額度恢復後由使用者手動繼續。 */
+  stopped_reason?: string | null;
+  budget?: BudgetInfo;
+  message?: string;
 }
 
 export function refreshRun(
-  scenarioIds: string[] | null, manual = false,
+  scenarioIds: string[] | null, manual = false, autoFill = false,
 ): Promise<RefreshRunResponse> {
   return request<RefreshRunResponse>(
     "/api/scenarios/refresh-run",
-    POST_JSON({ scenario_ids: scenarioIds, manual }),
+    POST_JSON({ scenario_ids: scenarioIds, manual, auto_fill: autoFill }),
   );
 }
 
@@ -1424,23 +1533,8 @@ export interface ConsensusRefreshStatusResponse {
   /** 使用者母體裡超出每日更新範圍的檔數與代號（進度不含它們）。 */
   out_of_scope?: number;
   out_of_scope_symbols?: string[];
-  /** 排程（`GET /api/cron/consensus-refresh`）實際執行的紀錄（V2-02／#403）。
-   *  只有授權成功的執行才會留紀錄：`last_run_day: null`＝排程尚未執行。 */
-  cron?: ConsensusCronStatus;
 }
 
-export interface ConsensusCronStatus {
-  /** 後端能不能確認排程狀態：觀測指標關閉（`enable_metrics=False`）時根本沒有
-   *  執行紀錄，回 `false`、數字為 `null`——畫面說「無法確認」，不說「尚未
-   *  執行」。舊後端沒有這個鍵，視為 `true`。 */
-  known?: boolean;
-  /** 今天（美東）授權成功的執行次數與處理的檔數（`known: false` 時為 `null`）。 */
-  runs_today: number | null;
-  symbols_today: number | null;
-  /** 保留窗（`lookback_days` 天）內最近一次執行的美東日；沒有為 `null`。 */
-  last_run_day: string | null;
-  lookback_days: number;
-}
 
 /** `POST /api/opportunity/consensus/update`。形狀以
  *  `contracts/opportunity_consensus_update_sample.json` 為準。`remaining`
@@ -1459,10 +1553,17 @@ export interface ConsensusUpdateResponse {
              next_retry_at: string | null; message: string }[];
   /** `"another_run_active"`：另一個更新（排程或其他 SU）正在跑，這次什麼都
    *  沒做（`message` 說明），稍後再按「繼續更新」。 */
-  stopped_reason: "daily_cap" | "rate_limited" | "another_run_active" | null;
+  stopped_reason: "daily_cap" | "rate_limited" | "another_run_active"
+    | "daily_cpu_budget" | null;
   message: string | null;
   /** `stopped_reason: "rate_limited"` 時的全站暫停結束時間（ISO UTC）。 */
   rate_limited_until?: string | null;
+  /** V3.1-T0（#430）：手動「全部」這一輪的起點。續跑時原樣帶回
+   *  （`updateConsensus(undefined, run_since)`）——同一個交易日已成功的也會再抓，
+   *  但這一輪已處理過的不重抓。 */
+  run_since?: string;
+  /** `stopped_reason: "daily_cpu_budget"` 時的預算資訊（含可恢復時間）。 */
+  budget?: BudgetInfo;
   upstream_calls_today: number;
   daily_cap: number;
   progress: ConsensusRefreshProgress;
@@ -1477,9 +1578,12 @@ export function getConsensusRefreshStatus(
 
 /** 省略 `symbols`＝更新整個母體的下一批；給了＝只重試這幾檔（不能重試時
  *  丟 `ApiError`，stage 為 `consensus_not_retryable`／`consensus_daily_cap`）。 */
-export function updateConsensus(symbols?: string[]): Promise<ConsensusUpdateResponse> {
+export function updateConsensus(symbols?: string[], since?: string):
+    Promise<ConsensusUpdateResponse> {
+  const body: Record<string, unknown> = symbols ? { symbols } : {};
+  if (!symbols && since) body.since = since;      // 續跑同一輪手動「全部」（#430）
   return request<ConsensusUpdateResponse>("/api/opportunity/consensus/update",
-                                          POST_JSON(symbols ? { symbols } : {}));
+                                          POST_JSON(body));
 }
 
 /** LIVE-T2（#399）：有效集合的一筆——原始目標價與以資料日為基準的分割
@@ -1507,7 +1611,8 @@ export interface ConsensusSeriesPoint {
 }
 
 /** LIVE-T2（#399）：`GET /api/opportunity/consensus-detail/{symbol}`（只限 SU／SA，
- *  只讀快取）。形狀以 `contracts/opportunity_detail_sample.json` 為準。
+ *  只讀快取）。形狀以 `contracts/opportunity_detail_sample.json` 為準。V3.1-T16（#437）起
+ *  畫面改讀排行榜展開明細裡同一個形狀的 `consensus_detail`（同一個已發布版本、同一次讀取）。
  *  `item` 與共識清單的項目同一份；`detail_available` 為假時明細（`effective`／
  *  `series`）尚未就緒、兩者為空。來源未設定時 `item` 為 null、帶 `message`。 */
 export interface OpportunityConsensusDetail {
@@ -1521,14 +1626,16 @@ export interface OpportunityConsensusDetail {
   qualified_points: number;
   detail_available: boolean;
   message?: string;
-}
-
-export function getOpportunityConsensusDetail(
-  symbol: string,
-  signal?: AbortSignal,
-): Promise<OpportunityConsensusDetail> {
-  return request<OpportunityConsensusDetail>(
-    `/api/opportunity/consensus-detail/${encodeURIComponent(symbol)}`, { signal });
+  /** V3.1-T16（#437）：第一層衍生值（後端算好；同一個已發布版本）。沒有快照時不帶。 */
+  range?: { low: number | null; mean: number | null; high: number | null };
+  fresh?: { days: number; count: number | null; total: number; share: number | null };
+  /** Yahoo 自家公布的共識（只供對照，不是計算依據）；`null`＝這一版沒有。 */
+  cross_check?: {
+    ours_mean: number | null; ours_n: number; yahoo_mean: number | null;
+    yahoo_n: number | null; diff: number | null; diff_pct: number | null; note: string;
+  } | null;
+  /** PR 門檻換算成的分歧率界線（後端同一個 midrank 函式）；有效月份不足時 `null`。 */
+  pr_threshold?: { dispersion: number | null; inclusive: boolean; all_pass: boolean } | null;
 }
 
 /** OS-04（#393）：`POST /api/opportunity/search` 的請求（每個欄位都可省略：
@@ -1546,6 +1653,29 @@ export interface OpportunitySearchRequest {
  *  `max_loss_per_contract`（每口、100 股；結果表與詳細頁都同時顯示每股與每口，
  *  換算只在 `contractUnits.ts`，V2-06／#408）／`breakeven`／`buffer_days` 取同一個候選。
  *  `scenario` 原封不動送進 `createScenario()` 即為「存成劇本」。 */
+/** V3.1-T17（#438）：可人工驗算的收益率明細——全部是共用計算機的值，前端只顯示（不重算）。 */
+export interface YieldVerify {
+  multiplier: number | null;
+  legs: {
+    contract_symbol: string; side: "buy" | "sell"; option_type: string; strike: number;
+    expiry: string; bid: number; ask: number; premium: number | null; quantity: number;
+    /** 最後成交時間（不是 Bid／Ask 報價時間）。 */
+    last_trade_time: string | null;
+  }[];
+  quote_check: "passed";
+  quality_flags: string[];
+  cost_per_share: number;
+  cost_per_contract: number;
+  breakeven: number | null;
+  target_price: number;
+  value_per_share: number | null;
+  value_per_contract: number | null;
+  pnl_per_share: number;
+  pnl_per_contract: number | null;
+  return: number;
+  note: string;
+}
+
 export interface OpportunityRow {
   symbol: string;
   family: string;
@@ -1554,6 +1684,10 @@ export interface OpportunityRow {
   legs: RepresentativeCandidateLeg[];
   expiry: string;
   target_month: string;
+  /** V3.1-T11（#432）：12 個月錨點（目標月份第三個星期五）與實際到期日相差的天數（負＝早於錨點）；
+   *  #432 之前的舊結果沒有這兩欄。日期差由後端算好，畫面只顯示。 */
+  anchor?: string;
+  gap_days?: number | null;
   buffer_days: number;
   entry_cost: number;
   max_loss_per_contract: number;
@@ -1566,15 +1700,28 @@ export interface OpportunityRow {
     percentile: number;
     as_of: string;
     coverage: string;
+    /** V3.1-T14（#435）：這份摘要出自哪一個共識版本。 */
+    snapshot_id?: string | null;
+    /** V3.1-T16（#437）：共識狀態與有效月份數（`insufficient_history` 時 PR 不排序）；舊結果沒有。 */
+    status?: string | null;
+    history_points?: number | null;
+    /** V3.1 收尾：有分析師資料（這個日期）、但還沒有已發布版本——標「尚未發布」，不顯示它的共識數字。 */
+    unpublished_as_of?: string | null;
   };
+  /** V3.1-T17（#438）：驗算明細；#438 之前的舊結果沒有。 */
+  verify?: YieldVerify;
   scenario: CreateScenarioRequest;
 }
 
 export interface OpportunitySearchFailure {
   symbol: string;
-  reason: "fetch_failed" | "no_candidates" | "invalid_month" | "analysis_failed";
+  reason: "fetch_failed" | "no_candidates" | "invalid_month" | "analysis_failed"
+    | "quote_insufficient";
   message: string;
   stage?: string | null;
+  /** `quote_insufficient`（V3.1-T2／#423）：選擇權報價不足（休市、盤前、上游暫時沒有報價），
+   *  這一檔沒有寫結果；這個時間之後才可再試（冷卻內再搜 0 次上游）。 */
+  next_retry_at?: string | null;
   /** `no_candidates` 時：引擎自己對每個策略的狀態與訊息（方向不適用的
    *  策略不列；LIVE-T4／#400）。`message` 已把它們寫成一句話。 */
   strategies?: { strategy: string; status: string; message: string;
@@ -1606,7 +1753,7 @@ export interface OpportunitySearchResponse {
   /** 超過 `fetch_cap` 而這次沒搜的檔（`truncated` ＝ 非空）。後端不自動
    *  續跑；使用者明確以它當 `symbols` 再搜尋一次（同樣受上限約束）。 */
   deferred: string[];
-  stopped_reason: "fused" | null;
+  stopped_reason: "fused" | "rate_limited" | null;
   message: string | null;
   sort: OpportunitySearchSettings["sort"];
   strategies: OpportunitySearchSettings["strategies"];
@@ -1623,6 +1770,82 @@ export function searchOpportunities(
 export interface UsageChoice {
   mode: "default" | "custom";
   provider: string | null;
+}
+
+/** V3.1-T5（#422）：一次動作的執行紀錄（沒有任何使用者資料）。 */
+export interface JobRunRow {
+  run_id: string;
+  job: "consensus_refresh" | "option_analysis" | "scenario_refresh";
+  trigger: "auto_fill" | "manual_single" | "manual_all";
+  scan_run_id: string | null;
+  scope: string | null;
+  budget_day: string;
+  started_at: string;
+  finished_at: string | null;
+  complete: boolean;
+  attempted: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  remaining: number;
+  outcome: string | null;
+  stopped_reason: string | null;
+  upstream_requests: number;
+  upstream_detail: Record<string, number> | null;
+  elapsed_seconds: number | null;
+  /** 程式測得 CPU（process_time），**不是** Vercel 計費用量。 */
+  cpu_seconds: number | null;
+  cpu_over_budget: number;
+}
+
+export interface CpuLedger {
+  budget_day: string;
+  budget: number | null;
+  used: number;
+  over_budget: number;
+  resume_at: string;
+  label: string;
+}
+
+export interface JobRunsResponse {
+  runs: JobRunRow[];
+  cpu_today: CpuLedger;
+}
+
+/** SU／SA 的執行紀錄與今日 CPU 帳（唯讀）。 */
+export function getJobRuns(limit = 20, signal?: AbortSignal): Promise<JobRunsResponse> {
+  return request<JobRunsResponse>(`/api/superuser/job-runs?limit=${limit}`, { signal });
+}
+
+/** V3.1-T1（#421）：全域策略政策的目錄項。 */
+export interface StrategyCatalogEntry {
+  id: string;
+  label: string;
+  subtypes: string[];
+  locked: boolean;
+  locked_reason: string | null;
+}
+
+export interface StrategyPolicy {
+  catalog: StrategyCatalogEntry[];
+  /** 目前全站啟用的 family（正規順序）。 */
+  enabled: string[];
+  default: string[];
+  updated_at: string | null;
+}
+
+/** 全域策略政策（所有角色可讀）：可選清單都從這裡取，前端不自己寫一份。 */
+export function getStrategyPolicy(signal?: AbortSignal): Promise<StrategyPolicy> {
+  return request<StrategyPolicy>("/api/strategy-policy", { signal });
+}
+
+/** Super Admin 設定全域策略政策；只是儲存設定，不打上游、不重新分析。 */
+export function putStrategyPolicy(enabled: string[]): Promise<StrategyPolicy> {
+  return request<StrategyPolicy>("/api/superuser/strategy-policy", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
 }
 
 export function getSettings(signal?: AbortSignal): Promise<SettingsView> {
@@ -2199,6 +2422,8 @@ export interface WatchlistResponse {
   items: WatchlistItem[];
   limit: number;
   source: { configured: boolean; name: string | null; is_fixture: boolean };
+  /** 只有「新增」的回應才有（V3.1-T0／#430）：缺的資料補得怎麼樣。 */
+  auto_fill?: import("./autoFill").AutoFillResult;
 }
 
 export interface WatchSuggestion {
@@ -2231,27 +2456,93 @@ export function suggestWatchSymbols(
 // ---------- 機會頁排行榜（V3-04／#413） ----------
 // 形狀以 `contracts/opportunity_leaderboard_sample.json` 為準。
 
-/** 背景分析的六種狀態：已完成、計算中、失敗、過期、無合格策略、無法計算。 */
+/** 結果的狀態（V3.1-T2／#423：沒有依日期判定的「過期」）：已完成、計算中、待計算、失敗、
+ *  待重新分析（算結果時的輸入與現在不同）、報價不足、無合格策略、無法計算。 */
 export type AnalysisStatus =
-  "done" | "queued" | "pending" | "failed" | "stale" | "no_candidates" | "unavailable";
+  | "done" | "queued" | "pending" | "failed" | "needs_reanalysis" | "quote_insufficient"
+  | "no_candidates" | "unavailable"
+  /** V3.1-T13（#434）：沒有完整舊結果時，這次只算完一部分——可看、不排名、不算有效完成。 */
+  | "partial";
+
+/** 五種時間，各自獨立、不互相冒充（V3.1-T2／#423）。ISO 字串（日期型的是 YYYY-MM-DD），
+ *  沒有值就是 `null`。`option_quote_time` 多半是 `null`＝「選擇權報價時間未知」：不得用股票現價
+ *  時間、最後成交時間或抓取時間填入。 */
+export interface DataTimes {
+  /** 分析師目標價發布日：最新一筆與中位數（來自共識，不是抓取日）。 */
+  target_published_latest: string | null;
+  target_published_median: string | null;
+  /** 股票（標的）現價的時間戳。 */
+  spot_time: string | null;
+  /** 選擇權合約 bid／ask 報價的實際時間。 */
+  option_quote_time: string | null;
+  /** 向上游抓取的時間（不是任何一種行情時間）。 */
+  fetched_at: string | null;
+  /** 引擎算完、結果寫入的時間。 */
+  computed_at: string | null;
+}
+
+/** 結果相對最近一個常規時段的標示，只依選擇權報價時間（`market_session.recency`）。 */
+export type Recency = "latest_session" | "last_valid" | "older" | "unknown";
+
+/** 最近一次沒有成功的更新嘗試；舊結果與它的五種時間不受影響。 */
+export interface LastAttempt {
+  at: string | null;
+  /** `timed_out`（V3.1-T13／#434）：有策略沒算完，沿用了上一份完整結果。 */
+  status: "failed" | "quote_insufficient" | "timed_out";
+  error: string | null;
+  next_retry_at: string | null;
+}
+
+/** 沒有最佳策略的原因（V3.1-T3／#424；#428 加上計算逾時）：五種各自獨立，不混成「無合格策略」。 */
+export type FamilyStatusCode =
+  | "expiry_insufficient" | "no_profitable_strategy" | "direction_unclear"
+  | "no_candidates" | "timed_out";
+
+export interface FamilyStatus {
+  code: FamilyStatusCode;
+  label: string;
+  message: string;
+}
+
+/** 每筆結果存的方向依據：所用現價、平均目標價、方向、目標漲跌幅（小數，0.2＝20%）。
+ *  `flipped`＝同一個平均目標價下，方向和上一次完成的分析不同（只標示，照常排名）。 */
+export interface DirectionInfo {
+  direction: "bullish" | "bearish" | "flat" | null;
+  spot: number | null;
+  target_price: number | null;
+  target_move: number | null;
+  flipped: boolean;
+}
 
 export interface LeaderboardEntry {
   symbol: string;
   name: string | null;
   status: AnalysisStatus;
-  /** 顯示的是舊結果（過期或這次失敗）。 */
-  stale: boolean;
   /** 該策略類型的最佳策略；沒有結果時 `null`。 */
   best: OpportunityRow | null;
+  /** V3.1-T13（#434）：部分完成時已算完的最佳策略（只供查看，**不排名**）。 */
+  partial_best?: OpportunityRow | null;
   /** 引擎在基準到期日保留的合格候選數。 */
   kept: number;
   computed_at: string | null;
+  /** 抓取時間（舊欄位名，值是**抓取時間**，不是行情時間）。 */
   chain_as_of: string | null;
   chain_source: string | null;
+  times: DataTimes;
+  last_attempt: LastAttempt | null;
+  recency: Recency;
+  /** 這一列在統一狀態目錄裡的代碼（V3.1-T9／#428）：有最佳策略＝已完成；沒有時是該策略類型自己
+   *  的獨立原因（到期日不足／無正報酬／方向不明確／沒有合格策略／計算逾時）；其餘是記錄狀態。 */
+  result_state?: string;
+  /** 這個狀態是否算「有效完成」（狀態目錄，#425 的完成率用）。 */
+  valid_completion: boolean;
   error: string | null;
   consensus: (OpportunityRow["consensus"]) | null;
   /** 我的關注：`{picks_rank: {family: 名次}}`；系統推薦：`{watched: true}`。 */
   other_section: { picks_rank?: Record<string, number>; watched?: boolean } | null;
+  /** 這個策略類型沒有最佳策略的獨立原因（有最佳策略時 `null`）。 */
+  family_status?: FamilyStatus | null;
+  direction?: DirectionInfo | null;
 }
 
 export interface LeaderboardBoard {
@@ -2274,7 +2565,11 @@ export interface LeaderboardResponse {
   source: { configured: boolean; name: string | null; is_fixture: boolean };
   message?: string;
   trading_day?: string;
+  /** 美東現在是不是常規交易時段（只看時鐘，不是資料時間；假日以平日近似）。 */
+  market_open?: boolean;
   thresholds?: { percentile_max: number; dispersion_max: number };
+  /** V3.1-T8（#425）：最近一次**已發布**的掃描（排行榜頂端標示用）；從沒掃描過是 `null`。 */
+  scan?: ScanView | null;
   watch: LeaderboardSection;
   picks: LeaderboardSection;
 }
@@ -2291,10 +2586,18 @@ export interface LeaderboardDetail {
   computed_at: string | null;
   chain_as_of: string | null;
   chain_source: string | null;
+  times: DataTimes;
+  last_attempt: LastAttempt | null;
+  recency: Recency;
+  market_open?: boolean;
   error: string | null;
   no_candidates: { message?: string } | null;
+  family_status?: FamilyStatus | null;
+  direction?: DirectionInfo | null;
   /** 分析師資料來源（與排行榜頁首同一份）。 */
   analyst_source: { configured: boolean; name: string | null; is_fixture: boolean };
+  /** V3.1-T16（#437）：第一層共識明細（同一個已發布版本、同一次讀取）。舊版回應沒有。 */
+  consensus_detail?: OpportunityConsensusDetail;
   consensus: {
     status: string; as_of: string | null; n_analysts: number; mean: number | null;
     dispersion: number | null; percentile: number | null; coverage: string | null;
@@ -2316,6 +2619,103 @@ export function getLeaderboard(
   const qs = q.toString();
   return request<LeaderboardResponse>(`/api/opportunity/leaderboard${qs ? `?${qs}` : ""}`,
                                       { signal });
+}
+
+// ---- 手動全量掃描（V3.1-T8／#425）----
+
+export type ScanStatus = "running" | "interrupted" | "complete" | "partial" | "abandoned";
+export type ScanStep = "analyst" | "options" | "done";
+
+export interface ScanMetrics {
+  analyst: { total: number; done: number; failed: number; rate: number | null };
+  options: {
+    population: number; valid: number; rate: number | null;
+    /** 分析師資料尚未全部更新：推薦母體還沒確定，選擇權有效分析完成率暫以現有資料計算。 */
+    provisional: boolean;
+    items_total: number; items_done: number; pending: number;
+    by_state: Record<string, number>;
+  };
+  analyst_incomplete: boolean;
+  updated?: number;
+  reused?: number;
+}
+
+export interface ScanView {
+  scan_id: string;
+  scope: "all" | "watch";
+  status: ScanStatus;
+  step: ScanStep;
+  step_number: number | null;
+  steps_total: number;
+  step_label: string | null;
+  started_at: string;
+  updated_at: string;
+  published_at: string | null;
+  finished_at: string | null;
+  elapsed_seconds: number;
+  interrupt: { reason: string | null; label: string | null; resume_at: string | null } | null;
+  metrics: ScanMetrics;
+  cooling: { count: number; earliest: string | null };
+  can_continue: boolean;
+  banner: { kind: "complete" | "partial" | "incomplete"; label: string } | null;
+}
+
+export interface ScanBudget {
+  /** 程式內以 `time.process_time()` 量測的 CPU 秒數——**不是** Vercel 計費的 Active CPU。 */
+  used: number;
+  budget: number;
+  over_budget: boolean;
+  budget_day: string;
+  resume_at: string | null;
+  label: string;
+}
+
+export interface ScanStateResponse {
+  scan: ScanView | null;
+  last_published: ScanView | null;
+  budget: ScanBudget;
+  market_open: boolean;
+  can_start: boolean;
+  source: { configured: boolean; name: string | null; is_fixture: boolean };
+}
+
+export interface ScanBatchResponse {
+  scan: ScanView | null;
+  budget: ScanBudget;
+  market_open: boolean;
+  stopped_reason: string | null;
+  message: string | null;
+  done: boolean;
+}
+
+/** 掃描進度（0 上游請求，只讀資料庫）。 */
+export function getScanState(signal?: AbortSignal): Promise<ScanStateResponse> {
+  return request<ScanStateResponse>("/api/opportunity/scan", { signal });
+}
+
+/** 「刷新全部」：開一個新掃描（新 id、完整範圍）並處理第一批。`abandonScanId`：先放棄那個
+ *  未完成的掃描（使用者已確認）。已有未完成掃描時後端回 409（`stage: scan_open`）。 */
+export function startScan(
+  scope: "all" | "watch", abandonScanId?: string, signal?: AbortSignal,
+): Promise<ScanBatchResponse> {
+  return request<ScanBatchResponse>("/api/opportunity/scan", {
+    ...POST_JSON({ scope, ...(abandonScanId ? { abandon_scan_id: abandonScanId } : {}) }),
+    signal,
+  });
+}
+
+/** 「繼續上次掃描」：接續同一個掃描，只處理剩餘待辦（已完成的股票 0 次重抓、0 次重算）。 */
+export function continueScan(scanId: string, signal?: AbortSignal): Promise<ScanBatchResponse> {
+  return request<ScanBatchResponse>("/api/opportunity/scan", {
+    ...POST_JSON({ scan_id: scanId }), signal,
+  });
+}
+
+/** 放棄未完成的掃描：暫存結果不發布，已發布的排行榜不變。 */
+export function abandonScan(scanId: string, signal?: AbortSignal): Promise<{
+  scan: ScanView | null; last_published: ScanView | null;
+}> {
+  return request("/api/opportunity/scan/abandon", { ...POST_JSON({ scan_id: scanId }), signal });
 }
 
 export function getLeaderboardDetail(

@@ -31,7 +31,7 @@ from tests.test_yahoo_options import OptionsReplayTransport
 DAY = date(2026, 11, 23)                       # Yahoo fixture 錄製日（美東）
 RECORDED_AT = datetime(2026, 11, 23, 15, 0, tzinfo=timezone.utc)
 SCENARIO = {"symbol": "AAPL", "target_price": 370.0, "target_month": "2027-01",
-            "strategies": ["single-leg", "vertical-spread", "butterfly"]}
+            "strategies": ["single-leg", "vertical-spread"]}
 FIX = "tests/fixtures/xyz_v4_six_expiries.json"
 
 
@@ -93,7 +93,7 @@ def test_cboe_blocked_falls_back_to_yahoo_and_the_real_chain_is_analyzed(env):
     assert r.status_code == 200, r.text
     saved = env["storage"].latest_result(env["sid"], owner="solo")
     assert saved.view["meta"]["source"] == "yahoo"
-    assert set(saved.per_family) == {"single-leg", "vertical-spread", "butterfly"}
+    assert set(saved.per_family) == {"single-leg", "vertical-spread"}
     assert (env["cboe"].calls, env["yahoo"].calls, env["yf"].calls) == (1, 1, 0)
     # cookie＋crumb＋3 個到期日頁
     assert len(env["transport"].calls) == 5

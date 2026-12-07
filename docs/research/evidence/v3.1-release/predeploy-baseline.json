@@ -1,0 +1,33 @@
+{
+  "captured_at": "2026-12-08 約 01:30 (台灣)，部署前，Neon MCP 唯讀 SELECT（沒有呼叫任何會跑 DDL 的端點）",
+  "production_before": {
+    "deployment_id": "dpl_5yPGSh98VqiE9udPdxzgvQEa1PYH",
+    "url": "option-chaser-bvyhp5zsr-ofriedoriceo-5352s-projects.vercel.app",
+    "commit": "45a4eb12cde03a40d69dc22d36070d15c26c1c2f",
+    "commit_message": "Merge PR #419: cron-summary reports succeeded/failed",
+    "rollback_candidate": true,
+    "note": "回滾目標：Vercel 把 Production 回滾到這個 deployment；回滾程序見 docs/v3.1-production-acceptance-plan.md 第 5 節"
+  },
+  "row_counts": {
+    "scenarios": 24,
+    "results": 201,
+    "current_results": 24,
+    "snapshots": 142,
+    "events": 459,
+    "owners": 1,
+    "browser_identities": 4,
+    "opportunity_analysis": 48,
+    "consensus_snapshots": 3065,
+    "consensus_details": 503,
+    "consensus_refresh_state": 505,
+    "butterfly_scenarios": 0
+  },
+  "db_size_bytes_pg_database_size": 79691776,
+  "neon_logical_size_bytes_dec_7": 110821376,
+  "consensus_primary_keys": [
+    "consensus_snapshots PRIMARY KEY (symbol, as_of)",
+    "consensus_details PRIMARY KEY (symbol)"
+  ],
+  "v31_objects_present": "無（沒有 consensus_versions／consensus_detail_versions／consensus_published／scan_runs／scan_items／job_runs／system_settings 表，也沒有 scenarios.origin、opportunity_analysis.consensus_snapshot_id 欄位）",
+  "schema_state": "純 V3"
+}

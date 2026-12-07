@@ -53,7 +53,7 @@ describe("searchOpportunities", () => {
 describe("contract sample", () => {
   it("has one row per family whose scenario can be saved as-is", () => {
     expect(typed.rows.map((r) => r.family).sort()).toEqual(
-      ["butterfly", "single-leg", "vertical-spread"]);
+      ["single-leg", "vertical-spread"]);
     for (const row of typed.rows) {
       expect(row.scenario).toEqual({
         symbol: row.symbol, target_price: row.consensus.mean,

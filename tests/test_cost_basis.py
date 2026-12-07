@@ -20,7 +20,7 @@ SNAP = "tests/fixtures/xyz_v2_snapshot.json"
 
 
 def make(sym, strike, bid, ask, iv=0.30, opt="call", expiry="2026-10-16"):
-    return OptionContract(contract_symbol=sym, option_type=opt, strike=strike,
+    return OptionContract(contract_size="REGULAR", contract_symbol=sym, option_type=opt, strike=strike,
                           expiry=expiry, bid=bid, ask=ask, last=None,
                           volume=10, open_interest=100, implied_volatility=iv)
 

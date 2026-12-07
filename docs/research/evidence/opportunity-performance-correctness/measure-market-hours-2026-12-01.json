@@ -1,0 +1,1811 @@
+{
+ "note": "Local runs through the production code path (create_app + cron endpoint), Yahoo direct, local DB only. Regular market hours.",
+ "runs": [
+  {
+   "started_utc": "2026-12-01T17:58:09+00:00",
+   "started_new_york": "2026-12-01T12:58:09-05:00",
+   "symbols": [
+    "BAC",
+    "BLK",
+    "DUK",
+    "CLX"
+   ],
+   "runs": [
+    {
+     "call": 1,
+     "elapsed_seconds": 25.4,
+     "consensus_processed": 0,
+     "consensus_stopped_reason": "daily_cap",
+     "analysis_processed": 4,
+     "analysis_stopped_reason": null
+    },
+    {
+     "call": 2,
+     "elapsed_seconds": 0.1,
+     "consensus_processed": 0,
+     "consensus_stopped_reason": "daily_cap",
+     "analysis_processed": 0,
+     "analysis_stopped_reason": null
+    }
+   ],
+   "process_wall_seconds": 25.5,
+   "process_cpu_seconds": 9.4
+  },
+  {
+   "started_utc": "2026-12-01T17:59:00+00:00",
+   "started_new_york": "2026-12-01T12:59:00-05:00",
+   "symbols": [
+    "APO",
+    "BALL",
+    "CAH",
+    "CFG",
+    "COF",
+    "CPT",
+    "EG",
+    "EQT",
+    "ESS",
+    "META",
+    "AMD",
+    "GS"
+   ],
+   "runs": [
+    {
+     "call": 1,
+     "elapsed_seconds": 94.4,
+     "consensus_processed": 0,
+     "consensus_stopped_reason": "daily_cap",
+     "analysis_processed": 8,
+     "analysis_stopped_reason": null
+    },
+    {
+     "call": 2,
+     "elapsed_seconds": 0.1,
+     "consensus_processed": 0,
+     "consensus_stopped_reason": "daily_cap",
+     "analysis_processed": 0,
+     "analysis_stopped_reason": null
+    }
+   ],
+   "process_wall_seconds": 94.4,
+   "process_cpu_seconds": 63.8,
+   "not_run": "EQT, ESS, META, GS: the day's attempt count (daily_cap) was already used by the first run"
+  }
+ ],
+ "rows": [
+  {
+   "symbol": "BAC",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 6.957,
+    "cpu_seconds": 1.888,
+    "families": {
+     "butterfly": 10,
+     "vertical-spread": 10,
+     "single-leg": 10
+    },
+    "error": null
+   },
+   "yahoo_requests": 19,
+   "yahoo_network_seconds": 4.79,
+   "yahoo_parse_seconds": 0.008,
+   "yahoo_parse_cpu_seconds": 0.007,
+   "yahoo_bytes": 328508,
+   "cboe_attempt_seconds": 0.615,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 4.801,
+   "fetch_cpu_seconds": 0.562,
+   "chain": {
+    "spot": 48.93,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T17:58:15+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 19,
+    "contracts_total": 859,
+    "selected_expiries": [
+     "2027-07-16",
+     "2027-09-17",
+     "2027-12-17",
+     "2028-01-21",
+     "2028-12-15"
+    ],
+    "baseline_expiry": "2027-12-17",
+    "baseline_buffer_days": 0,
+    "contracts_in_selected": 228,
+    "per_selected_expiry": {
+     "2027-07-16": {
+      "contracts": 43,
+      "call_ok": 16,
+      "put_ok": 16,
+      "bid_zero_or_missing": 9,
+      "iv_bad": 2,
+      "buffer_days": -154
+     },
+     "2027-09-17": {
+      "contracts": 40,
+      "call_ok": 19,
+      "put_ok": 17,
+      "bid_zero_or_missing": 4,
+      "iv_bad": 0,
+      "buffer_days": -91
+     },
+     "2027-12-17": {
+      "contracts": 47,
+      "call_ok": 22,
+      "put_ok": 19,
+      "bid_zero_or_missing": 5,
+      "iv_bad": 1,
+      "buffer_days": 0
+     },
+     "2028-01-21": {
+      "contracts": 48,
+      "call_ok": 23,
+      "put_ok": 19,
+      "bid_zero_or_missing": 6,
+      "iv_bad": 0,
+      "buffer_days": 35
+     },
+     "2028-12-15": {
+      "contracts": 50,
+      "call_ok": 24,
+      "put_ok": 19,
+      "bid_zero_or_missing": 4,
+      "iv_bad": 3,
+      "buffer_days": 364
+     }
+    },
+    "last_listed_expiry": "2029-06-15"
+   },
+   "target_price": 60.972,
+   "target_month": "2027-12",
+   "engine_seconds": 1.195,
+   "engine_cpu_seconds": 1.187,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 104,
+     "per_expiry": {
+      "2027-07-16": 16,
+      "2027-09-17": 19,
+      "2027-12-17": 22,
+      "2028-01-21": 23,
+      "2028-12-15": 24
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 1024,
+     "per_expiry": {
+      "2027-07-16": 114,
+      "2027-09-17": 164,
+      "2027-12-17": 225,
+      "2028-01-21": 247,
+      "2028-12-15": 274
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 4850,
+     "per_expiry": {
+      "2027-07-16": 429,
+      "2027-09-17": 689,
+      "2027-12-17": 1094,
+      "2028-01-21": 1272,
+      "2028-12-15": 1366
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  },
+  {
+   "symbol": "BLK",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 10.896,
+    "cpu_seconds": 4.265,
+    "families": {
+     "butterfly": 10,
+     "vertical-spread": 10,
+     "single-leg": 10
+    },
+    "error": null
+   },
+   "yahoo_requests": 17,
+   "yahoo_network_seconds": 6.437,
+   "yahoo_parse_seconds": 0.009,
+   "yahoo_parse_cpu_seconds": 0.009,
+   "yahoo_bytes": 491034,
+   "cboe_attempt_seconds": 0.36,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 6.451,
+   "fetch_cpu_seconds": 0.43,
+   "chain": {
+    "spot": 1172.07,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T17:58:23+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 17,
+    "contracts_total": 1411,
+    "selected_expiries": [
+     "2027-07-16",
+     "2027-09-17",
+     "2027-12-17",
+     "2028-01-21",
+     "2028-12-15"
+    ],
+    "baseline_expiry": "2027-12-17",
+    "baseline_buffer_days": 0,
+    "contracts_in_selected": 395,
+    "per_selected_expiry": {
+     "2027-07-16": {
+      "contracts": 4,
+      "call_ok": 1,
+      "put_ok": 3,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": -154
+     },
+     "2027-09-17": {
+      "contracts": 64,
+      "call_ok": 26,
+      "put_ok": 30,
+      "bid_zero_or_missing": 8,
+      "iv_bad": 0,
+      "buffer_days": -91
+     },
+     "2027-12-17": {
+      "contracts": 24,
+      "call_ok": 14,
+      "put_ok": 9,
+      "bid_zero_or_missing": 1,
+      "iv_bad": 0,
+      "buffer_days": 0
+     },
+     "2028-01-21": {
+      "contracts": 159,
+      "call_ok": 66,
+      "put_ok": 65,
+      "bid_zero_or_missing": 20,
+      "iv_bad": 8,
+      "buffer_days": 35
+     },
+     "2028-12-15": {
+      "contracts": 144,
+      "call_ok": 61,
+      "put_ok": 55,
+      "bid_zero_or_missing": 25,
+      "iv_bad": 3,
+      "buffer_days": 364
+     }
+    },
+    "last_listed_expiry": "2029-01-19"
+   },
+   "target_price": 1359.75,
+   "target_month": "2027-12",
+   "engine_seconds": 3.634,
+   "engine_cpu_seconds": 3.568,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 168,
+     "per_expiry": {
+      "2027-07-16": 1,
+      "2027-09-17": 26,
+      "2027-12-17": 14,
+      "2028-01-21": 66,
+      "2028-12-15": 61
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 4104,
+     "per_expiry": {
+      "2027-09-17": 323,
+      "2027-12-17": 90,
+      "2028-01-21": 2011,
+      "2028-12-15": 1680
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 52982,
+     "per_expiry": {
+      "2027-09-17": 1614,
+      "2027-12-17": 222,
+      "2028-01-21": 29271,
+      "2028-12-15": 21875
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  },
+  {
+   "symbol": "DUK",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 3.973,
+    "cpu_seconds": 1.709,
+    "families": {
+     "butterfly": 10,
+     "vertical-spread": 10,
+     "single-leg": 10
+    },
+    "error": null
+   },
+   "yahoo_requests": 10,
+   "yahoo_network_seconds": 2.187,
+   "yahoo_parse_seconds": 0.003,
+   "yahoo_parse_cpu_seconds": 0.003,
+   "yahoo_bytes": 125659,
+   "cboe_attempt_seconds": 0.366,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 2.192,
+   "fetch_cpu_seconds": 0.24,
+   "chain": {
+    "spot": 129.96,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T17:58:33+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 10,
+    "contracts_total": 313,
+    "selected_expiries": [
+     "2027-07-16",
+     "2027-09-17",
+     "2027-12-17",
+     "2028-01-21",
+     "2029-01-19"
+    ],
+    "baseline_expiry": "2027-12-17",
+    "baseline_buffer_days": 0,
+    "contracts_in_selected": 138,
+    "per_selected_expiry": {
+     "2027-07-16": {
+      "contracts": 6,
+      "call_ok": 4,
+      "put_ok": 2,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": -154
+     },
+     "2027-09-17": {
+      "contracts": 29,
+      "call_ok": 12,
+      "put_ok": 9,
+      "bid_zero_or_missing": 8,
+      "iv_bad": 0,
+      "buffer_days": -91
+     },
+     "2027-12-17": {
+      "contracts": 15,
+      "call_ok": 10,
+      "put_ok": 5,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": 0
+     },
+     "2028-01-21": {
+      "contracts": 49,
+      "call_ok": 24,
+      "put_ok": 14,
+      "bid_zero_or_missing": 11,
+      "iv_bad": 0,
+      "buffer_days": 35
+     },
+     "2029-01-19": {
+      "contracts": 39,
+      "call_ok": 19,
+      "put_ok": 14,
+      "bid_zero_or_missing": 6,
+      "iv_bad": 0,
+      "buffer_days": 399
+     }
+    },
+    "last_listed_expiry": "2029-01-19"
+   },
+   "target_price": 130.0,
+   "target_month": "2027-12",
+   "engine_seconds": 1.369,
+   "engine_cpu_seconds": 1.351,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 69,
+     "per_expiry": {
+      "2027-07-16": 4,
+      "2027-09-17": 12,
+      "2027-12-17": 10,
+      "2028-01-21": 24,
+      "2029-01-19": 19
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 478,
+     "per_expiry": {
+      "2027-07-16": 5,
+      "2027-09-17": 55,
+      "2027-12-17": 38,
+      "2028-01-21": 234,
+      "2029-01-19": 146
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 2296,
+     "per_expiry": {
+      "2027-07-16": 2,
+      "2027-09-17": 153,
+      "2027-12-17": 91,
+      "2028-01-21": 1396,
+      "2029-01-19": 654
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  },
+  {
+   "symbol": "CLX",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 3.354,
+    "cpu_seconds": 1.387,
+    "families": {
+     "butterfly": 10,
+     "vertical-spread": 10,
+     "single-leg": 10
+    },
+    "error": null
+   },
+   "yahoo_requests": 8,
+   "yahoo_network_seconds": 1.861,
+   "yahoo_parse_seconds": 0.003,
+   "yahoo_parse_cpu_seconds": 0.003,
+   "yahoo_bytes": 117842,
+   "cboe_attempt_seconds": 0.356,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 1.865,
+   "fetch_cpu_seconds": 0.207,
+   "chain": {
+    "spot": 109.08,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T17:58:30+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 8,
+    "contracts_total": 308,
+    "selected_expiries": [
+     "2027-04-16",
+     "2027-07-16",
+     "2027-09-17",
+     "2028-01-21",
+     "2029-01-19"
+    ],
+    "baseline_expiry": "2028-01-21",
+    "baseline_buffer_days": 35,
+    "contracts_in_selected": 174,
+    "per_selected_expiry": {
+     "2027-04-16": {
+      "contracts": 38,
+      "call_ok": 21,
+      "put_ok": 12,
+      "bid_zero_or_missing": 5,
+      "iv_bad": 0,
+      "buffer_days": -245
+     },
+     "2027-07-16": {
+      "contracts": 15,
+      "call_ok": 9,
+      "put_ok": 6,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": -154
+     },
+     "2027-09-17": {
+      "contracts": 24,
+      "call_ok": 13,
+      "put_ok": 9,
+      "bid_zero_or_missing": 2,
+      "iv_bad": 0,
+      "buffer_days": -91
+     },
+     "2028-01-21": {
+      "contracts": 56,
+      "call_ok": 28,
+      "put_ok": 25,
+      "bid_zero_or_missing": 2,
+      "iv_bad": 1,
+      "buffer_days": 35
+     },
+     "2029-01-19": {
+      "contracts": 41,
+      "call_ok": 21,
+      "put_ok": 19,
+      "bid_zero_or_missing": 1,
+      "iv_bad": 0,
+      "buffer_days": 399
+     }
+    },
+    "last_listed_expiry": "2029-01-19"
+   },
+   "target_price": 91.917,
+   "target_month": "2027-12",
+   "engine_seconds": 1.082,
+   "engine_cpu_seconds": 1.079,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "long-put",
+     "status": "ok",
+     "n_qualified": 71,
+     "per_expiry": {
+      "2027-04-16": 12,
+      "2027-07-16": 6,
+      "2027-09-17": 9,
+      "2028-01-21": 25,
+      "2029-01-19": 19
+     }
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "ok",
+     "n_qualified": 525,
+     "per_expiry": {
+      "2027-04-16": 57,
+      "2027-07-16": 15,
+      "2027-09-17": 36,
+      "2028-01-21": 259,
+      "2029-01-19": 158
+     }
+    },
+    {
+     "strategy": "call-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "put-fly",
+     "status": "ok",
+     "n_qualified": 2474,
+     "per_expiry": {
+      "2027-04-16": 154,
+      "2027-07-16": 16,
+      "2027-09-17": 57,
+      "2028-01-21": 1630,
+      "2029-01-19": 617
+     }
+    }
+   ]
+  },
+  {
+   "symbol": "APO",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 5.58,
+    "cpu_seconds": 1.727,
+    "families": {
+     "butterfly": 10,
+     "vertical-spread": 10,
+     "single-leg": 10
+    },
+    "error": null
+   },
+   "yahoo_requests": 15,
+   "yahoo_network_seconds": 3.418,
+   "yahoo_parse_seconds": 0.006,
+   "yahoo_parse_cpu_seconds": 0.006,
+   "yahoo_bytes": 245952,
+   "cboe_attempt_seconds": 0.573,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 3.426,
+   "fetch_cpu_seconds": 0.373,
+   "chain": {
+    "spot": 124.66,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T18:00:09+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 15,
+    "contracts_total": 654,
+    "selected_expiries": [
+     "2027-06-17",
+     "2027-09-17",
+     "2027-12-17",
+     "2028-01-21",
+     "2028-12-15"
+    ],
+    "baseline_expiry": "2027-12-17",
+    "baseline_buffer_days": 0,
+    "contracts_in_selected": 197,
+    "per_selected_expiry": {
+     "2027-06-17": {
+      "contracts": 44,
+      "call_ok": 22,
+      "put_ok": 20,
+      "bid_zero_or_missing": 1,
+      "iv_bad": 1,
+      "buffer_days": -183
+     },
+     "2027-09-17": {
+      "contracts": 39,
+      "call_ok": 20,
+      "put_ok": 17,
+      "bid_zero_or_missing": 2,
+      "iv_bad": 0,
+      "buffer_days": -91
+     },
+     "2027-12-17": {
+      "contracts": 21,
+      "call_ok": 12,
+      "put_ok": 9,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": 0
+     },
+     "2028-01-21": {
+      "contracts": 60,
+      "call_ok": 31,
+      "put_ok": 22,
+      "bid_zero_or_missing": 7,
+      "iv_bad": 0,
+      "buffer_days": 35
+     },
+     "2028-12-15": {
+      "contracts": 33,
+      "call_ok": 13,
+      "put_ok": 12,
+      "bid_zero_or_missing": 8,
+      "iv_bad": 0,
+      "buffer_days": 364
+     }
+    },
+    "last_listed_expiry": "2029-01-19"
+   },
+   "target_price": 141.0,
+   "target_month": "2027-12",
+   "engine_seconds": 1.253,
+   "engine_cpu_seconds": 1.228,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 98,
+     "per_expiry": {
+      "2027-06-17": 22,
+      "2027-09-17": 20,
+      "2027-12-17": 12,
+      "2028-01-21": 31,
+      "2028-12-15": 13
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 957,
+     "per_expiry": {
+      "2027-06-17": 221,
+      "2027-09-17": 184,
+      "2027-12-17": 64,
+      "2028-01-21": 417,
+      "2028-12-15": 71
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 5168,
+     "per_expiry": {
+      "2027-06-17": 1148,
+      "2027-09-17": 785,
+      "2027-12-17": 160,
+      "2028-01-21": 2932,
+      "2028-12-15": 143
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  },
+  {
+   "symbol": "BALL",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 2.815,
+    "cpu_seconds": 0.665,
+    "families": {
+     "vertical-spread": 3,
+     "butterfly": 1,
+     "single-leg": 3
+    },
+    "error": null
+   },
+   "yahoo_requests": 8,
+   "yahoo_network_seconds": 1.877,
+   "yahoo_parse_seconds": 0.002,
+   "yahoo_parse_cpu_seconds": 0.002,
+   "yahoo_bytes": 84451,
+   "cboe_attempt_seconds": 0.299,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 1.88,
+   "fetch_cpu_seconds": 0.232,
+   "chain": {
+    "spot": 66.11,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T18:00:13+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 8,
+    "contracts_total": 199,
+    "selected_expiries": [
+     "2027-03-19",
+     "2027-05-21",
+     "2027-06-17",
+     "2027-09-17",
+     "2027-12-17"
+    ],
+    "baseline_expiry": "2027-12-17",
+    "baseline_buffer_days": 0,
+    "contracts_in_selected": 96,
+    "per_selected_expiry": {
+     "2027-03-19": {
+      "contracts": 36,
+      "call_ok": 13,
+      "put_ok": 13,
+      "bid_zero_or_missing": 8,
+      "iv_bad": 2,
+      "buffer_days": -273
+     },
+     "2027-05-21": {
+      "contracts": 10,
+      "call_ok": 6,
+      "put_ok": 3,
+      "bid_zero_or_missing": 1,
+      "iv_bad": 0,
+      "buffer_days": -210
+     },
+     "2027-06-17": {
+      "contracts": 26,
+      "call_ok": 12,
+      "put_ok": 7,
+      "bid_zero_or_missing": 7,
+      "iv_bad": 0,
+      "buffer_days": -183
+     },
+     "2027-09-17": {
+      "contracts": 20,
+      "call_ok": 9,
+      "put_ok": 7,
+      "bid_zero_or_missing": 4,
+      "iv_bad": 0,
+      "buffer_days": -91
+     },
+     "2027-12-17": {
+      "contracts": 4,
+      "call_ok": 3,
+      "put_ok": 1,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": 0
+     }
+    },
+    "last_listed_expiry": "2027-12-17"
+   },
+   "target_price": 72.4,
+   "target_month": "2027-12",
+   "engine_seconds": 0.34,
+   "engine_cpu_seconds": 0.337,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 43,
+     "per_expiry": {
+      "2027-03-19": 13,
+      "2027-05-21": 6,
+      "2027-06-17": 12,
+      "2027-09-17": 9,
+      "2027-12-17": 3
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 163,
+     "per_expiry": {
+      "2027-03-19": 62,
+      "2027-05-21": 11,
+      "2027-06-17": 55,
+      "2027-09-17": 32,
+      "2027-12-17": 3
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 399,
+     "per_expiry": {
+      "2027-03-19": 191,
+      "2027-05-21": 13,
+      "2027-06-17": 140,
+      "2027-09-17": 54,
+      "2027-12-17": 1
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  },
+  {
+   "symbol": "CAH",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 4.459,
+    "cpu_seconds": 1.464,
+    "families": {
+     "butterfly": 10,
+     "vertical-spread": 10,
+     "single-leg": 10
+    },
+    "error": null
+   },
+   "yahoo_requests": 13,
+   "yahoo_network_seconds": 2.745,
+   "yahoo_parse_seconds": 0.005,
+   "yahoo_parse_cpu_seconds": 0.005,
+   "yahoo_bytes": 206339,
+   "cboe_attempt_seconds": 0.322,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 2.752,
+   "fetch_cpu_seconds": 0.323,
+   "chain": {
+    "spot": 266.39,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T18:00:17+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 13,
+    "contracts_total": 546,
+    "selected_expiries": [
+     "2027-06-17",
+     "2027-09-17",
+     "2027-12-17",
+     "2028-01-21",
+     "2029-01-19"
+    ],
+    "baseline_expiry": "2027-12-17",
+    "baseline_buffer_days": 0,
+    "contracts_in_selected": 211,
+    "per_selected_expiry": {
+     "2027-06-17": {
+      "contracts": 51,
+      "call_ok": 23,
+      "put_ok": 13,
+      "bid_zero_or_missing": 14,
+      "iv_bad": 1,
+      "buffer_days": -183
+     },
+     "2027-09-17": {
+      "contracts": 32,
+      "call_ok": 16,
+      "put_ok": 12,
+      "bid_zero_or_missing": 4,
+      "iv_bad": 0,
+      "buffer_days": -91
+     },
+     "2027-12-17": {
+      "contracts": 18,
+      "call_ok": 12,
+      "put_ok": 5,
+      "bid_zero_or_missing": 1,
+      "iv_bad": 0,
+      "buffer_days": 0
+     },
+     "2028-01-21": {
+      "contracts": 74,
+      "call_ok": 29,
+      "put_ok": 18,
+      "bid_zero_or_missing": 19,
+      "iv_bad": 8,
+      "buffer_days": 35
+     },
+     "2029-01-19": {
+      "contracts": 36,
+      "call_ok": 25,
+      "put_ok": 6,
+      "bid_zero_or_missing": 5,
+      "iv_bad": 0,
+      "buffer_days": 399
+     }
+    },
+    "last_listed_expiry": "2029-01-19"
+   },
+   "target_price": 287.769,
+   "target_month": "2027-12",
+   "engine_seconds": 1.031,
+   "engine_cpu_seconds": 1.021,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 105,
+     "per_expiry": {
+      "2027-06-17": 23,
+      "2027-09-17": 16,
+      "2027-12-17": 12,
+      "2028-01-21": 29,
+      "2029-01-19": 25
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 1052,
+     "per_expiry": {
+      "2027-06-17": 230,
+      "2027-09-17": 105,
+      "2027-12-17": 63,
+      "2028-01-21": 366,
+      "2029-01-19": 288
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 5135,
+     "per_expiry": {
+      "2027-06-17": 1102,
+      "2027-09-17": 321,
+      "2027-12-17": 148,
+      "2028-01-21": 2278,
+      "2029-01-19": 1286
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  },
+  {
+   "symbol": "CFG",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 3.886,
+    "cpu_seconds": 1.361,
+    "families": {
+     "vertical-spread": 6,
+     "single-leg": 4,
+     "butterfly": 4
+    },
+    "error": null
+   },
+   "yahoo_requests": 11,
+   "yahoo_network_seconds": 2.331,
+   "yahoo_parse_seconds": 0.003,
+   "yahoo_parse_cpu_seconds": 0.003,
+   "yahoo_bytes": 114917,
+   "cboe_attempt_seconds": 0.304,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 2.335,
+   "fetch_cpu_seconds": 0.294,
+   "chain": {
+    "spot": 61.55,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T18:00:21+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 11,
+    "contracts_total": 272,
+    "selected_expiries": [
+     "2027-07-16",
+     "2027-08-20",
+     "2027-11-19",
+     "2028-01-21",
+     "2028-12-15"
+    ],
+    "baseline_expiry": "2027-11-19",
+    "baseline_buffer_days": -28,
+    "contracts_in_selected": 109,
+    "per_selected_expiry": {
+     "2027-07-16": {
+      "contracts": 6,
+      "call_ok": 6,
+      "put_ok": 0,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": -154
+     },
+     "2027-08-20": {
+      "contracts": 6,
+      "call_ok": 3,
+      "put_ok": 3,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": -119
+     },
+     "2027-11-19": {
+      "contracts": 7,
+      "call_ok": 4,
+      "put_ok": 2,
+      "bid_zero_or_missing": 1,
+      "iv_bad": 0,
+      "buffer_days": -28
+     },
+     "2028-01-21": {
+      "contracts": 44,
+      "call_ok": 17,
+      "put_ok": 17,
+      "bid_zero_or_missing": 9,
+      "iv_bad": 1,
+      "buffer_days": 35
+     },
+     "2028-12-15": {
+      "contracts": 46,
+      "call_ok": 22,
+      "put_ok": 7,
+      "bid_zero_or_missing": 14,
+      "iv_bad": 3,
+      "buffer_days": 364
+     }
+    },
+    "last_listed_expiry": "2029-01-19"
+   },
+   "target_price": 77.25,
+   "target_month": "2027-12",
+   "engine_seconds": 0.973,
+   "engine_cpu_seconds": 0.959,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 52,
+     "per_expiry": {
+      "2027-07-16": 6,
+      "2027-08-20": 3,
+      "2027-11-19": 4,
+      "2028-01-21": 17,
+      "2028-12-15": 22
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 289,
+     "per_expiry": {
+      "2027-07-16": 12,
+      "2027-08-20": 2,
+      "2027-11-19": 6,
+      "2028-01-21": 101,
+      "2028-12-15": 168
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 1421,
+     "per_expiry": {
+      "2027-07-16": 11,
+      "2027-08-20": 1,
+      "2027-11-19": 4,
+      "2028-01-21": 466,
+      "2028-12-15": 939
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  },
+  {
+   "symbol": "COF",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 6.476,
+    "cpu_seconds": 2.004,
+    "families": {
+     "butterfly": 10,
+     "vertical-spread": 10,
+     "single-leg": 10
+    },
+    "error": null
+   },
+   "yahoo_requests": 14,
+   "yahoo_network_seconds": 4.271,
+   "yahoo_parse_seconds": 0.006,
+   "yahoo_parse_cpu_seconds": 0.005,
+   "yahoo_bytes": 272291,
+   "cboe_attempt_seconds": 0.322,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 4.278,
+   "fetch_cpu_seconds": 0.348,
+   "chain": {
+    "spot": 183.58,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T18:00:27+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 14,
+    "contracts_total": 745,
+    "selected_expiries": [
+     "2027-06-17",
+     "2027-09-17",
+     "2027-12-17",
+     "2028-01-21",
+     "2028-12-15"
+    ],
+    "baseline_expiry": "2027-12-17",
+    "baseline_buffer_days": 0,
+    "contracts_in_selected": 298,
+    "per_selected_expiry": {
+     "2027-06-17": {
+      "contracts": 64,
+      "call_ok": 30,
+      "put_ok": 26,
+      "bid_zero_or_missing": 7,
+      "iv_bad": 1,
+      "buffer_days": -183
+     },
+     "2027-09-17": {
+      "contracts": 50,
+      "call_ok": 22,
+      "put_ok": 26,
+      "bid_zero_or_missing": 1,
+      "iv_bad": 1,
+      "buffer_days": -91
+     },
+     "2027-12-17": {
+      "contracts": 37,
+      "call_ok": 19,
+      "put_ok": 18,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": 0
+     },
+     "2028-01-21": {
+      "contracts": 76,
+      "call_ok": 39,
+      "put_ok": 30,
+      "bid_zero_or_missing": 5,
+      "iv_bad": 2,
+      "buffer_days": 35
+     },
+     "2028-12-15": {
+      "contracts": 71,
+      "call_ok": 34,
+      "put_ok": 26,
+      "bid_zero_or_missing": 11,
+      "iv_bad": 0,
+      "buffer_days": 364
+     }
+    },
+    "last_listed_expiry": "2029-01-19"
+   },
+   "target_price": 254.588,
+   "target_month": "2027-12",
+   "engine_seconds": 1.508,
+   "engine_cpu_seconds": 1.49,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 144,
+     "per_expiry": {
+      "2027-06-17": 30,
+      "2027-09-17": 22,
+      "2027-12-17": 19,
+      "2028-01-21": 39,
+      "2028-12-15": 34
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 1921,
+     "per_expiry": {
+      "2027-06-17": 361,
+      "2027-09-17": 216,
+      "2027-12-17": 165,
+      "2028-01-21": 662,
+      "2028-12-15": 517
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 14707,
+     "per_expiry": {
+      "2027-06-17": 2869,
+      "2027-09-17": 1071,
+      "2027-12-17": 617,
+      "2028-01-21": 6266,
+      "2028-12-15": 3884
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  },
+  {
+   "symbol": "CPT",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 4.142,
+    "cpu_seconds": 0.53,
+    "families": {
+     "vertical-spread": 10,
+     "single-leg": 9,
+     "butterfly": 10
+    },
+    "error": null
+   },
+   "yahoo_requests": 6,
+   "yahoo_network_seconds": 3.074,
+   "yahoo_parse_seconds": 0.001,
+   "yahoo_parse_cpu_seconds": 0.001,
+   "yahoo_bytes": 45834,
+   "cboe_attempt_seconds": 0.337,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 3.076,
+   "fetch_cpu_seconds": 0.145,
+   "chain": {
+    "spot": 97.33,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T18:00:32+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 6,
+    "contracts_total": 96,
+    "selected_expiries": [
+     "2027-01-15",
+     "2027-02-19",
+     "2027-05-21",
+     "2027-08-20",
+     "2027-09-17"
+    ],
+    "baseline_expiry": "2027-09-17",
+    "baseline_buffer_days": -91,
+    "contracts_in_selected": 83,
+    "per_selected_expiry": {
+     "2027-01-15": {
+      "contracts": 7,
+      "call_ok": 2,
+      "put_ok": 4,
+      "bid_zero_or_missing": 1,
+      "iv_bad": 0,
+      "buffer_days": -336
+     },
+     "2027-02-19": {
+      "contracts": 20,
+      "call_ok": 5,
+      "put_ok": 4,
+      "bid_zero_or_missing": 10,
+      "iv_bad": 1,
+      "buffer_days": -301
+     },
+     "2027-05-21": {
+      "contracts": 12,
+      "call_ok": 4,
+      "put_ok": 6,
+      "bid_zero_or_missing": 2,
+      "iv_bad": 0,
+      "buffer_days": -210
+     },
+     "2027-08-20": {
+      "contracts": 16,
+      "call_ok": 7,
+      "put_ok": 6,
+      "bid_zero_or_missing": 3,
+      "iv_bad": 0,
+      "buffer_days": -119
+     },
+     "2027-09-17": {
+      "contracts": 28,
+      "call_ok": 9,
+      "put_ok": 12,
+      "bid_zero_or_missing": 6,
+      "iv_bad": 1,
+      "buffer_days": -91
+     }
+    },
+    "last_listed_expiry": "2027-09-17"
+   },
+   "target_price": 106.833,
+   "target_month": "2027-12",
+   "engine_seconds": 0.297,
+   "engine_cpu_seconds": 0.288,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 27,
+     "per_expiry": {
+      "2027-01-15": 2,
+      "2027-02-19": 5,
+      "2027-05-21": 4,
+      "2027-08-20": 7,
+      "2027-09-17": 9
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 55,
+     "per_expiry": {
+      "2027-01-15": 1,
+      "2027-02-19": 8,
+      "2027-05-21": 5,
+      "2027-08-20": 16,
+      "2027-09-17": 25
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 97,
+     "per_expiry": {
+      "2027-02-19": 9,
+      "2027-05-21": 4,
+      "2027-08-20": 24,
+      "2027-09-17": 60
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  },
+  {
+   "symbol": "EG",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 1.923,
+    "cpu_seconds": 0.451,
+    "families": {
+     "vertical-spread": 1,
+     "single-leg": 2
+    },
+    "error": null
+   },
+   "yahoo_requests": 5,
+   "yahoo_network_seconds": 1.054,
+   "yahoo_parse_seconds": 0.001,
+   "yahoo_parse_cpu_seconds": 0.001,
+   "yahoo_bytes": 52572,
+   "cboe_attempt_seconds": 0.312,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 1.056,
+   "fetch_cpu_seconds": 0.116,
+   "chain": {
+    "spot": 426.075,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T18:00:34+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 5,
+    "contracts_total": 123,
+    "selected_expiries": [
+     "2026-12-18",
+     "2027-01-15",
+     "2027-04-16",
+     "2027-05-21",
+     "2027-07-16"
+    ],
+    "baseline_expiry": "2027-07-16",
+    "baseline_buffer_days": -154,
+    "contracts_in_selected": 123,
+    "per_selected_expiry": {
+     "2026-12-18": {
+      "contracts": 20,
+      "call_ok": 9,
+      "put_ok": 5,
+      "bid_zero_or_missing": 4,
+      "iv_bad": 2,
+      "buffer_days": -364
+     },
+     "2027-01-15": {
+      "contracts": 47,
+      "call_ok": 14,
+      "put_ok": 7,
+      "bid_zero_or_missing": 21,
+      "iv_bad": 5,
+      "buffer_days": -336
+     },
+     "2027-04-16": {
+      "contracts": 28,
+      "call_ok": 10,
+      "put_ok": 7,
+      "bid_zero_or_missing": 11,
+      "iv_bad": 0,
+      "buffer_days": -245
+     },
+     "2027-05-21": {
+      "contracts": 25,
+      "call_ok": 7,
+      "put_ok": 8,
+      "bid_zero_or_missing": 7,
+      "iv_bad": 3,
+      "buffer_days": -210
+     },
+     "2027-07-16": {
+      "contracts": 3,
+      "call_ok": 1,
+      "put_ok": 2,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": -154
+     }
+    },
+    "last_listed_expiry": "2027-07-16"
+   },
+   "target_price": 419.615,
+   "target_month": "2027-12",
+   "engine_seconds": 0.258,
+   "engine_cpu_seconds": 0.243,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "long-put",
+     "status": "ok",
+     "n_qualified": 29,
+     "per_expiry": {
+      "2026-12-18": 5,
+      "2027-01-15": 7,
+      "2027-04-16": 7,
+      "2027-05-21": 8,
+      "2027-07-16": 2
+     }
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "ok",
+     "n_qualified": 66,
+     "per_expiry": {
+      "2026-12-18": 9,
+      "2027-01-15": 12,
+      "2027-04-16": 19,
+      "2027-05-21": 25,
+      "2027-07-16": 1
+     }
+    },
+    {
+     "strategy": "call-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "put-fly",
+     "status": "ok",
+     "n_qualified": 115,
+     "per_expiry": {
+      "2026-12-18": 10,
+      "2027-01-15": 28,
+      "2027-04-16": 29,
+      "2027-05-21": 48
+     }
+    }
+   ]
+  },
+  {
+   "symbol": "AMD",
+   "app": {
+    "origin": "watched",
+    "status": "done",
+    "elapsed_seconds": 64.85,
+    "cpu_seconds": 55.322,
+    "families": {
+     "butterfly": 10,
+     "vertical-spread": 10,
+     "single-leg": 10
+    },
+    "error": null
+   },
+   "yahoo_requests": 23,
+   "yahoo_network_seconds": 8.95,
+   "yahoo_parse_seconds": 0.032,
+   "yahoo_parse_cpu_seconds": 0.029,
+   "yahoo_bytes": 1781497,
+   "cboe_attempt_seconds": 0.538,
+   "cboe_error": "FetchError",
+   "fetch_seconds": 9.003,
+   "fetch_cpu_seconds": 0.707,
+   "chain": {
+    "spot": 461.09,
+    "source": "yahoo",
+    "fetched_at": "2026-12-01T17:59:10+00:00",
+    "anchor": "2027-12-17",
+    "expiries_total": 23,
+    "contracts_total": 5403,
+    "selected_expiries": [
+     "2027-07-16",
+     "2027-09-17",
+     "2027-12-17",
+     "2028-01-21",
+     "2028-06-16"
+    ],
+    "baseline_expiry": "2027-12-17",
+    "baseline_buffer_days": 0,
+    "contracts_in_selected": 1260,
+    "per_selected_expiry": {
+     "2027-07-16": {
+      "contracts": 92,
+      "call_ok": 47,
+      "put_ok": 45,
+      "bid_zero_or_missing": 0,
+      "iv_bad": 0,
+      "buffer_days": -154
+     },
+     "2027-09-17": {
+      "contracts": 280,
+      "call_ok": 138,
+      "put_ok": 120,
+      "bid_zero_or_missing": 17,
+      "iv_bad": 5,
+      "buffer_days": -91
+     },
+     "2027-12-17": {
+      "contracts": 297,
+      "call_ok": 145,
+      "put_ok": 131,
+      "bid_zero_or_missing": 16,
+      "iv_bad": 5,
+      "buffer_days": 0
+     },
+     "2028-01-21": {
+      "contracts": 295,
+      "call_ok": 142,
+      "put_ok": 130,
+      "bid_zero_or_missing": 16,
+      "iv_bad": 7,
+      "buffer_days": 35
+     },
+     "2028-06-16": {
+      "contracts": 296,
+      "call_ok": 144,
+      "put_ok": 125,
+      "bid_zero_or_missing": 24,
+      "iv_bad": 3,
+      "buffer_days": 182
+     }
+    },
+    "last_listed_expiry": "2029-06-15"
+   },
+   "target_price": 598.053,
+   "target_month": "2027-12",
+   "engine_seconds": 50.451,
+   "engine_cpu_seconds": 49.979,
+   "engine_results": [
+    {
+     "strategy": "long-call",
+     "status": "ok",
+     "n_qualified": 616,
+     "per_expiry": {
+      "2027-07-16": 47,
+      "2027-09-17": 138,
+      "2027-12-17": 145,
+      "2028-01-21": 142,
+      "2028-06-16": 144
+     }
+    },
+    {
+     "strategy": "long-put",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "bull-call-spread",
+     "status": "ok",
+     "n_qualified": 39933,
+     "per_expiry": {
+      "2027-07-16": 1049,
+      "2027-09-17": 9100,
+      "2027-12-17": 10054,
+      "2028-01-21": 9716,
+      "2028-06-16": 10014
+     }
+    },
+    {
+     "strategy": "bear-put-spread",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    },
+    {
+     "strategy": "call-fly",
+     "status": "ok",
+     "n_qualified": 1280071,
+     "per_expiry": {
+      "2027-07-16": 9818,
+      "2027-09-17": 300142,
+      "2027-12-17": 335374,
+      "2028-01-21": 315526,
+      "2028-06-16": 319211
+     }
+    },
+    {
+     "strategy": "put-fly",
+     "status": "skipped_direction",
+     "n_qualified": 0,
+     "per_expiry": {}
+    }
+   ]
+  }
+ ]
+}

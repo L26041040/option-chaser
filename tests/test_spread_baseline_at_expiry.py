@@ -26,7 +26,7 @@ ANCHOR = params().anchor   # 舊的共用估值日；本票之後基準值不該
 
 def legs(expiry: str, long_iv: float = 0.30, short_iv: float = 0.30):
     def make(sym, strike, bid, ask, iv):
-        return OptionContract(contract_symbol=sym, option_type="call",
+        return OptionContract(contract_size="REGULAR", contract_symbol=sym, option_type="call",
                               strike=strike, expiry=expiry, bid=bid, ask=ask,
                               last=None, volume=10, open_interest=100,
                               implied_volatility=iv)

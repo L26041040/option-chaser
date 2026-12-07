@@ -1,3 +1,4 @@
+import pytest
 """T14（#233，Initial V2 spec #217）：熱力圖 matrix 傳輸壓縮——座標軸
 去重＋格值緊湊編碼（研究 #216 定案的「組合一」）。
 
@@ -18,6 +19,12 @@ from option_chaser.models import AnalysisParams
 DENSE_FIX = "tests/fixtures/xyz_v2_snapshot.json"
 MULTI_EXPIRY_FIX = "tests/fixtures/xyz_v4_six_expiries.json"
 
+
+
+@pytest.fixture(autouse=True)
+def _isolate_from_quote_soundness(monkeypatch):
+    """這裡驗證同一到期日的候選共用座標軸，需要 `xyz_v2` 的 9 組價差；該 fixture 的 95C Bid 30.6 是合成的凍結報價，報價健全性會擋下其中 8 組（V3.1-T10／#431）——與座標軸壓縮無關，這裡關閉單張界線與可執行矛盾。"""
+    monkeypatch.setenv("OC_QUOTE_SOUNDNESS", "0")
 
 def _view(fixture, strategy="bull-call-spread", target_price=120.0,
           target_month="2026-11"):

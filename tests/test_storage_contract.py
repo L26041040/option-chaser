@@ -16,7 +16,7 @@ import pytest
 from dataclasses import replace
 
 from api_app.diagnostics import RETENTION_LIMIT, DiagnosticEvent
-from api_app.storage import (RETIRED_TABLES, BrowserIdentity, ChainBackoffEntry,
+from api_app.storage import (RETIRED_TABLES, BrowserIdentity, ChainBackoffEntry, JobRun, ScanItem, ScanRun,
                          ConsensusDetailRecord,
                              ConsensusRefreshState, ConsensusSnapshotRecord,
                              ContractHistory, DataSourceSettings,
@@ -94,7 +94,9 @@ def storage(request):
                      "owners, browser_identities, superuser_audit_log, "
                      "role_sessions, rate_limits, feedback, identity_tombstones, "
                      "consensus_snapshots, consensus_refresh_state, consensus_refresh_leases, "
-                     "consensus_details "
+                     "consensus_details, consensus_published, consensus_versions, consensus_detail_versions, "
+                     "opportunity_analysis, system_settings, job_runs, "
+                     "scan_runs, scan_items "
                      "RESTART IDENTITY")
     yield st
 
@@ -105,6 +107,28 @@ def test_created_scenario_can_be_read_back(storage):
     sc = _scenario()
     storage.create_scenario(sc)
     assert storage.get_scenario("s1", owner=OWNER) == sc
+
+
+def test_scenario_origin_is_stored_once_and_never_rewritten(storage):
+    """V3.1-T12（#433）：機會原始推薦隨劇本保存；編輯劇本不改寫它；引用的共識版本可查。"""
+    import dataclasses
+    origin = {"source": "opportunity", "consensus_snapshot_id": "v-abc",
+              "recommendation": {"subtype": "long_call", "legs": [{"strike": 100.0}]},
+              "scenario": {"target_price": 120.0, "target_month": "2028-05",
+                           "strategies": ["single-leg"]}}
+    sc = dataclasses.replace(_scenario(), origin=origin)
+    storage.create_scenario(sc)
+    storage.create_scenario(_scenario("s2"))
+    assert storage.get_scenario("s1", owner=OWNER).origin == origin
+    assert storage.get_scenario("s2", owner=OWNER).origin is None
+    assert storage.scenario_origin_snapshot_ids() == {"v-abc"}
+    edited = dataclasses.replace(sc, target_price=130.0, origin=None)
+    assert storage.update_scenario(edited, owner=OWNER)
+    got = storage.get_scenario("s1", owner=OWNER)
+    assert got.target_price == 130.0
+    if isinstance(storage, MemoryStorage):
+        return                     # 記憶體實作整個物件替換；不改寫是 main 層 dataclasses.replace 的保證
+    assert got.origin == origin    # Postgres：UPDATE 不碰 origin 欄位
 
 
 def test_missing_scenario_is_none_not_an_error(storage):
@@ -566,7 +590,12 @@ def test_consensus_cache_starts_empty(storage):
 def test_consensus_snapshot_roundtrips(storage):
     rec = _consensus_record()
     storage.save_consensus_snapshot(rec)
-    assert storage.latest_consensus_snapshots(["AAA"], source="fixture") == {"AAA": rec}
+    got = storage.latest_consensus_snapshots(["AAA"], source="fixture")["AAA"]
+    # V3.1-T14（#435）：沒帶版本識別碼的寫入由 storage 配一個（不可覆寫的唯一版本）。
+    assert got.snapshot_id and got == replace(rec, snapshot_id=got.snapshot_id)
+    explicit = replace(_consensus_record(as_of="2026-09-29"), snapshot_id="v-explicit")
+    storage.save_consensus_snapshot(explicit)
+    assert storage.consensus_snapshots_by_id(["v-explicit"]) == {"v-explicit": explicit}
 
 
 def test_consensus_snapshot_quote_field_roundtrips_without_schema_change(storage):
@@ -589,11 +618,17 @@ def test_consensus_snapshots_keep_one_row_per_trading_day_and_return_the_latest(
     assert got["AAA"].as_of == "2026-09-28"
 
 
-def test_consensus_snapshot_same_day_is_overwritten_not_duplicated(storage):
-    storage.save_consensus_snapshot(_consensus_record(status="stale"))
-    storage.save_consensus_snapshot(_consensus_record(status="ok"))
-    got = storage.latest_consensus_snapshots(["AAA"], source="fixture")
-    assert got["AAA"].snapshot["status"] == "ok"
+def test_consensus_snapshot_same_day_versions_are_kept_and_never_overwritten(storage):
+    """V3.1-T14（#435，取代舊的「同日覆蓋」）：同一天兩次刷新是兩個版本；最新的那個是 latest，
+    舊的那個仍可依版本識別碼讀回（已發布結果可能還指向它）；同一個識別碼再寫一次不覆寫。"""
+    first = replace(_consensus_record(status="stale"), snapshot_id="v-1")
+    second = replace(_consensus_record(status="ok"), snapshot_id="v-2",
+                     computed_at="2026-09-28T15:00:00+00:00")
+    storage.save_consensus_snapshot(first)
+    storage.save_consensus_snapshot(second)
+    storage.save_consensus_snapshot(replace(first, snapshot={**first.snapshot, "mean": "999"}))
+    assert storage.latest_consensus_snapshots(["AAA"], source="fixture")["AAA"] == second
+    assert storage.consensus_snapshots_by_id(["v-1", "v-2"]) == {"v-1": first, "v-2": second}
 
 
 def test_consensus_snapshots_are_filtered_by_symbol_and_source(storage):
@@ -646,15 +681,18 @@ def test_consensus_detail_starts_empty(storage):
 def test_consensus_detail_roundtrips(storage):
     rec = _detail_record()
     storage.save_consensus_detail(rec)
-    assert storage.get_consensus_detail("AAA") == rec
+    got = storage.get_consensus_detail("AAA")
+    assert got.snapshot_id and got == replace(rec, snapshot_id=got.snapshot_id)
+    assert storage.get_consensus_detail_by_id(got.snapshot_id) == got
 
 
-def test_consensus_detail_keeps_only_the_latest_row_per_symbol(storage):
+def test_consensus_detail_reads_the_latest_version_per_symbol(storage):
     storage.save_consensus_detail(_detail_record(as_of="2026-09-25"))
     later = _detail_record(as_of="2026-09-28", source="other")
     storage.save_consensus_detail(later)
     storage.save_consensus_detail(_detail_record("BBB"))
-    assert storage.get_consensus_detail("AAA") == later
+    got = storage.get_consensus_detail("AAA")
+    assert got == replace(later, snapshot_id=got.snapshot_id)
     assert storage.get_consensus_detail("BBB").symbol == "BBB"
 # ---------- 分析師資料更新：重試狀態、處理中標記、每日上游上限（LIVE-T3／#398） ----------
 
@@ -4173,9 +4211,13 @@ def test_no_table_with_an_owner_id_column_is_silently_left_out_of_the_lifecycle(
     # 綁定的 owner（可為 NULL）。`delete_owner()` 單獨把它去識別化（見
     # `test_delete_owner_anonymizes_that_owners_feedback`），但不隨
     # `migrate_owner()` 搬移——那是一次性的 solo 遷移，回饋不在其中。
+    #
+    # `scan_runs`（V3.1-T8／#425）：手動全量掃描的進度紀錄，是**全站唯一**的營運紀錄（同時至多一個未完成
+    # 掃描，結果統一發布給所有人看），`owner_id` 只記「是誰按的」，不是使用者資料；owner 被刪除時
+    # 不能連帶刪掉全站排行榜依賴的進度與發布紀錄（與 `job_runs` 同類，不含任何使用者資料）。
     EXPECTED_EXCEPTIONS = {
         "owners", "browser_identities", "role_sessions", "superuser_audit_log",
-        "feedback",
+        "feedback", "scan_runs",
     }
 
     from api_app.storage import postgres as pg
@@ -4304,3 +4346,203 @@ def test_add_browser_identity_refuses_a_revoked_token(storage):
         storage.add_browser_identity(BrowserIdentity(token=tok, owner_id="revoked-add-target",
                                                      issued_at=now, last_seen_at=now))
     assert storage.resolve_owner_by_token(tok) is None
+
+
+# ---------- V3.1-T1（#421）：全站層級設定 ----------
+
+def test_system_setting_is_none_until_written(storage):
+    assert storage.get_system_setting("enabled_strategy_families") is None
+
+
+def test_system_setting_roundtrips_and_overwrites(storage):
+    storage.set_system_setting("enabled_strategy_families",
+                               ["single-leg"], now="2026-12-03T00:00:00+00:00")
+    got = storage.get_system_setting("enabled_strategy_families")
+    assert got == {"value": ["single-leg"], "updated_at": "2026-12-03T00:00:00+00:00"}
+    storage.set_system_setting("enabled_strategy_families",
+                               ["single-leg", "vertical-spread"],
+                               now="2026-12-03T01:00:00+00:00")
+    got = storage.get_system_setting("enabled_strategy_families")
+    assert got["value"] == ["single-leg", "vertical-spread"]
+    assert got["updated_at"] == "2026-12-03T01:00:00+00:00"
+
+
+def test_system_settings_are_independent_per_key(storage):
+    storage.set_system_setting("a", {"x": 1}, now="t1")
+    storage.set_system_setting("b", [2], now="t2")
+    assert storage.get_system_setting("a")["value"] == {"x": 1}
+    assert storage.get_system_setting("b")["value"] == [2]
+
+
+# ---------- V3.1-T5（#422）：執行紀錄與每日 CPU 帳 ----------
+
+def _run(rid="r1", *, day="2026-12-03", started="2026-12-03T15:00:00+00:00", **kw):
+    return JobRun(run_id=rid, job=kw.pop("job", "scenario_refresh"),
+                  trigger=kw.pop("trigger", "manual_single"), budget_day=day,
+                  started_at=started, **kw)
+
+
+STALE = "2026-12-03T14:00:00+00:00"
+
+
+def test_job_run_roundtrip_and_finish(storage):
+    ok, ledger = storage.try_start_job_run(_run(reserved_cpu=2.0), budget=300.0,
+                                           stale_before=STALE)
+    assert ok and ledger["runs"] == 0
+    assert storage.finish_job_run("r1", {
+        "finished_at": "2026-12-03T15:00:05+00:00", "attempted": 3, "succeeded": 2,
+        "failed": 1, "outcome": "partial", "stopped_reason": "x",
+        "upstream_requests": 7, "upstream_detail": {"yahoo_options": 7},
+        "elapsed_seconds": 4.5, "cpu_seconds": 1.25, "cpu_over_budget": 0.0,
+        "detail": {"symbols": ["A", "B"]}}) is True
+    [row] = storage.list_job_runs(limit=5)
+    assert (row.job, row.trigger, row.attempted, row.failed, row.outcome) == (
+        "scenario_refresh", "manual_single", 3, 1, "partial")
+    assert row.upstream_detail == {"yahoo_options": 7}
+    assert row.detail == {"symbols": ["A", "B"]} and row.cpu_seconds == 1.25
+    assert storage.finish_job_run("missing", {"attempted": 1}) is False
+
+
+def test_job_runs_list_is_newest_first_and_filterable(storage):
+    for i, (job, trig) in enumerate([("scenario_refresh", "manual_single"),
+                                     ("consensus_refresh", "manual_all"),
+                                     ("scenario_refresh", "auto_fill")]):
+        storage.try_start_job_run(
+            _run(f"r{i}", job=job, trigger=trig, started=f"2026-12-03T15:0{i}:00+00:00"),
+            budget=None, stale_before=STALE)
+    assert [r.run_id for r in storage.list_job_runs()] == ["r2", "r1", "r0"]
+    assert [r.run_id for r in storage.list_job_runs(job="consensus_refresh")] == ["r1"]
+    assert [r.run_id for r in storage.list_job_runs(trigger="auto_fill")] == ["r2"]
+    assert len(storage.list_job_runs(limit=2)) == 2
+
+
+def test_ledger_adds_finished_cpu_and_reserves_running_ones(storage):
+    storage.try_start_job_run(_run("a"), budget=None, stale_before=STALE)
+    storage.finish_job_run("a", {"finished_at": "2026-12-03T15:00:01+00:00",
+                                 "cpu_seconds": 10.0, "cpu_over_budget": 1.5})
+    storage.try_start_job_run(_run("b", reserved_cpu=4.0,
+                                   started="2026-12-03T15:05:00+00:00"),
+                              budget=None, stale_before=STALE)
+    # another day does not count
+    storage.try_start_job_run(_run("c", day="2026-12-02", reserved_cpu=99.0),
+                              budget=None, stale_before=STALE)
+    led = storage.job_runs_ledger("2026-12-03", stale_before=STALE)
+    assert led == {"cpu_finished": 10.0, "cpu_reserved": 4.0,
+                   "cpu_over_budget": 1.5, "runs": 2}
+
+
+def test_gate_refuses_once_used_plus_reserved_reaches_budget_and_inserts_nothing(storage):
+    ok, _ = storage.try_start_job_run(_run("a", reserved_cpu=60.0), budget=100.0,
+                                      stale_before=STALE)
+    assert ok
+    ok, _ = storage.try_start_job_run(_run("b", reserved_cpu=60.0), budget=100.0,
+                                      stale_before=STALE)
+    assert ok                                   # 60 < 100: still room for one more unit
+    ok, ledger = storage.try_start_job_run(_run("c", reserved_cpu=1.0), budget=100.0,
+                                           stale_before=STALE)
+    assert ok is False and ledger["cpu_reserved"] == 120.0
+    assert {r.run_id for r in storage.list_job_runs()} == {"a", "b"}   # c was not inserted
+
+
+def test_only_one_of_two_requests_passes_when_a_single_unit_of_budget_is_left(storage):
+    storage.try_start_job_run(_run("a", reserved_cpu=99.0), budget=100.0, stale_before=STALE)
+    first, _ = storage.try_start_job_run(_run("b", reserved_cpu=50.0), budget=100.0,
+                                         stale_before=STALE)
+    second, _ = storage.try_start_job_run(_run("c", reserved_cpu=50.0), budget=100.0,
+                                          stale_before=STALE)
+    assert (first, second) == (True, False)
+
+
+def test_a_stale_unfinished_run_counts_as_finished_at_its_reserved_cost(storage):
+    storage.try_start_job_run(_run("old", reserved_cpu=7.0,
+                                   started="2026-12-03T10:00:00+00:00"),
+                              budget=None, stale_before=STALE)
+    led = storage.job_runs_ledger("2026-12-03", stale_before=STALE)
+    assert led["cpu_finished"] == 7.0 and led["cpu_reserved"] == 0.0
+
+
+def test_purge_job_runs_removes_only_rows_before_the_cutoff(storage):
+    storage.try_start_job_run(_run("old", started="2026-01-01T00:00:00+00:00"),
+                              budget=None, stale_before=STALE)
+    storage.try_start_job_run(_run("new", started="2026-12-01T00:00:00+00:00"),
+                              budget=None, stale_before=STALE)
+    assert storage.purge_job_runs("2026-06-01T00:00:00+00:00") == 1
+    assert [r.run_id for r in storage.list_job_runs()] == ["new"]
+
+
+# ---------- V3.1-T8（#425）：手動全量掃描的進度（scan_runs／scan_items） ----------
+
+def _scan(sid="sc1", *, status="running", started="2026-12-03T15:00:00+00:00", **kw):
+    return ScanRun(scan_id=sid, scope=kw.pop("scope", "all"), owner_id="o1",
+                   owner_role="superuser", started_at=started, updated_at=started,
+                   step=kw.pop("step", "analyst"), status=status,
+                   analyst_since=started, budget_day="2026-12-03", **kw)
+
+
+def test_scan_run_roundtrip_and_update(storage):
+    assert storage.create_scan_run(_scan(metrics={"analyst_total": 3}))
+    got = storage.get_scan_run("sc1")
+    assert (got.scope, got.status, got.step, got.metrics) == (
+        "all", "running", "analyst", {"analyst_total": 3})
+    assert storage.update_scan_run("sc1", {
+        "step": "options", "status": "interrupted", "interrupt_reason": "daily_cpu",
+        "resume_at": "2026-12-04T05:00:00Z", "updated_at": "2026-12-03T15:01:00+00:00",
+        "metrics": {"options_done": 2}, "frozen_scope": [{"symbol": "AAA"}]}) is True
+    got = storage.get_scan_run("sc1")
+    assert (got.step, got.status, got.interrupt_reason, got.resume_at) == (
+        "options", "interrupted", "daily_cpu", "2026-12-04T05:00:00Z")
+    assert got.metrics == {"options_done": 2} and got.frozen_scope == [{"symbol": "AAA"}]
+    assert storage.update_scan_run("missing", {"status": "complete"}) is False
+    assert storage.get_scan_run("missing") is None
+
+
+def test_only_one_scan_can_be_open_at_a_time(storage):
+    assert storage.create_scan_run(_scan("a"))
+    assert storage.create_scan_run(_scan("b", started="2026-12-03T15:05:00+00:00")) is False
+    assert storage.open_scan_run().scan_id == "a"
+    storage.update_scan_run("a", {"status": "interrupted"})
+    assert storage.create_scan_run(_scan("c")) is False          # interrupted 也算未完成
+    storage.update_scan_run("a", {"status": "abandoned"})
+    assert storage.open_scan_run() is None
+    assert storage.create_scan_run(_scan("d", started="2026-12-03T16:00:00+00:00")) is True
+    assert storage.open_scan_run().scan_id == "d"
+
+
+def test_latest_published_scan_is_the_newest_published_one(storage):
+    storage.create_scan_run(_scan("a", status="complete", published_at="2026-12-01T10:00:00Z"))
+    storage.create_scan_run(_scan("b", status="partial", published_at="2026-12-02T10:00:00Z",
+                                  started="2026-12-02T09:00:00+00:00"))
+    storage.create_scan_run(_scan("c", status="abandoned", started="2026-12-03T09:00:00+00:00"))
+    assert storage.latest_published_scan().scan_id == "b"
+
+
+def test_scan_items_are_ordered_updated_one_at_a_time_and_not_overwritten(storage):
+    storage.create_scan_run(_scan())
+    items = [ScanItem(scan_id="sc1", symbol=sym, status="pending", origin="recommended",
+                      position=i) for i, sym in enumerate(["CCC", "AAA", "BBB"])]
+    storage.put_scan_items("sc1", items)
+    assert [i.symbol for i in storage.list_scan_items("sc1")] == ["CCC", "AAA", "BBB"]
+    assert storage.update_scan_item("sc1", "AAA", {
+        "status": "done", "result_state": "done", "attempts": 1, "cpu_seconds": 1.5,
+        "record": {"symbol": "AAA", "result": {"families": {}}},
+        "updated_at": "2026-12-03T15:02:00+00:00"}) is True
+    storage.put_scan_items("sc1", items)                    # 再寫一次不得覆蓋已完成的進度
+    by = {i.symbol: i for i in storage.list_scan_items("sc1")}
+    assert (by["AAA"].status, by["AAA"].result_state, by["AAA"].attempts) == ("done", "done", 1)
+    assert by["AAA"].record == {"symbol": "AAA", "result": {"families": {}}}
+    assert by["BBB"].status == "pending"
+    assert storage.update_scan_item("sc1", "ZZZ", {"status": "done"}) is False
+    assert storage.list_scan_items("other") == []
+
+
+def test_purge_scan_runs_removes_old_scans_and_their_items(storage):
+    storage.create_scan_run(_scan("old", status="complete",
+                                  started="2026-01-01T00:00:00+00:00"))
+    storage.put_scan_items("old", [ScanItem(scan_id="old", symbol="A", status="done",
+                                            origin="watched")])
+    storage.create_scan_run(_scan("new", status="complete", started="2026-12-01T00:00:00+00:00"))
+    storage.put_scan_items("new", [ScanItem(scan_id="new", symbol="A", status="done",
+                                            origin="watched")])
+    assert storage.purge_scan_runs("2026-06-01T00:00:00+00:00") == 1
+    assert storage.get_scan_run("old") is None and storage.list_scan_items("old") == []
+    assert storage.get_scan_run("new") is not None and len(storage.list_scan_items("new")) == 1

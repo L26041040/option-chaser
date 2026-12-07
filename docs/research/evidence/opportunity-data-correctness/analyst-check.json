@@ -1,0 +1,472 @@
+{
+ "as_of": "2026-11-20",
+ "rows": {
+  "AAPL": {
+   "independent": {
+    "n": 28,
+    "mean": 343.8093,
+    "low": 250.0,
+    "high": 425.0,
+    "dispersion": 0.1335
+   },
+   "product": {
+    "status": "ok",
+    "n": 28,
+    "mean": 343.8093,
+    "low": 250.0,
+    "high": 425.0,
+    "dispersion": 0.1335,
+    "history_points": 60,
+    "reasons": [],
+    "splits": [
+     [
+      "2014-06-09",
+      7.0
+     ],
+     [
+      "2020-08-31",
+      4.0
+     ]
+    ]
+   },
+   "yahoo_summary": {
+    "mean": 345.6313,
+    "median": 355.0,
+    "low": 250.0,
+    "high": 425.0,
+    "n": 39,
+    "price": 342.56
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": -0.53,
+   "upside_product_pct": 0.4,
+   "upside_yahoo_summary_pct": 0.9
+  },
+  "AMD": {
+   "independent": {
+    "n": 38,
+    "mean": 598.0526,
+    "low": 291.0,
+    "high": 800.0,
+    "dispersion": 0.1945
+   },
+   "product": {
+    "status": "ok",
+    "n": 38,
+    "mean": 598.0526,
+    "low": 291.0,
+    "high": 800.0,
+    "dispersion": 0.1945,
+    "history_points": 60,
+    "reasons": [],
+    "splits": []
+   },
+   "yahoo_summary": {
+    "mean": 657.74286,
+    "median": 650.0,
+    "low": 525.0,
+    "high": 1250.0,
+    "n": 49,
+    "price": 424.39
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": -9.08,
+   "upside_product_pct": 40.9,
+   "upside_yahoo_summary_pct": 55.0
+  },
+  "AMZN": {
+   "independent": {
+    "n": 36,
+    "mean": 327.4444,
+    "low": 250.0,
+    "high": 400.0,
+    "dispersion": 0.1003
+   },
+   "product": {
+    "status": "ok",
+    "n": 36,
+    "mean": 327.4444,
+    "low": 250.0,
+    "high": 400.0,
+    "dispersion": 0.1003,
+    "history_points": 60,
+    "reasons": [],
+    "splits": [
+     [
+      "2022-06-06",
+      20.0
+     ]
+    ]
+   },
+   "yahoo_summary": {
+    "mean": 326.507,
+    "median": 328.0,
+    "low": 230.0,
+    "high": 405.0,
+    "n": 60,
+    "price": 246.82
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": 0.29,
+   "upside_product_pct": 32.7,
+   "upside_yahoo_summary_pct": 32.3
+  },
+  "AVGO": {
+   "independent": {
+    "n": 29,
+    "mean": 519.931,
+    "low": 400.0,
+    "high": 600.0,
+    "dispersion": 0.1046
+   },
+   "product": {
+    "status": "ok",
+    "n": 29,
+    "mean": 519.931,
+    "low": 400.0,
+    "high": 600.0,
+    "dispersion": 0.1046,
+    "history_points": 48,
+    "reasons": [],
+    "splits": [
+     [
+      "2024-07-15",
+      10.0
+     ]
+    ]
+   },
+   "yahoo_summary": {
+    "mean": 526.4721,
+    "median": 525.0,
+    "low": 398.4699,
+    "high": 660.0,
+    "n": 47,
+    "price": 304.41
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": -1.24,
+   "upside_product_pct": 70.8,
+   "upside_yahoo_summary_pct": 72.9
+  },
+  "BABA": {
+   "independent": {
+    "n": 11,
+    "mean": 179.5455,
+    "low": 128.0,
+    "high": 212.0,
+    "dispersion": 0.1431
+   },
+   "product": {
+    "status": "ok",
+    "n": 11,
+    "mean": 179.5455,
+    "low": 128.0,
+    "high": 212.0,
+    "dispersion": 0.1431,
+    "history_points": 60,
+    "reasons": [],
+    "splits": []
+   },
+   "yahoo_summary": {
+    "mean": 162.58083,
+    "median": 160.49336,
+    "low": 95.87274,
+    "high": 222.20448,
+    "n": 40,
+    "price": 81.08
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": 10.43,
+   "upside_product_pct": 121.4,
+   "upside_yahoo_summary_pct": 100.5
+  },
+  "BF-B": {
+   "independent": {
+    "n": 9,
+    "mean": 27.3333,
+    "low": 20.0,
+    "high": 30.0,
+    "dispersion": 0.1157
+   },
+   "product": {
+    "status": "ok",
+    "n": 9,
+    "mean": 27.3333,
+    "low": 20.0,
+    "high": 30.0,
+    "dispersion": 0.1157,
+    "history_points": 35,
+    "reasons": [],
+    "splits": [
+     [
+      "2012-08-13",
+      1.5
+     ],
+     [
+      "2016-08-19",
+      2.0
+     ],
+     [
+      "2018-03-01",
+      1.25
+     ]
+    ]
+   },
+   "yahoo_summary": {
+    "mean": 28.61176,
+    "median": 29.0,
+    "low": 20.0,
+    "high": 35.0,
+    "n": 17,
+    "price": 28.83
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": -4.47,
+   "upside_product_pct": -5.2,
+   "upside_yahoo_summary_pct": -0.8
+  },
+  "BRK-B": {
+   "independent": {
+    "n": 1,
+    "mean": 628.0,
+    "low": 628.0,
+    "high": 628.0,
+    "dispersion": null
+   },
+   "product": {
+    "status": "insufficient_analysts",
+    "n": 1,
+    "mean": null,
+    "low": 628.0,
+    "high": 628.0,
+    "dispersion": null,
+    "history_points": 0,
+    "reasons": [
+     "insufficient_analysts: 有效券商數 1 < N_min 5",
+     "insufficient_history: 合格歷史點 0 < H_min 24"
+    ],
+    "splits": []
+   },
+   "yahoo_summary": {
+    "mean": 564.6667,
+    "median": 556.0,
+    "low": 510.0,
+    "high": 628.0,
+    "n": 3,
+    "price": 572.36
+   }
+  },
+  "GOOGL": {
+   "independent": {
+    "n": 34,
+    "mean": 402.1765,
+    "low": 300.0,
+    "high": 485.0,
+    "dispersion": 0.1155
+   },
+   "product": {
+    "status": "ok",
+    "n": 34,
+    "mean": 402.1765,
+    "low": 300.0,
+    "high": 485.0,
+    "dispersion": 0.1155,
+    "history_points": 60,
+    "reasons": [],
+    "splits": [
+     [
+      "2014-04-03",
+      1.998
+     ],
+     [
+      "2022-07-18",
+      20.0
+     ]
+    ]
+   },
+   "yahoo_summary": {
+    "mean": 397.1283,
+    "median": 390.69,
+    "low": 300.0,
+    "high": 500.0,
+    "n": 53,
+    "price": 265.29
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": 1.27,
+   "upside_product_pct": 51.6,
+   "upside_yahoo_summary_pct": 49.7
+  },
+  "INTC": {
+   "independent": {
+    "n": 35,
+    "mean": 94.8857,
+    "low": 50.0,
+    "high": 150.0,
+    "dispersion": 0.2778
+   },
+   "product": {
+    "status": "ok",
+    "n": 35,
+    "mean": 94.8857,
+    "low": 50.0,
+    "high": 150.0,
+    "dispersion": 0.2778,
+    "history_points": 60,
+    "reasons": [],
+    "splits": []
+   },
+   "yahoo_summary": {
+    "mean": 90.65116,
+    "median": 86.0,
+    "low": 63.0,
+    "high": 160.0,
+    "n": 43,
+    "price": 51.28
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": 4.67,
+   "upside_product_pct": 85.0,
+   "upside_yahoo_summary_pct": 76.8
+  },
+  "JPM": {
+   "independent": {
+    "n": 16,
+    "mean": 367.125,
+    "low": 312.0,
+    "high": 425.0,
+    "dispersion": 0.0908
+   },
+   "product": {
+    "status": "ok",
+    "n": 16,
+    "mean": 367.125,
+    "low": 312.0,
+    "high": 425.0,
+    "dispersion": 0.0908,
+    "history_points": 60,
+    "reasons": [],
+    "splits": []
+   },
+   "yahoo_summary": {
+    "mean": 373.47827,
+    "median": 372.0,
+    "low": 312.0,
+    "high": 425.0,
+    "n": 23,
+    "price": 310.53
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": -1.7,
+   "upside_product_pct": 18.2,
+   "upside_yahoo_summary_pct": 20.3
+  },
+  "NVDA": {
+   "independent": {
+    "n": 37,
+    "mean": 251.7568,
+    "low": 174.0,
+    "high": 515.0,
+    "dispersion": 0.2784
+   },
+   "product": {
+    "status": "ok",
+    "n": 37,
+    "mean": 251.7568,
+    "low": 174.0,
+    "high": 515.0,
+    "dispersion": 0.2784,
+    "history_points": 60,
+    "reasons": [],
+    "splits": [
+     [
+      "2021-07-20",
+      4.0
+     ],
+     [
+      "2024-06-10",
+      10.0
+     ]
+    ]
+   },
+   "yahoo_summary": {
+    "mean": 244.18286,
+    "median": 235.0,
+    "low": 130.0,
+    "high": 425.0,
+    "n": 56,
+    "price": 125.53
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": 3.1,
+   "upside_product_pct": 100.6,
+   "upside_yahoo_summary_pct": 94.5
+  },
+  "TSM": {
+   "independent": {
+    "n": 9,
+    "mean": 520.5556,
+    "low": 210.0,
+    "high": 670.0,
+    "dispersion": 0.2584
+   },
+   "product": {
+    "status": "insufficient_history",
+    "n": 9,
+    "mean": 520.5556,
+    "low": 210.0,
+    "high": 670.0,
+    "dispersion": 0.2584,
+    "history_points": 10,
+    "reasons": [
+     "insufficient_history: 合格歷史點 10 < H_min 24"
+    ],
+    "splits": []
+   },
+   "yahoo_summary": {
+    "mean": 586.693,
+    "median": 560.0,
+    "low": 440.0,
+    "high": 1000.0,
+    "n": 20,
+    "price": 318.71
+   },
+   "product_vs_independent_pct": 0.0,
+   "product_vs_yahoo_summary_pct": -11.27,
+   "upside_product_pct": 63.3,
+   "upside_yahoo_summary_pct": 84.1
+  },
+  "WDFC": {
+   "independent": {
+    "n": 1,
+    "mean": 305.0,
+    "low": 305.0,
+    "high": 305.0,
+    "dispersion": null
+   },
+   "product": {
+    "status": "insufficient_analysts",
+    "n": 1,
+    "mean": null,
+    "low": 305.0,
+    "high": 305.0,
+    "dispersion": null,
+    "history_points": 0,
+    "reasons": [
+     "insufficient_analysts: 有效券商數 1 < N_min 5",
+     "stale: 近 90 天更新比例 0.0000 < 0.5",
+     "insufficient_history: 合格歷史點 0 < H_min 24"
+    ],
+    "splits": []
+   },
+   "yahoo_summary": {
+    "mean": 254.0,
+    "median": 265.0,
+    "low": 215.0,
+    "high": 282.0,
+    "n": 3,
+    "price": 218.68
+   }
+  }
+ }
+}

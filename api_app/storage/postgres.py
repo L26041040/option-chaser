@@ -17,7 +17,8 @@ Python dict，不需自己 `json.dumps`。時間欄位存 ISO 字串而非 times
 from __future__ import annotations
 
 import contextvars
-from collections.abc import Iterable, Sequence
+import uuid
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
 
 import psycopg
@@ -28,12 +29,12 @@ from . import (RevokedCredential, identity_token_hash, require_tombstone_reason,
                ConsensusSnapshotRecord, ContractHistory,
                ResolvedCredential,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
-               IvObservation, LineageReport, MetricEntry, Owner,
+               IvObservation, JobRun, LineageReport, MetricEntry, Owner,
                OwnerLifecycleFacts, OwnerMigrationConflict, OwnerSettingsBundle,
                OWNER_RATE_LIMIT_SCOPE, ProviderCredential, ProviderVerification,
                RateCacheEntry, RateLimitBucket,
                ResultFactContext, ResultRecord, ResultSummary, RoleSession,
-               Scenario, ScenarioExists, SuperUserAuditEvent,
+               ScanItem, ScanRun, Scenario, ScenarioExists, SuperUserAuditEvent,
                TreasuryYearCacheEntry, UsageSetting, require_owner,
                settings_bundle_merge_plan)
 from ..clock import now_utc_iso
@@ -167,6 +168,10 @@ CREATE TABLE IF NOT EXISTS dividend_cache (
 );
 -- 分析師共識快取（OS-03／#392）：**全站共用、不含 owner**。每個 symbol
 -- 每個美東交易日一筆 Snapshot（point-in-time 稽核紀錄，跨天累積）。
+-- **這兩張表的形狀（主鍵 (symbol, as_of)／symbol）維持 V3 原樣、V3.1 不改**——這是 V3.1 能「純加法
+-- 遷移」、回滾到 V3 程式時舊程式仍能讀寫的前提（V3 的 `ON CONFLICT (symbol, as_of)` 需要這個主鍵）。
+-- V3.1 把它們當成「最新值的相容鏡像」寫（見 `save_consensus_snapshot`／`save_consensus_detail`），
+-- 版本本身存在下面的 `consensus_versions`／`consensus_detail_versions`。
 CREATE TABLE IF NOT EXISTS consensus_snapshots (
     symbol            TEXT NOT NULL,
     as_of             TEXT NOT NULL,
@@ -184,6 +189,32 @@ CREATE TABLE IF NOT EXISTS consensus_details (
     source            TEXT NOT NULL,
     detail            JSONB NOT NULL,
     computed_at       TEXT NOT NULL
+);
+-- V3.1-T14（#435）：共識**版本**——每一次計算是一個版本，以 snapshot_id 識別、不可覆寫（同一天多次
+-- 刷新是多筆）。純新增的表：V3 程式不認得它們、也不需要它們。V3 回滾期間寫進 consensus_snapshots／
+-- consensus_details 的資料，下次 V3.1 冷啟動時由 `_MIGRATIONS` 的回填補進來（冪等）。
+CREATE TABLE IF NOT EXISTS consensus_versions (
+    snapshot_id       TEXT PRIMARY KEY,
+    symbol            TEXT NOT NULL,
+    as_of             TEXT NOT NULL,
+    source            TEXT NOT NULL,
+    is_fixture        BOOLEAN NOT NULL,
+    snapshot          JSONB NOT NULL,
+    computed_at       TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS consensus_detail_versions (
+    snapshot_id       TEXT PRIMARY KEY,
+    symbol            TEXT NOT NULL,
+    as_of             TEXT NOT NULL,
+    source            TEXT NOT NULL,
+    detail            JSONB NOT NULL,
+    computed_at       TEXT NOT NULL
+);
+-- V3.1-T14（#435）：已發布的共識版本指標——排行榜只讀這一版；掃描發布與結果在同一個交易裡切換。
+CREATE TABLE IF NOT EXISTS consensus_published (
+    symbol            TEXT PRIMARY KEY,
+    snapshot_id       TEXT NOT NULL,
+    published_at      TEXT NOT NULL
 );
 -- 每個 symbol 最後一次向資料來源嘗試的狀態（同日最多抓一次＋cron 游標）。
 CREATE TABLE IF NOT EXISTS consensus_refresh_state (
@@ -519,6 +550,88 @@ CREATE TABLE IF NOT EXISTS main_account (
     main_owner_id   TEXT NOT NULL,
     established_at  TEXT NOT NULL
 );
+-- V3.1-T5（#422）：每次手動動作與補齊各一列的執行紀錄（沒有人操作時沒有列）。
+-- 全站共用、不含 owner 或使用者資料；保留 180 天。`cpu_seconds` 是程式測得的
+-- process_time，不是 Vercel 計費用量。`budget_day` 與每日上游上限同一個日界線，
+-- 是每日 CPU 帳的分組鍵；`reserved_cpu` 讓並行請求在預算只剩一個單位時只放行一個。
+CREATE TABLE IF NOT EXISTS job_runs (
+    run_id             TEXT PRIMARY KEY,
+    job                TEXT NOT NULL,
+    trigger_kind       TEXT NOT NULL,
+    scan_run_id        TEXT,
+    scope              TEXT,
+    budget_day         TEXT NOT NULL,
+    started_at         TEXT NOT NULL,
+    finished_at        TEXT,
+    attempted          INTEGER NOT NULL DEFAULT 0,
+    succeeded          INTEGER NOT NULL DEFAULT 0,
+    failed             INTEGER NOT NULL DEFAULT 0,
+    skipped            INTEGER NOT NULL DEFAULT 0,
+    remaining          INTEGER NOT NULL DEFAULT 0,
+    outcome            TEXT,
+    stopped_reason     TEXT,
+    upstream_requests  INTEGER NOT NULL DEFAULT 0,
+    upstream_detail    JSONB,
+    elapsed_seconds    DOUBLE PRECISION,
+    cpu_seconds        DOUBLE PRECISION,
+    reserved_cpu       DOUBLE PRECISION NOT NULL DEFAULT 0,
+    cpu_over_budget    DOUBLE PRECISION NOT NULL DEFAULT 0,
+    detail             JSONB
+);
+CREATE INDEX IF NOT EXISTS job_runs_budget_day_idx ON job_runs (budget_day);
+CREATE INDEX IF NOT EXISTS job_runs_started_idx ON job_runs (started_at);
+-- 同一秒啟動的兩列靠單調序號排序（不靠隨機的 run_id）。新增表，無資料遷移。
+ALTER TABLE job_runs ADD COLUMN IF NOT EXISTS seq BIGSERIAL;
+-- V3.1-T8（#425）：手動全量掃描的進度紀錄（只新增兩張小表，是進度紀錄、不是工作佇列）。
+-- 全站同時至多一個未完成（running／interrupted）的掃描由部分唯一索引保證；每完成一檔就
+-- 寫一列 scan_items（被平台中止時最多損失正在處理的那一檔）；暫存結果在 record，掃描走完
+-- 才一次發布。保留 180 天。新增表，無資料遷移。
+CREATE TABLE IF NOT EXISTS scan_runs (
+    scan_id          TEXT PRIMARY KEY,
+    scope            TEXT NOT NULL,
+    owner_id         TEXT,
+    owner_role       TEXT NOT NULL,
+    started_at       TEXT NOT NULL,
+    updated_at       TEXT NOT NULL,
+    step             TEXT NOT NULL,
+    status           TEXT NOT NULL,
+    interrupt_reason TEXT,
+    resume_at        TEXT,
+    analyst_since    TEXT NOT NULL,
+    budget_day       TEXT NOT NULL,
+    metrics          JSONB,
+    frozen_scope     JSONB,
+    published_at     TEXT,
+    finished_at      TEXT,
+    frozen_consensus JSONB
+);
+CREATE UNIQUE INDEX IF NOT EXISTS scan_runs_one_open_idx
+    ON scan_runs ((1)) WHERE status IN ('running', 'interrupted');
+CREATE INDEX IF NOT EXISTS scan_runs_started_idx ON scan_runs (started_at);
+CREATE TABLE IF NOT EXISTS scan_items (
+    scan_id       TEXT NOT NULL,
+    symbol        TEXT NOT NULL,
+    step          TEXT NOT NULL DEFAULT 'options',
+    position      INTEGER NOT NULL DEFAULT 0,
+    status        TEXT NOT NULL,
+    origin        TEXT NOT NULL,
+    result_state  TEXT,
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    next_try_at   TEXT,
+    record        JSONB,
+    cpu_seconds   DOUBLE PRECISION,
+    error         TEXT,
+    updated_at    TEXT,
+    PRIMARY KEY (scan_id, symbol, step)
+);
+-- V3.1-T1（#421）：全站層級設定（例如 `enabled_strategy_families`）。單鍵
+-- 單值 JSONB，不屬於任何 owner；沒有資料列時由程式給預設值，所以升級不需
+-- 要資料遷移。
+CREATE TABLE IF NOT EXISTS system_settings (
+    key         TEXT PRIMARY KEY,
+    value       JSONB NOT NULL,
+    updated_at  TEXT NOT NULL
+);
 -- 裝置登入主帳號時併入的匿名資料裡，跟主帳號衝突（主帳號已經有同一項
 -- 設定／同一家 provider 的憑證）而沒被採用的那一列：完整留存，不遺失。
 -- 主帳號被刪時一併清掉（`delete_owner()`）。
@@ -573,6 +686,42 @@ CREATE TABLE IF NOT EXISTS consensus_refresh_leases (
     holder       TEXT NOT NULL,
     expires_at   DOUBLE PRECISION NOT NULL
 );
+-- V3.1-T14（#435）：共識版本表的索引，以及把 V3 留下的（或 V3 回滾期間又寫進去的）共識列補進版本表。
+-- **只加不改、冪等**：沒有任何 ALTER／DROP 作用在 V3 的表上，V3 程式（回滾）照舊能讀寫。
+-- 回填的 id 是 `legacy:<symbol>:<as_of>:<computed_at>`（同一次計算的快照與明細 id 相同）；
+-- 已經有同 (symbol, as_of, computed_at) 的版本（V3.1 自己寫的）就不重複補。
+CREATE INDEX IF NOT EXISTS consensus_versions_symbol_idx
+    ON consensus_versions (symbol, as_of, computed_at);
+CREATE INDEX IF NOT EXISTS consensus_detail_versions_symbol_idx
+    ON consensus_detail_versions (symbol, as_of, computed_at);
+INSERT INTO consensus_versions
+    (snapshot_id, symbol, as_of, source, is_fixture, snapshot, computed_at)
+SELECT 'legacy:' || s.symbol || ':' || s.as_of || ':' || s.computed_at,
+       s.symbol, s.as_of, s.source, s.is_fixture, s.snapshot, s.computed_at
+FROM consensus_snapshots s
+WHERE NOT EXISTS (SELECT 1 FROM consensus_versions v
+                  WHERE v.symbol = s.symbol AND v.as_of = s.as_of
+                    AND v.computed_at = s.computed_at)
+ON CONFLICT (snapshot_id) DO NOTHING;
+INSERT INTO consensus_detail_versions
+    (snapshot_id, symbol, as_of, source, detail, computed_at)
+SELECT 'legacy:' || d.symbol || ':' || d.as_of || ':' || d.computed_at,
+       d.symbol, d.as_of, d.source, d.detail, d.computed_at
+FROM consensus_details d
+WHERE NOT EXISTS (SELECT 1 FROM consensus_detail_versions v
+                  WHERE v.symbol = d.symbol AND v.as_of = d.as_of
+                    AND v.computed_at = d.computed_at)
+ON CONFLICT (snapshot_id) DO NOTHING;
+CREATE TABLE IF NOT EXISTS consensus_published (
+    symbol            TEXT PRIMARY KEY,
+    snapshot_id       TEXT NOT NULL,
+    published_at      TEXT NOT NULL
+);
+ALTER TABLE opportunity_analysis ADD COLUMN IF NOT EXISTS consensus_snapshot_id TEXT;
+-- V3.1-T12（#433）：劇本的機會原始推薦（唯讀、永久；`update_scenario` 不寫它）。
+ALTER TABLE scenarios ADD COLUMN IF NOT EXISTS origin JSONB;
+-- V3.1 收尾：掃描凍結時整個範圍的共識版本對照（只給本版程式用；新表 scan_runs 的新欄位）。
+ALTER TABLE scan_runs ADD COLUMN IF NOT EXISTS frozen_consensus JSONB;
 """
 
 # IRI-06：所有「一次鎖多張 owner 相關表」的操作（Beta Reset、absorb）共用
@@ -619,7 +768,7 @@ _REQUESTED_STRATEGIES_IDX = _RESULT_COLS.split(", ").index(
 
 _SCENARIO_COLS = ("id, symbol, direction, target_price, target_month, "
                   "notes, strategies, created_at, archived_at, "
-                  "best_price, worst_price, owner_id")
+                  "best_price, worst_price, owner_id, origin")
 
 # PERF-02（#178）：`append_diagnostic()`／`append_diagnostics()` 共用
 # 同一份欄位清單與 trim-on-write 查詢——單筆／批次寫入本來就該是同一套
@@ -674,7 +823,7 @@ def _row_to_scenario(row) -> Scenario:
                     strategies=tuple(row[6]), created_at=row[7],
                     archived_at=row[8],
                     best_price=row[9], worst_price=row[10],
-                    owner_id=row[11])
+                    owner_id=row[11], origin=row[12] if len(row) > 12 else None)
 
 
 class PostgresStorage:
@@ -814,11 +963,12 @@ class PostgresStorage:
             try:
                 conn.execute(
                     f"INSERT INTO scenarios ({_SCENARIO_COLS}) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (sc.id, sc.symbol, sc.direction, sc.target_price,
                      sc.target_month, sc.notes, Jsonb(list(sc.strategies)),
                      sc.created_at, sc.archived_at,
-                     sc.best_price, sc.worst_price, sc.owner_id))
+                     sc.best_price, sc.worst_price, sc.owner_id,
+                     Jsonb(sc.origin) if sc.origin is not None else None))
             except psycopg.errors.UniqueViolation as e:
                 raise ScenarioExists(sc.id) from e
 
@@ -1043,11 +1193,14 @@ class PostgresStorage:
             rows = conn.execute(
                 "SELECT scenario_id, analyzed_at, "
                 "best_return, representative_candidate, spot, per_family, "
-                "family_eligibility "
+                "family_eligibility, resolved_params, requested_strategies "
                 "FROM current_results WHERE owner_id = %s", (owner,)).fetchall()
         return {r[0]: ResultSummary(analyzed_at=r[1], best_return=r[2],
                                     representative_candidate=r[3], spot=r[4],
-                                    per_family=r[5], family_eligibility=r[6])
+                                    per_family=r[5], family_eligibility=r[6],
+                                    resolved_params=r[7],
+                                    requested_strategies=(tuple(r[8])
+                                                          if r[8] is not None else None))
                 for r in rows}
 
     def result_history(self, scenario_id: str, *,
@@ -1222,17 +1375,35 @@ class PostgresStorage:
 
     # ---------- 分析師共識快取（OS-03／#392） ----------
 
+    # V3.1-T14（#435）：版本化——寫進 `consensus_versions`，INSERT 不覆寫（同一個 snapshot_id 重送是
+    # no-op）；「最新」依 (as_of, computed_at, snapshot_id)。同一個交易裡再把「最新值」寫進 V3 形狀的
+    # `consensus_snapshots`／`consensus_details`（相容鏡像：只有 computed_at 不比現有舊才覆寫）——V3.1
+    # 自己不讀它們，留著是為了回滾到 V3 程式時舊程式看到的是最新資料、而且舊程式的寫入不會失敗。
+    _SNAP_COLS = "symbol, as_of, source, is_fixture, snapshot, computed_at, snapshot_id"
+    _DETAIL_COLS = "symbol, as_of, source, detail, computed_at, snapshot_id"
+
     def save_consensus_snapshot(self, record: ConsensusSnapshotRecord) -> None:
+        sid = record.snapshot_id or uuid.uuid4().hex
+        args = (record.symbol, record.as_of, record.source, record.is_fixture,
+                Jsonb(record.snapshot), record.computed_at)
         with self._connect() as conn:
-            conn.execute(
-                "INSERT INTO consensus_snapshots "
-                "(symbol, as_of, source, is_fixture, snapshot, computed_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s) "
-                "ON CONFLICT (symbol, as_of) DO UPDATE "
-                "SET source = EXCLUDED.source, is_fixture = EXCLUDED.is_fixture, "
-                "snapshot = EXCLUDED.snapshot, computed_at = EXCLUDED.computed_at",
-                (record.symbol, record.as_of, record.source, record.is_fixture,
-                 Jsonb(record.snapshot), record.computed_at))
+            with conn.transaction():
+                conn.execute(
+                    f"INSERT INTO consensus_versions ({self._SNAP_COLS}) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (snapshot_id) DO NOTHING",
+                    (*args, sid))
+                conn.execute(
+                    "INSERT INTO consensus_snapshots "
+                    "(symbol, as_of, source, is_fixture, snapshot, computed_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (symbol, as_of) DO UPDATE "
+                    "SET source = EXCLUDED.source, is_fixture = EXCLUDED.is_fixture, "
+                    "snapshot = EXCLUDED.snapshot, computed_at = EXCLUDED.computed_at "
+                    "WHERE consensus_snapshots.computed_at <= EXCLUDED.computed_at", args)
+
+    @staticmethod
+    def _snap(r) -> ConsensusSnapshotRecord:
+        return ConsensusSnapshotRecord(symbol=r[0], as_of=r[1], source=r[2], is_fixture=r[3],
+                                       snapshot=r[4], computed_at=r[5], snapshot_id=r[6])
 
     def latest_consensus_snapshots(self, symbols: Sequence[str], *,
                                    source: str) -> dict[str, ConsensusSnapshotRecord]:
@@ -1241,36 +1412,144 @@ class PostgresStorage:
             return {}
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT DISTINCT ON (symbol) symbol, as_of, source, is_fixture, "
-                "snapshot, computed_at FROM consensus_snapshots "
+                f"SELECT DISTINCT ON (symbol) {self._SNAP_COLS} FROM consensus_versions "
                 "WHERE symbol = ANY(%s) AND source = %s "
-                "ORDER BY symbol, as_of DESC", (symbols, source)).fetchall()
-        return {r[0]: ConsensusSnapshotRecord(symbol=r[0], as_of=r[1], source=r[2],
-                                              is_fixture=r[3], snapshot=r[4],
-                                              computed_at=r[5])
-                for r in rows}
+                "ORDER BY symbol, as_of DESC, computed_at DESC, snapshot_id DESC",
+                (symbols, source)).fetchall()
+        return {r[0]: self._snap(r) for r in rows}
+
+    def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
+                                  ) -> dict[str, ConsensusSnapshotRecord]:
+        ids = list(dict.fromkeys(snapshot_ids))
+        if not ids:
+            return {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._SNAP_COLS} FROM consensus_versions WHERE snapshot_id = ANY(%s)",
+                (ids,)).fetchall()
+        return {r[6]: self._snap(r) for r in rows}
 
     def save_consensus_detail(self, record: ConsensusDetailRecord) -> None:
+        sid = record.snapshot_id or uuid.uuid4().hex
+        args = (record.symbol, record.as_of, record.source, Jsonb(record.detail),
+                record.computed_at)
         with self._connect() as conn:
-            conn.execute(
-                "INSERT INTO consensus_details "
-                "(symbol, as_of, source, detail, computed_at) "
-                "VALUES (%s, %s, %s, %s, %s) "
-                "ON CONFLICT (symbol) DO UPDATE "
-                "SET as_of = EXCLUDED.as_of, source = EXCLUDED.source, "
-                "detail = EXCLUDED.detail, computed_at = EXCLUDED.computed_at",
-                (record.symbol, record.as_of, record.source,
-                 Jsonb(record.detail), record.computed_at))
+            with conn.transaction():
+                conn.execute(
+                    f"INSERT INTO consensus_detail_versions ({self._DETAIL_COLS}) "
+                    "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (snapshot_id) DO NOTHING",
+                    (*args, sid))
+                conn.execute(
+                    "INSERT INTO consensus_details "
+                    "(symbol, as_of, source, detail, computed_at) "
+                    "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (symbol) DO UPDATE "
+                    "SET as_of = EXCLUDED.as_of, source = EXCLUDED.source, "
+                    "detail = EXCLUDED.detail, computed_at = EXCLUDED.computed_at "
+                    "WHERE (consensus_details.as_of, consensus_details.computed_at) "
+                    "<= (EXCLUDED.as_of, EXCLUDED.computed_at)", args)
+
+    @staticmethod
+    def _detail(row) -> ConsensusDetailRecord:
+        return ConsensusDetailRecord(symbol=row[0], as_of=row[1], source=row[2],
+                                     detail=row[3], computed_at=row[4], snapshot_id=row[5])
 
     def get_consensus_detail(self, symbol: str) -> ConsensusDetailRecord | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT symbol, as_of, source, detail, computed_at "
-                "FROM consensus_details WHERE symbol = %s", (symbol,)).fetchone()
-        if row is None:
-            return None
-        return ConsensusDetailRecord(symbol=row[0], as_of=row[1], source=row[2],
-                                     detail=row[3], computed_at=row[4])
+                f"SELECT {self._DETAIL_COLS} FROM consensus_detail_versions WHERE symbol = %s "
+                "ORDER BY as_of DESC, computed_at DESC, snapshot_id DESC LIMIT 1",
+                (symbol,)).fetchone()
+        return None if row is None else self._detail(row)
+
+    def get_consensus_detail_by_id(self, snapshot_id: str) -> ConsensusDetailRecord | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {self._DETAIL_COLS} FROM consensus_detail_versions WHERE snapshot_id = %s",
+                (snapshot_id,)).fetchone()
+        return None if row is None else self._detail(row)
+
+    def scenario_origin_snapshot_ids(self) -> set[str]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT origin->>'consensus_snapshot_id' FROM scenarios "
+                "WHERE origin IS NOT NULL AND origin->>'consensus_snapshot_id' IS NOT NULL"
+            ).fetchall()
+        return {r[0] for r in rows}
+
+    def published_consensus(self, symbols: Sequence[str] | None) -> dict[str, str]:
+        with self._connect() as conn:
+            if symbols is None:
+                rows = conn.execute("SELECT symbol, snapshot_id FROM consensus_published").fetchall()
+            else:
+                symbols = list(symbols)
+                if not symbols:
+                    return {}
+                rows = conn.execute(
+                    "SELECT symbol, snapshot_id FROM consensus_published WHERE symbol = ANY(%s)",
+                    (symbols,)).fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def publish_consensus(self, pointers: Mapping[str, str], *, published_at: str,
+                          only_missing: bool = False) -> None:
+        if not pointers:
+            return
+        conflict = ("DO NOTHING" if only_missing else
+                    "DO UPDATE SET snapshot_id = EXCLUDED.snapshot_id, "
+                    "published_at = EXCLUDED.published_at")
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO consensus_published (symbol, snapshot_id, published_at) "
+                    f"VALUES (%s, %s, %s) ON CONFLICT (symbol) {conflict}",
+                    [(symbol, sid, published_at) for symbol, sid in pointers.items()])
+
+    def opportunity_analyses_for_update(self, symbols: Sequence[str]
+                                        ) -> dict[str, OpportunityAnalysisRecord]:
+        symbols = list(symbols)
+        if not symbols:
+            return {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._ANALYSIS_COLUMNS} FROM opportunity_analysis "
+                "WHERE symbol = ANY(%s) ORDER BY symbol FOR UPDATE", (symbols,)).fetchall()
+        return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
+
+    def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
+        """清掉沒有被 `keep` 引用、也不是「最新」的版本（只動版本表；V3 形狀的相容鏡像永遠只有最新值）。
+        **不要在有人正在操作時自動呼叫**——收集 `keep` 與這裡的刪除之間沒有鎖（見 #435 收尾說明）。"""
+        keep_list = sorted(keep)
+        with self._connect() as conn:
+            details = conn.execute(
+                "DELETE FROM consensus_detail_versions d WHERE NOT (d.snapshot_id = ANY(%s)) "
+                "AND d.snapshot_id <> (SELECT d2.snapshot_id FROM consensus_detail_versions d2 "
+                "WHERE d2.symbol = d.symbol "
+                "ORDER BY d2.as_of DESC, d2.computed_at DESC, d2.snapshot_id DESC LIMIT 1)",
+                (keep_list,)).rowcount
+            snaps = conn.execute(
+                "DELETE FROM consensus_versions s WHERE NOT (s.snapshot_id = ANY(%s)) "
+                "AND s.snapshot_id <> (SELECT s2.snapshot_id FROM consensus_versions s2 "
+                "WHERE s2.symbol = s.symbol AND s2.as_of = s.as_of "
+                "ORDER BY s2.computed_at DESC, s2.snapshot_id DESC LIMIT 1)",
+                (keep_list,)).rowcount
+        return {"details": details, "snapshots": snaps}
+
+    @contextmanager
+    def snapshot_read(self):
+        """REPEATABLE READ READ ONLY：區塊內的多次查詢看到同一個時間點（#435）。已經在交易內時
+        併入那一個。"""
+        if _transaction_state.get() is not None:
+            yield
+            return
+        self._ensure_schema()
+        conn = psycopg.connect(self._dsn, autocommit=True)
+        token = _transaction_state.set((self._dsn, conn))
+        try:
+            with conn.transaction():
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                yield
+        finally:
+            _transaction_state.reset(token)
+            conn.close()
 
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         with self._connect() as conn:
@@ -1349,12 +1628,13 @@ class PostgresStorage:
     _ANALYSIS_COLUMNS = ("symbol, status, attempted_day, attempted_at, attempts, "
                          "next_retry_at, error, computed_at, trading_day, "
                          "target_price, target_month, consensus_as_of, chain_source, "
-                         "chain_as_of, elapsed_seconds, cpu_seconds, result")
+                         "chain_as_of, elapsed_seconds, cpu_seconds, result, "
+                         "consensus_snapshot_id")
 
     def save_opportunity_analysis(self, record: OpportunityAnalysisRecord) -> None:
         cols = [c.strip() for c in self._ANALYSIS_COLUMNS.split(",")]
         values = [getattr(record, c) for c in cols]
-        values[-1] = Jsonb(record.result) if record.result is not None else None
+        values[cols.index("result")] = Jsonb(record.result) if record.result is not None else None
         updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols[1:])
         with self._connect() as conn:
             conn.execute(
@@ -1604,7 +1884,9 @@ class PostgresStorage:
         "rate_cache", "dividend_cache", "treasury_year_cache", "chain_backoff",
         "main_account", "owner_merge_archive", "identity_tombstones",
         "consensus_snapshots", "consensus_refresh_state",
-        "consensus_refresh_leases", "consensus_details", "opportunity_analysis")
+        "consensus_refresh_leases", "consensus_details", "consensus_published",
+        "consensus_versions", "consensus_detail_versions", "opportunity_analysis",
+        "system_settings", "job_runs", "scan_runs", "scan_items")
 
     def table_row_counts(self) -> dict[str, dict]:
         out: dict[str, dict] = {}
@@ -1858,6 +2140,261 @@ class PostgresStorage:
                     (owner_id, now, expected))
             return conn.execute(
                 "SELECT main_owner_id FROM main_account WHERE id = 1").fetchone()[0]
+
+    # ---------- 執行紀錄與每日 CPU 帳（V3.1-T5／#422） ----------
+
+    _JOB_RUN_COLS = ("run_id, job, trigger_kind, scan_run_id, scope, budget_day, "
+                     "started_at, finished_at, attempted, succeeded, failed, skipped, "
+                     "remaining, outcome, stopped_reason, upstream_requests, "
+                     "upstream_detail, elapsed_seconds, cpu_seconds, reserved_cpu, "
+                     "cpu_over_budget, detail")
+
+    @staticmethod
+    def _job_run_from_row(row) -> JobRun:
+        return JobRun(
+            run_id=row[0], job=row[1], trigger=row[2], scan_run_id=row[3],
+            scope=row[4], budget_day=row[5], started_at=row[6], finished_at=row[7],
+            attempted=row[8], succeeded=row[9], failed=row[10], skipped=row[11],
+            remaining=row[12], outcome=row[13], stopped_reason=row[14],
+            upstream_requests=row[15], upstream_detail=row[16],
+            elapsed_seconds=row[17], cpu_seconds=row[18],
+            reserved_cpu=row[19] or 0.0, cpu_over_budget=row[20] or 0.0,
+            detail=row[21])
+
+    @staticmethod
+    def _ledger_in(conn, budget_day: str, stale_before: str) -> dict:
+        row = conn.execute(
+            "SELECT "
+            " COALESCE(SUM(CASE WHEN finished_at IS NOT NULL OR started_at < %s "
+            "    THEN COALESCE(cpu_seconds, reserved_cpu) ELSE 0 END), 0), "
+            " COALESCE(SUM(CASE WHEN finished_at IS NULL AND started_at >= %s "
+            "    THEN reserved_cpu ELSE 0 END), 0), "
+            " COALESCE(SUM(cpu_over_budget), 0), COUNT(*) "
+            "FROM job_runs WHERE budget_day = %s",
+            (stale_before, stale_before, budget_day)).fetchone()
+        return {"cpu_finished": float(row[0]), "cpu_reserved": float(row[1]),
+                "cpu_over_budget": float(row[2]), "runs": int(row[3])}
+
+    def try_start_job_run(self, run, *, budget, stale_before):
+        with self._connect() as conn:
+            with conn.transaction():
+                # 同一時間只有一個請求在「查帳＋插入」，並行請求才不會同時通過守門。
+                conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                             ("job_runs:budget",))
+                ledger = self._ledger_in(conn, run.budget_day, stale_before)
+                if budget is not None and (
+                        ledger["cpu_finished"] + ledger["cpu_reserved"] >= budget):
+                    return False, ledger
+                conn.execute(
+                    f"INSERT INTO job_runs ({self._JOB_RUN_COLS}) VALUES "
+                    "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (run.run_id, run.job, run.trigger, run.scan_run_id, run.scope,
+                     run.budget_day, run.started_at, run.finished_at, run.attempted,
+                     run.succeeded, run.failed, run.skipped, run.remaining,
+                     run.outcome, run.stopped_reason, run.upstream_requests,
+                     Jsonb(run.upstream_detail) if run.upstream_detail is not None else None,
+                     run.elapsed_seconds, run.cpu_seconds, run.reserved_cpu,
+                     run.cpu_over_budget,
+                     Jsonb(run.detail) if run.detail is not None else None))
+                return True, ledger
+
+    _JOB_RUN_UPDATABLE = {
+        "finished_at", "attempted", "succeeded", "failed", "skipped", "remaining",
+        "outcome", "stopped_reason", "upstream_requests", "upstream_detail",
+        "elapsed_seconds", "cpu_seconds", "reserved_cpu", "cpu_over_budget",
+        "detail", "scope", "scan_run_id"}
+
+    def finish_job_run(self, run_id, fields):
+        bad = set(fields) - self._JOB_RUN_UPDATABLE
+        if bad:
+            raise ValueError(f"不能更新的欄位：{sorted(bad)}")
+        if not fields:
+            return True
+        sets, args = [], []
+        for k, v in fields.items():
+            sets.append(f"{k} = %s")
+            args.append(Jsonb(v) if k in ("upstream_detail", "detail") and v is not None else v)
+        with self._connect() as conn:
+            cur = conn.execute(
+                f"UPDATE job_runs SET {', '.join(sets)} WHERE run_id = %s",
+                (*args, run_id))
+            return cur.rowcount > 0
+
+    def list_job_runs(self, *, limit=20, job=None, trigger=None):
+        where, args = [], []
+        if job is not None:
+            where.append("job = %s")
+            args.append(job)
+        if trigger is not None:
+            where.append("trigger_kind = %s")
+            args.append(trigger)
+        sql = f"SELECT {self._JOB_RUN_COLS} FROM job_runs"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY started_at DESC, seq DESC LIMIT %s"
+        with self._connect() as conn:
+            rows = conn.execute(sql, (*args, limit)).fetchall()
+        return [self._job_run_from_row(r) for r in rows]
+
+    def job_runs_ledger(self, budget_day, *, stale_before):
+        with self._connect() as conn:
+            return self._ledger_in(conn, budget_day, stale_before)
+
+    def purge_job_runs(self, before):
+        with self._connect() as conn:
+            return conn.execute(
+                "DELETE FROM job_runs WHERE started_at < %s", (before,)).rowcount
+
+    # ---------- 手動全量掃描的進度（V3.1-T8／#425） ----------
+
+    _SCAN_RUN_COLS = ("scan_id, scope, owner_id, owner_role, started_at, updated_at, step, "
+                      "status, interrupt_reason, resume_at, analyst_since, budget_day, "
+                      "metrics, frozen_scope, published_at, finished_at, frozen_consensus")
+
+    @staticmethod
+    def _scan_run_from_row(row) -> ScanRun:
+        return ScanRun(
+            scan_id=row[0], scope=row[1], owner_id=row[2], owner_role=row[3],
+            started_at=row[4], updated_at=row[5], step=row[6], status=row[7],
+            interrupt_reason=row[8], resume_at=row[9], analyst_since=row[10],
+            budget_day=row[11], metrics=row[12], frozen_scope=row[13],
+            published_at=row[14], finished_at=row[15], frozen_consensus=row[16])
+
+    def create_scan_run(self, run):
+        with self._connect() as conn:
+            try:
+                with conn.transaction():
+                    conn.execute(
+                        f"INSERT INTO scan_runs ({self._SCAN_RUN_COLS}) VALUES "
+                        "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (run.scan_id, run.scope, run.owner_id, run.owner_role,
+                         run.started_at, run.updated_at, run.step, run.status,
+                         run.interrupt_reason, run.resume_at, run.analyst_since,
+                         run.budget_day,
+                         Jsonb(run.metrics) if run.metrics is not None else None,
+                         Jsonb(run.frozen_scope) if run.frozen_scope is not None else None,
+                         run.published_at, run.finished_at,
+                         Jsonb(run.frozen_consensus) if run.frozen_consensus is not None else None))
+            except psycopg.errors.UniqueViolation:
+                return False          # 全站已經有未完成的掃描（部分唯一索引）
+        return True
+
+    def get_scan_run(self, scan_id):
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {self._SCAN_RUN_COLS} FROM scan_runs WHERE scan_id = %s",
+                (scan_id,)).fetchone()
+        return None if row is None else self._scan_run_from_row(row)
+
+    def open_scan_run(self):
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {self._SCAN_RUN_COLS} FROM scan_runs "
+                "WHERE status IN ('running', 'interrupted') "
+                "ORDER BY started_at DESC LIMIT 1").fetchone()
+        return None if row is None else self._scan_run_from_row(row)
+
+    def latest_published_scan(self):
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT {self._SCAN_RUN_COLS} FROM scan_runs "
+                "WHERE published_at IS NOT NULL "
+                "ORDER BY published_at DESC, started_at DESC LIMIT 1").fetchone()
+        return None if row is None else self._scan_run_from_row(row)
+
+    _SCAN_RUN_UPDATABLE = {
+        "step", "status", "interrupt_reason", "resume_at", "metrics", "frozen_scope",
+        "published_at", "finished_at", "updated_at", "analyst_since", "frozen_consensus"}
+
+    def update_scan_run(self, scan_id, fields):
+        bad = set(fields) - self._SCAN_RUN_UPDATABLE
+        if bad:
+            raise ValueError(f"不能更新的欄位：{sorted(bad)}")
+        if not fields:
+            return True
+        sets, args = [], []
+        for k, v in fields.items():
+            sets.append(f"{k} = %s")
+            args.append(Jsonb(v) if k in ("metrics", "frozen_scope", "frozen_consensus")
+                        and v is not None else v)
+        with self._connect() as conn:
+            cur = conn.execute(
+                f"UPDATE scan_runs SET {', '.join(sets)} WHERE scan_id = %s",
+                (*args, scan_id))
+            return cur.rowcount > 0
+
+    def put_scan_items(self, scan_id, items):
+        if not items:
+            return
+        with self._connect() as conn:
+            with conn.transaction():
+                for i in items:
+                    conn.execute(
+                        "INSERT INTO scan_items (scan_id, symbol, step, position, status, "
+                        "origin, result_state, attempts, next_try_at, record, cpu_seconds, "
+                        "error, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                        "ON CONFLICT (scan_id, symbol, step) DO NOTHING",
+                        (scan_id, i.symbol, i.step, i.position, i.status, i.origin,
+                         i.result_state, i.attempts, i.next_try_at,
+                         Jsonb(i.record) if i.record is not None else None,
+                         i.cpu_seconds, i.error, i.updated_at))
+
+    _SCAN_ITEM_UPDATABLE = {"status", "result_state", "attempts", "next_try_at", "record",
+                            "cpu_seconds", "error", "updated_at", "origin", "position"}
+
+    def update_scan_item(self, scan_id, symbol, fields, *, step="options"):
+        bad = set(fields) - self._SCAN_ITEM_UPDATABLE
+        if bad:
+            raise ValueError(f"不能更新的欄位：{sorted(bad)}")
+        if not fields:
+            return True
+        sets, args = [], []
+        for k, v in fields.items():
+            sets.append(f"{k} = %s")
+            args.append(Jsonb(v) if k == "record" and v is not None else v)
+        with self._connect() as conn:
+            cur = conn.execute(
+                f"UPDATE scan_items SET {', '.join(sets)} "
+                "WHERE scan_id = %s AND symbol = %s AND step = %s",
+                (*args, scan_id, symbol, step))
+            return cur.rowcount > 0
+
+    def list_scan_items(self, scan_id):
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT scan_id, symbol, step, position, status, origin, result_state, "
+                "attempts, next_try_at, record, cpu_seconds, error, updated_at "
+                "FROM scan_items WHERE scan_id = %s ORDER BY position, symbol",
+                (scan_id,)).fetchall()
+        return [ScanItem(scan_id=r[0], symbol=r[1], step=r[2], position=r[3], status=r[4],
+                         origin=r[5], result_state=r[6], attempts=r[7], next_try_at=r[8],
+                         record=r[9], cpu_seconds=r[10], error=r[11], updated_at=r[12])
+                for r in rows]
+
+    def purge_scan_runs(self, before):
+        with self._connect() as conn:
+            old = [r[0] for r in conn.execute(
+                "SELECT scan_id FROM scan_runs WHERE started_at < %s", (before,)).fetchall()]
+            if not old:
+                return 0
+            conn.execute("DELETE FROM scan_items WHERE scan_id = ANY(%s)", (old,))
+            conn.execute("DELETE FROM scan_runs WHERE scan_id = ANY(%s)", (old,))
+        return len(old)
+
+    def get_system_setting(self, key: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT value, updated_at FROM system_settings WHERE key = %s",
+                (key,)).fetchone()
+        return None if row is None else {"value": row[0], "updated_at": row[1]}
+
+    def set_system_setting(self, key: str, value: object, *, now: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO system_settings (key, value, updated_at) "
+                "VALUES (%s, %s, %s) ON CONFLICT (key) DO UPDATE "
+                "SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at",
+                (key, Jsonb(value), now))
 
     def owners_with_id_prefix(self, prefix: str) -> list[Owner]:
         with self._connect() as conn:

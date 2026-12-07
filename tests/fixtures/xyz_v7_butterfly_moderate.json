@@ -10,7 +10,8 @@
       "open_interest": 100,
       "option_type": "call",
       "strike": 85.0,
-      "volume": 10
+      "volume": 10,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 0.39,
@@ -22,7 +23,8 @@
       "open_interest": 103,
       "option_type": "put",
       "strike": 85.0,
-      "volume": 11
+      "volume": 11,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 13.49,
@@ -34,7 +36,8 @@
       "open_interest": 106,
       "option_type": "call",
       "strike": 88.0,
-      "volume": 12
+      "volume": 12,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 0.72,
@@ -46,7 +49,8 @@
       "open_interest": 109,
       "option_type": "put",
       "strike": 88.0,
-      "volume": 13
+      "volume": 13,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 10.99,
@@ -58,7 +62,8 @@
       "open_interest": 112,
       "option_type": "call",
       "strike": 91.0,
-      "volume": 14
+      "volume": 14,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 1.24,
@@ -70,7 +75,8 @@
       "open_interest": 115,
       "option_type": "put",
       "strike": 91.0,
-      "volume": 15
+      "volume": 15,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 8.74,
@@ -82,7 +88,8 @@
       "open_interest": 118,
       "option_type": "call",
       "strike": 94.0,
-      "volume": 16
+      "volume": 16,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 2.0,
@@ -94,7 +101,8 @@
       "open_interest": 121,
       "option_type": "put",
       "strike": 94.0,
-      "volume": 17
+      "volume": 17,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 6.78,
@@ -106,7 +114,8 @@
       "open_interest": 124,
       "option_type": "call",
       "strike": 97.0,
-      "volume": 18
+      "volume": 18,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 3.06,
@@ -118,7 +127,8 @@
       "open_interest": 127,
       "option_type": "put",
       "strike": 97.0,
-      "volume": 19
+      "volume": 19,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 5.11,
@@ -130,7 +140,8 @@
       "open_interest": 130,
       "option_type": "call",
       "strike": 100.0,
-      "volume": 20
+      "volume": 20,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 4.42,
@@ -142,7 +153,8 @@
       "open_interest": 133,
       "option_type": "put",
       "strike": 100.0,
-      "volume": 21
+      "volume": 21,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 3.76,
@@ -154,7 +166,8 @@
       "open_interest": 136,
       "option_type": "call",
       "strike": 103.0,
-      "volume": 22
+      "volume": 22,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 6.1,
@@ -166,7 +179,8 @@
       "open_interest": 139,
       "option_type": "put",
       "strike": 103.0,
-      "volume": 23
+      "volume": 23,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 2.69,
@@ -178,7 +192,8 @@
       "open_interest": 142,
       "option_type": "call",
       "strike": 106.0,
-      "volume": 24
+      "volume": 24,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 8.08,
@@ -190,7 +205,8 @@
       "open_interest": 145,
       "option_type": "put",
       "strike": 106.0,
-      "volume": 25
+      "volume": 25,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 1.87,
@@ -202,7 +218,8 @@
       "open_interest": 148,
       "option_type": "call",
       "strike": 109.0,
-      "volume": 26
+      "volume": 26,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 10.33,
@@ -214,7 +231,8 @@
       "open_interest": 151,
       "option_type": "put",
       "strike": 109.0,
-      "volume": 27
+      "volume": 27,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 1.27,
@@ -226,7 +244,8 @@
       "open_interest": 154,
       "option_type": "call",
       "strike": 112.0,
-      "volume": 28
+      "volume": 28,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 12.82,
@@ -238,7 +257,8 @@
       "open_interest": 157,
       "option_type": "put",
       "strike": 112.0,
-      "volume": 29
+      "volume": 29,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 0.85,
@@ -250,7 +270,8 @@
       "open_interest": 160,
       "option_type": "call",
       "strike": 115.0,
-      "volume": 30
+      "volume": 30,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 15.5,
@@ -262,7 +283,8 @@
       "open_interest": 163,
       "option_type": "put",
       "strike": 115.0,
-      "volume": 31
+      "volume": 31,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 16.78,
@@ -274,7 +296,8 @@
       "open_interest": 166,
       "option_type": "call",
       "strike": 85.0,
-      "volume": 32
+      "volume": 32,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 0.72,
@@ -286,7 +309,8 @@
       "open_interest": 169,
       "option_type": "put",
       "strike": 85.0,
-      "volume": 33
+      "volume": 33,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 14.22,
@@ -298,7 +322,8 @@
       "open_interest": 172,
       "option_type": "call",
       "strike": 88.0,
-      "volume": 34
+      "volume": 34,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 1.17,
@@ -310,7 +335,8 @@
       "open_interest": 175,
       "option_type": "put",
       "strike": 88.0,
-      "volume": 35
+      "volume": 35,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 11.86,
@@ -322,7 +348,8 @@
       "open_interest": 178,
       "option_type": "call",
       "strike": 91.0,
-      "volume": 36
+      "volume": 36,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 1.82,
@@ -334,7 +361,8 @@
       "open_interest": 181,
       "option_type": "put",
       "strike": 91.0,
-      "volume": 37
+      "volume": 37,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 9.72,
@@ -346,7 +374,8 @@
       "open_interest": 184,
       "option_type": "call",
       "strike": 94.0,
-      "volume": 38
+      "volume": 38,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 2.7,
@@ -358,7 +387,8 @@
       "open_interest": 187,
       "option_type": "put",
       "strike": 94.0,
-      "volume": 39
+      "volume": 39,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 7.83,
@@ -370,7 +400,8 @@
       "open_interest": 190,
       "option_type": "call",
       "strike": 97.0,
-      "volume": 40
+      "volume": 40,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 3.82,
@@ -382,7 +413,8 @@
       "open_interest": 193,
       "option_type": "put",
       "strike": 97.0,
-      "volume": 41
+      "volume": 41,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 6.2,
@@ -394,7 +426,8 @@
       "open_interest": 196,
       "option_type": "call",
       "strike": 100.0,
-      "volume": 42
+      "volume": 42,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 5.21,
@@ -406,7 +439,8 @@
       "open_interest": 199,
       "option_type": "put",
       "strike": 100.0,
-      "volume": 43
+      "volume": 43,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 4.82,
@@ -418,7 +452,8 @@
       "open_interest": 202,
       "option_type": "call",
       "strike": 103.0,
-      "volume": 44
+      "volume": 44,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 6.87,
@@ -430,7 +465,8 @@
       "open_interest": 205,
       "option_type": "put",
       "strike": 103.0,
-      "volume": 45
+      "volume": 45,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 3.68,
@@ -442,7 +478,8 @@
       "open_interest": 208,
       "option_type": "call",
       "strike": 106.0,
-      "volume": 46
+      "volume": 46,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 8.78,
@@ -454,7 +491,8 @@
       "open_interest": 211,
       "option_type": "put",
       "strike": 106.0,
-      "volume": 47
+      "volume": 47,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 2.77,
@@ -466,7 +504,8 @@
       "open_interest": 214,
       "option_type": "call",
       "strike": 109.0,
-      "volume": 48
+      "volume": 48,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 10.93,
@@ -478,7 +517,8 @@
       "open_interest": 217,
       "option_type": "put",
       "strike": 109.0,
-      "volume": 49
+      "volume": 49,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 2.04,
@@ -490,7 +530,8 @@
       "open_interest": 220,
       "option_type": "call",
       "strike": 112.0,
-      "volume": 50
+      "volume": 50,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 13.29,
@@ -502,7 +543,8 @@
       "open_interest": 223,
       "option_type": "put",
       "strike": 112.0,
-      "volume": 51
+      "volume": 51,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 1.49,
@@ -514,7 +556,8 @@
       "open_interest": 226,
       "option_type": "call",
       "strike": 115.0,
-      "volume": 52
+      "volume": 52,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 15.85,
@@ -526,7 +569,8 @@
       "open_interest": 229,
       "option_type": "put",
       "strike": 115.0,
-      "volume": 53
+      "volume": 53,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 18.14,
@@ -538,7 +582,8 @@
       "open_interest": 232,
       "option_type": "call",
       "strike": 85.0,
-      "volume": 54
+      "volume": 54,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 1.47,
@@ -550,7 +595,8 @@
       "open_interest": 235,
       "option_type": "put",
       "strike": 85.0,
-      "volume": 55
+      "volume": 55,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 15.78,
@@ -562,7 +608,8 @@
       "open_interest": 238,
       "option_type": "call",
       "strike": 88.0,
-      "volume": 56
+      "volume": 56,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 2.11,
@@ -574,7 +621,8 @@
       "open_interest": 241,
       "option_type": "put",
       "strike": 88.0,
-      "volume": 57
+      "volume": 57,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 13.6,
@@ -586,7 +634,8 @@
       "open_interest": 244,
       "option_type": "call",
       "strike": 91.0,
-      "volume": 58
+      "volume": 58,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 2.93,
@@ -598,7 +647,8 @@
       "open_interest": 247,
       "option_type": "put",
       "strike": 91.0,
-      "volume": 59
+      "volume": 59,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 11.6,
@@ -610,7 +660,8 @@
       "open_interest": 250,
       "option_type": "call",
       "strike": 94.0,
-      "volume": 60
+      "volume": 60,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 3.94,
@@ -622,7 +673,8 @@
       "open_interest": 253,
       "option_type": "put",
       "strike": 94.0,
-      "volume": 61
+      "volume": 61,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 9.81,
@@ -634,7 +686,8 @@
       "open_interest": 256,
       "option_type": "call",
       "strike": 97.0,
-      "volume": 62
+      "volume": 62,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 5.16,
@@ -646,7 +699,8 @@
       "open_interest": 259,
       "option_type": "put",
       "strike": 97.0,
-      "volume": 63
+      "volume": 63,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 8.21,
@@ -658,7 +712,8 @@
       "open_interest": 262,
       "option_type": "call",
       "strike": 100.0,
-      "volume": 64
+      "volume": 64,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 6.58,
@@ -670,7 +725,8 @@
       "open_interest": 265,
       "option_type": "put",
       "strike": 100.0,
-      "volume": 65
+      "volume": 65,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 6.81,
@@ -682,7 +738,8 @@
       "open_interest": 268,
       "option_type": "call",
       "strike": 103.0,
-      "volume": 66
+      "volume": 66,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 8.21,
@@ -694,7 +751,8 @@
       "open_interest": 271,
       "option_type": "put",
       "strike": 103.0,
-      "volume": 67
+      "volume": 67,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 5.6,
@@ -706,7 +764,8 @@
       "open_interest": 274,
       "option_type": "call",
       "strike": 106.0,
-      "volume": 68
+      "volume": 68,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 10.04,
@@ -718,7 +777,8 @@
       "open_interest": 277,
       "option_type": "put",
       "strike": 106.0,
-      "volume": 69
+      "volume": 69,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 4.57,
@@ -730,7 +790,8 @@
       "open_interest": 280,
       "option_type": "call",
       "strike": 109.0,
-      "volume": 70
+      "volume": 70,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 12.07,
@@ -742,7 +803,8 @@
       "open_interest": 283,
       "option_type": "put",
       "strike": 109.0,
-      "volume": 71
+      "volume": 71,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 3.69,
@@ -754,7 +816,8 @@
       "open_interest": 286,
       "option_type": "call",
       "strike": 112.0,
-      "volume": 72
+      "volume": 72,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 14.28,
@@ -766,7 +829,8 @@
       "open_interest": 289,
       "option_type": "put",
       "strike": 112.0,
-      "volume": 73
+      "volume": 73,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 2.96,
@@ -778,7 +842,8 @@
       "open_interest": 292,
       "option_type": "call",
       "strike": 115.0,
-      "volume": 74
+      "volume": 74,
+      "contract_size": "REGULAR"
     },
     {
       "ask": 16.66,
@@ -790,7 +855,8 @@
       "open_interest": 295,
       "option_type": "put",
       "strike": 115.0,
-      "volume": 75
+      "volume": 75,
+      "contract_size": "REGULAR"
     }
   ],
   "fetched_at": "2026-07-15T21:30:00-04:00",

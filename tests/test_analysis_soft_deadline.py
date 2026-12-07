@@ -194,7 +194,7 @@ def _oversized_chain(n_strikes: int):
         # 放行——否則枚舉會因為候選被濾光而提早結束，測到的就不是
         # 「枚舉本身太久」這件事。
         price = max(120.0 - strike, 0.5)
-        contracts.append(OptionContract(
+        contracts.append(OptionContract(contract_size="REGULAR", 
             contract_symbol=f"XYZ20261016C{i:05d}", option_type="call",
             strike=strike, expiry="2026-10-16", bid=round(price - 0.05, 2),
             ask=round(price + 0.05, 2), last=price, volume=10,

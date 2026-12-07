@@ -1,0 +1,156 @@
+{
+  "groups": [
+    "data",
+    "compute",
+    "result",
+    "scan",
+    "publish",
+    "time"
+  ],
+  "statuses": [
+    {
+      "code": "no_data",
+      "group": "data",
+      "label": "尚無資料",
+      "valid": null
+    },
+    {
+      "code": "filling",
+      "group": "data",
+      "label": "補齊中",
+      "valid": null
+    },
+    {
+      "code": "fill_failed",
+      "group": "data",
+      "label": "補齊失敗",
+      "valid": null
+    },
+    {
+      "code": "needs_reanalysis",
+      "group": "data",
+      "label": "待重新分析",
+      "valid": false
+    },
+    {
+      "code": "done",
+      "group": "compute",
+      "label": "已完成",
+      "valid": true
+    },
+    {
+      "code": "queued",
+      "group": "compute",
+      "label": "計算中",
+      "valid": false
+    },
+    {
+      "code": "pending",
+      "group": "compute",
+      "label": "待計算",
+      "valid": false
+    },
+    {
+      "code": "failed",
+      "group": "compute",
+      "label": "計算失敗",
+      "valid": false
+    },
+    {
+      "code": "timed_out",
+      "group": "compute",
+      "label": "計算逾時",
+      "valid": false
+    },
+    {
+      "code": "quote_insufficient",
+      "group": "compute",
+      "label": "報價不足",
+      "valid": false
+    },
+    {
+      "code": "unavailable",
+      "group": "compute",
+      "label": "無法計算",
+      "valid": false
+    },
+    {
+      "code": "partial",
+      "group": "compute",
+      "label": "部分完成",
+      "valid": false
+    },
+    {
+      "code": "no_candidates",
+      "group": "result",
+      "label": "沒有合格策略",
+      "valid": true
+    },
+    {
+      "code": "expiry_insufficient",
+      "group": "result",
+      "label": "選擇權到期日不足",
+      "valid": true
+    },
+    {
+      "code": "no_profitable_strategy",
+      "group": "result",
+      "label": "目標價成立仍無獲利策略",
+      "valid": true
+    },
+    {
+      "code": "direction_unclear",
+      "group": "result",
+      "label": "方向不明確",
+      "valid": true
+    },
+    {
+      "code": "strategy_disabled",
+      "group": "result",
+      "label": "策略已停用，僅保留歷史結果",
+      "valid": null
+    },
+    {
+      "code": "scan_running",
+      "group": "scan",
+      "label": "掃描中",
+      "valid": null
+    },
+    {
+      "code": "scan_interrupted",
+      "group": "scan",
+      "label": "掃描中斷（可繼續）",
+      "valid": null
+    },
+    {
+      "code": "scan_abandoned",
+      "group": "scan",
+      "label": "已放棄",
+      "valid": null
+    },
+    {
+      "code": "publish_complete",
+      "group": "publish",
+      "label": "完整結果",
+      "valid": null
+    },
+    {
+      "code": "publish_partial",
+      "group": "publish",
+      "label": "部分結果",
+      "valid": null
+    },
+    {
+      "code": "publish_incomplete",
+      "group": "publish",
+      "label": "不完整",
+      "valid": null
+    },
+    {
+      "code": "option_quote_time_unknown",
+      "group": "time",
+      "label": "選擇權報價時間未知",
+      "valid": null
+    }
+  ]
+}

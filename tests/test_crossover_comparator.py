@@ -18,7 +18,7 @@ EXPIRY = "2026-10-16"
 
 
 def _contract(option_type, strike, bid, ask):
-    return OptionContract(
+    return OptionContract(contract_size="REGULAR", 
         contract_symbol=f"{option_type[0].upper()}{strike:g}", option_type=option_type,
         strike=strike, expiry=EXPIRY, bid=bid, ask=ask, last=(bid + ask) / 2,
         volume=50, open_interest=100, implied_volatility=0.3)
@@ -170,7 +170,7 @@ def test_comparator_is_none_when_buy_legs_ask_is_missing(tmp_path):
 
     from option_chaser.valuation import LegCarry, SpreadValuation
 
-    long_leg = OptionContract(contract_symbol="C100", option_type="call",
+    long_leg = OptionContract(contract_size="REGULAR", contract_symbol="C100", option_type="call",
                               strike=100.0, expiry=EXPIRY, bid=None, ask=None,
                               last=None, volume=0, open_interest=0,
                               implied_volatility=None)

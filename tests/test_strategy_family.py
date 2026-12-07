@@ -339,8 +339,9 @@ def test_editing_a_legacy_scenario_with_the_value_it_reads_back_now_succeeds():
 
 
 def test_editing_a_legacy_scenario_to_add_a_family_succeeds():
-    """AC「加勾其他 family（例如 Butterfly）後送出編輯表單，必須成功」
-    ——同樣先讀正規化後的值，在上面加一個 family 再送出。"""
+    """AC「加勾其他 family 後送出編輯表單，必須成功」——同樣先讀正規化後
+    的值，在上面加一個 family 再送出。V3.1（#421）：Butterfly 全站停用，改加
+    單腿；加停用的 Butterfly 會被拒絕（另有政策測試）。"""
     storage = MemoryStorage()
     storage.create_scenario(StoredScenario(
         id="legacy-1", symbol="XYZ", direction="bullish", target_price=130.0,
@@ -351,11 +352,11 @@ def test_editing_a_legacy_scenario_to_add_a_family_succeeds():
 
     r = c.patch("/api/scenarios/legacy-1", json={
         "target_price": got["target_price"], "target_month": got["target_month"],
-        "notes": got["notes"], "strategies": got["strategies"] + ["butterfly"],
+        "notes": got["notes"], "strategies": got["strategies"] + ["single-leg"],
         "best_price": got["best_price"], "worst_price": got["worst_price"]})
 
     assert r.status_code == 200, r.text
-    assert set(r.json()["strategies"]) == {"vertical-spread", "butterfly"}
+    assert set(r.json()["strategies"]) == {"vertical-spread", "single-leg"}
 
 
 def test_the_stored_legacy_value_itself_is_never_migrated():

@@ -1,0 +1,181 @@
+{
+  "all_pass": false,
+  "label": "before-fix",
+  "steps": {
+    "1_v3_seeded": {
+      "rows": {
+        "browser_identities": 0,
+        "chain_backoff": 0,
+        "consensus_details": 4,
+        "consensus_refresh_leases": 0,
+        "consensus_refresh_state": 0,
+        "consensus_snapshots": 12,
+        "contract_iv_history": 0,
+        "current_results": 0,
+        "diagnostics": 0,
+        "dividend_cache": 0,
+        "events": 0,
+        "feedback": 0,
+        "identity_tombstones": 0,
+        "iv_backfill_runs": 0,
+        "iv_observations": 0,
+        "main_account": 0,
+        "operational_metrics": 0,
+        "opportunity_analysis": 3,
+        "owner_credentials": 0,
+        "owner_merge_archive": 0,
+        "owner_settings": 0,
+        "owner_verifications": 0,
+        "owners": 0,
+        "rate_cache": 0,
+        "rate_limits": 0,
+        "results": 0,
+        "role_sessions": 0,
+        "scenarios": 6,
+        "snapshots": 0,
+        "superuser_audit_log": 0,
+        "treasury_year_cache": 0
+      }
+    },
+    "2_migrate": {
+      "constraints_consensus_details": [],
+      "constraints_consensus_snapshots": [],
+      "elapsed_s": 0.21,
+      "new_columns": [
+        "consensus_details.snapshot_id",
+        "consensus_snapshots.snapshot_id",
+        "opportunity_analysis.consensus_snapshot_id",
+        "scenarios.origin"
+      ],
+      "new_tables": [
+        "consensus_published",
+        "job_runs",
+        "scan_items",
+        "scan_runs",
+        "system_settings"
+      ],
+      "pass": true,
+      "pre_existing_tables_with_changed_row_count": {},
+      "v3_column_fingerprint_changed": []
+    },
+    "3_idempotent": {
+      "pass": true
+    },
+    "4_atomic_on_midway_failure": {
+      "error": "psycopg.errors.LockNotAvailable: canceling statement due to lock timeout",
+      "migrate_exit": 1,
+      "migration_columns_applied_despite_failure": [],
+      "pass": true,
+      "retry_after_unlock_ok": true
+    },
+    "5_concurrent_cold_start": {
+      "errors": [],
+      "pass": true,
+      "processes": 8,
+      "rounds": 4
+    },
+    "6_old_code_on_migrated_schema": {
+      "pass": false,
+      "results": {
+        "cold_start_ensure_schema": "ok",
+        "create_and_list_scenario": "ok",
+        "latest_consensus_snapshots": "ok",
+        "save_consensus_detail": "InvalidColumnReference: there is no unique or exclusion constraint matching the ON CONFLICT specification",
+        "save_consensus_snapshot_new_day": "InvalidColumnReference: there is no unique or exclusion constraint matching the ON CONFLICT specification",
+        "save_consensus_snapshot_same_day_overwrite": "InvalidColumnReference: there is no unique or exclusion constraint matching the ON CONFLICT specification",
+        "save_opportunity_analysis": "ok"
+      }
+    },
+    "7_roll_forward_again": {
+      "note": "V3.1 的同日兩個版本與 V3 回滾期間寫的新資料都在",
+      "pass": false,
+      "v31_rows_before_rollback": {
+        "browser_identities": 0,
+        "chain_backoff": 0,
+        "consensus_details": 6,
+        "consensus_published": 0,
+        "consensus_refresh_leases": 0,
+        "consensus_refresh_state": 0,
+        "consensus_snapshots": 14,
+        "contract_iv_history": 0,
+        "current_results": 0,
+        "diagnostics": 0,
+        "dividend_cache": 0,
+        "events": 0,
+        "feedback": 0,
+        "identity_tombstones": 0,
+        "iv_backfill_runs": 0,
+        "iv_observations": 0,
+        "job_runs": 0,
+        "main_account": 0,
+        "operational_metrics": 0,
+        "opportunity_analysis": 3,
+        "owner_credentials": 0,
+        "owner_merge_archive": 0,
+        "owner_settings": 0,
+        "owner_verifications": 0,
+        "owners": 0,
+        "rate_cache": 0,
+        "rate_limits": 0,
+        "results": 0,
+        "role_sessions": 0,
+        "scan_items": 0,
+        "scan_runs": 0,
+        "scenarios": 6,
+        "snapshots": 0,
+        "superuser_audit_log": 0,
+        "system_settings": 0,
+        "treasury_year_cache": 0
+      },
+      "view": {
+        "analysis": {
+          "AAPL": "done",
+          "MSFT": "done",
+          "NVDA": "failed"
+        },
+        "detail_latest": {
+          "AAPL": [
+            "2026-12-01",
+            "2026-12-01T15:00:00+00:00"
+          ],
+          "MSFT": [
+            "2026-12-01",
+            "2026-12-01T15:00:00+00:00"
+          ]
+        },
+        "latest": {
+          "AAPL": [
+            "2026-12-01",
+            "2026-12-01T15:00:00+00:00",
+            "123.4"
+          ],
+          "MSFT": [
+            "2026-12-01",
+            "2026-12-01T15:00:00+00:00",
+            "123.4"
+          ],
+          "NVDA": [
+            "2026-12-01",
+            "2026-12-01T15:00:00+00:00",
+            "123.4"
+          ],
+          "TSM": [
+            "2026-12-01",
+            "2026-12-01T15:00:00+00:00",
+            "123.4"
+          ]
+        },
+        "scenarios_owner_a": [
+          "after-rollback",
+          "owner-a-AAPL",
+          "owner-a-MSFT",
+          "owner-a-NVDA"
+        ],
+        "v31_versions_present": [
+          "v31-msft-1",
+          "v31-msft-2"
+        ]
+      }
+    }
+  }
+}

@@ -30,7 +30,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Mapping, Protocol
+from typing import Callable, Mapping, Protocol
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
@@ -342,6 +342,11 @@ def _raise_for_status(resp: HttpResponse, what: str, *,
         raise YahooError(f"{what}回應狀態碼 {resp.status}")
 
 
+# V3.1-T5（#422）：每個實際送出的上游 HTTP 請求都先通知這個觀察者（參數是 URL）。
+# 只用來計數（執行紀錄的 upstream_requests），不改任何請求行為；沒設定就什麼都不做。
+REQUEST_OBSERVER: "Callable[[str], None] | None" = None
+
+
 class YahooClient:
     """cookie＋crumb 流程；crumb 失效（401）時重取一次。"""
 
@@ -350,6 +355,11 @@ class YahooClient:
         self._crumb: str | None = None
 
     def _get(self, url: str) -> HttpResponse:
+        if REQUEST_OBSERVER is not None:
+            try:
+                REQUEST_OBSERVER(url)
+            except Exception:  # noqa: BLE001 — 計數出問題不能影響請求
+                pass
         try:
             return self._t.get(url)
         except (OSError, http.client.HTTPException) as e:

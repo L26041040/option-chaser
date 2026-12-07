@@ -28,6 +28,10 @@
      "mid_cost": 5.19,
      "capital_per_contract": 534.0000000000001,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 20.0,
+     "value_per_contract": 2000.0,
+     "pnl_per_contract": 1466.0,
      "effective_leverage": 7.200563176174535,
      "l2": 20.0,
      "l3": 20.0,
@@ -298,7 +302,10 @@
        "volume": 60,
        "open_interest": 250,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.4
       },
       {
        "contract_symbol": "XYZP70O",
@@ -311,7 +318,10 @@
        "volume": 2,
        "open_interest": 60,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.06
       }
      ],
      "profit_region": null
@@ -330,6 +340,10 @@
      "mid_cost": 4.125000000000001,
      "capital_per_contract": 430.00000000000006,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 15.0,
+     "value_per_contract": 1500.0,
+     "pnl_per_contract": 1070.0,
      "effective_leverage": 6.938576732715566,
      "l2": 15.0,
      "l3": 15.0,
@@ -600,7 +614,10 @@
        "volume": 60,
        "open_interest": 250,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.4
       },
       {
        "contract_symbol": "XYZP85O",
@@ -613,7 +630,10 @@
        "volume": 0,
        "open_interest": 300,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 1.1
       }
      ],
      "profit_region": null
@@ -632,6 +652,10 @@
      "mid_cost": 1.7000000000000006,
      "capital_per_contract": 190.00000000000003,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 10.0,
+     "value_per_contract": 1000.0,
+     "pnl_per_contract": 810.0,
      "effective_leverage": 11.192783459120736,
      "l2": 10.0,
      "l3": 10.0,
@@ -902,7 +926,10 @@
        "volume": 60,
        "open_interest": 250,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.4
       },
       {
        "contract_symbol": "XYZP90O",
@@ -915,7 +942,10 @@
        "volume": 10,
        "open_interest": 3,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.5
       }
      ],
      "profit_region": null
@@ -934,6 +964,10 @@
      "mid_cost": 1.3000000000000007,
      "capital_per_contract": 240.00000000000003,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 8.0,
+     "value_per_contract": 800.0,
+     "pnl_per_contract": 560.0,
      "effective_leverage": 7.220640587535727,
      "l2": 8.0,
      "l3": 8.0,
@@ -1204,7 +1238,10 @@
        "volume": 60,
        "open_interest": 250,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.4
       },
       {
        "contract_symbol": "XYZP92O",
@@ -1217,7 +1254,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.0
       }
      ],
      "profit_region": null
@@ -1236,6 +1276,10 @@
      "mid_cost": 1.065,
      "capital_per_contract": 119.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 5.0,
+     "value_per_contract": 500.0,
+     "pnl_per_contract": 381.0,
      "effective_leverage": 7.239602865626128,
      "l2": 5.0,
      "l3": 5.0,
@@ -1506,7 +1550,10 @@
        "volume": 0,
        "open_interest": 300,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 1.25
       },
       {
        "contract_symbol": "XYZP70O",
@@ -1519,7 +1566,10 @@
        "volume": 2,
        "open_interest": 60,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.06
       }
      ],
      "profit_region": null
@@ -1538,6 +1588,10 @@
      "mid_cost": 3.49,
      "capital_per_contract": 364.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 10.0,
+     "value_per_contract": 1000.0,
+     "pnl_per_contract": 636.0,
      "effective_leverage": 4.721076590231489,
      "l2": 10.0,
      "l3": 10.0,
@@ -1808,7 +1862,10 @@
        "volume": 10,
        "open_interest": 3,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.7
       },
       {
        "contract_symbol": "XYZP70O",
@@ -1821,7 +1878,10 @@
        "volume": 2,
        "open_interest": 60,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.06
       }
      ],
      "profit_region": null
@@ -1840,6 +1900,10 @@
      "mid_cost": 2.425,
      "capital_per_contract": 260.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 5.0,
+     "value_per_contract": 500.0,
+     "pnl_per_contract": 240.0,
      "effective_leverage": 3.295996683979819,
      "l2": 5.0,
      "l3": 5.0,
@@ -2110,7 +2174,10 @@
        "volume": 10,
        "open_interest": 3,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.7
       },
       {
        "contract_symbol": "XYZP85O",
@@ -2123,7 +2190,10 @@
        "volume": 0,
        "open_interest": 300,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 1.1
       }
      ],
      "profit_region": null
@@ -2142,6 +2212,10 @@
      "mid_cost": 3.89,
      "capital_per_contract": 494.00000000000006,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 12.0,
+     "value_per_contract": 1200.0,
+     "pnl_per_contract": 706.0,
      "effective_leverage": 4.2756012045923635,
      "l2": 12.0,
      "l3": 12.0,
@@ -2412,7 +2486,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.0
       },
       {
        "contract_symbol": "XYZP70O",
@@ -2425,7 +2502,10 @@
        "volume": 2,
        "open_interest": 60,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.06
       }
      ],
      "profit_region": null
@@ -2444,6 +2524,10 @@
      "mid_cost": 2.825,
      "capital_per_contract": 390.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 7.0,
+     "value_per_contract": 700.0,
+     "pnl_per_contract": 310.0,
      "effective_leverage": 3.2067544975874838,
      "l2": 7.0,
      "l3": 7.0,
@@ -2714,7 +2798,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.0
       },
       {
        "contract_symbol": "XYZP85O",
@@ -2727,7 +2814,10 @@
        "volume": 0,
        "open_interest": 300,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 1.1
       }
      ],
      "profit_region": null
@@ -2746,6 +2836,10 @@
      "mid_cost": 0.3999999999999999,
      "capital_per_contract": 150.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 2.0,
+     "value_per_contract": 200.0,
+     "pnl_per_contract": 50.0,
      "effective_leverage": 2.6245007748291047,
      "l2": 2.0,
      "l3": 2.0,
@@ -3016,7 +3110,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.0
       },
       {
        "contract_symbol": "XYZP90O",
@@ -3029,7 +3126,10 @@
        "volume": 10,
        "open_interest": 3,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.5
       }
      ],
      "profit_region": null
@@ -3153,6 +3253,10 @@
      "mid_cost": 0.20000000000000018,
      "capital_per_contract": 140.00000000000003,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 1.5,
+     "value_per_contract": 150.0,
+     "pnl_per_contract": 9.999999999999964,
      "effective_leverage": 2.3820279996857074,
      "l2": 1.5,
      "l3": 1.5,
@@ -3423,7 +3527,10 @@
        "volume": 10,
        "open_interest": 5,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.4
       },
       {
        "contract_symbol": "XYZC102O",
@@ -3436,7 +3543,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 4.0
       }
      ],
      "profit_region": null
@@ -3455,6 +3565,10 @@
      "mid_cost": 2.075,
      "capital_per_contract": 240.00000000000003,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 9.5,
+     "value_per_contract": 950.0,
+     "pnl_per_contract": 710.0,
      "effective_leverage": 9.730566901920584,
      "l2": 9.5,
      "l3": 9.5,
@@ -3725,7 +3839,10 @@
        "volume": 10,
        "open_interest": 5,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.4
       },
       {
        "contract_symbol": "XYZC110O",
@@ -3738,7 +3855,10 @@
        "volume": 0,
        "open_interest": 830,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.0
       }
      ],
      "profit_region": null
@@ -3757,6 +3877,10 @@
      "mid_cost": 5.1000000000000005,
      "capital_per_contract": 535.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 19.5,
+     "value_per_contract": 1950.0,
+     "pnl_per_contract": 1414.9999999999998,
      "effective_leverage": 7.241198271874403,
      "l2": 19.5,
      "l3": 19.5,
@@ -4027,7 +4151,10 @@
        "volume": 10,
        "open_interest": 5,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.4
       },
       {
        "contract_symbol": "XYZC130O",
@@ -4040,7 +4167,10 @@
        "volume": 3,
        "open_interest": 50,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.05
       }
      ],
      "profit_region": null
@@ -4059,6 +4189,10 @@
      "mid_cost": 1.875,
      "capital_per_contract": 300.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 8.0,
+     "value_per_contract": 800.0,
+     "pnl_per_contract": 500.0,
      "effective_leverage": 6.672840455016471,
      "l2": 8.0,
      "l3": 8.0,
@@ -4329,7 +4463,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 6.0
       },
       {
        "contract_symbol": "XYZC110O",
@@ -4342,7 +4479,10 @@
        "volume": 0,
        "open_interest": 830,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.0
       }
      ],
      "profit_region": null
@@ -4361,6 +4501,10 @@
      "mid_cost": 4.9,
      "capital_per_contract": 595.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 18.0,
+     "value_per_contract": 1800.0,
+     "pnl_per_contract": 1205.0,
      "effective_leverage": 5.950516227725726,
      "l2": 18.0,
      "l3": 18.0,
@@ -4631,7 +4775,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 6.0
       },
       {
        "contract_symbol": "XYZC130O",
@@ -4644,7 +4791,10 @@
        "volume": 3,
        "open_interest": 50,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.05
       }
      ],
      "profit_region": null
@@ -4663,6 +4813,10 @@
      "mid_cost": 2.2750000000000004,
      "capital_per_contract": 250.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 5.0,
+     "value_per_contract": 500.0,
+     "pnl_per_contract": 250.0,
      "effective_leverage": 5.531103953332075,
      "l2": 5.0,
      "l3": 5.0,
@@ -4933,7 +5087,10 @@
        "volume": 80,
        "open_interest": 300,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.5
       },
       {
        "contract_symbol": "XYZC110O",
@@ -4946,7 +5103,10 @@
        "volume": 0,
        "open_interest": 830,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.0
       }
      ],
      "profit_region": null
@@ -4965,6 +5125,10 @@
      "mid_cost": 5.300000000000001,
      "capital_per_contract": 545.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 15.0,
+     "value_per_contract": 1500.0,
+     "pnl_per_contract": 955.0000000000001,
      "effective_leverage": 5.360515609770429,
      "l2": 15.0,
      "l3": 15.0,
@@ -5235,7 +5399,10 @@
        "volume": 80,
        "open_interest": 300,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.5
       },
       {
        "contract_symbol": "XYZC130O",
@@ -5248,7 +5415,10 @@
        "volume": 3,
        "open_interest": 50,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.05
       }
      ],
      "profit_region": null
@@ -5267,6 +5437,10 @@
      "mid_cost": 3.025,
      "capital_per_contract": 320.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 10.0,
+     "value_per_contract": 1000.0,
+     "pnl_per_contract": 680.0,
      "effective_leverage": 4.808453184349579,
      "l2": 10.0,
      "l3": 10.0,
@@ -5537,7 +5711,10 @@
        "volume": 0,
        "open_interest": 830,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.25
       },
       {
        "contract_symbol": "XYZC130O",
@@ -5550,7 +5727,10 @@
        "volume": 3,
        "open_interest": 50,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.05
       }
      ],
      "profit_region": null
@@ -5569,6 +5749,10 @@
      "mid_cost": 30.7,
      "capital_per_contract": 3095.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 25.0,
+     "value_per_contract": 2500.0,
+     "pnl_per_contract": -594.9999999999999,
      "effective_leverage": 1.5574374911200792,
      "l2": 25.0,
      "l3": 25.0,
@@ -5839,7 +6023,10 @@
        "volume": 5,
        "open_interest": 40,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 31.0
       },
       {
        "contract_symbol": "XYZC130O",
@@ -5852,7 +6039,10 @@
        "volume": 3,
        "open_interest": 50,
        "side": "sell",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.05
       }
      ],
      "profit_region": null
@@ -5976,6 +6166,10 @@
      "mid_cost": 5.2,
      "capital_per_contract": 540.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 19.5,
+     "value_per_contract": 1950.0,
+     "pnl_per_contract": 1410.0,
      "effective_leverage": 10.12748037296756,
      "l2": 19.5,
      "l3": 19.5,
@@ -6159,7 +6353,10 @@
        "volume": 10,
        "open_interest": 5,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.4
       }
      ],
      "profit_region": null
@@ -6178,6 +6375,10 @@
      "mid_cost": 5.15,
      "capital_per_contract": 530.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 20.0,
+     "value_per_contract": 2000.0,
+     "pnl_per_contract": 1470.0,
      "effective_leverage": 9.903593699814069,
      "l2": 20.0,
      "l3": 20.0,
@@ -6361,7 +6562,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.3
       }
      ],
      "profit_region": null
@@ -6380,6 +6584,10 @@
      "mid_cost": 5.0,
      "capital_per_contract": 600.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 18.0,
+     "value_per_contract": 1800.0,
+     "pnl_per_contract": 1200.0,
      "effective_leverage": 8.558925802410805,
      "l2": 18.0,
      "l3": 18.0,
@@ -6563,7 +6771,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 6.0
       }
      ],
      "profit_region": null
@@ -6582,6 +6793,10 @@
      "mid_cost": 5.4,
      "capital_per_contract": 550.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 15.0,
+     "value_per_contract": 1500.0,
+     "pnl_per_contract": 950.0,
      "effective_leverage": 8.211416969590111,
      "l2": 15.0,
      "l3": 15.0,
@@ -6765,7 +6980,10 @@
        "volume": 80,
        "open_interest": 300,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.5
       }
      ],
      "profit_region": null
@@ -6784,6 +7002,10 @@
      "mid_cost": 3.125,
      "capital_per_contract": 325.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 10.0,
+     "value_per_contract": 1000.0,
+     "pnl_per_contract": 675.0,
      "effective_leverage": 9.641548753666282,
      "l2": 10.0,
      "l3": 10.0,
@@ -6967,7 +7189,10 @@
        "volume": 0,
        "open_interest": 830,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.25
       }
      ],
      "profit_region": null
@@ -6986,6 +7211,10 @@
      "mid_cost": 0.1,
      "capital_per_contract": 15.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 0.0,
+     "value_per_contract": 0.0,
+     "pnl_per_contract": -15.0,
      "effective_leverage": 106.31988839664508,
      "l2": 0.0,
      "l3": 0.0,
@@ -7169,7 +7398,10 @@
        "volume": 3,
        "open_interest": 50,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.15
       }
      ],
      "profit_region": null
@@ -7188,6 +7420,10 @@
      "mid_cost": 13.2,
      "capital_per_contract": 1340.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 30.0,
+     "value_per_contract": 3000.0,
+     "pnl_per_contract": 1660.0000000000002,
      "effective_leverage": 5.642106920019019,
      "l2": 30.0,
      "l3": 30.0,
@@ -7371,7 +7607,10 @@
        "volume": 120,
        "open_interest": 500,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 13.4
       }
      ],
      "profit_region": null
@@ -7390,6 +7629,10 @@
      "mid_cost": 30.8,
      "capital_per_contract": 3100.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 25.0,
+     "value_per_contract": 2500.0,
+     "pnl_per_contract": -600.0,
      "effective_leverage": 2.069376568053652,
      "l2": 25.0,
      "l3": 25.0,
@@ -7573,7 +7816,10 @@
        "volume": 5,
        "open_interest": 40,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 31.0
       }
      ],
      "profit_region": null
@@ -7875,6 +8121,10 @@
      "mid_cost": 5.1,
      "capital_per_contract": 520.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 20.0,
+     "value_per_contract": 2000.0,
+     "pnl_per_contract": 1480.0,
      "effective_leverage": 9.136721805958738,
      "l2": 20.0,
      "l3": 20.0,
@@ -8058,7 +8308,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.2
       }
      ],
      "profit_region": null
@@ -8077,6 +8330,10 @@
      "mid_cost": 5.300000000000001,
      "capital_per_contract": 540.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 20.0,
+     "value_per_contract": 2000.0,
+     "pnl_per_contract": 1460.0,
      "effective_leverage": 8.177552747805082,
      "l2": 20.0,
      "l3": 20.0,
@@ -8260,7 +8517,10 @@
        "volume": 60,
        "open_interest": 250,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.4
       }
      ],
      "profit_region": null
@@ -8279,6 +8539,10 @@
      "mid_cost": 16.8,
      "capital_per_contract": 1700.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 35.0,
+     "value_per_contract": 3500.0,
+     "pnl_per_contract": 1800.0,
      "effective_leverage": 4.3059612392735795,
      "l2": 35.0,
      "l3": 35.0,
@@ -8462,7 +8726,10 @@
        "volume": 50,
        "open_interest": 200,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 17.0
       }
      ],
      "profit_region": null
@@ -8481,6 +8748,10 @@
      "mid_cost": 41.25,
      "capital_per_contract": 4150.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 40.0,
+     "value_per_contract": 4000.0,
+     "pnl_per_contract": -150.0,
      "effective_leverage": 1.8646788368564815,
      "l2": 40.0,
      "l3": 40.0,
@@ -8664,7 +8935,10 @@
        "volume": 5,
        "open_interest": 40,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 41.5
       }
      ],
      "profit_region": null
@@ -8683,6 +8957,10 @@
      "mid_cost": 0.11,
      "capital_per_contract": 16.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 0.0,
+     "value_per_contract": 0.0,
+     "pnl_per_contract": -16.0,
      "effective_leverage": 35.67360923359637,
      "l2": 0.0,
      "l3": 0.0,
@@ -8866,7 +9144,10 @@
        "volume": 2,
        "open_interest": 60,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 0.16
       }
      ],
      "profit_region": null
@@ -8885,6 +9166,10 @@
      "mid_cost": 1.175,
      "capital_per_contract": 125.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 5.0,
+     "value_per_contract": 500.0,
+     "pnl_per_contract": 375.0,
      "effective_leverage": 11.458323909976409,
      "l2": 5.0,
      "l3": 5.0,
@@ -9068,7 +9353,10 @@
        "volume": 0,
        "open_interest": 300,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 1.25
       }
      ],
      "profit_region": null
@@ -9087,6 +9375,10 @@
      "mid_cost": 3.6,
      "capital_per_contract": 370.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 10.0,
+     "value_per_contract": 1000.0,
+     "pnl_per_contract": 630.0,
      "effective_leverage": 6.187161152923794,
      "l2": 10.0,
      "l3": 10.0,
@@ -9270,7 +9562,10 @@
        "volume": 10,
        "open_interest": 3,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 3.7
       }
      ],
      "profit_region": null
@@ -9289,6 +9584,10 @@
      "mid_cost": 4.0,
      "capital_per_contract": 500.0,
      "pct_of_capital": null,
+     "multiplier": 100,
+     "baseline_value": 12.0,
+     "value_per_contract": 1200.0,
+     "pnl_per_contract": 700.0,
      "effective_leverage": 5.3658494856123395,
      "l2": 12.0,
      "l3": 12.0,
@@ -9472,7 +9771,10 @@
        "volume": 10,
        "open_interest": 100,
        "side": "buy",
-       "quantity": 1
+       "quantity": 1,
+       "last_trade_time": null,
+       "contract_size": "REGULAR",
+       "premium": 5.0
       }
      ],
      "profit_region": null

@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
-from typing import Callable, Protocol, Sequence
+from typing import Callable, Mapping, Protocol, Sequence
 
 from ..diagnostics import DiagnosticEvent
 
@@ -80,6 +80,10 @@ class Scenario:
     # `Storage.backfill_missing_owner_ids()` 負責補齊。本票**不**在任何
     # 查詢路徑套用過濾（那是 SCALE-11 的範圍）。
     owner_id: str | None = None
+    # V3.1-T12（#433）：從機會存成劇本時的**原始推薦**（策略、各腿、到期日、收益率、目標價、共識
+    # 版本、報價與分析時間）。唯讀、永久獨立保存：重新分析或修改劇本條件都不會覆蓋它
+    # （`update_scenario` 不寫這個欄位）。一般建立的劇本是 None。
+    origin: dict | None = None
 
     def archived(self, ts: str) -> "Scenario":
         return replace(self, archived_at=ts)
@@ -200,6 +204,11 @@ class ResultSummary:
     # T10（#227，Initial V2）：與 `ResultRecord.family_eligibility`
     # 同一個模式——編輯表單開啟時讀這裡，不打 detail 端點。
     family_eligibility: dict | None = None
+    # V3.1-T0（#430）：產生這份結果時的輸入（`ResultRecord` 同名欄位的複本）——
+    # 清單判斷「待重新分析」（`refresh_rules.analysis_state()`）用，不必為此把
+    # 整份 view 撈回來。舊列讀回是 `None`＝視為目前有效。
+    resolved_params: dict | None = None
+    requested_strategies: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -287,6 +296,9 @@ class ConsensusSnapshotRecord:
     is_fixture: bool
     snapshot: dict
     computed_at: str
+    # V3.1-T14（#435）：唯一、不可覆寫的共識快照識別碼——同一天手動刷新多次是不同版本，已發布結果、
+    # 未完成掃描與已保存劇本都以它指向實際使用的那一版。`None`＝由儲存層產生。
+    snapshot_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -305,6 +317,7 @@ class ConsensusDetailRecord:
     source: str
     detail: dict
     computed_at: str
+    snapshot_id: str | None = None      # 與同一次計算的 Snapshot 相同（#435）
 
 
 @dataclass(frozen=True)
@@ -329,6 +342,94 @@ class ConsensusRefreshState:
     attempts: int = 1
     next_retry_at: str | None = None
     last_success_at: str | None = None
+
+
+@dataclass(frozen=True)
+class JobRun:
+    """一次動作的執行紀錄（V3.1-T5／#422）：每次手動單筆、手動全部（含掃描的
+    每個批次）、缺失補齊各一列。沒有人操作時沒有任何一列——這就是「系統沒有
+    自動抓市場資料」的證據。全站共用、不含 owner 或任何使用者資料。
+
+    `cpu_seconds` 是程式自己量的 `time.process_time()`，**不是** Vercel 計費的
+    Active CPU（兩者的換算要靠 Owner 讀後台對帳，見 docs/job-runs.md）。
+    `reserved_cpu`：動作還在跑的時候先預留的預估成本——並行請求靠它在預算
+    只剩一個單位時只放行一個。`cpu_over_budget`：放行後實際超出預算的部分
+    （單檔成本容忍），必須記錄。"""
+    run_id: str
+    job: str                       # consensus_refresh | option_analysis | scenario_refresh
+    trigger: str                   # auto_fill | manual_single | manual_all
+    budget_day: str                # 每日預算的日界線（同每日上游上限）
+    started_at: str                # ISO 8601 UTC
+    scan_run_id: str | None = None
+    scope: str | None = None
+    finished_at: str | None = None
+    attempted: int = 0
+    succeeded: int = 0
+    failed: int = 0
+    skipped: int = 0
+    remaining: int = 0
+    outcome: str | None = None     # complete | partial | failed；None＝還在跑／被平台中止
+    stopped_reason: str | None = None
+    upstream_requests: int = 0
+    upstream_detail: dict | None = None
+    elapsed_seconds: float | None = None
+    cpu_seconds: float | None = None
+    reserved_cpu: float = 0.0
+    cpu_over_budget: float = 0.0
+    detail: dict | None = None
+
+
+@dataclass(frozen=True)
+class ScanRun:
+    """一次手動全量掃描的進度紀錄（V3.1-T8／#425）。**進度紀錄，不是工作佇列**：
+    按「刷新全部」開一個、按「繼續上次掃描」接續同一個；全站同時至多一個未完成
+    （`running`／`interrupted`）。保留 180 天。
+
+    `status`：`running`／`interrupted`／`complete`／`partial`／`abandoned`；
+    `step`：`analyst`（分析師資料）→ `options`（選擇權資料與策略）→ `done`（已發布）；
+    `frozen_scope`：步驟（2）篩選完成時凍結的入選名單（續跑用它，不重新篩選）；
+    `frozen_consensus`：同一時間點、整個掃描範圍的共識版本對照（發布用，見欄位說明）；
+    `metrics`：三個完成指標與各步驟的完成數／總數（分開記錄，防止灌水）。"""
+    scan_id: str
+    scope: str                       # all | watch
+    owner_id: str | None
+    owner_role: str                  # superuser | superadmin
+    started_at: str
+    updated_at: str
+    step: str
+    status: str
+    analyst_since: str               # 分析師資料「本次掃描已更新」的起點（ISO）
+    budget_day: str
+    interrupt_reason: str | None = None
+    resume_at: str | None = None
+    metrics: dict | None = None
+    frozen_scope: list | None = None
+    published_at: str | None = None
+    finished_at: str | None = None
+    # V3.1 收尾：步驟（2）凍結時，**整個掃描範圍**每一檔當下最新的共識版本（symbol → snapshot_id），
+    # 不只入選名單。發布時沒被分析的股票就用這一份，不再重讀發布當下的最新版（那可能是掃描期間別的
+    # 操作寫入、沒經過這次篩選的新版本）。沒有共識的股票不在裡面＝發布後仍是「尚未發布」。
+    frozen_consensus: dict | None = None
+
+
+@dataclass(frozen=True)
+class ScanItem:
+    """掃描裡一檔股票在某個步驟的狀態與（暫存的）結果。每完成一檔就寫入——被平台
+    中止或使用者關頁時最多損失正在處理的那一檔。`record` 是還沒發布的暫存結果
+    （`OpportunityAnalysisRecord` 的欄位 dict）；掃描走完才一次發布。"""
+    scan_id: str
+    symbol: str
+    status: str                      # pending | done | failed | cooldown
+    origin: str                      # watched | recommended | personal
+    step: str = "options"
+    position: int = 0                # 凍結時的處理順序
+    result_state: str | None = None  # 狀態目錄代碼（done／no_candidates／quote_insufficient…）
+    attempts: int = 0
+    next_try_at: str | None = None
+    record: dict | None = None
+    cpu_seconds: float | None = None
+    error: str | None = None
+    updated_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -363,6 +464,9 @@ class OpportunityAnalysisRecord:
     elapsed_seconds: float | None = None
     cpu_seconds: float | None = None
     result: dict | None = None
+    # V3.1-T14（#435）：這份結果實際使用的共識快照（`ConsensusSnapshotRecord.snapshot_id`）；
+    # #435 之前的舊結果沒有＝版本未知。
+    consensus_snapshot_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1037,7 +1141,44 @@ class Storage(Protocol):
     # ---------- 分析師共識快取（OS-03／#392，全站共用、不含 owner） ----------
 
     def save_consensus_snapshot(self, record: ConsensusSnapshotRecord) -> None:
-        """upsert 一筆 (symbol, as_of)：同一天覆蓋，跨天累積。"""
+        """新增一筆版本（V3.1-T14／#435：以 `snapshot_id` 識別、不可覆寫；同一天多次刷新是
+        多個版本，「最新」依 (as_of, computed_at)）。"""
+
+    def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
+                                  ) -> dict[str, ConsensusSnapshotRecord]:
+        """指定版本（#435）；不存在的 id 不出現在回傳中。一次查完。"""
+
+    def get_consensus_detail_by_id(self, snapshot_id: str) -> ConsensusDetailRecord | None:
+        """指定版本的明細（#435）；不存在回 `None`。"""
+
+    def scenario_origin_snapshot_ids(self) -> set[str]:
+        """全部劇本（含封存）的機會原始推薦引用的共識版本（#433／#435：這些版本永久保留）。"""
+
+    def published_consensus(self, symbols: Sequence[str] | None) -> dict[str, str]:
+        """已發布的共識版本指標 symbol → snapshot_id（#435：排行榜只讀已發布版本）；
+        `None`＝全部（清理未引用版本時用）。"""
+
+    def publish_consensus(self, pointers: Mapping[str, str], *, published_at: str,
+                          only_missing: bool = False) -> None:
+        """設定已發布版本指標；`only_missing`＝只補還沒有指標的 symbol（掃描開始時凍結上一版）。"""
+
+    def opportunity_analyses_for_update(self, symbols: Sequence[str]
+                                        ) -> dict[str, OpportunityAnalysisRecord]:
+        """交易內讀取並鎖住這些 symbol 的已發布結果（Postgres `FOR UPDATE`），供「較新的不被
+        較舊的蓋掉」在同一個交易裡判斷與寫入（#435）。"""
+
+    def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
+        """清除沒有被引用的共識版本（#435）：`keep` 之外、且不是該 symbol 最新一筆的明細，以及
+        不是該 (symbol, as_of) 當天最新一筆的快照（每日的 point-in-time 稽核紀錄照舊保留）。
+        回傳刪除筆數。
+
+        **正常流程不得自動呼叫**（V3.1 收尾）：呼叫端收集 `keep` 與這裡的刪除之間沒有鎖，收集之後才
+        新增的引用（單筆刷新發布、從機會存成劇本、新掃描凍結、分析進行中的單筆）會被刪掉。只能在
+        沒有任何人操作、沒有未完成掃描時離線使用；`tests/test_consensus_publish_boundary.py` 釘住這個危險。"""
+
+    def snapshot_read(self) -> AbstractContextManager[None]:
+        """一致性讀取（#435）：區塊內的多次查詢看到同一個時間點的資料（Postgres REPEATABLE READ
+        READ ONLY），不會讀到發布到一半的半新半舊。"""
 
     def latest_consensus_snapshots(self, symbols: Sequence[str], *,
                                    source: str) -> dict[str, ConsensusSnapshotRecord]:
@@ -1045,7 +1186,8 @@ class Storage(Protocol):
         紀錄的 symbol 不出現在回傳的 dict 裡。一次查完，不逐檔連線。"""
 
     def save_consensus_detail(self, record: ConsensusDetailRecord) -> None:
-        """覆蓋該 symbol 的明細——per-symbol 只留最新一筆（LIVE-T2／#399）。"""
+        """新增一筆明細版本（#435：與 Snapshot 同一個 `snapshot_id`；舊版本由
+        `prune_consensus_versions` 清除未被引用的）。"""
 
     def get_consensus_detail(self, symbol: str) -> ConsensusDetailRecord | None:
         """該 symbol 最新一筆明細；從沒成功更新過回 `None`。"""
@@ -1546,6 +1688,65 @@ class Storage(Protocol):
         """compare-and-set：目前的對應等於 `expected`（`None`＝還沒有）時才
         改成 `owner_id`。回傳寫入後**實際**的主帳號——並發下兩台裝置同時
         建立時只會有一個贏，輸的那邊拿到贏家，自己再併進去。"""
+
+    def get_system_setting(self, key: str) -> dict | None:
+        """全站層級設定（`system_settings`，V3.1-T1／#421）：不屬於任何 owner。
+        存在時回 `{"value": <JSON>, "updated_at": ISO}`，沒存過回 `None`。"""
+
+    def set_system_setting(self, key: str, value: object, *, now: str) -> None:
+        """覆寫一筆全站設定（單鍵單值，JSON 可序列化）。"""
+
+    def try_start_job_run(self, run: "JobRun", *, budget: float | None,
+                          stale_before: str) -> tuple[bool, dict]:
+        """原子地「檢查每日 CPU 預算＋插入一列」（V3.1-T5／#422）。`budget` 為
+        `None` 時只記錄、不擋；否則今日已用（含預留）≥ `budget` 就拒絕並**不**
+        插入。`stale_before`（ISO）之前開始卻沒結束的列視為已結束、以預留成本入帳
+        （函式被平台中止的動作不會永遠占著預算）。回傳 (是否放行, 帳)。"""
+
+    def finish_job_run(self, run_id: str, fields: dict) -> bool:
+        """更新一列的結果欄位並寫入 `finished_at`（`fields` 內給）。列不存在回 False。"""
+
+    def list_job_runs(self, *, limit: int = 20, job: str | None = None,
+                      trigger: str | None = None) -> list["JobRun"]:
+        """最近的執行紀錄，新到舊。"""
+
+    def job_runs_ledger(self, budget_day: str, *, stale_before: str) -> dict:
+        """某個 budget_day 的 CPU 帳：`cpu_finished`、`cpu_reserved`、
+        `cpu_over_budget`、`runs`。已用＝`cpu_finished + cpu_reserved`。"""
+
+    def purge_job_runs(self, before: str) -> int:
+        """刪掉 `started_at < before` 的列，回傳刪掉幾列（保留 180 天）。"""
+
+    # ---------- 手動全量掃描的進度（V3.1-T8／#425） ----------
+
+    def create_scan_run(self, run: "ScanRun") -> bool:
+        """開一個新掃描；全站已經有未完成（`running`／`interrupted`）的掃描時不建立並回
+        `False`（原子：並行的兩個「刷新全部」只有一個會成功）。"""
+
+    def get_scan_run(self, scan_id: str) -> "ScanRun | None":
+        """依 id 取一個掃描。"""
+
+    def open_scan_run(self) -> "ScanRun | None":
+        """目前未完成（`running`／`interrupted`）的掃描；沒有回 `None`。"""
+
+    def latest_published_scan(self) -> "ScanRun | None":
+        """最近一次發布（`complete`／`partial`，有 `published_at`）的掃描。"""
+
+    def update_scan_run(self, scan_id: str, fields: dict) -> bool:
+        """更新掃描的欄位（`status`／`step`／`metrics`…）；找不到回 `False`。"""
+
+    def put_scan_items(self, scan_id: str, items: "list[ScanItem]") -> None:
+        """凍結入選名單時一次寫入全部項目（已存在的 (scan, symbol, step) 不覆蓋）。"""
+
+    def update_scan_item(self, scan_id: str, symbol: str, fields: dict, *,
+                         step: str = "options") -> bool:
+        """每完成一檔就更新那一列。"""
+
+    def list_scan_items(self, scan_id: str) -> "list[ScanItem]":
+        """依 `position` 排序的全部項目。"""
+
+    def purge_scan_runs(self, before: str) -> int:
+        """刪掉 `started_at < before` 的掃描與它的項目，回傳刪掉幾個掃描（保留 180 天）。"""
 
     def owners_with_id_prefix(self, prefix: str) -> list[Owner]:
         """owner_id 以 `prefix` 開頭的 owner（字面比對，`_`／`%` 不是萬用

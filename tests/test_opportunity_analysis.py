@@ -25,6 +25,9 @@ from option_chaser.data.snapshot import load_snapshot
 from option_chaser.models import FetchError
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
 from tests._role_session import grant_role
+from tests._refresh_pass import cron
+from tests._chain import load_long_dated
+from tests._universe import set_custom_universe, set_watchlist
 
 ANALYST_FIXTURE = "tests/fixtures/analyst_targets_fixture.json"
 CHAIN_FIXTURE = "tests/fixtures/xyz_v7_butterfly_moderate.json"
@@ -44,82 +47,119 @@ def _rec(symbol, **kw):
     return OpportunityAnalysisRecord(**base)
 
 
-def test_fresh_only_on_the_same_trading_day_with_the_same_mean():
-    assert oa.is_fresh(_rec("A"), 100.0, TD)
-    assert not oa.is_fresh(_rec("A"), 101.0, TD)                  # 目標價變了
-    assert not oa.is_fresh(_rec("A"), 100.0, "2026-09-29")        # 換交易日
-    assert not oa.is_fresh(None, 100.0, TD)
+MONTH = "2027-09"
+ENABLED = ["single-leg", "vertical-spread"]
 
 
-def test_plan_orders_new_watch_then_never_computed_then_oldest():
-    records = {"OLD": _rec("OLD", trading_day="2026-09-20", computed_at="2026-09-20T15:00:00Z"),
-               "NEWER": _rec("NEWER", trading_day="2026-09-25", computed_at="2026-09-25T15:00:00Z")}
-    means = {s: 100.0 for s in ("OLD", "NEWER", "NEVER", "WATCH", "FRESH")}
-    records["FRESH"] = _rec("FRESH")
-    out = oa.plan(recommended=["OLD", "NEWER", "NEVER", "FRESH"],
-                  watched={"WATCH": "2026-09-28T01:00:00Z"}, personal=[],
-                  means=means, records=records, trading_day=TD, now_iso=NOW)
-    assert out == [("WATCH", "watched"), ("NEVER", "recommended"),
-                   ("OLD", "recommended"), ("NEWER", "recommended")]
+def test_an_analysis_is_needed_only_when_there_is_no_result_for_the_current_inputs():
+    """單筆與補齊（沒有人按「刷新全部」時的內部接縫）：沒有結果、或算結果時的輸入變了才需要；
+    **不依日期**（換交易日不需要）、**沒有任何檔數上限**。"""
+    rec = _rec("A", target_month=MONTH,
+               result={"selection_rule": oa.SELECTION_RULE, "families": {"single-leg": {}}, "enabled_families": ENABLED})
+    assert not oa.needs_analysis(rec, 100.0, MONTH, ENABLED, NOW)        # 輸入沒變
+    assert not oa.needs_analysis(dataclasses.replace(rec, trading_day="2026-01-02"),
+                                 100.0, MONTH, ENABLED, NOW)             # 換交易日也不需要
+    assert oa.needs_analysis(rec, 101.0, MONTH, ENABLED, NOW)            # 目標價變了
+    assert oa.needs_analysis(rec, 100.0, "2027-10", ENABLED, NOW)        # 目標月份變了
+    assert oa.needs_analysis(rec, 100.0, MONTH, ENABLED + ["butterfly"], NOW)   # 策略類型增加
+    assert oa.needs_analysis(None, 100.0, MONTH, ENABLED, NOW)           # 從沒算過
+    assert not oa.needs_analysis(None, None, MONTH, ENABLED, NOW)        # 沒有平均目標價
 
 
-def test_plan_respects_the_daily_cap_and_the_personal_cap():
-    policy = oa.AnalysisPolicy(daily_cap=5, personal_daily_cap=2)
-    records = {"DONE1": _rec("DONE1", attempts=2),
-               "P0": _rec("P0", trading_day="2026-09-27", attempted_day="2026-09-27")}
-    means = {s: 100.0 for s in ("R1", "R2", "P1", "P2", "P3", "P0", "DONE1")}
-    out = oa.plan(recommended=["R1", "R2"], watched={}, personal=["P1", "P2", "P3", "R1"],
-                  means=means, records=records, trading_day=TD, now_iso=NOW, policy=policy)
-    # 今天已用 2 次 → 剩 3；個人門檻每天最多 2 檔（P0 今天沒算過，不佔額度）。
-    # 推薦先、個人門檻後。
-    assert out == [("R1", "recommended"), ("R2", "recommended"), ("P1", "personal")]
+def test_a_failure_or_a_quote_shortfall_in_cooldown_is_not_retried_until_the_cooldown_ends():
+    now = datetime(2026, 9, 28, 15, 0, tzinfo=timezone.utc)
+    failed = oa.failure_record(None, symbol="X", trading_day=TD, now=now, error="抓取失敗")
+    assert failed.next_retry_at == "2026-09-28T15:15:00Z"
+    assert not oa.needs_analysis(failed, 100.0, MONTH, ENABLED, "2026-09-28T15:10:00Z")
+    assert oa.needs_analysis(failed, 100.0, MONTH, ENABLED, "2026-09-28T15:16:00Z")
+    quote = oa.failure_record(None, symbol="X", trading_day=TD, now=now, error="報價不足",
+                              status=oa.QUOTE_INSUFFICIENT, next_retry_at="2026-09-28T15:15:00Z")
+    assert not oa.needs_analysis(quote, 100.0, MONTH, ENABLED, "2026-09-28T15:10:00Z")
 
 
-def test_no_mean_is_never_planned_and_shows_unavailable():
-    assert oa.plan(recommended=["X"], watched={}, personal=[], means={"X": None},
-                   records={}, trading_day=TD, now_iso=NOW) == []
+def test_there_is_no_cap_on_how_many_symbols_need_analysis():
+    needing = [s for s in (f"S{i:03d}" for i in range(500))
+               if oa.needs_analysis(None, 100.0, MONTH, ENABLED, NOW)]
+    assert len(needing) == 500
+
+
+def test_no_mean_shows_unavailable():
     assert oa.display_status(None, None, TD, NOW) == oa.STATUS_UNAVAILABLE
 
 
-def test_failures_cool_down_retry_and_stop_for_the_day():
-    policy = oa.AnalysisPolicy(max_retries=1, retry_cooldown_seconds=900)
-    now = datetime(2026, 9, 28, 15, 0, tzinfo=timezone.utc)
-    first = oa.failure_record(None, symbol="X", trading_day=TD, now=now,
-                              error="抓取失敗", policy=policy)
-    assert first.attempts == 1 and first.next_retry_at == "2026-09-28T15:15:00Z"
-    assert not oa.is_due(first, 100.0, TD, "2026-09-28T15:10:00Z", policy)   # 冷卻中
-    assert oa.display_status(first, 100.0, TD, "2026-09-28T15:10:00Z", policy) == oa.STATUS_FAILED
-    assert oa.is_due(first, 100.0, TD, "2026-09-28T15:16:00Z", policy)
-    second = oa.failure_record(first, symbol="X", trading_day=TD, now=now, error="抓取失敗",
-                               policy=policy)
-    assert second.attempts == 2 and second.next_retry_at is None           # 用完
-    assert not oa.is_due(second, 100.0, TD, "2026-09-28T23:00:00Z", policy)
-    assert oa.is_due(second, 100.0, "2026-09-29", "2026-09-29T15:00:00Z", policy)  # 下一個交易日
-
-
-def test_a_failure_keeps_the_previous_result_and_it_shows_as_stale_once_retryable():
-    prev = _rec("X", trading_day="2026-09-25", result={"families": {"butterfly": {}}})
+def test_a_failure_keeps_the_previous_result_and_its_original_times():
+    """更新失敗：上一份結果與它的原始時間（算完時間、抓取時間、結果裡的五種時間）原樣保留，不被
+    本次嘗試的時間覆蓋；本次嘗試另記（`attempted_at`、`status`、`error`）。這份結果的狀態不變
+    （輸入沒變就仍是已完成），**不是**過期。"""
+    times = {"target_published_latest": "2026-09-20", "target_published_median": "2026-09-01",
+             "spot_time": "2026-09-25T20:00:00+00:00", "option_quote_time": None}
+    prev = _rec("X", trading_day="2026-09-25", computed_at="2026-09-25T20:30:00Z",
+                chain_as_of="2026-09-25T20:29:00+00:00",
+                result={"selection_rule": oa.SELECTION_RULE, "families": {"butterfly": {}}, "times": times})
     now = datetime(2026, 9, 28, 15, 0, tzinfo=timezone.utc)
     failed = oa.failure_record(prev, symbol="X", trading_day=TD, now=now, error="e")
     assert failed.result == prev.result and failed.computed_at == prev.computed_at
-    assert oa.display_status(failed, 100.0, TD, "2026-09-28T16:00:00Z") == oa.STATUS_STALE
+    assert failed.chain_as_of == prev.chain_as_of
+    assert failed.attempted_at == "2026-09-28T15:00:00Z" and failed.error == "e"
+    assert oa.display_status(failed, 100.0, TD, "2026-09-28T16:00:00Z") == oa.STATUS_DONE
 
 
-def test_six_statuses():
+def test_the_statuses():
     assert oa.display_status(_rec("A"), 100.0, TD, NOW) == oa.STATUS_DONE
     assert oa.display_status(_rec("A", status=oa.NO_CANDIDATES), 100.0, TD, NOW) \
         == oa.STATUS_NO_CANDIDATES
     assert oa.display_status(None, 100.0, TD, NOW) == oa.STATUS_QUEUED
-    assert oa.display_status(_rec("A", trading_day="2026-09-25"), 100.0, TD, NOW) \
-        == oa.STATUS_STALE
     assert oa.display_status(None, None, TD, NOW) == oa.STATUS_UNAVAILABLE
+
+
+def test_there_is_no_date_based_stale_status_any_more():
+    """前一個交易日算的結果、同一個平均目標價——美東日期換了不會讓它變成「過期」：沒有任何
+    自動動作會因為過期而重算，標「過期」是不誠實的。"""
+    old_day = _rec("A", trading_day="2026-09-25")
+    assert oa.display_status(old_day, 100.0, TD, NOW) == oa.STATUS_DONE
+    assert oa.display_status(old_day, 100.0, "2027-01-04", "2027-01-04T15:00:00Z") \
+        == oa.STATUS_DONE
+    assert not hasattr(oa, "STATUS_STALE")
+
+
+def test_changed_inputs_show_as_needs_reanalysis_and_nothing_else_triggers_it():
+    """待重新分析＝算結果時的輸入和現在不同：平均目標價、目標月份、啟用的策略類型。"""
+    rec = _rec("A", target_month="2027-09",
+               result={"selection_rule": oa.SELECTION_RULE, "families": {"single-leg": {}}, "enabled_families": ["single-leg"]})
+    assert oa.display_status(rec, 100.0, TD, NOW, month="2027-09",
+                             enabled=["single-leg"]) == oa.STATUS_DONE
+    assert oa.display_status(rec, 105.0, TD, NOW) == oa.STATUS_NEEDS_REANALYSIS     # 目標價
+    assert oa.display_status(rec, 100.0, TD, NOW, month="2027-10") \
+        == oa.STATUS_NEEDS_REANALYSIS                                              # 目標月份
+    assert oa.display_status(rec, 100.0, TD, NOW, enabled=["single-leg", "vertical-spread"]) \
+        == oa.STATUS_NEEDS_REANALYSIS                       # 全域政策新啟用了策略類型
+    assert oa.display_status(rec, 100.0, TD, NOW, enabled=[]) == oa.STATUS_DONE   # 被停用不算
+    # 舊結果沒存 `enabled_families` 就不判斷、不誤標
+    assert oa.display_status(_rec("A"), 100.0, TD, NOW, enabled=["single-leg"]) \
+        == oa.STATUS_DONE
+
+
+def test_quote_insufficient_keeps_the_result_and_without_one_it_is_its_own_status():
+    now = datetime(2026, 9, 28, 15, 0, tzinfo=timezone.utc)
+    prev = _rec("X", result={"selection_rule": oa.SELECTION_RULE, "families": {"single-leg": {}}})
+    retry_at = "2026-09-28T15:15:00Z"
+    kept = oa.failure_record(prev, symbol="X", trading_day=TD, now=now, error="報價不足",
+                             status=oa.QUOTE_INSUFFICIENT, next_retry_at=retry_at)
+    assert kept.status == oa.QUOTE_INSUFFICIENT and kept.next_retry_at == retry_at
+    assert kept.result == prev.result and kept.computed_at == prev.computed_at
+    assert oa.display_status(kept, 100.0, TD, NOW) == oa.STATUS_DONE      # 舊結果照常顯示
+    fresh = oa.failure_record(None, symbol="Y", trading_day=TD, now=now, error="報價不足",
+                              status=oa.QUOTE_INSUFFICIENT, next_retry_at=retry_at)
+    assert oa.display_status(fresh, 100.0, TD, NOW) == oa.STATUS_QUOTE_INSUFFICIENT
+    failed = oa.failure_record(None, symbol="Z", trading_day=TD, now=now, error="e")
+    assert oa.display_status(failed, 100.0, TD, NOW) == oa.STATUS_FAILED
 
 
 # ---------- 整合：同一個排程、真的引擎 ----------
 
 class CountingFetch:
     def __init__(self, fail=()):
-        self.snap = load_snapshot(CHAIN_FIXTURE)
+        self.snap = load_long_dated(CHAIN_FIXTURE)
         self.calls: list[str] = []
         self.fail = set(fail)
 
@@ -147,14 +187,11 @@ def _app(storage=None, *, fetch=None, policy=None, owners=("solo",), **kw):
 
 
 def _custom_universe(client, symbols=FIXTURE_SYMBOLS, **extra):
-    r = client.put("/api/settings", json={
-        "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-        "opportunity_search": {"universe_id": "custom", "custom_symbols": symbols, **extra}})
-    assert r.status_code == 200, r.text
+    set_custom_universe(client, symbols, **extra)
 
 
 def _cron(client):
-    r = client.get("/api/cron/consensus-refresh", headers=CRON)
+    r = cron(client)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -177,7 +214,8 @@ def test_the_cron_analyzes_after_the_analyst_pass_and_stores_per_family_rows():
     rec = storage.opportunity_analyses()["AAA"]
     assert rec.status == oa.DONE and rec.trading_day and rec.target_price
     families = rec.result["families"]
-    assert set(families) == {"single-leg", "vertical-spread", "butterfly"}
+    # V3.1（#421）：Butterfly 全站停用——背景分析只算啟用的兩個 family。
+    assert set(families) == {"single-leg", "vertical-spread"}
     for fam in families.values():
         returns = [r["target_return"] for r in fam["rows"]]
         assert returns == sorted(returns, reverse=True)      # 報酬由高到低
@@ -225,8 +263,7 @@ def test_a_changed_mean_makes_the_result_stale_and_it_is_recomputed(monkeypatch)
 def test_watched_symbols_are_analyzed_regardless_of_the_gate_and_first():
     client, storage, fetch = _app()
     _custom_universe(client)
-    for symbol in ("DDD", "BBB"):          # 都沒過門檻，但有平均目標價
-        assert client.post("/api/opportunity/watchlist", json={"symbol": symbol}).status_code == 201
+    set_watchlist(client, ["DDD", "BBB"])   # 都沒過門檻，但有平均目標價（直接寫入：不觸發補齊）
     body = _until_analysis(client)
     done = [p["symbol"] for p in body["option_analysis"]["processed"]]
     assert set(done[:2]) == {"DDD", "BBB"}   # 新關注先算（同一秒加入時依代號）
@@ -237,7 +274,7 @@ def test_a_failure_is_recorded_without_blocking_others_and_retried_after_cooldow
     fetch = CountingFetch(fail={"AAA"})
     client, storage, _ = _app(fetch=fetch)
     _custom_universe(client)
-    client.post("/api/opportunity/watchlist", json={"symbol": "EEE"})
+    set_watchlist(client, ["EEE"])
     body = _until_analysis(client)
     statuses = {p["symbol"]: p["status"] for p in body["option_analysis"]["processed"]}
     assert statuses["AAA"] == oa.FAILED and statuses["EEE"] == oa.DONE
@@ -247,14 +284,12 @@ def test_a_failure_is_recorded_without_blocking_others_and_retried_after_cooldow
     assert "AAA" not in [p["symbol"] for p in again["option_analysis"]["processed"]]
 
 
-def test_the_daily_cap_stops_the_queue():
-    client, storage, fetch = _app(policy=oa.AnalysisPolicy(daily_cap=1))
+def test_every_target_is_analysed_there_is_no_daily_cap():
+    client, storage, fetch = _app()
     _custom_universe(client)
-    for symbol in ("DDD", "BBB"):
-        client.post("/api/opportunity/watchlist", json={"symbol": symbol})
+    set_watchlist(client, ["DDD", "BBB"])
     _until_analysis(client)
-    _cron(client)
-    assert len(storage.opportunity_analyses()) == 1        # 今天只准 1 次
+    assert {"AAA", "EEE", "DDD", "BBB"} <= set(storage.opportunity_analyses())
 
 
 def test_the_analysis_is_skipped_while_another_run_holds_the_lock():
@@ -285,11 +320,9 @@ def test_background_work_skips_per_user_quota_but_obeys_the_global_fuse(monkeypa
     from api_app import main as main_module
     fused, storage2, fetch2 = _app()
     _custom_universe(fused)
-    for _ in range(10):                    # 分析師資料先跑完（它不經過抓鏈關卡）
-        if "option_analysis" in (body := _cron(fused)):
-            break
-    storage2.save_opportunity_analysis(dataclasses.replace(
-        storage2.opportunity_analyses()["AAA"], trading_day="2026-01-02"))
+    for _ in range(3):                     # 只跑分析師資料（它不經過抓鏈關卡）；選擇權分析還沒算
+        cron(fused, options=False)
+    assert storage2.opportunity_analyses() == {}
     fetch2.calls.clear()
     monkeypatch.setattr(main_module.vendor_fuse, "tripped", lambda *a, **k: True)
     body = _cron(fused)
@@ -328,24 +361,17 @@ def test_personal_threshold_extras_show_pending_not_queued():
     assert oa.display_status(_rec("A"), 100.0, TD, NOW, scheduled=False) == oa.STATUS_DONE
 
 
-def test_each_cron_run_prints_a_one_line_summary_without_secrets(capsys):
-    """正式站驗收：每次排程在 runtime log 留一行 `cron-summary` JSON——分析師
-    資料這一輪的計數與停止原因、背景分析每檔的狀態、經過時間與 CPU 時間；
-    不含密鑰。"""
-    import json
-    client, _, _ = _app()
-    _custom_universe(client)
-    _until_analysis(client)
-    lines = [line for line in capsys.readouterr().out.splitlines()
-             if line.startswith("cron-summary ")]
-    assert lines, "每次排程都要印一行摘要"
-    summaries = [json.loads(line.removeprefix("cron-summary ")) for line in lines]
-    assert all("consensus" in s and "elapsed_seconds" in s for s in summaries)
-    first = summaries[0]["consensus"]
-    assert first["succeeded"] is not None and first["failed"] is not None
-    assert first["succeeded"] + first["failed"] == first["processed"]
-    analysed = [p for s in summaries for p in s.get("option_analysis", {}).get("processed", [])]
-    assert {p["symbol"] for p in analysed} >= {"AAA", "EEE"}
-    for p in analysed:
-        assert p["status"] and p["elapsed_seconds"] is not None and p["cpu_seconds"] is not None
-    assert "test-secret" not in "\n".join(lines) and "Bearer" not in "\n".join(lines)
+
+
+def test_a_result_from_the_old_selection_rule_needs_reanalysis():
+    """V3.1-T11（#432）：沒存選取規則版本的結果是「到期日不得早於目標月份」舊規則算的——
+    照原樣保留、不改寫，但標「待重新分析」；新規則的結果不受影響。"""
+    old = _rec("A", target_month=MONTH, result={"families": {"single-leg": {}},
+                                                "enabled_families": ENABLED})
+    new = _rec("A", target_month=MONTH, result={"selection_rule": oa.SELECTION_RULE,
+                                                "families": {"single-leg": {}},
+                                                "enabled_families": ENABLED})
+    assert oa.inputs_changed(old, 100.0, MONTH, ENABLED) is True
+    assert oa.inputs_changed(new, 100.0, MONTH, ENABLED) is False
+    # 失敗紀錄（沒有結果）不受影響。
+    assert oa.inputs_changed(_rec("A", result=None), 100.0, MONTH, ENABLED) is False

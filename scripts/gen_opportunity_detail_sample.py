@@ -27,9 +27,11 @@ from api_app.consensus_cache import RefreshPolicy
 from api_app.storage.memory import MemoryStorage
 from option_chaser.consensus import ConsensusRules
 from option_chaser.data.yahoo_analyst import FIRM_ALIASES
+from tests._universe import set_custom_universe
 
 OUT = Path("contracts/opportunity_detail_sample.json")
 AS_OF = date(2026, 11, 21)
+NOW_TS = 1795276800.0   # 2026-11-21T16:00:00Z
 SYMBOL = "NVDA"
 _DEFAULT = {"mode": "default", "provider": None}
 
@@ -46,13 +48,12 @@ def build_sample() -> dict:
             identity_resolver=lambda: "solo", storage=storage,
             analyst_source=YahooAnalystSource(transport=ReplayTransport()),
             cron_secret="sample", consensus_rules=ConsensusRules(aliases=FIRM_ALIASES),
-            consensus_refresh_policy=RefreshPolicy(call_spacing_seconds=0)))
-        client.put("/api/settings", json={
-            "market_data": _DEFAULT, "historical_iv": _DEFAULT,
-            "opportunity_search": {"universe_id": "custom",
-                                   "custom_symbols": [SYMBOL]}}).raise_for_status()
-        client.get("/api/cron/consensus-refresh",
-                   headers={"Authorization": "Bearer sample"}).raise_for_status()
+            consensus_refresh_policy=RefreshPolicy(call_spacing_seconds=0),
+            clock=lambda: NOW_TS))   # 固定計算時間 → 共識版本識別碼可重現（#435）
+        set_custom_universe(client, [SYMBOL])   # 直接寫 storage：PUT 新增代號會補齊（#430）
+        client.app.state.refresh_pass()      # 舊每日排程的整輪核心（內部 seam，沒有路由）
+        from tests._refresh_pass import publish_latest
+        publish_latest(storage)              # 展開明細只讀已發布版本：模擬一次掃描發布
         r = client.get(f"/api/opportunity/consensus-detail/{SYMBOL}")
         r.raise_for_status()
         return r.json()

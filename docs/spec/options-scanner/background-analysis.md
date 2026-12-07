@@ -1,5 +1,12 @@
 # 選擇權背景分析（V3-03／#412）
 
+> **已被 REVISION-002 取代（V3.1-T0／#430）**：沒有任何自動的市場資料更新——
+> `vercel.json` 的 8 個 `consensus-refresh` 排程與 `/api/cron/consensus-refresh`
+> 端點已移除，更新只剩「新增當下補齊」「手動單筆」「手動全部」三種觸發，並受每日
+> 程式測得 CPU 預算（`docs/job-runs.md`）約束。規則見 `CONTEXT.md` 的 Refresh
+> Trigger 與 `api_app/refresh_rules.py`。以下原文保留作為歷史。
+
+
 分析師資料更新完之後，系統自動把要看的股票算好選擇權策略、存起來；機會頁直接讀存好的結果，
 不需要按「搜尋選擇權」。計算本身（抓鏈順序、引擎、候選、損益、排名口徑）完全沿用既有路徑。
 
