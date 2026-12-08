@@ -7,10 +7,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { ScanBudget } from "./api";
-import { scanView } from "./scanTestKit";
+import { scanV2, scanView } from "./scanTestKit";
 import {
   budgetExhaustedText, budgetText, continueLabel, coolingText, formatElapsed, formatPct,
-  interruptText, NO_PROGRESS_LIMIT, progressSignature, progressText, ratesText,
+  interruptText, NO_PROGRESS_LIMIT, progressSignature, progressText, ratesText, shownSignature,
 } from "./scanUi";
 
 const budget = (over: Partial<ScanBudget> = {}): ScanBudget => ({
@@ -104,5 +104,31 @@ describe("scanUi 文案", () => {
     expect(progressSignature(a)).toBe(progressSignature(scanView()));
     expect(progressSignature(a)).not.toBe(progressSignature(b));
     expect(NO_PROGRESS_LIMIT).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("shownSignature（V3.2：排行榜只在「已發布成果」有變時才重讀）", () => {
+  const withPub = (c: number, st: number, over = {}) =>
+    scanV2({ published: { consensus: c, strategies: st }, ...over });
+
+  it("還沒有任何成果的掃描、開始、中斷，都不改變簽章（跟沒有掃描一樣）", () => {
+    expect(shownSignature(null, null)).toBe("");
+    expect(shownSignature(withPub(0, 0), null)).toBe("");
+    expect(shownSignature(withPub(0, 0, { status: "interrupted" }), null)).toBe("");
+    const last = withPub(5, 2, { status: "complete", published_at: "2026-09-28T01:05:00Z" });
+    expect(shownSignature(withPub(0, 0), last)).toBe(shownSignature(null, last));      // 新掃描剛開始：看上次完成的
+  });
+
+  it("每多發布一檔共識或策略，簽章就變；只是狀態變化（執行中→中斷）不變", () => {
+    const a = shownSignature(withPub(1, 0), null);
+    expect(shownSignature(withPub(2, 0), null)).not.toBe(a);
+    expect(shownSignature(withPub(1, 1), null)).not.toBe(a);
+    expect(shownSignature(withPub(1, 0, { status: "interrupted" }), null)).toBe(a);
+  });
+
+  it("完成後從「未完成」清單消失（scan=null）、改看上次完成那份：簽章與完成當下相同，不會被誤判成新成果", () => {
+    const done = withPub(5, 2, { status: "complete", published_at: "2026-09-28T01:05:00Z",
+                                  can_continue: false });
+    expect(shownSignature(null, done)).toBe(shownSignature(done, done));
   });
 });

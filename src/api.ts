@@ -2514,7 +2514,7 @@ export interface DirectionInfo {
   flipped: boolean;
 }
 
-export interface LeaderboardEntry {
+export type LeaderboardEntry = {
   symbol: string;
   name: string | null;
   status: AnalysisStatus;
@@ -2543,6 +2543,27 @@ export interface LeaderboardEntry {
   /** 這個策略類型沒有最佳策略的獨立原因（有最佳策略時 `null`）。 */
   family_status?: FamilyStatus | null;
   direction?: DirectionInfo | null;
+} & SingleState;
+
+/**
+ * V3.2（#443）：這一檔共識與策略的版本關係與排名資格（後端判定，前端只顯示、不重判）。
+ * - `consistent`：策略依據的共識版本＝已發布版本，正常排名；
+ * - `stale_strategy`：策略為上一版（版本不同或未知），舊收益率照原始依據顯示、不排名；
+ * - `not_analyzed`：已發布共識但還沒有策略結果；`update_failed`：最近一次更新失敗、保留上一份有效結果；
+ * - `no_consensus`：連已發布的共識都還沒有。
+ */
+export type SingleStateCode =
+  "consistent" | "stale_strategy" | "not_analyzed" | "update_failed" | "no_consensus";
+
+export interface SingleState {
+  state?: SingleStateCode;
+  version_match?: boolean | null;
+  rank_eligible?: boolean;
+  published_snapshot_id?: string | null;
+  strategy_snapshot_id?: string | null;
+  /** 策略實際計算用的目標價與月份（結果本身保存的值；沒保存＝`null`，畫面寫「原計算目標價未記錄」）。 */
+  strategy_target_price?: number | null;
+  strategy_target_month?: string | null;
 }
 
 export interface LeaderboardBoard {
@@ -2574,7 +2595,7 @@ export interface LeaderboardResponse {
   picks: LeaderboardSection;
 }
 
-export interface LeaderboardDetail {
+export type LeaderboardDetail = {
   symbol: string;
   name: string | null;
   family: string;
@@ -2605,7 +2626,7 @@ export interface LeaderboardDetail {
     price?: number | null; price_date?: string | null;
     target_upside_pct?: number | null; target_upside_reason?: string | null;
   } | null;
-}
+} & SingleState;
 
 export function getLeaderboard(
   params: { families?: string[]; sort?: string; offset?: number; limit?: number },
@@ -2658,6 +2679,28 @@ export interface ScanView {
   cooling: { count: number; earliest: string | null };
   can_continue: boolean;
   banner: { kind: "complete" | "partial" | "incomplete"; label: string } | null;
+  /** V3.2（#443）：V3.2 形狀的掃描；`legacy`＝V3.1 形狀的未完成掃描（繼續時一次性轉換、已完成的不重抓）。 */
+  v2?: boolean;
+  legacy?: boolean;
+  converted_from?: string | null;
+  /** 每種工作的進度與被擋住的原因（只在還沒恢復時才有 `block`）。 */
+  work?: {
+    analyst: { total: number; done: number; failed: number; remaining: number;
+               finished: boolean; block: ScanBlock | null };
+    options: { selected: number; filtered: number; done: number; valid: number;
+               pending: number; cooling: number; block: ScanBlock | null };
+  };
+  /** 已發布的成果：共識已發布的檔數、已有有效策略的檔數（逐檔發布，隨進度增加）。 */
+  published?: { consensus: number; strategies: number };
+  /** 尚待處理的檔數（分析師資料還沒更新的＋選擇權待辦）。 */
+  pending?: number;
+}
+
+export interface ScanBlock {
+  reason: string;
+  label: string | null;
+  resume_at: string | null;
+  message: string | null;
 }
 
 export interface ScanBudget {

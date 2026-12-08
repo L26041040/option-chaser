@@ -88,16 +88,26 @@ describe("機會頁（V3-05／#414）：只用定稿名稱", () => {
     mockPage();
     const user = userEvent.setup();
     const { container } = render(<OpportunityPage onSaveAsScenario={vi.fn()} />);
-    const picks = await screen.findByRole("region", { name: "系統推薦" });
-    const board = within(picks).getByRole("region", { name: "系統推薦：Spread" });
+    const board = await screen.findByRole("region", { name: "系統推薦：Spread" });
     await user.click(within(board).getByRole("button", { name: /展開 AAA/ }));
-    await within(board).findByText(/顯示 \d+／保留 \d+/);
+    const detail = await within(board).findByRole("region", { name: "AAA 展開明細" });
+    // 資料品質與其他策略預設收合：把兩個收合區都打開，確認裡面也沒有舊名稱。
+    await user.click(within(detail).getByRole("button", { name: /其他合格策略/ }));
+    await user.click(within(detail).getByRole("button", { name: /資料品質與詳細時間/ }));
 
     const text = visibleText(container);
     expectNoOldNames(text);
-    for (const name of ["我的關注", "系統推薦", "策略類型", "策略報酬", "成本", "最大損失",
-                        "分歧度歷史排序", "分析師分歧率", "有效券商數", "PR"]) {
+    for (const name of ["我的關注", "系統推薦", "策略類型", "條件收益率", "每口成本", "分歧率",
+                        "PR", "個別券商目標價", "共識趨勢", "最佳策略"]) {
       expect(text).toContain(name);
+    }
+    // 名詞說明（使用者按了才展開）：名稱用定稿名稱；內文是 metricHelp.ts 既有的計算口徑說明
+    //（「原百分位」是在解釋 PR 怎麼算，不屬於畫面標籤，所以不套舊名稱掃描）。
+    await user.click(screen.getByRole("button", { name: "名詞說明" }));
+    const glossary = screen.getByRole("note", { name: "名詞說明" });
+    for (const name of ["分歧度歷史排序（PR）", "分析師分歧率", "有效券商數", "目標漲跌幅",
+                        "股價達標時的策略報酬"]) {
+      expect(glossary).toHaveTextContent(name);
     }
     expect(text).not.toContain("搜尋選擇權");
   });
