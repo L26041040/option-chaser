@@ -44,7 +44,7 @@ describe("VersionInfo 元件", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<VersionInfo rows={versionRows("801b3e3", BUILD)} />);
     const region = screen.getByRole("region", { name: "版本資訊" });
-    expect(region).toHaveTextContent("版本：V3.1");
+    expect(region).toHaveTextContent("版本：V3.2");
     expect(region).toHaveTextContent("Commit：801b3e3");
     expect(region).toHaveTextContent("發布時間：2026/12/08 02:29:20（台灣時間 UTC+8）");
     expect(fetchMock).not.toHaveBeenCalled();
@@ -65,7 +65,7 @@ describe("VersionInfo 元件", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     render(<VersionInfo />);
     const region = screen.getByRole("region", { name: "版本資訊" });
-    expect(region).toHaveTextContent("版本：V3.1");
+    expect(region).toHaveTextContent("版本：V3.2");
     await waitFor(() => expect(region).toHaveTextContent("Commit："));
   });
 });
