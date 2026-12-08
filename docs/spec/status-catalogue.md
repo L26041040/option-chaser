@@ -1,4 +1,17 @@
-# 統一狀態目錄（V3.1-T9／#428）
+# 統一狀態目錄（V3.1-T9／#428；V3.2 修訂）
+
+> **V3.2（2026-12-08 Owner 裁決；Epic #442、施工票 #443）**：掃描改為逐檔發布（[`options-scanner/manual-scan.md`](options-scanner/manual-scan.md)
+> 第 2、6、7 節）。排行榜每一列多一個**單檔狀態**（共識與策略的版本關係），對到下表既有代碼，不另造平行的狀態系統；
+> 若施工需要新代碼，照本文件末「如何新增狀態」走完整流程。意義有變的代碼在目錄表內標「V3.2」。
+>
+> | 單檔狀態 | 對應代碼 | 標準文案 | 排名 |
+> |---|---|---|---|
+> | 一致 | 計算面／結果面既有代碼（`done`、`no_candidates`…） | 依代碼 | `done` 且有正報酬最佳策略才參與 |
+> | 策略為上一版 | `needs_reanalysis` | 待重新分析 | 不參與 |
+> | 尚未分析 | `pending`（在未完成掃描的待辦中）／`no_data`（不在待辦中） | 尚未分析（`pending`）／尚無資料（`no_data`） | 不參與 |
+> | 更新失敗 | `failed`／`timed_out`／`quote_insufficient`／`unavailable`＋`last_attempt` | 依代碼 | 保留結果與已發布共識同版本且符合門檻才參與 |
+>
+> 沒有合格策略、無獲利策略、方向不明確、資料不足、策略已停用等終態**不得**被當成「尚未分析」。
 
 > **REVISION-005**：#431 的報價健全性是合約／候選層的稽核關卡（`filter_stages`），沒有新增每檔狀態；#432 起新結果不再產生「選擇權到期日不足」；「部分完成」見 #434。本文件在 #439 施工時對齊；裁決見 [`options-scanner/shared-calculator-correctness.md`](options-scanner/shared-calculator-correctness.md)。
 
@@ -12,10 +25,10 @@ Epic #420。後端 `api_app/status_catalogue.py` 是代碼、分組、「是否�
 | 資料 | `no_data` | 尚無資料 | — | `WatchlistPanel.test.tsx`（watchStatus） |
 | 資料 | `filling` | 補齊中 | — | `OpportunityPage.test.tsx`（加入關注時） |
 | 資料 | `fill_failed` | 補齊失敗 | — | `statusCatalogue.test.ts`（含冷卻中） |
-| 資料 | `needs_reanalysis` | 待重新分析 | 否 | `tests/test_status_reachable.py` |
+| 資料 | `needs_reanalysis` | 待重新分析 | 否 | `tests/test_status_reachable.py`（**V3.2**：觸發條件改為「結果的共識版本 ≠ 已發布版本，或版本未知」，取代「平均目標價改變」） |
 | 計算 | `done` | 已完成 | 是 | 同上 |
 | 計算 | `queued` | 計算中 | 否 | 同上 |
-| 計算 | `pending` | 待計算 | 否 | 同上 |
+| 計算 | `pending` | 待計算（**V3.2** 文案改「尚未分析」：已發布共識、在掃描待辦中、尚無策略結果） | 否 | 同上 |
 | 計算 | `failed` | 計算失敗 | 否 | 同上 |
 | 計算 | `timed_out` | 計算逾時 | 否 | 同上＋`test_a_timed_out_family_is_never_reported_as_no_qualified_strategy` |
 | 計算 | `quote_insufficient` | 報價不足 | 否 | 同上 |
@@ -27,7 +40,7 @@ Epic #420。後端 `api_app/status_catalogue.py` 是代碼、分組、「是否�
 | 結果 | `direction_unclear` | 方向不明確 | 是 | 同上 |
 | 結果 | `strategy_disabled` | 策略已停用，僅保留歷史結果 | — | 同上 |
 | 掃描 | `scan_running`／`scan_interrupted`／`scan_abandoned` | 掃描中／掃描中斷（可繼續）／已放棄 | — | 同上（`ScanPanel.test.tsx`） |
-| 發布 | `publish_complete`／`publish_partial`／`publish_incomplete` | 完整結果／部分結果／不完整 | — | 同上 |
+| 發布 | `publish_complete`／`publish_partial`／`publish_incomplete` | 完整結果／部分結果／不完整 | — | 同上（**V3.2**：不再描述「一次發布的那份結果」，改描述掃描結束時的涵蓋程度，顯示在掃描進度區；排行榜頂端橫幅移除） |
 | 時間 | `option_quote_time_unknown` | 選擇權報價時間未知 | — | `dataTimes.test.ts` |
 
 不算有效完成的：待計算、計算中、計算逾時、報價不足、計算失敗、無法計算、待重新分析——#425 的選擇權有效分析完成率不計它們，
