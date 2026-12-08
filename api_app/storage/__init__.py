@@ -410,6 +410,10 @@ class ScanRun:
     # 不只入選名單。發布時沒被分析的股票就用這一份，不再重讀發布當下的最新版（那可能是掃描期間別的
     # 操作寫入、沒經過這次篩選的新版本）。沒有共識的股票不在裡面＝發布後仍是「尚未發布」。
     frozen_consensus: dict | None = None
+    # V3.2（#443）：逐檔發布的掃描狀態——門檻與關注快照（`gate`）、每種工作的進度與中斷（`work`）、計數與
+    # 轉換紀錄。**只有 V3.2 程式讀寫**；V3.2 的未完成掃描用獨立的狀態值（`running_v2`／`interrupted_v2`），
+    # 回滾後的 V3.1 程式看不到、也碰不到它（見 manual-scan.md 第 11 節與 `scripts/v32_rollback_rehearsal.py`）。
+    v32: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -430,6 +434,9 @@ class ScanItem:
     cpu_seconds: float | None = None
     error: str | None = None
     updated_at: str | None = None
+    # V3.2（#443）：這一檔的篩選結果與分析條件（來源旗標、平均目標價、目標月份、綁定的共識版本…）。
+    # V3.2 的 `status` 另有 `filtered`（共識已發布、未通過篩選、不抓選擇權資料）。
+    entry: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -1162,6 +1169,12 @@ class Storage(Protocol):
                           only_missing: bool = False) -> None:
         """設定已發布版本指標；`only_missing`＝只補還沒有指標的 symbol（掃描開始時凍結上一版）。"""
 
+    def publish_consensus_forward(self, pointers: Mapping[str, str], *, published_at: str
+                                  ) -> dict[str, str]:
+        """V3.2（#443）：逐檔發布共識——指標**只往較新的版本移動**（比 `(as_of, computed_at)`；
+        沒有指標、或指標指向不存在的版本，一律設成新版本）。較舊的版本不會把指標拉回去。回傳實際移動的
+        `{symbol: snapshot_id}`。版本不存在的 symbol 不發布（不留空指標）。在呼叫端的交易內執行。"""
+
     def opportunity_analyses_for_update(self, symbols: Sequence[str]
                                         ) -> dict[str, OpportunityAnalysisRecord]:
         """交易內讀取並鎖住這些 symbol 的已發布結果（Postgres `FOR UPDATE`），供「較新的不被
@@ -1720,14 +1733,20 @@ class Storage(Protocol):
     # ---------- 手動全量掃描的進度（V3.1-T8／#425） ----------
 
     def create_scan_run(self, run: "ScanRun") -> bool:
-        """開一個新掃描；全站已經有未完成（`running`／`interrupted`）的掃描時不建立並回
-        `False`（原子：並行的兩個「刷新全部」只有一個會成功）。"""
+        """開一個新掃描；同一代狀態值（V3.1 `running`／`interrupted`、V3.2 `running_v2`／
+        `interrupted_v2`）已經有未完成的掃描時不建立並回 `False`（原子：並行的兩個「刷新全部」只有
+        一個會成功；兩代各有自己的部分唯一索引）。"""
 
     def get_scan_run(self, scan_id: str) -> "ScanRun | None":
         """依 id 取一個掃描。"""
 
     def open_scan_run(self) -> "ScanRun | None":
-        """目前未完成（`running`／`interrupted`）的掃描；沒有回 `None`。"""
+        """目前未完成的掃描（V3.1 的 `running`／`interrupted`，或 V3.2 的 `running_v2`／
+        `interrupted_v2`，取較晚開始的）；沒有回 `None`。"""
+
+    def open_scan_runs(self) -> "list[ScanRun]":
+        """全部未完成的掃描（兩代狀態值各至多一個），較晚開始的在前。V3.2 程式用它處理「V3.1 形狀的
+        未完成掃描」的轉換；回滾後的 V3.1 程式只看得到自己那一代。"""
 
     def latest_published_scan(self) -> "ScanRun | None":
         """最近一次發布（`complete`／`partial`，有 `published_at`）的掃描。"""

@@ -61,8 +61,10 @@ def test_five_amd_class_stocks_interrupt_the_scan_keep_the_rest_pending_and_neve
     options = scan["metrics"]["options"]
     assert options["population"] == 43                          # 母體不因中斷縮小
     assert options["rate"] < 1.0 and options["pending"] > 0     # 剩餘留在待辦，沒有被丟棄
-    done_before = {s for s, r in env.published().items() if r.computed_at}   # 發布前沒有任何新發布
-    assert done_before == set()                                  # 中斷的掃描不發布
+    # V3.2（逐檔發布）：中斷時已完成的每一檔都已經發布、還在待辦的一檔都沒有發布（不是「中斷就全不發布」）。
+    finished = {i.symbol for i in env.storage.list_scan_items(scan["scan_id"]) if i.status == "done"}
+    assert finished and set(env.published()) == finished
+    assert scan["published"]["strategies"] <= len(finished)
 
     # 換日後手動繼續：同一個掃描、做完剩下的，最後全部都在。
     monkeypatch.setattr(main_module, "ny_today", lambda: date(2026, 9, 29))

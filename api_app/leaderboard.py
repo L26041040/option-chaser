@@ -145,6 +145,8 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "partial_best": partial_best,
         # V3.1-T14（#435）：這份策略結果實際使用的共識版本；#435 之前的舊結果是 None（版本未知）。
         "consensus_snapshot_id": rec.consensus_snapshot_id if rec else None,
+        # V3.2（#443）：單檔狀態與排名資格、已發布共識版本與策略依據版本、原計算目標價。
+        **single_state(rec, item, status, best),
         "kept": fam["kept"] if fam else 0,
         # `computed_at`＝分析完成時間；`chain_as_of`＝抓取時間（舊欄位名，值是**抓取時間**，
         # 不是行情時間，畫面標「抓取」）。五種時間完整見 `times`。
@@ -170,8 +172,11 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
 
 
 def _order(entries: list[dict], sort: str) -> list[dict]:
-    ranked = [e for e in entries if e["best"] is not None]
-    rest = sorted((e for e in entries if e["best"] is None), key=lambda e: e["symbol"])
+    # V3.2（#443）：只有「策略與已發布共識同版本」的列參與排名；其餘（策略為上一版、尚未分析…）仍然顯示，
+    # 排在最後、沒有名次——有舊策略的先、依代號。
+    ranked = [e for e in entries if e["rank_eligible"]]
+    rest = sorted((e for e in entries if not e["rank_eligible"]),
+                  key=lambda e: (e["best"] is None, e["symbol"]))
     by_key = {(e["best"]["symbol"], e["best"]["family"]): e for e in ranked}
     ordered = [by_key[(r["symbol"], r["family"])]
                for r in sort_rows([e["best"] for e in ranked], sort)]
@@ -184,8 +189,53 @@ def _status(symbol: str, *, rec: OpportunityAnalysisRecord | None, item: dict | 
     # V3.1-T14（#435）：畫面顯示已發布版本，但輸入有沒有變依**最新**版本（`latest_mean`）判斷。
     mean = (item.get("latest_mean", item.get("mean")) if item else None)
     month = (item.get("latest_target_month", item.get("target_month")) if item else None)
+    # V3.2（#443）：版本比對——策略依據的共識版本 ≠ 已發布的共識版本＝策略為上一版（待重新分析）。
     return oa.display_status(rec, mean, trading_day, now_iso, policy,
-                             scheduled=symbol in scheduled, month=month, enabled=enabled)
+                             scheduled=symbol in scheduled, month=month, enabled=enabled,
+                             published_snapshot_id=(item.get("snapshot_id") if item else None))
+
+
+STATE_CONSISTENT = "consistent"          # 結果的共識版本＝已發布版本
+STATE_STALE = "stale_strategy"           # 策略為上一版：版本不同（或版本未知），舊收益率照原始依據顯示
+STATE_NOT_ANALYZED = "not_analyzed"      # 已發布共識，但這檔還沒有任何策略結果
+STATE_FAILED = "update_failed"           # 最近一次更新失敗，保留上一份有效結果
+STATE_NO_CONSENSUS = "no_consensus"      # 連已發布的共識都還沒有
+
+
+def single_state(rec: OpportunityAnalysisRecord | None, item: dict | None, status: str,
+                 best: dict | None) -> dict:
+    """V3.2（#443，manual-scan.md 第 7 節）：這一檔共識與策略的版本關係與排名資格。
+
+    - 一致：正常排名；
+    - 策略為上一版：顯示最新共識，舊收益率改灰、標原計算目標價，**不排名**；
+    - 尚未分析：顯示共識，策略與收益率留空，不排名；
+    - 更新失敗：保留上一份有效結果；只有與已發布共識同版本（狀態仍是已完成）才參與排名。
+    沒有合格策略、資料不足等既有終態不是「尚未分析」——它們在版本一致時照自己的狀態顯示。"""
+    published = item.get("snapshot_id") if item else None
+    has_result = rec is not None and rec.computed_at is not None
+    match = (None if (not has_result or published is None)
+             else rec.consensus_snapshot_id == published)
+    if item is None or published is None and not has_result and item.get("status") == "no_data":
+        state = STATE_NO_CONSENSUS
+    elif not has_result:
+        state = (STATE_NOT_ANALYZED if status in (oa.STATUS_QUEUED, oa.STATUS_PENDING)
+                 else STATE_NO_CONSENSUS if status == oa.STATUS_UNAVAILABLE
+                 else STATE_NOT_ANALYZED)
+    elif status == oa.STATUS_NEEDS_REANALYSIS:
+        state = STATE_STALE
+    elif last_attempt_of(rec) is not None:
+        state = STATE_FAILED
+    else:
+        state = STATE_CONSISTENT
+    eligible = (best is not None and status == oa.STATUS_DONE
+                and state in (STATE_CONSISTENT, STATE_FAILED))
+    return {"state": state, "version_match": match, "rank_eligible": eligible,
+            "published_snapshot_id": published,
+            "strategy_snapshot_id": rec.consensus_snapshot_id if has_result else None,
+            # 策略實際計算用的目標價與月份：取結果本身保存的值，沒保存就是 None（畫面寫「原計算目標價未記錄」），
+            # 不得以目前共識補上。
+            "strategy_target_price": rec.target_price if has_result else None,
+            "strategy_target_month": rec.target_month if has_result else None}
 
 
 def boards(symbols: Sequence[str], families: Iterable[str], *,
@@ -221,7 +271,7 @@ def ranks(board: Mapping[str, dict]) -> dict[str, dict]:
     for family, b in board.items():
         n = 0
         for e in b["entries"]:
-            if e["best"] is None:
+            if not e["rank_eligible"]:
                 continue
             n += 1
             out.setdefault(e["symbol"], {})[family] = n
@@ -244,6 +294,8 @@ def detail(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "name": names.get(symbol),
         "family": family,
         "status": status,
+        **single_state(rec, item, status,
+                       fam["rows"][0] if fam.get("rows") and status != oa.STATUS_PARTIAL else None),
         "rows": fam["rows"],
         "shown": len(fam["rows"]),
         "kept": fam["kept"],

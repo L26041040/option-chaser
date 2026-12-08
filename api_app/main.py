@@ -10,6 +10,7 @@ serverless 前提：全程不碰檔案系統（Vercel 唯讀），走
 """
 from __future__ import annotations
 
+import copy
 import dataclasses
 import hashlib
 import json
@@ -2547,6 +2548,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             _system_job.reset(token)
             db.release_consensus_refresh_lease(consensus_cache.RUN_LOCK_KEY, holder)
         status = outcome.get("status")
+        if status == "superseded":      # V3.2：同時有人用更新的共識算完了，這次不必再算
+            run.skipped = 1
+            run.finish()
+            return {"status": "had"}
         if status in (opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
             run.succeeded = 1
             run.finish()
@@ -2785,12 +2790,18 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             # 與掃描發布競爭時不會互相蓋掉，也不會讀到半新半舊。
             with db.transaction():
                 current = db.opportunity_analyses_for_update([symbol]).get(symbol, prev)
+                if _consensus_older(db, current, record):
+                    # V3.2（#443）：依較舊共識算出來的結果（例如分析期間掃描已經發布了新共識、並依新共識
+                    # 完成了策略），不得覆蓋依較新共識完成的那一份——什麼都不寫，維持目前的結果。
+                    return {**outcome, "status": "superseded",
+                            "error": "共識已有更新的版本，這次依舊版本算出的結果沒有寫入"}
                 record = opportunity_analysis.settle_attempt(
                     current, record, trading_day=td, now=_now_dt(), policy=policy)
                 db.save_opportunity_analysis(record)
                 if record.consensus_snapshot_id:
-                    db.publish_consensus({symbol: record.consensus_snapshot_id},
-                                         published_at=now_utc_iso())
+                    # 已發布共識指標只往較新的版本移動，不被較舊版本的單筆刷新拉回去（#443）。
+                    db.publish_consensus_forward({symbol: record.consensus_snapshot_id},
+                                                 published_at=now_utc_iso())
             if record.status in (opportunity_analysis.TIMED_OUT, opportunity_analysis.PARTIAL):
                 outcome = {**outcome, "status": record.status, "error": record.error}
         return outcome
@@ -5316,15 +5327,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             items[symbol]["latest_target_month"] = it.get("target_month")
             items[symbol]["newer_consensus_as_of"] = it.get("as_of")
 
-    # ---------- 手動全量掃描（V3.1-T8／#425） ----------
+    # ---------- 手動掃描（V3.1-T8／#425 → V3.2 逐檔增量發布 #443） ----------
     #
-    # 「刷新全部」一次手動操作依序：(1) 更新分析師資料 (2) 依共識條件篩選並凍結名單
-    # (3)(4) 取得入選與關注股票的選擇權資料、計算有效策略 (5) 保存並統一發布。每次 HTTP 呼叫只
-    # 處理一批（單批時間預算），其餘放待辦，**前端依回應自動續跑**（沿用「更新分析師資料」的
-    # 既有模式）——沒有排程、沒有伺服器自我串接、沒有背景自動續跑；進度每完成一檔就寫入
-    # `scan_items`（進度紀錄，不是工作佇列）。掃描期間排行榜持續回上一版已發布的結果，掃描走完
-    # 才一次發布（中斷的掃描不發布）。沒有任何固定的分析檔數上限：做多少由每日 CPU 預算與上游
-    # 保護決定，做不完的留在待辦。規格：docs/spec/options-scanner/manual-scan.md。
+    # 「刷新全部」一次手動操作，**逐檔**推進（沒有全量階段屏障）：每檔分析師資料更新完，就發布那一檔的共識 →
+    # 篩選 → 入選的排進選擇權待辦 → 每檔策略算完就發布。每次 HTTP 呼叫只處理一批（單批時間預算），前端依
+    # 回應續跑；兩種工作（analyst／options）交替，誰被擋（上游上限、限流、冷卻）就先做另一種，兩種都做不了才
+    # 把掃描標為中斷。沒有排程、沒有伺服器自我串接、沒有背景自動續跑，沒有任何固定的分析檔數上限：做多少由
+    # 每日 CPU 預算與上游保護決定，做不完的留在待辦。進度每完成一檔就寫入 `scan_items`（進度紀錄，不是工作
+    # 佇列；V3.2 不再有「發布前的暫存結果」）。規格：docs/spec/options-scanner/manual-scan.md。
+    #
+    # V3.2 的未完成掃描用獨立狀態值（`running_v2`／`interrupted_v2`）：回滾後的 V3.1 程式看不到它、不會
+    # 誤續跑；V3.1 形狀（`running`／`interrupted`）的未完成掃描在第一次被「繼續」或「放棄」時一次性轉換。
 
     def _scan_budget() -> dict:
         led = _job_gate.ledger()
@@ -5367,33 +5380,164 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             return [s for s in watch if s in allowed]
         return universe
 
-    def _item_rows(items: Sequence[ScanItem], frozen: list | None) -> list[dict]:
+    def _item_rows(items: Sequence[ScanItem], frozen: list | None = None) -> list[dict]:
+        """完成率與排程用的列。`filtered`（共識已發布、未通過篩選）不是選擇權待辦，不在裡面。V3.1 形狀的
+        掃描沒有 `entry`，推薦旗標從凍結名單取。"""
         recommended = {e["symbol"] for e in (frozen or []) if e.get("recommended")}
         return [{"symbol": i.symbol, "status": i.status, "result_state": i.result_state,
-                 "next_try_at": i.next_try_at, "recommended": i.symbol in recommended}
-                for i in items]
+                 "next_try_at": i.next_try_at,
+                 "recommended": (bool(i.entry.get("recommended")) if i.entry is not None
+                                 else i.symbol in recommended)}
+                for i in items if i.status != scan.FILTERED]
 
     def _scan_metrics(run: ScanRun, items: Sequence[ScanItem]) -> dict:
         progress = _analyst_progress(_scan_symbols(run), run.analyst_since)
-        return scan.compute_metrics(
+        m = scan.compute_metrics(
             analyst_total=progress["total"], analyst_done=progress["done"],
             analyst_failed=progress["failed"], items=_item_rows(items, run.frozen_scope),
             scope=run.scope)
+        m["options"]["filtered"] = sum(1 for i in items if i.status == scan.FILTERED)
+        m["options"]["selected"] = sum(1 for i in items if i.status != scan.FILTERED)
+        return m
+
+    # ---- V3.2 掃描狀態（`scan_runs.v32`）：門檻與關注快照、每種工作的進度與封鎖 ----
+
+    def _work_state(run: ScanRun) -> dict:
+        work = ((run.v32 or {}).get("work")) or {}
+        return {"analyst": {"done": False, "block": None, **(work.get("analyst") or {})},
+                "options": {"block": None, **(work.get("options") or {})},
+                "last": work.get("last")}
+
+    def _save_v32(run_id: str, mutate) -> ScanRun | None:
+        """讀最新的 `v32`、套用變更、寫回。掃描批次都在全站單一執行鎖內，一次只有一個寫入者。"""
+        db = _db()
+        fresh = db.get_scan_run(run_id)
+        if fresh is None:
+            return None
+        v = json.loads(json.dumps(fresh.v32 or {"v": 2}))
+        v.setdefault("work", {})
+        mutate(v)
+        db.update_scan_run(run_id, {"v32": v, "updated_at": _iso(_now_dt())})
+        return db.get_scan_run(run_id)
+
+    def _scan_block(run_id: str, works: Sequence[str], block: dict | None) -> None:
+        """記下某種（或全部）工作被擋住的原因與可恢復時間；`None`＝解除。"""
+        def mutate(v):
+            for w in works:
+                v["work"].setdefault(w, {})["block"] = block
+        _save_v32(run_id, mutate)
+
+    def _scan_set_last(run_id: str, work: str) -> None:
+        def mutate(v):
+            v["work"]["last"] = work
+        _save_v32(run_id, mutate)
+
+    def _scan_gate_snapshot(owner_id: str | None, scope: str) -> dict:
+        """掃描開始時保存按下者**當下**的門檻與關注清單：掃描期間使用者改設定，不影響這次掃描已做或待做的
+        判斷（#443）。"""
+        stored = _db().get_settings(owner=owner_id)
+        return {"watch": watchlist.symbols(stored.opportunity_watch if stored else None),
+                "default": _opp_effective(None),
+                "personal": (_opp_effective(stored.opportunity_search if stored else None)
+                             if scope == "all" else None),
+                "target_month_rule": _effective_target_month_rule,
+                "enabled": list(_enabled_families())}
+
+    def _scan_ingest(run: ScanRun) -> int:
+        """對帳（冪等、0 上游）：範圍內**本次掃描已成功更新**、還沒有掃描項目的股票 → 發布這一檔的共識（只往
+        較新的版本移動）→ 用掃描開始時的門檻篩選 → 入選的排進選擇權待辦、綁定這一版共識；未通過的照實記成
+        `filtered`，不抓選擇權資料。一批一個交易（發布指標與掃描項目一起成功或一起不發生）。用「對帳」而不是
+        「只處理這一批」：平台中途砍掉函式時，已更新成功的股票下一批仍會被補發布，不會漏。"""
+        db = _db()
+        gate = (run.v32 or {}).get("gate") or {}
+        since = _parse_iso(run.analyst_since)
+        have = {i.symbol for i in db.list_scan_items(run.scan_id)}
+        states = db.consensus_refresh_states()
+        todo: list[str] = []
+        for s in _scan_symbols(run):
+            if s in have:
+                continue
+            st = states.get(s)
+            ok_at = _parse_iso(st.last_success_at) if st is not None else None
+            if ok_at is not None and since is not None and ok_at >= since:
+                todo.append(s)
+        if not todo:
+            return 0
+        latest = db.latest_consensus_snapshots(todo, source=analyst_source.name)
+        todo = [s for s in todo if s in latest]
+        if not todo:
+            return 0
+        today = ny_today()
+        rule = gate.get("target_month_rule") or _effective_target_month_rule
+        default_opp = gate.get("default") or _opp_effective(None)
+        default_items = {i["symbol"]: i for i in consensus_cache.watch_items(
+            db, analyst_source, todo, default_opp, today, target_month_rule=rule,
+            snapshots=latest)}
+        personal_items = ({i["symbol"]: i for i in consensus_cache.watch_items(
+            db, analyst_source, todo, gate["personal"], today, target_month_rule=rule,
+            snapshots=latest)} if gate.get("personal") else {})
+        records = db.opportunity_analyses_for_update(todo)
+        watch = set(gate.get("watch") or [])
+        enabled = gate.get("enabled") or list(_enabled_families())
+        now = _iso(_now_dt())
+        new_items: list[ScanItem] = []
+        for n, s in enumerate(todo):
+            d = default_items.get(s) or {}
+            on_all = run.scope == "all"
+            rec_sel = on_all and bool((d.get("gate") or {}).get("selected"))
+            pers = on_all and bool(((personal_items.get(s) or {}).get("gate") or {}).get("selected"))
+            watched = s in watch
+            selected = watched or rec_sel or pers
+            prev = records.get(s)
+            cand = scan.Candidate(
+                symbol=s, watched=watched, recommended=rec_sel,
+                personal=pers and not watched and not rec_sel,
+                has_data=bool(prev and prev.computed_at),
+                est_cost=scan.estimate_cost(prev.cpu_seconds if prev else None))
+            entry = scan.v2_entry(cand, mean=d.get("mean"), month=d.get("target_month"),
+                                  enabled=enabled, snapshot_id=latest[s].snapshot_id)
+            new_items.append(ScanItem(
+                scan_id=run.scan_id, symbol=s,
+                status=scan.PENDING if selected else scan.FILTERED,
+                origin=cand.origin if selected else "filtered",
+                position=len(have) + n, updated_at=now, entry=entry))
+        # 一批一個交易：這一批每一檔「發布共識指標＋記下篩選結果」一起成功或一起不發生（比逐檔更強）；
+        # 失敗就整批不留痕跡，下一次對帳重做（冪等）。
+        with db.transaction():
+            db.publish_consensus_forward({s: latest[s].snapshot_id for s in todo}, published_at=now)
+            db.put_scan_items(run.scan_id, new_items)
+        return len(todo)
+
+    def _scan_ready(items: Sequence[ScanItem], now_iso: str) -> list[ScanItem]:
+        return sorted(
+            (i for i in items if i.status in (scan.PENDING, scan.COOLDOWN)
+             and not (i.next_try_at and i.next_try_at > now_iso)),
+            key=lambda i: scan.entry_sort_key(i.entry or {"symbol": i.symbol}, i.position))
+
+    def _block_view(block: dict | None, now_iso: str) -> dict | None:
+        if not scan.block_active(block, now_iso):
+            return None
+        return {"reason": block["reason"], "label": block.get("label")
+                or scan.INTERRUPT_LABELS.get(block["reason"]),
+                "resume_at": block["resume_at"], "message": block.get("message")}
 
     def _scan_view(run: ScanRun | None, items: Sequence[ScanItem] | None = None) -> dict | None:
         if run is None:
             return None
         if items is None:
             items = _db().list_scan_items(run.scan_id)
-        metrics = _scan_metrics(run, items) if run.status in scan.OPEN else (run.metrics or {})
+        opened = scan.is_open(run.status)
+        metrics = _scan_metrics(run, items) if opened else (run.metrics or {})
         now = _now_dt()
+        now_iso = _iso(now)
         started = _parse_iso(run.started_at) or now
         end = _parse_iso(run.finished_at) if run.finished_at else now
         rows = _item_rows(items, run.frozen_scope)
-        cooling = scan.cooling_items(rows, _iso(now))
-        return {
-            "scan_id": run.scan_id, "scope": run.scope, "status": run.status, "step": run.step,
-            "step_number": scan.STEP_NUMBER.get(run.step), "steps_total": 5,
+        cooling = scan.cooling_items(rows, now_iso)
+        v2 = run.v32 is not None
+        view: dict = {
+            "scan_id": run.scan_id, "scope": run.scope, "status": scan.public_status(run.status),
+            "step": run.step, "step_number": scan.STEP_NUMBER.get(run.step), "steps_total": 5,
             "step_label": scan.STEP_LABELS.get(run.step),
             "started_at": run.started_at, "updated_at": run.updated_at,
             "published_at": run.published_at, "finished_at": run.finished_at,
@@ -5401,32 +5545,80 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             "interrupt": ({"reason": run.interrupt_reason,
                            "label": scan.INTERRUPT_LABELS.get(run.interrupt_reason),
                            "resume_at": run.resume_at}
-                          if run.status == scan.INTERRUPTED else None),
+                          if run.status in (scan.INTERRUPTED, scan.INTERRUPTED_V2) else None),
             "metrics": metrics,
             "cooling": {"count": len(cooling),
                         "earliest": scan.earliest(i.get("next_try_at") for i in cooling)},
-            "can_continue": run.status in scan.OPEN,
+            "can_continue": opened,
             "banner": (scan.banner(run.status, metrics,
                                    updated=int((run.metrics or {}).get("updated", 0)),
                                    reused=int((run.metrics or {}).get("reused", 0)))
                        if run.published_at else None),
+            # V3.2：這個掃描是不是 V3.2 形狀、是不是 V3.1 形狀的未完成掃描（繼續時會一次性轉換，已完成的
+            # 工作不重抓）。
+            "v2": v2, "legacy": run.status in scan.OPEN,
         }
+        if v2 or run.status in scan.OPEN:
+            ws = _work_state(run)
+            prog = (metrics.get("analyst") or {})
+            opt = (metrics.get("options") or {})
+            a_total, a_done = int(prog.get("total") or 0), int(prog.get("done") or 0)
+            a_failed = int(prog.get("failed") or 0)
+            pending = sum(1 for r in rows if r["status"] in (scan.PENDING, scan.COOLDOWN))
+            valid = sum(1 for r in rows if r["status"] == scan.DONE and scan.is_valid(r["result_state"]))
+            analyst_done = bool(ws["analyst"].get("done")) or run.step != scan.STEP_ANALYST and not v2
+            view["work"] = {
+                "analyst": {"total": a_total, "done": a_done, "failed": a_failed,
+                            "remaining": max(0, a_total - a_done - a_failed),
+                            "finished": analyst_done,
+                            "block": _block_view(ws["analyst"].get("block"), now_iso)},
+                "options": {"selected": int(opt.get("selected") or len(rows)),
+                            "filtered": int(opt.get("filtered") or 0),
+                            "done": sum(1 for r in rows if r["status"] in (scan.DONE, scan.FAILED)),
+                            "valid": valid, "pending": pending,
+                            "cooling": len(cooling),
+                            "block": _block_view(ws["options"].get("block"), now_iso)},
+            }
+            # 已發布的成果：每檔一發布就算（共識已發布的檔數、已有有效策略的檔數）。
+            view["published"] = {"consensus": len(items), "strategies": valid}
+            view["pending"] = pending + (0 if analyst_done else max(0, a_total - a_done - a_failed))
+            if opened:
+                view["converted_from"] = (run.v32 or {}).get("converted_from")
+        return view
 
-    def _scan_current() -> ScanRun | None:
-        """未完成的掃描；`running` 卻很久沒有進度（頁面已關閉或被平台中止）視為中斷——
-        **不自動續跑**，只標記，使用者回來按一次「繼續」。"""
-        run = _db().open_scan_run()
-        if (run is not None and run.status == scan.RUNNING
-                and scan.stale_running(run.updated_at, _now_dt())):
+    def _scan_stale_check(run: ScanRun) -> ScanRun:
+        """`running` 卻很久沒有進度（頁面已關閉或被平台中止）視為中斷——**不自動續跑**，只標記。"""
+        if run.status in (scan.RUNNING, scan.RUNNING_V2) and scan.stale_running(
+                run.updated_at, _now_dt()):
             _db().update_scan_run(run.scan_id, {
-                "status": scan.INTERRUPTED, "interrupt_reason": scan.PAGE_CLOSED,
-                "resume_at": None, "updated_at": _iso(_now_dt())})
-            run = _db().get_scan_run(run.scan_id)
+                "status": (scan.INTERRUPTED_V2 if run.status == scan.RUNNING_V2
+                           else scan.INTERRUPTED),
+                "interrupt_reason": scan.PAGE_CLOSED, "resume_at": None,
+                "updated_at": _iso(_now_dt())})
+            return _db().get_scan_run(run.scan_id)
         return run
+
+    def _scan_current(*, convert: bool = False) -> ScanRun | None:
+        """未完成的掃描。V3.2 形狀的優先；V3.1 形狀的只在 `convert=True`（使用者按了繼續／放棄／刷新全部）
+        時一次性轉換成 V3.2 形狀——唯讀的 GET 不寫任何東西（除了標記頁面關閉）。"""
+        runs = [_scan_stale_check(r) for r in _db().open_scan_runs()]
+        legacy = [r for r in runs if r.status in scan.OPEN]
+        v2 = [r for r in runs if r.status in scan.OPEN_V2]
+        if convert:
+            for r in legacy:
+                # 已經有 V3.2 的未完成掃描（回滾又升級的邊角情況）：只搶救 V3.1 那個已完成的暫存結果、
+                # 然後放棄它，不讓兩個未完成掃描並存。
+                _convert_legacy_scan(r, salvage_only=bool(v2))
+            runs = [_scan_stale_check(r) for r in _db().open_scan_runs()]
+            v2 = [r for r in runs if r.status in scan.OPEN_V2]
+            return v2[0] if v2 else None
+        if v2:
+            return v2[0]
+        return legacy[0] if legacy else None
 
     def _scan_interrupt(run: ScanRun, reason: str, *, resume_at: str | None = None) -> None:
         _db().update_scan_run(run.scan_id, {
-            "status": scan.INTERRUPTED, "interrupt_reason": reason, "resume_at": resume_at,
+            "status": scan.INTERRUPTED_V2, "interrupt_reason": reason, "resume_at": resume_at,
             "updated_at": _iso(_now_dt())})
 
     def _scan_response(run_id: str, *, stopped_reason: str | None = None,
@@ -5435,7 +5627,160 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return {"scan": _scan_view(run), "budget": _scan_budget(),
                 "market_open": market_session.market_open(_now_dt()),
                 "stopped_reason": stopped_reason, "message": message,
-                "done": run is not None and run.status not in scan.OPEN, **(extra or {})}
+                "done": run is not None and not scan.is_open(run.status), **(extra or {})}
+
+    # ---- 單檔策略發布（V3.2：每檔一個交易；與 V3.1 掃描發布、單筆刷新同一套保護規則） ----
+
+    def _attempt_is_stale(current: OpportunityAnalysisRecord | None, seen) -> bool:
+        """這一檔已發布的結果在處理它的期間被別的操作改過了嗎（指紋＝嘗試時間＋完成時間，見 `_fingerprint`）？
+        改過的話，失敗／逾時／沒有資料這類紀錄不能蓋過去。**用指紋而不是比時間戳**：結果列與掃描各用自己的
+        時鐘，時間戳不可靠，指紋變了就是變了（V3.1 收尾，保留）。`seen` 是 `"absent"`（沒有指紋的舊暫存）時
+        照舊不判斷。"""
+        if isinstance(seen, str) and seen == "absent":
+            return False
+        now = None if current is None else [current.attempted_at, current.computed_at]
+        return now != (list(seen) if seen is not None else None)
+
+    def _fingerprint(prev: OpportunityAnalysisRecord | None) -> list | None:
+        return None if prev is None else [prev.attempted_at, prev.computed_at]
+
+    def _consensus_older(db, current: OpportunityAnalysisRecord | None, new) -> bool:
+        """新結果依據的共識版本比目前掛在排行榜上那份結果依據的**更舊**嗎（比 `(as_of, computed_at)`）？
+        是的話不能蓋過去——依舊共識算出來的策略不得覆蓋依新共識完成的策略（#443）。版本未知的一方視為
+        可被取代；兩邊相同或其中一邊版本不存在於資料庫，不判斷。"""
+        a = getattr(new, "consensus_snapshot_id", None)
+        b = current.consensus_snapshot_id if current is not None else None
+        if not a or not b or a == b:
+            return False
+        versions = db.consensus_snapshots_by_id([a, b])
+        va, vb = versions.get(a), versions.get(b)
+        return (va is not None and vb is not None
+                and (va.as_of, va.computed_at) < (vb.as_of, vb.computed_at))
+
+    def _publish_item(db, *, symbol: str, status: str, result_state: str | None, rec: dict,
+                      seen, td: str, policy, bound_sid: str | None
+                      ) -> tuple[OpportunityAnalysisRecord | None, bool]:
+        """把一檔的分析結果發布到排行榜用的 `opportunity_analyses`（呼叫端的交易內）：有更新的換成新結果；
+        失敗、逾時、報價不足、無法計算的保留上一版結果與各自的原始時間（只加上最近一次嘗試）。回傳
+        `(實際寫入的結果, 是不是一次有效更新)`。V3.1 掃描發布與 V3.2 逐檔發布共用這一份。"""
+        current = db.opportunity_analyses_for_update([symbol]).get(symbol)
+        rec = dict(rec or {})
+        attempted = _parse_iso(rec.get("attempted_at")) or _now_dt()
+        written: OpportunityAnalysisRecord | None = None
+        updated = False
+        if status == scan.DONE and result_state in (opportunity_analysis.DONE,
+                                                    opportunity_analysis.NO_CANDIDATES):
+            new = OpportunityAnalysisRecord(**rec)
+            # 別的操作（單筆刷新）已經寫入更新的結果就不倒退；依舊共識算的也不蓋依新共識完成的。
+            if not _consensus_older(db, current, new) and (
+                    current is None or current.computed_at is None or (
+                        new.computed_at is not None and current.computed_at <= new.computed_at)):
+                written = new
+            updated = True
+        elif status == scan.DONE and result_state == scan.TIMED_OUT:
+            # V3.1-T13（#434）：逾時的嘗試不當成完成寫入——有完整舊結果就沿用、另記嘗試；沒有才存「部分
+            # 完成」（不排名、不算有效完成）。與單筆刷新同一條規則。
+            new = OpportunityAnalysisRecord(**rec)
+            if not _attempt_is_stale(current, seen) and not _consensus_older(db, current, new):
+                written = opportunity_analysis.settle_attempt(
+                    current, new, trading_day=td, now=attempted, policy=policy)
+        elif result_state == "unavailable":
+            if rec and not _attempt_is_stale(current, seen):
+                written = OpportunityAnalysisRecord(**rec)
+        else:
+            if not _attempt_is_stale(current, seen):
+                written = opportunity_analysis.failure_record(
+                    current, symbol=symbol, trading_day=td, now=attempted,
+                    error=rec.get("error") or "沒有更新", policy=policy,
+                    status=(opportunity_analysis.QUOTE_INSUFFICIENT
+                            if result_state == "quote_insufficient"
+                            else opportunity_analysis.FAILED),
+                    next_retry_at=rec.get("next_retry_at"))
+        if written is not None:
+            db.save_opportunity_analysis(written)
+        # 已發布共識指標只往較新的版本移動（共識在掃描逐檔入選時已發布，這裡通常什麼都不動）。
+        shown = written or current
+        sid = (shown.consensus_snapshot_id if shown is not None else None) or bound_sid
+        if sid:
+            db.publish_consensus_forward({symbol: sid}, published_at=now_utc_iso())
+        return written, updated
+
+    # ---- V3.1 形狀的未完成掃描 → V3.2（一次性、0 上游、可重入） ----
+
+    def _convert_legacy_scan(run: ScanRun, *, salvage_only: bool = False) -> ScanRun | None:
+        """V3.1 形狀（`running`／`interrupted`）的未完成掃描 → V3.2 形狀。**已完成的工作一律不重抓**：
+        - 暫存在 `scan_items.record` 的結果逐檔照單檔規則發布（綁定它們凍結時的版本；較舊不蓋較新），
+          發布後清掉暫存；
+        - 範圍內未被分析、凍結時有版本的股票：發布凍結的版本（只往較新移動）並記成 `filtered`；
+        - 停在分析師資料步驟的：已成功更新的版本由下一次對帳（`_scan_ingest`）逐檔發布並篩選；
+        - 還在待辦的維持待辦，綁定它們凍結時的版本，用 V3.2 規則續做。
+        門檻以轉換當下按下者的設定為準並存成快照。`salvage_only`：已經有 V3.2 的未完成掃描，這個只搶救
+        已完成的結果，然後標成已放棄。可重入：中途失敗後再做一次，結果相同。"""
+        if run.status not in scan.OPEN:
+            return run
+        db = _db()
+        now = _iso(_now_dt())
+        td = consensus_cache.trading_day(ny_today()).isoformat()
+        frozen = {e["symbol"]: e for e in (run.frozen_scope or [])}
+        items = db.list_scan_items(run.scan_id)
+        counts = {"published": 0, "pending": 0, "filtered": 0}
+        for item in items:
+            fe = frozen.get(item.symbol)
+            entry = ({**fe, "has_data": True} if fe else (item.entry or None))
+            if item.status in (scan.DONE, scan.FAILED) and item.record is not None:
+                rec = dict(item.record)
+                seen = rec.pop("_seen", "absent")
+                with db.transaction():
+                    _publish_item(db, symbol=item.symbol, status=item.status,
+                                  result_state=item.result_state, rec=rec, seen=seen, td=td,
+                                  policy=opportunity_analysis_policy,
+                                  bound_sid=(fe or {}).get("snapshot_id"))
+                    db.update_scan_item(run.scan_id, item.symbol,
+                                        {"record": None, "entry": entry})
+                counts["published"] += 1
+            else:
+                if item.status in (scan.PENDING, scan.COOLDOWN):
+                    counts["pending"] += 1
+                if entry is not None and item.entry is None:
+                    db.update_scan_item(run.scan_id, item.symbol, {"entry": entry})
+        have = {i.symbol for i in items}
+        extra = {s: sid for s, sid in (run.frozen_consensus or {}).items() if s not in have}
+        if extra:
+            with db.transaction():
+                db.publish_consensus_forward(extra, published_at=now)
+                db.put_scan_items(run.scan_id, [
+                    ScanItem(scan_id=run.scan_id, symbol=s, status=scan.FILTERED,
+                             origin="filtered", position=len(have) + n, updated_at=now,
+                             entry={"symbol": s, "snapshot_id": sid})
+                    for n, (s, sid) in enumerate(extra.items())])
+            counts["filtered"] += len(extra)
+        if salvage_only:
+            db.update_scan_run(run.scan_id, {"status": scan.ABANDONED, "updated_at": now,
+                                             "finished_at": now})
+            return None
+        # 舊的中斷原因換成對應工作的封鎖（保留可恢復時間）。
+        blocks: dict[str, dict | None] = {"analyst": None, "options": None}
+        if run.status == scan.INTERRUPTED and run.interrupt_reason and run.resume_at:
+            blk = scan.make_block(run.interrupt_reason, run.resume_at)
+            if run.interrupt_reason == scan.DAILY_CPU:
+                blocks = {"analyst": blk, "options": blk}
+            elif run.interrupt_reason == scan.UPSTREAM_CAP:
+                blocks["analyst"] = blk
+            elif run.step == scan.STEP_ANALYST:
+                blocks["analyst"] = blk
+            else:
+                blocks["options"] = blk
+        v = {"v": 2, "converted_from": "v3.1", "converted_at": now, "converted": counts,
+             "gate": _scan_gate_snapshot(run.owner_id, run.scope),
+             "work": {"analyst": {"done": run.step != scan.STEP_ANALYST, "block": blocks["analyst"]},
+                      "options": {"block": blocks["options"]}, "last": None}}
+        db.update_scan_run(run.scan_id, {
+            "status": (scan.INTERRUPTED_V2 if run.status == scan.INTERRUPTED
+                       else scan.RUNNING_V2),
+            "v32": v, "updated_at": now})
+        return db.get_scan_run(run.scan_id)
+
+    # ---- API ----
 
     @app.get("/api/opportunity/scan")
     def opportunity_scan_state() -> dict:
@@ -5450,6 +5795,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 "can_start": run is None and analyst_source is not None,
                 "source": _analyst_source_view()}
 
+    def _abandon_run(target: ScanRun) -> None:
+        """放棄一個未完成的掃描：**只停止剩餘工作**，已發布的共識與策略全部保留、不撤回。V3.1 形狀的先
+        轉換（把已完成的暫存結果發布出來），免得放棄就丟掉已經做完的工作。"""
+        db = _db()
+        if target.status in scan.OPEN:
+            _convert_legacy_scan(target, salvage_only=True)
+            return
+        db.update_scan_run(target.scan_id, {
+            "status": scan.ABANDONED, "updated_at": _iso(_now_dt()),
+            "finished_at": _iso(_now_dt())})
+
     @app.post("/api/opportunity/scan")
     def opportunity_scan(body: ScanRequest) -> dict:
         """「刷新全部」（不帶 `scan_id`，開新掃描）或「繼續上次掃描」（帶 `scan_id`）——每次呼叫
@@ -5462,13 +5818,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if body.scan_id is None:
             if body.abandon_scan_id is not None:
                 target = db.get_scan_run(body.abandon_scan_id)
-                if target is None or target.status not in scan.OPEN:
-                    raise HTTPException(status_code=404,
-                                        detail="找不到可以放棄的未完成掃描")
-                db.update_scan_run(target.scan_id, {
-                    "status": scan.ABANDONED, "updated_at": _iso(_now_dt()),
-                    "finished_at": _iso(_now_dt())})          # 暫存結果不發布；已發布的排行榜不變
-            current = _scan_current()
+                if target is None or not scan.is_open(target.status):
+                    raise HTTPException(status_code=404, detail="找不到可以放棄的未完成掃描")
+                _abandon_run(target)
+            current = _scan_current(convert=True)
             if current is not None:
                 raise HTTPException(status_code=409, detail={
                     "stage": "scan_open",
@@ -5477,64 +5830,133 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             now = _now_dt()
             role = "superadmin" if superuser.current_role() >= superuser.Role.SUPERADMIN \
                 else "superuser"
+            owner_id = identity_resolver()
             run = ScanRun(
-                scan_id=uuid.uuid4().hex, scope=body.scope, owner_id=identity_resolver(),
+                scan_id=uuid.uuid4().hex, scope=body.scope, owner_id=owner_id,
                 owner_role=role, started_at=_iso(now), updated_at=_iso(now),
-                step=scan.STEP_ANALYST, status=scan.RUNNING, analyst_since=_iso(now),
-                budget_day=job_runs.budget_day(ny_today()))
+                step=scan.STEP_ANALYST, status=scan.RUNNING_V2, analyst_since=_iso(now),
+                budget_day=job_runs.budget_day(ny_today()),
+                v32={"v": 2, "gate": _scan_gate_snapshot(owner_id, body.scope),
+                     "work": {"analyst": {"done": False, "block": None},
+                              "options": {"block": None}, "last": None}})
             if not db.create_scan_run(run):                   # 並行：另一個人剛開了
                 raise HTTPException(status_code=409, detail={
                     "stage": "scan_open", "message": "已經有一個未完成的掃描",
                     "scan": _scan_view(_scan_current())})
-            # V3.1-T14（#435）：掃描期間排行榜（推薦名單、平均目標價、PR、分歧率、明細、序列）維持
-            # 上一版已發布的共識，直到發布交易一起切換。V3.1 收尾：**不再**在這裡把「目前最新版」
-            # 預先寫成已發布——那等於把還沒發布過的共識悄悄當成已發布。沒有已發布版本的股票在掃描
-            # 期間就是「尚未發布」，發布交易才第一次發布它（見 `consensus_cache.published_snapshots`）。
         else:
-            run = db.get_scan_run(body.scan_id)
-            if run is None or run.status not in scan.OPEN:
+            target = db.get_scan_run(body.scan_id)
+            if target is None or not scan.is_open(target.status):
                 raise HTTPException(status_code=404, detail="找不到這個未完成的掃描")
-            run = _scan_current() if run.status == scan.RUNNING else run
+            run = _scan_current(convert=True)
             if run is None or run.scan_id != body.scan_id:
                 raise HTTPException(status_code=404, detail="找不到這個未完成的掃描")
         return _scan_batch(run)
 
     @app.post("/api/opportunity/scan/abandon")
     def opportunity_scan_abandon(body: ScanRequest) -> dict:
-        """放棄一個未完成的掃描（前端已確認）：標 `abandoned`、暫存結果不發布、已發布的排行榜
-        不變。"""
+        """放棄一個未完成的掃描（前端已確認）：只停止剩餘工作，已發布的共識與策略全部保留。"""
         _require_opportunity_role()
         if body.scan_id is None:
             raise HTTPException(status_code=400, detail="需要 scan_id")
         target = _db().get_scan_run(body.scan_id)
-        if target is None or target.status not in scan.OPEN:
+        if target is None or not scan.is_open(target.status):
             raise HTTPException(status_code=404, detail="找不到可以放棄的未完成掃描")
-        _db().update_scan_run(target.scan_id, {
-            "status": scan.ABANDONED, "updated_at": _iso(_now_dt()),
-            "finished_at": _iso(_now_dt())})
+        _abandon_run(target)
         return {"scan": _scan_view(_db().get_scan_run(target.scan_id)),
                 "last_published": _scan_view(_db().latest_published_scan())}
 
+    # ---- 一批（一種工作）與結算 ----
+
     def _scan_batch(run: ScanRun) -> dict:
-        """處理這個掃描的下一批。恢復前先檢查（不通過就 0 次上游請求、進度不動）：
-        (a) 全站執行鎖；(b) 今日 CPU 預算與上游保護；(c) 429 暫停與冷卻。"""
+        """處理這個掃描的下一批——**一批只做一種工作**（分析師資料或選擇權），兩種都能做時交替，沒有階段
+        屏障。恢復前先檢查（不通過就 0 次上游請求、進度不動）：被擋住的工作先跳過（恢復時間已到的解除封鎖）；
+        兩種都做不了就依剩餘工作結算（完成或中斷）。"""
         db = _db()
-        # (c) 因 429 限流中斷、恢復時間還沒到：拒絕，顯示可恢復時間；進度不動、0 次上游
-        if (run.status == scan.INTERRUPTED and run.interrupt_reason == scan.RATE_LIMITED
-                and run.resume_at and run.resume_at > _iso(_now_dt())):
-            return _scan_response(run.scan_id, stopped_reason=scan.RATE_LIMITED,
-                                  message="報價來源限流暫停中，恢復時間之前不會送出任何請求")
-        db.update_scan_run(run.scan_id, {"status": scan.RUNNING, "interrupt_reason": None,
-                                         "resume_at": None, "updated_at": _iso(_now_dt())})
+        now_iso = _iso(_now_dt())
+        was_interrupted = run.status == scan.INTERRUPTED_V2
+        db.update_scan_run(run.scan_id, {"status": scan.RUNNING_V2, "interrupt_reason": None,
+                                         "resume_at": None, "updated_at": now_iso})
         run = db.get_scan_run(run.scan_id)
+        if was_interrupted:
+            # 使用者手動「繼續上次掃描」＝被擋的工作**重新嘗試一次**：預算、上限可能已經恢復（或被調整）；
+            # 仍然被擋的會在 0 上游成本下再次記下封鎖（預算守門、上限計數都是先檢查再動作），所以重試不會多打
+            # 任何請求。**例外：上游給的 Retry-After（限流）還在有效期內就保留**——那是對方的指示、我們沒有辦法
+            # 不打上游就重新檢查，繼續只會在暫停期間打擾上游（恢復時間到了才會解除）。
+            ws0 = _work_state(run)
+            clear = [w for w in scan.WORKS
+                     if not ((ws0[w].get("block") or {}).get("reason") == scan.RATE_LIMITED
+                             and scan.block_active(ws0[w].get("block"), now_iso))]
+            if clear:
+                _scan_block(run.scan_id, clear, None)
+            run = db.get_scan_run(run.scan_id)
         try:
-            if run.step == scan.STEP_ANALYST:
+            for w in scan.WORKS:                      # 恢復時間已到的封鎖：解除
+                if not scan.block_active(_work_state(run)[w].get("block"), now_iso):
+                    if _work_state(run)[w].get("block"):
+                        _scan_block(run.scan_id, [w], None)
+            _scan_ingest(run)
+            run = db.get_scan_run(run.scan_id)
+            ws = _work_state(run)
+            items = db.list_scan_items(run.scan_id)
+            ready = _scan_ready(items, now_iso)
+            pick = scan.next_work(
+                analyst_pending=not ws["analyst"].get("done"), options_ready=bool(ready),
+                analyst_block=ws["analyst"].get("block"),
+                options_block=ws["options"].get("block"), last=ws["last"], now_iso=now_iso)
+            if pick == scan.WORK_ANALYST:
                 return _scan_analyst_batch(run)
-            return _scan_options_batch(run)
+            if pick == scan.WORK_OPTIONS:
+                return _scan_options_batch(run, ready)
+            return _scan_settle(run)
         except BaseException:           # noqa: BLE001 — 任何錯誤都要讓掃描停在可繼續的狀態
             _logger.error("scan batch failed", exc_info=True)
-            _scan_interrupt(run, scan.ERROR)
+            _scan_interrupt(db.get_scan_run(run.scan_id) or run, scan.ERROR)
             raise
+
+    def _scan_settle(run: ScanRun, *, message: str | None = None) -> dict:
+        """一批做完（或沒有工作可做）之後結算：寫進度指標；沒有剩餘工作＝掃描結束；有剩餘但兩種工作都被擋＝
+        中斷（顯示最早能恢復的原因與時間）；其餘維持進行中。"""
+        db = _db()
+        run = db.get_scan_run(run.scan_id)
+        items = db.list_scan_items(run.scan_id)
+        metrics = _scan_metrics(run, items)
+        now = _now_dt()
+        now_iso = _iso(now)
+        ws = _work_state(run)
+        rows = _item_rows(items, run.frozen_scope)
+        ready = scan.ready_items(rows, now_iso)
+        cooling = scan.cooling_items(rows, now_iso)
+        pending = [r for r in rows if r["status"] in (scan.PENDING, scan.COOLDOWN)]
+        analyst_pending = not ws["analyst"].get("done")
+        options_block = ws["options"].get("block")
+        if pending and not ready and cooling:       # 剩下的全在冷卻中：顯示最早可試時間，0 次上游
+            options_block = scan.make_block(
+                scan.COOLING, scan.earliest(i.get("next_try_at") for i in cooling))
+        step = scan.STEP_ANALYST if analyst_pending else scan.STEP_OPTIONS
+        if not analyst_pending and not pending:
+            status = scan.finished_status(metrics, rows)
+            updated = sum(1 for r in rows if r["status"] == scan.DONE and scan.is_valid(r["result_state"]))
+            db.update_scan_run(run.scan_id, {
+                "status": status, "step": scan.STEP_DONE,
+                "metrics": {**metrics, "updated": updated, "reused": len(rows) - updated},
+                "published_at": _iso(now), "finished_at": _iso(now), "updated_at": _iso(now),
+                "interrupt_reason": None, "resume_at": None})
+            return _scan_response(run.scan_id)
+        nxt = scan.next_work(
+            analyst_pending=analyst_pending, options_ready=bool(ready),
+            analyst_block=ws["analyst"].get("block"), options_block=options_block,
+            last=ws["last"], now_iso=now_iso)
+        if nxt is None:
+            blk = scan.primary_block({"analyst": ws["analyst"].get("block"),
+                                      "options": options_block}, now_iso)
+            if blk is not None:
+                db.update_scan_run(run.scan_id, {"metrics": metrics, "step": step})
+                _scan_interrupt(run, blk["reason"], resume_at=blk["resume_at"])
+                return _scan_response(run.scan_id, stopped_reason=blk["reason"],
+                                      message=message or blk.get("message"))
+        db.update_scan_run(run.scan_id, {"metrics": metrics, "step": step,
+                                         "updated_at": now_iso})
+        return _scan_response(run.scan_id, message=message)
 
     def _scan_analyst_batch(run: ScanRun) -> dict:
         db = _db()
@@ -5542,10 +5964,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         started = _job_gate.start("consensus_refresh", "manual_all", scope="scan",
                                   scan_run_id=run.scan_id)
         if isinstance(started, job_runs.Refusal):
-            info = started.to_json()
-            _scan_interrupt(run, scan.DAILY_CPU, resume_at=info["resume_at"])
-            return _scan_response(run.scan_id, stopped_reason=scan.DAILY_CPU,
-                                  message=info["message"])
+            info = started.to_json()                  # 每日 CPU 預算：兩種工作都擋
+            _scan_block(run.scan_id, scan.WORKS,
+                        scan.make_block(scan.DAILY_CPU, info["resume_at"], info["message"]))
+            return _scan_settle(run, message=info["message"])
         job = started
         since = _parse_iso(run.analyst_since)
         try:
@@ -5572,115 +5994,44 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             db.update_scan_run(run.scan_id, {"updated_at": _iso(_now_dt())})
             return _scan_response(run.scan_id, stopped_reason="another_run_active",
                                   message=result.get("message"))
+        _scan_set_last(run.scan_id, scan.WORK_ANALYST)
+        # 先對帳：這一批（以及先前中途被砍的批次）已更新成功的股票，逐檔發布共識、篩選、排進待辦。
+        _scan_ingest(db.get_scan_run(run.scan_id))
         if reason == "rate_limited":
-            _scan_interrupt(run, scan.RATE_LIMITED, resume_at=result.get("rate_limited_until"))
-            return _scan_response(run.scan_id, stopped_reason=scan.RATE_LIMITED,
-                                  message=result.get("message"))
-        if reason == "daily_cap":
-            _scan_interrupt(run, scan.UPSTREAM_CAP,
-                            resume_at=job_runs.resume_at(job_runs.budget_day(ny_today())))
-            return _scan_response(run.scan_id, stopped_reason=scan.UPSTREAM_CAP,
-                                  message=result.get("message"))
-        db.update_scan_run(run.scan_id, {"updated_at": _iso(_now_dt())})
+            _scan_block(run.scan_id, [scan.WORK_ANALYST],
+                        scan.make_block(scan.RATE_LIMITED, result.get("rate_limited_until"),
+                                        result.get("message")))
+        elif reason == "daily_cap":
+            _scan_block(run.scan_id, [scan.WORK_ANALYST],
+                        scan.make_block(scan.UPSTREAM_CAP,
+                                        job_runs.resume_at(job_runs.budget_day(ny_today())),
+                                        result.get("message")))
         if not result.get("remaining"):
-            _scan_freeze(run)                       # 步驟（2）：篩選並凍結名單
-        return _scan_response(run.scan_id)
+            # 沒有剩下可以抓的了（最後一檔剛好觸發限流／上限也一樣）：分析師資料工作做完。
+            def mutate(v):
+                v["work"].setdefault("analyst", {})["done"] = True
+            _save_v32(run.scan_id, mutate)
+        return _scan_settle(run, message=result.get("message"))
 
-    def _scan_freeze(run: ScanRun) -> None:
-        """步驟（2）：依按下按鈕者**目前**的兩道門檻篩選，凍結入選名單（續跑使用它，不重新篩選）。
-        系統推薦（系統預設門檻）∪ 我的關注 ∪ 個人門檻入選，**全部都分析**，沒有檔數上限；來源重疊的
-        合併成一筆；處理順序見 `scan.order`。
-
-        V3.1 收尾：篩選與版本凍結在**同一次一致性讀取**裡完成（掃描期間別的操作寫入新共識，不會讓
-        「篩選看到的版本」和「凍結的版本」不同），而且凍結的是**整個掃描範圍**每一檔當下最新的共識
-        版本（`frozen_consensus`），不只入選名單——沒被分析的股票發布時用這一份，不再重讀發布當下的
-        最新版。"""
-        db = _db()
-        today = ny_today()
-        stored = db.get_settings(owner=run.owner_id)
-        watch = watchlist.symbols(stored.opportunity_watch if stored else None)
-        with db.snapshot_read():
-            if run.scope == "watch":
-                recommended: list[str] = []
-                personal: list[str] = []
-            else:
-                recommended = _default_recommended(db, today)
-                personal = [i["symbol"] for i in consensus_cache.selected_items(
-                    db, analyst_source,
-                    _opp_effective(stored.opportunity_search if stored else None),
-                    today, target_month_rule=_effective_target_month_rule)]
-            symbols = list(dict.fromkeys([*watch, *recommended, *personal]))
-            items = {i["symbol"]: i for i in consensus_cache.watch_items(
-                db, analyst_source, symbols, _opp_effective(None), today,
-                target_month_rule=_effective_target_month_rule)}
-            records = db.opportunity_analyses()
-            scope_symbols = list(dict.fromkeys([*_scan_symbols(run), *symbols]))
-            scope_latest = db.latest_consensus_snapshots(scope_symbols,
-                                                         source=analyst_source.name)
-        frozen_consensus = {s_: r_.snapshot_id for s_, r_ in scope_latest.items()}
-        watch_set, rec_set = set(watch), set(recommended)
-        enabled = _enabled_families()
-        ordered = scan.order(
-            scan.Candidate(
-                symbol=s, watched=s in watch_set, recommended=s in rec_set,
-                personal=s not in watch_set and s not in rec_set,
-                has_data=bool(records.get(s) and records[s].computed_at),
-                est_cost=scan.estimate_cost(records[s].cpu_seconds if records.get(s) else None))
-            for s in symbols if s in items)
-        frozen = [scan.frozen_entry(c, mean=items[c.symbol].get("mean"),
-                                    month=items[c.symbol].get("target_month"), enabled=enabled,
-                                    snapshot_id=items[c.symbol].get("snapshot_id"))
-                  for c in ordered]
-        now = _iso(_now_dt())
-        db.put_scan_items(run.scan_id, [
-            ScanItem(scan_id=run.scan_id, symbol=e["symbol"], status=scan.PENDING,
-                     origin=e["origin"], position=n, updated_at=now)
-            for n, e in enumerate(frozen)])
-        frozen_run = dataclasses.replace(run, frozen_scope=frozen)
-        db.update_scan_run(run.scan_id, {
-            "step": scan.STEP_OPTIONS, "frozen_scope": frozen,
-            "frozen_consensus": frozen_consensus, "updated_at": now,
-            "metrics": _scan_metrics(frozen_run, db.list_scan_items(run.scan_id))})
-
-    def _scan_options_batch(run: ScanRun) -> dict:
+    def _scan_options_batch(run: ScanRun, ready: Sequence[ScanItem]) -> dict:
         db = _db()
         policy = opportunity_analysis_policy
-        frozen = {e["symbol"]: e for e in (run.frozen_scope or [])}
-        now_iso = _iso(_now_dt())
-        items = db.list_scan_items(run.scan_id)
-        rows = _item_rows(items, run.frozen_scope)
-        ready = [i for i in items if i.status in (scan.PENDING, scan.COOLDOWN)
-                 and not (i.next_try_at and i.next_try_at > now_iso)]
-        if not ready:
-            cooling = scan.cooling_items(rows, now_iso)
-            if cooling:                       # 剩餘的都在冷卻中：顯示最早可試時間，0 次上游
-                earliest = scan.earliest(i.get("next_try_at") for i in cooling)
-                _scan_interrupt(run, scan.COOLING, resume_at=earliest)
-                return _scan_response(run.scan_id, stopped_reason=scan.COOLING)
-            return _scan_publish(run, items)
-        # (c) 上游 429 暫停中：拒絕，顯示可恢復時間；0 次上游
+        # (c) 上游 429 暫停中：只擋選擇權這一種工作，顯示可恢復時間；0 次上游
         for source in ("yahoo", "cboe"):
             blocked = chain_backoff.status(db, source)
             if blocked is not None and source == "yahoo":
-                _scan_interrupt(run, scan.RATE_LIMITED, resume_at=blocked["blocked_until"])
-                return _scan_response(run.scan_id, stopped_reason=scan.RATE_LIMITED)
-        records = db.opportunity_analyses()
-
-        def _seen(symbol: str) -> list | None:
-            """這一批開始處理時，這檔已發布結果的指紋（嘗試時間、完成時間）。發布時若現在的指紋不同，
-            代表掃描期間別的操作（單筆刷新）寫過它——較早開始的失敗／逾時紀錄不能蓋過去。用指紋而不是
-            比時間戳：結果列與掃描各用自己的時鐘，時間戳不可靠，指紋變了就是變了。"""
-            prev = records.get(symbol)
-            return None if prev is None else [prev.attempted_at, prev.computed_at]
-        first = records.get(ready[0].symbol)
+                _scan_block(run.scan_id, [scan.WORK_OPTIONS],
+                            scan.make_block(scan.RATE_LIMITED, blocked["blocked_until"]))
+                return _scan_settle(run)
+        first = db.opportunity_analyses_for_update([ready[0].symbol]).get(ready[0].symbol)
         first_cost = scan.estimate_cost(first.cpu_seconds if first else None)
         started = _job_gate.start("option_analysis", "manual_all", scope="scan",
                                   scan_run_id=run.scan_id, estimate=first_cost)
         if isinstance(started, job_runs.Refusal):
             info = started.to_json()
-            _scan_interrupt(run, scan.DAILY_CPU, resume_at=info["resume_at"])
-            return _scan_response(run.scan_id, stopped_reason=scan.DAILY_CPU,
-                                  message=info["message"])
+            _scan_block(run.scan_id, scan.WORKS,
+                        scan.make_block(scan.DAILY_CPU, info["resume_at"], info["message"]))
+            return _scan_settle(run, message=info["message"])
         job = started
         holder = f"scan-options:{uuid.uuid4().hex}"
         lock_ttl = FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS
@@ -5694,39 +6045,35 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         deadline = time.monotonic() + refresh_run_budget.total_seconds()
         td = consensus_cache.trading_day(ny_today()).isoformat()
         stop: str | None = None
-        resume_at: str | None = None
         message: str | None = None
         processed = 0
         try:
             with job_runs.activate(job):
-                for item in sorted(ready, key=lambda i: i.position):
+                for item in ready:
                     if time.monotonic() >= deadline and processed:
                         break                       # 單批時間用完＝換下一批，不算中斷
+                    prev = db.opportunity_analyses_for_update([item.symbol]).get(item.symbol)
                     # 開始處理下一檔前：剩餘預算夠不夠這一檔的預估成本（進行中的那一檔不中斷）
-                    est = scan.estimate_cost((records.get(item.symbol).cpu_seconds
-                                              if records.get(item.symbol) else None))
+                    est = scan.estimate_cost(prev.cpu_seconds if prev else None)
                     room = _job_gate.headroom(job)
                     if room is not None and room < est:
-                        stop = scan.DAILY_CPU
-                        resume_at = job_runs.resume_at(job_runs.budget_day(ny_today()))
-                        message = (f"今日程式測得 CPU 預算不足以處理下一檔（剩 {max(room, 0):.1f} 秒、"
-                                   f"預估 {est:.1f} 秒），已停止；進度保留，額度恢復後請手動繼續")
+                        _scan_block(run.scan_id, scan.WORKS, scan.make_block(
+                            scan.DAILY_CPU, job_runs.resume_at(job_runs.budget_day(ny_today())),
+                            f"今日程式測得 CPU 預算不足以處理下一檔（剩 {max(room, 0):.1f} 秒、"
+                            f"預估 {est:.1f} 秒），已停止；進度保留，額度恢復後請手動繼續"))
                         break
-                    entry = frozen.get(item.symbol) or {}
+                    entry = item.entry or {}
                     cons = {"mean": entry.get("mean"), "target_month": entry.get("target_month")}
-                    # V3.1-T14（#435）：分析**凍結時綁定的那一版**共識（跨日續跑也一樣），不重讀最新
-                    # 資料混入；#435 之前開始的掃描沒有版本 id，才退回最新一版。
+                    # 分析**入選當下綁定的那一版**共識（跨日續跑也一樣），不重讀最新資料混入。
                     sid = entry.get("snapshot_id")
                     bound = db.consensus_snapshots_by_id([sid]) if sid else {}
                     live = {i["symbol"]: i for i in consensus_cache.watch_items(
                         db, analyst_source, [item.symbol], _opp_effective(None), ny_today(),
                         target_month_rule=_effective_target_month_rule,
                         snapshots=({item.symbol: bound[sid]} if sid in bound else None))}
-                    consensus_item = live.get(item.symbol) or cons
-                    # 凍結的分析條件優先（同一次掃描、相同股票＋相同條件只分析一次）。
-                    consensus_item = {**consensus_item, **{k: v for k, v in cons.items()
-                                                           if v is not None}}
-                    prev = records.get(item.symbol)
+                    consensus_item = {**(live.get(item.symbol) or cons),
+                                      **{k: v for k, v in cons.items() if v is not None}}
+                    seen = _fingerprint(prev)      # 這一檔分析開始時的結果指紋（V3.1 收尾，保留）
                     c0 = time.process_time()
                     outcome, record = _analyze_core(db, item.symbol, consensus_item, prev, td,
                                                     policy)
@@ -5735,10 +6082,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     status_ = outcome.get("status")
                     now_s = _iso(_now_dt())
                     if outcome.get("stop") in ("fused", "rate_limited"):
-                        # 沒有真的算成：這一檔留在待辦，掃描中斷、等恢復
+                        # 沒有真的算成：這一檔留在待辦，這種工作先停、等恢復（另一種工作不受影響）
                         stop = (scan.VENDOR_FUSE if outcome["stop"] == "fused"
                                 else scan.RATE_LIMITED)
                         message = outcome.get("error")
+                        resume_at = None
                         if stop == scan.RATE_LIMITED:
                             for source in ("yahoo", "cboe"):
                                 blocked = chain_backoff.status(db, source)
@@ -5750,52 +6098,53 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                     seconds=outcome.get("retry_after_seconds") or 60))
                         else:
                             resume_at = job_runs.resume_at(job_runs.budget_day(ny_today()))
+                        _scan_block(run.scan_id, [scan.WORK_OPTIONS],
+                                    scan.make_block(stop, resume_at, message))
                         job.failed += 1
                         break
                     processed += 1
+                    rec_dict: dict | None
                     if status_ in (opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
                         job.succeeded += 1
-                        db.update_scan_item(run.scan_id, item.symbol, {
-                            "status": scan.DONE,
-                            "result_state": scan.result_state_of(
-                                status_, (record.result if record else None)),
-                            "attempts": item.attempts + 1, "cpu_seconds": cpu,
-                            "record": {**dataclasses.asdict(record), "_seen": _seen(item.symbol)},
-                            "updated_at": now_s})
+                        fields = {"status": scan.DONE,
+                                  "result_state": scan.result_state_of(
+                                      status_, (record.result if record else None)),
+                                  "attempts": item.attempts + 1}
+                        rec_dict = dataclasses.asdict(record)
                     elif status_ == opportunity_analysis.UNAVAILABLE:
                         job.skipped += 1
-                        db.update_scan_item(run.scan_id, item.symbol, {
-                            "status": scan.DONE, "result_state": "unavailable",
-                            "attempts": item.attempts + 1, "cpu_seconds": cpu,
-                            "record": ({**dataclasses.asdict(record), "_seen": _seen(item.symbol)}
-                                       if record else None),
-                            "updated_at": now_s})
+                        fields = {"status": scan.DONE, "result_state": "unavailable",
+                                  "attempts": item.attempts + 1}
+                        rec_dict = dataclasses.asdict(record) if record else None
                     elif status_ == opportunity_analysis.QUOTE_INSUFFICIENT:
                         job.failed += 1
                         cooldown_hit = bool(outcome.get("cooldown"))
-                        db.update_scan_item(run.scan_id, item.symbol, {
-                            # 冷卻內（這次沒有請求）：留待冷卻結束再試；剛剛才打過的：這次
-                            # 掃描的終局，列入「報價不足」由使用者稍後再按。
-                            "status": scan.COOLDOWN if cooldown_hit else scan.DONE,
-                            "result_state": "quote_insufficient",
-                            "attempts": item.attempts + (0 if cooldown_hit else 1),
-                            "next_try_at": outcome.get("next_retry_at"), "cpu_seconds": cpu,
-                            "error": outcome.get("error"),
-                            "record": ({"status": status_, "error": outcome.get("error"),
-                                        "next_retry_at": outcome.get("next_retry_at"),
-                                        "attempted_at": now_s, "_seen": _seen(item.symbol)}
-                                       if not cooldown_hit else None),
-                            "updated_at": now_s})
+                        # 冷卻內（這次沒有請求）：留待冷卻結束再試；剛剛才打過的：這次掃描的終局，列入
+                        # 「報價不足」由使用者稍後再按。
+                        fields = {"status": scan.COOLDOWN if cooldown_hit else scan.DONE,
+                                  "result_state": "quote_insufficient",
+                                  "attempts": item.attempts + (0 if cooldown_hit else 1),
+                                  "next_try_at": outcome.get("next_retry_at"),
+                                  "error": outcome.get("error")}
+                        rec_dict = (None if cooldown_hit else
+                                    {"status": status_, "error": outcome.get("error"),
+                                     "next_retry_at": outcome.get("next_retry_at"),
+                                     "attempted_at": now_s})
                     else:
                         job.failed += 1
+                        fields = {"status": scan.FAILED, "result_state": "failed",
+                                  "attempts": item.attempts + 1, "error": outcome.get("error")}
+                        rec_dict = {"status": opportunity_analysis.FAILED,
+                                    "error": outcome.get("error"), "attempted_at": now_s}
+                    # V3.2：每檔算完就發布（結果列、共識指標與這一檔的掃描進度在同一個交易）；沒有暫存區。
+                    with db.transaction():
+                        if rec_dict is not None:
+                            _publish_item(db, symbol=item.symbol, status=fields["status"],
+                                          result_state=fields["result_state"], rec=rec_dict,
+                                          seen=seen, td=td, policy=policy,
+                                          bound_sid=entry.get("snapshot_id"))
                         db.update_scan_item(run.scan_id, item.symbol, {
-                            "status": scan.FAILED, "result_state": "failed",
-                            "attempts": item.attempts + 1, "cpu_seconds": cpu,
-                            "error": outcome.get("error"),
-                            "record": {"status": opportunity_analysis.FAILED,
-                                       "error": outcome.get("error"),
-                                       "attempted_at": now_s, "_seen": _seen(item.symbol)},
-                            "updated_at": now_s})
+                            **fields, "cpu_seconds": cpu, "record": None, "updated_at": now_s})
                     db.update_scan_run(run.scan_id, {"updated_at": now_s})
         except BaseException:
             job.stopped_reason = "error"
@@ -5812,128 +6161,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                       "metrics": metrics}
         job.finish()
         _record_metric("opportunity_analysis_count", ny_today(), count=processed)
-        if stop is not None:
-            db.update_scan_run(run.scan_id, {"metrics": metrics})
-            _scan_interrupt(run, stop, resume_at=resume_at)
-            return _scan_response(run.scan_id, stopped_reason=stop, message=message)
-        pending = [i for i in items if i.status in (scan.PENDING, scan.COOLDOWN)]
-        if not pending:
-            return _scan_publish(run, items)
-        ready_now = scan.ready_items(_item_rows(items, run.frozen_scope), _iso(_now_dt()))
-        if not ready_now:                       # 剩下的全在冷卻中
-            earliest = scan.earliest(i.get("next_try_at") for i in scan.cooling_items(
-                _item_rows(items, run.frozen_scope), _iso(_now_dt())))
-            db.update_scan_run(run.scan_id, {"metrics": metrics})
-            _scan_interrupt(run, scan.COOLING, resume_at=earliest)
-            return _scan_response(run.scan_id, stopped_reason=scan.COOLING)
-        db.update_scan_run(run.scan_id, {"metrics": metrics, "updated_at": _iso(_now_dt())})
-        return _scan_response(run.scan_id)
-
-    def _attempt_is_stale(current: OpportunityAnalysisRecord | None, seen) -> bool:
-        """掃描處理這一檔之後，這檔已發布的結果被別的操作改過了嗎（指紋＝嘗試時間＋完成時間，見
-        `_seen`）？改過的話，失敗／逾時／沒有資料這類紀錄不能蓋過去：先前沒有這個檢查，掃描期間單筆刷新
-        成功之後，較早開始的掃描失敗紀錄在發布時會把那份新結果標成「最近一次更新失敗」。
-        `seen` 是 `"absent"`（這個欄位出現之前開始的掃描）時照舊不判斷。"""
-        if isinstance(seen, str) and seen == "absent":
-            return False
-        now = None if current is None else [current.attempted_at, current.computed_at]
-        return now != (list(seen) if seen is not None else None)
-
-    def _scan_publish(run: ScanRun, items: Sequence[ScanItem]) -> dict:
-        """步驟（5）：掃描走完範圍內所有項目時**一次**發布——有更新的股票換成新結果；失敗、逾時、
-        報價不足的股票保留上一版結果與各自的原始時間（只加上最近一次嘗試）。中斷的掃描不會走到這裡。
-
-        V3.1-T14（#435）：整個發布（結果列、已發布共識指標、掃描標記已發布）在**單一資料庫交易**
-        裡完成——讀取端只會看到全舊或全新；交易內鎖住目前的結果列，掃描期間別的操作寫入的較新結果
-        不會被較舊的掃描蓋掉（成功結果比 `computed_at`，失敗／逾時紀錄比嘗試時間）。
-
-        每檔的已發布共識版本：被分析的股票＝現在掛在排行榜上那份結果實際使用的版本；沒被分析的股票
-        ＝**這次掃描凍結時**綁定的版本（`run.frozen_consensus`，與篩選同一個時間點），**不重讀**發布
-        當下的最新版；掃描期間別的操作已經發布了更新的版本就不倒退。凍結時沒有共識的股票不發布。"""
-        db = _db()
-        policy = opportunity_analysis_policy
-        td = consensus_cache.trading_day(ny_today()).isoformat()
-        frozen_sid = {e["symbol"]: e.get("snapshot_id") for e in (run.frozen_scope or [])}
-        updated = reused = 0
-        with db.transaction():
-            published = db.opportunity_analyses_for_update([i.symbol for i in items])
-            pointers: dict[str, str] = {}
-            for item in items:
-                current = published.get(item.symbol)
-                rec = dict(item.record or {})
-                seen = rec.pop("_seen", "absent")
-                written: OpportunityAnalysisRecord | None = None
-                attempted = _parse_iso(rec.get("attempted_at")) or _now_dt()
-                if item.status == scan.DONE and item.result_state in (
-                        opportunity_analysis.DONE, opportunity_analysis.NO_CANDIDATES):
-                    new = OpportunityAnalysisRecord(**rec)
-                    # 掃描期間別的操作（單筆刷新）已經寫入更新的結果就不倒退。
-                    if current is None or current.computed_at is None or (
-                            new.computed_at is not None and current.computed_at <= new.computed_at):
-                        written = new
-                    updated += 1
-                elif item.status == scan.DONE and item.result_state == scan.TIMED_OUT:
-                    # V3.1-T13（#434，修 B2）：逾時的嘗試不當成完成寫入——有完整舊結果就沿用、另記
-                    # 嘗試；沒有才存「部分完成」（不排名、不算有效完成）。與單筆刷新同一條規則。
-                    if not _attempt_is_stale(current, seen):
-                        written = opportunity_analysis.settle_attempt(
-                            current, OpportunityAnalysisRecord(**rec), trading_day=td,
-                            now=attempted, policy=policy)
-                    reused += 1
-                elif item.result_state == "unavailable":
-                    if rec and not _attempt_is_stale(current, seen):
-                        written = OpportunityAnalysisRecord(**rec)
-                    reused += 1
-                else:
-                    if not _attempt_is_stale(current, seen):
-                        written = opportunity_analysis.failure_record(
-                            current, symbol=item.symbol, trading_day=td, now=attempted,
-                            error=rec.get("error") or item.error or "沒有更新", policy=policy,
-                            status=(opportunity_analysis.QUOTE_INSUFFICIENT
-                                    if item.result_state == "quote_insufficient"
-                                    else opportunity_analysis.FAILED),
-                            next_retry_at=rec.get("next_retry_at"))
-                    reused += 1
-                if written is not None:
-                    db.save_opportunity_analysis(written)
-                # 這檔掛在排行榜上的結果實際使用的共識版本；沒有可對照的結果時用凍結的那一版。
-                shown = written or current
-                sid = ((shown.consensus_snapshot_id if shown is not None else None)
-                       or frozen_sid.get(item.symbol))
-                if sid:
-                    pointers[item.symbol] = sid
-            # 掃描範圍內沒被分析的股票：推薦名單也要換成**這次掃描凍結時**看到的版本（否則已經不符合
-            # 門檻的股票會一直停在舊版本、留在名單上）。不重讀最新版：發布當下的最新版可能是掃描期間
-            # 別的操作寫入、沒經過這次篩選的新版本。
-            extra = {s_: sid for s_, sid in (run.frozen_consensus or {}).items()
-                     if s_ not in pointers}
-            if extra:
-                have = db.published_consensus(list(extra))
-                versions = db.consensus_snapshots_by_id([*extra.values(), *have.values()])
-
-                def _newer(a: str | None, b: str) -> bool:        # a 比 b 新嗎（as_of, computed_at）
-                    va, vb = versions.get(a or ""), versions.get(b)
-                    return (va is not None and vb is not None
-                            and (va.as_of, va.computed_at) > (vb.as_of, vb.computed_at))
-                for s_, sid in extra.items():
-                    if sid not in versions:
-                        continue                                  # 版本不存在就不發布一個空指標
-                    if have.get(s_) and _newer(have[s_], sid):
-                        continue                                  # 掃描期間別的操作已發布更新的版本
-                    pointers[s_] = sid
-            now = _iso(_now_dt())
-            db.publish_consensus(pointers, published_at=now)
-            metrics = {**_scan_metrics(run, items), "updated": updated, "reused": reused}
-            status = scan.finished_status(metrics, _item_rows(items, run.frozen_scope))
-            db.update_scan_run(run.scan_id, {
-                "status": status, "step": scan.STEP_DONE, "metrics": metrics,
-                "published_at": now, "finished_at": now, "updated_at": now,
-                "interrupt_reason": None, "resume_at": None})
-        # V3.1 收尾：**不再自動清理共識版本**。清理要先收集「被引用的版本」再刪，兩步之間沒有任何鎖，
-        # 別的操作（從機會存成劇本、單筆刷新發布、新掃描凍結、分析中的單筆）可以在這個空檔新增引用，
-        # 結果是已發布／已保存的版本被刪掉。資料完整性優先於省一點空間；容量影響與離線清理方式見
-        # docs/v3.1-production-acceptance-plan.md（「共識版本容量」）。
-        return _scan_response(run.scan_id)
+        _scan_set_last(run.scan_id, scan.WORK_OPTIONS)
+        return _scan_settle(run, message=message)
 
     # ---------- 機會搜尋：更新分析師資料（LIVE-T3／#398） ----------
 

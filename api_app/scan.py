@@ -1,4 +1,11 @@
-"""手動全量掃描（V3.1-T8／#425）：純函式——狀態、順序、完成指標、恢復前檢查。
+"""手動掃描（V3.1-T8／#425 → V3.2 逐檔增量發布 #443）：純函式——狀態、順序、完成指標、恢復前檢查、
+工作排程。
+
+**V3.2（2026-12-08）**：取消「分析師資料全部走完才進選擇權、整輪走完才一次發布」。每一檔：更新分析師資料 →
+發布這一檔的共識 → 篩選 → （入選）選擇權分析 → 發布這一檔的策略。兩種工作（`analyst`／`options`）在同一個
+掃描裡交替推進、誰都不等誰走完；中斷以工作為單位（見 `next_work`／`block_active`）。V3.2 的未完成掃描用獨立
+的狀態值 `running_v2`／`interrupted_v2`，回滾後的 V3.1 程式看不到它（`docs/spec/options-scanner/manual-scan.md`
+第 11 節）。以下 V3.1 的敘述中，「統一發布」「凍結名單」已被取代，見該文件第 12 節。
 
 不打上游、不碰資料庫；抓鏈與引擎仍走 `api_app/main.py` 既有路徑（`_fetch_chain` → `_analyze()`），
 進度存在 `scan_runs`／`scan_items`（只是進度紀錄，不是工作佇列）。完整規格：
@@ -30,6 +37,26 @@ COMPLETE = "complete"
 PARTIAL = "partial"
 ABANDONED = "abandoned"
 OPEN = (RUNNING, INTERRUPTED)
+# V3.2（#443）：新一代狀態值。V3.1 程式的 `open_scan_run()` 只認上面兩個，所以回滾後它看不到 V3.2 的未完成
+# 掃描、不會誤續跑一個形狀不同的掃描。掃描結束後的終局狀態（complete／partial／abandoned）兩代共用。
+RUNNING_V2 = "running_v2"
+INTERRUPTED_V2 = "interrupted_v2"
+OPEN_V2 = (RUNNING_V2, INTERRUPTED_V2)
+OPEN_ALL = (*OPEN, *OPEN_V2)
+_PUBLIC = {RUNNING_V2: RUNNING, INTERRUPTED_V2: INTERRUPTED}
+
+
+def public_status(status: str) -> str:
+    """給前端與 API 的狀態：兩代的未完成狀態值對外都叫 `running`／`interrupted`。"""
+    return _PUBLIC.get(status, status)
+
+
+def is_open(status: str) -> bool:
+    return status in OPEN_ALL
+
+
+def is_v2(status: str) -> bool:
+    return status in OPEN_V2
 
 # ---- 步驟（對應票面 5 步：1 分析師資料、2 篩選、3–4 選擇權資料與策略、5 發布）----
 STEP_ANALYST = "analyst"        # 1/5
@@ -44,6 +71,12 @@ PENDING = "pending"
 DONE = "done"
 FAILED = "failed"
 COOLDOWN = "cooldown"           # 近期報價不足的冷卻中：這次沒有送出任何上游請求
+FILTERED = "filtered"           # V3.2：共識已發布、未通過篩選——照實記錄，不抓選擇權資料、不花額度
+
+# ---- V3.2：兩種工作 ----
+WORK_ANALYST = "analyst"
+WORK_OPTIONS = "options"
+WORKS = (WORK_ANALYST, WORK_OPTIONS)
 
 # ---- 中斷原因（單批時間用完只是換下一批，不算中斷）----
 DAILY_CPU = "daily_cpu"             # 每日 CPU 預算用盡
@@ -248,3 +281,57 @@ def ready_items(items: Sequence[Mapping], now_iso: str) -> list[Mapping]:
 def estimate_cost(last_cpu_seconds: float | None) -> float:
     """開始處理下一檔前用的預估成本：上次的 `cpu_seconds`；從沒算過用保守預設。"""
     return DEFAULT_ITEM_COST if last_cpu_seconds is None else max(0.0, float(last_cpu_seconds))
+
+
+# ---- V3.2：逐檔發布的排程與封鎖（純規則；資料庫與上游由 main.py 處理）----
+
+def block_active(block: Mapping | None, now_iso: str) -> bool:
+    """這種工作現在還被擋住嗎：有封鎖紀錄、而且恢復時間還沒到。恢復時間到了就視為解除（下一次真的嘗試時
+    若仍被擋會再寫一次）；沒有恢復時間的封鎖不存在（那是 `page_closed`／`error`，屬於整個掃描）。"""
+    return bool(block) and bool(block.get("resume_at")) and str(block["resume_at"]) > now_iso
+
+
+def make_block(reason: str, resume_at: str | None, message: str | None = None) -> dict:
+    return {"reason": reason, "label": INTERRUPT_LABELS.get(reason), "resume_at": resume_at,
+            "message": message}
+
+
+def next_work(*, analyst_pending: bool, options_ready: bool,
+              analyst_block: Mapping | None, options_block: Mapping | None,
+              last: str | None, now_iso: str) -> str | None:
+    """下一批做哪一種工作。**沒有階段屏障**：兩種都能做時交替（已入選的選擇權待辦最遲在下一批處理，
+    分析師資料也不因選擇權待辦未清空而停）；只有一種能做就做那一種；都不能做回 `None`（中斷或完成）。"""
+    a = analyst_pending and not block_active(analyst_block, now_iso)
+    o = options_ready and not block_active(options_block, now_iso)
+    if a and o:
+        return WORK_OPTIONS if last == WORK_ANALYST else WORK_ANALYST
+    if o:
+        return WORK_OPTIONS
+    if a:
+        return WORK_ANALYST
+    return None
+
+
+def primary_block(blocks: Mapping[str, Mapping | None], now_iso: str) -> Mapping | None:
+    """多種工作都被擋時，掃描層級顯示哪一個：**最早能恢復的**（使用者最早能繼續的時間）。"""
+    active = [b for b in blocks.values() if block_active(b, now_iso)]
+    return min(active, key=lambda b: b["resume_at"]) if active else None
+
+
+def entry_sort_key(entry: Mapping, position: int = 0) -> tuple:
+    """選擇權待辦的處理順序（只是順序，不是上限）：同 `order()`——我的關注中尚無資料者 → 系統推薦 → 其他關注
+    → 個人門檻入選；同層預估成本小的先，最後依代號。逐檔入選時沒有「整份名單」可排，所以每次取待辦時用這個
+    鍵排。"""
+    c = Candidate(symbol=entry.get("symbol") or "", watched=bool(entry.get("watched")),
+                  recommended=bool(entry.get("recommended")), personal=bool(entry.get("personal")),
+                  has_data=bool(entry.get("has_data")),
+                  est_cost=float(entry.get("est_cost") or DEFAULT_ITEM_COST))
+    return (tier(c), c.est_cost, c.symbol, position)
+
+
+def v2_entry(c: Candidate, *, mean: float | None, month: str | None, enabled: Sequence[str],
+             snapshot_id: str | None) -> dict:
+    """V3.2 每檔的篩選結果與分析條件（`scan_items.entry`）：`frozen_entry` 加上 `has_data`（排序用）。
+    同一次掃描、相同股票＋相同分析條件只分析一次。"""
+    return {**frozen_entry(c, mean=mean, month=month, enabled=enabled, snapshot_id=snapshot_id),
+            "has_data": c.has_data}

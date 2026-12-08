@@ -142,30 +142,41 @@ def _passing_copy(st, symbol):
         snapshot={**good.snapshot, "symbol": symbol})
 
 
-def test_scan_freezes_every_symbol_and_publishes_the_frozen_version_not_the_latest(st):
+def _bound(st, scan_id) -> dict[str, str]:
+    """V3.2：掃描裡每一檔在「共識逐檔發布」當下綁定的版本（symbol → snapshot_id，含未入選的 filtered）。"""
+    return {i.symbol: (i.entry or {}).get("snapshot_id") for i in st.list_scan_items(scan_id)}
+
+
+def _selected(st, scan_id) -> set[str]:
+    return {i.symbol for i in st.list_scan_items(scan_id) if i.status != "filtered"}
+
+
+def test_scan_binds_every_symbol_at_publish_time_and_never_mixes_in_the_latest_unfiltered_version(st):
+    """V3.2：共識逐檔發布時，每一檔（包含沒通過篩選的）就綁定了當時的版本；掃描期間別的操作寫入的新版本
+    （沒經過這次篩選）不會被這次掃描發布、也不會被混進推薦名單。"""
     env = _env(st, watch=["AAPL"])
     env.fail["AAPL"] = RateLimitedError("Yahoo 429（測試）", retry_after_seconds=60)
     assert not env.drive()[-1]["done"]
     run = st.open_scan_run()
-    analysed = {e["symbol"] for e in run.frozen_scope}
-    skipped = [s for s in FIXTURE_SYMBOLS if s not in analysed]
+    skipped = [s for s in FIXTURE_SYMBOLS if s not in _selected(st, run.scan_id)]
     assert skipped, "要有沒被分析的股票才測得到這一條"
     target = skipped[0]
     frozen_id = st.latest_consensus_snapshots([target], source="fixture")[target].snapshot_id
-    # 掃描期間別的操作為這一檔寫了「會通過門檻」的新版本：如果發布時重讀最新版，它就會被混進推薦名單。
+    assert st.published_consensus([target])[target] == frozen_id    # 逐檔發布：中斷時就已經發布了
+    # 掃描期間別的操作為這一檔寫了「會通過門檻」的新版本：如果續跑時重讀最新版，它就會被混進推薦名單。
     newer = _passing_copy(st, target)
     st.save_consensus_snapshot(newer)
     env.fail.clear()
     env.now += timedelta(hours=2)
     assert env.drive({"scan_id": run.scan_id})[-1]["done"]
-    assert st.published_consensus([target])[target] == frozen_id    # 仍是凍結的那一版
+    assert st.published_consensus([target])[target] == frozen_id    # 仍是綁定的那一版
     assert target not in env.board()["picks"]["symbols"]            # 沒有被未經篩選的新版本推上推薦
     assert st.latest_consensus_snapshots([target], source="fixture")[target].snapshot_id \
         == newer.snapshot_id                                        # 新版本照樣保存著（只是還沒發布）
-    # 凍結的是整個範圍每一檔當時的最新版，不只入選名單（凍結對照存在 scan_runs）。
-    frozen = st.latest_published_scan().frozen_consensus
-    assert len(frozen) > len(run.frozen_scope) and set(FIXTURE_SYMBOLS) <= set(frozen)
-    assert frozen[target] == frozen_id
+    # 範圍內每一檔都有綁定的版本，且與已發布的指標一致（V3.2 沒有「結束時才凍結」的對照表）。
+    bound = _bound(st, run.scan_id)
+    assert set(FIXTURE_SYMBOLS) <= set(bound) and bound[target] == frozen_id
+    assert st.published_consensus(list(bound)) == {s: sid for s, sid in bound.items() if sid}
 
 
 def test_a_newer_pointer_published_during_the_scan_is_not_rolled_back(st):
@@ -173,8 +184,7 @@ def test_a_newer_pointer_published_during_the_scan_is_not_rolled_back(st):
     env.fail["AAPL"] = RateLimitedError("Yahoo 429（測試）", retry_after_seconds=60)
     assert not env.drive()[-1]["done"]
     run = st.open_scan_run()
-    analysed = {e["symbol"] for e in run.frozen_scope}
-    target = next(s for s in FIXTURE_SYMBOLS if s not in analysed)
+    target = next(s for s in FIXTURE_SYMBOLS if s not in _selected(st, run.scan_id))
     newer = _passing_copy(st, target)
     st.save_consensus_snapshot(newer)
     # 單筆刷新在掃描期間發布了更新的版本（`_analyze_one` 的行為）。
@@ -182,18 +192,19 @@ def test_a_newer_pointer_published_during_the_scan_is_not_rolled_back(st):
     env.fail.clear()
     env.now += timedelta(hours=2)
     assert env.drive({"scan_id": run.scan_id})[-1]["done"]
-    assert st.published_consensus([target])[target] == newer.snapshot_id   # 不倒退到凍結的舊版
+    assert st.published_consensus([target])[target] == newer.snapshot_id   # 不倒退到綁定的舊版
 
 
-def test_a_stock_with_consensus_but_no_analysis_result_is_published_with_its_frozen_version(st):
+def test_a_stock_with_consensus_but_no_analysis_result_is_published_with_its_bound_version(st):
     env = _env(st, watch=["AAPL"])
     assert env.drive()[-1]["done"]
     run = st.latest_published_scan()
-    analysed = {e["symbol"] for e in run.frozen_scope}
+    bound = _bound(st, run.scan_id)
+    analysed = _selected(st, run.scan_id)
     for s in FIXTURE_SYMBOLS:
         if s not in analysed:
             assert s not in st.opportunity_analyses()               # 沒有分析結果
-            assert st.published_consensus([s])[s] == run.frozen_consensus[s]
+            assert st.published_consensus([s])[s] == bound[s]       # 但共識已經用綁定的版本發布
 
 
 # ---------- 2.3 同一版本可追溯 ----------

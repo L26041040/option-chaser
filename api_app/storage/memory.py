@@ -410,6 +410,23 @@ class MemoryStorage:
                 continue
             self._consensus_published[symbol] = (snapshot_id, published_at)
 
+    def publish_consensus_forward(self, pointers, *, published_at):
+        moved: dict[str, str] = {}
+        for symbol, sid in pointers.items():
+            new = self._consensus_snapshots.get(sid)
+            if new is None:
+                continue                                       # 版本不存在：不發布空指標
+            cur_ptr = self._consensus_published.get(symbol)
+            if cur_ptr is not None and cur_ptr[0] == sid:
+                continue
+            if cur_ptr is not None:
+                cur = self._consensus_snapshots.get(cur_ptr[0])
+                if cur is not None and self._version_key(cur) >= self._version_key(new):
+                    continue
+            self._consensus_published[symbol] = (sid, published_at)
+            moved[symbol] = sid
+        return moved
+
     def opportunity_analyses_for_update(self, symbols: Sequence[str]
                                         ) -> dict[str, OpportunityAnalysisRecord]:
         return {s: self._opportunity_analysis[s] for s in symbols
@@ -1026,12 +1043,14 @@ class MemoryStorage:
 
     # ---------- 手動全量掃描的進度（V3.1-T8／#425） ----------
 
-    _OPEN_SCAN = ("running", "interrupted")
+    _OPEN_SCAN = ("running", "interrupted")                # V3.1 一代
+    _OPEN_SCAN_V2 = ("running_v2", "interrupted_v2")       # V3.2 一代（回滾後的 V3.1 看不到）
 
     def create_scan_run(self, run):
         with self._scan_lock:
-            if any(r.status in self._OPEN_SCAN for r in self._scan_runs.values()):
-                return False
+            gen = self._OPEN_SCAN_V2 if run.status in self._OPEN_SCAN_V2 else self._OPEN_SCAN
+            if any(r.status in gen for r in self._scan_runs.values()):
+                return False                               # 同一代已經有未完成的（兩代各有自己的唯一性）
             self._scan_runs[run.scan_id] = run
             return True
 
@@ -1040,9 +1059,14 @@ class MemoryStorage:
             return self._scan_runs.get(scan_id)
 
     def open_scan_run(self):
+        runs = self.open_scan_runs()
+        return runs[0] if runs else None
+
+    def open_scan_runs(self):
         with self._scan_lock:
-            open_ = [r for r in self._scan_runs.values() if r.status in self._OPEN_SCAN]
-            return max(open_, key=lambda r: r.started_at) if open_ else None
+            open_ = [r for r in self._scan_runs.values()
+                     if r.status in (*self._OPEN_SCAN, *self._OPEN_SCAN_V2)]
+        return sorted(open_, key=lambda r: r.started_at, reverse=True)
 
     def latest_published_scan(self):
         with self._scan_lock:
