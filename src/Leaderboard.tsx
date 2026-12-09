@@ -71,18 +71,18 @@ export function rowNotes(e: LeaderboardEntry): { text: string; tone: "warn" | "d
   return notes;
 }
 
-/** 桌面表頭（手機隱藏）：欄位順序與列一致（V3.3：多了「共識趨勢」與「操作」）。 */
+/** 桌面表頭（手機隱藏）：欄位順序與列一致（V3.3：多了「共識趨勢」與「操作」）；不用列的 class，樣式不互相牽動。 */
 export function ColumnHeads() {
   return (
     <div className="lb-colhead" aria-hidden="true">
-      <span className="lb-c-rank">#</span>
-      <span className="lb-c-stock">股票</span>
-      <span className="lb-c-price">現價 → 平均目標價 · 漲跌</span>
-      <span className="lb-c-cons">分歧率 · PR · 券商</span>
-      <span className="lb-c-strat">最佳策略 · 到期日</span>
-      <span className="lb-c-return">條件收益率 · 每口成本</span>
-      <span className="lb-c-trend">共識趨勢（60 個月）</span>
-      <span className="lb-c-actions">操作</span>
+      <span>#</span>
+      <span>股票</span>
+      <span>現價 → 平均目標價 · 漲跌</span>
+      <span>分歧率 · PR · 券商</span>
+      <span>最佳策略 · 到期日</span>
+      <span className="is-right">收益率 · 每口成本</span>
+      <span>共識趨勢（60 個月）</span>
+      <span>操作</span>
     </div>
   );
 }

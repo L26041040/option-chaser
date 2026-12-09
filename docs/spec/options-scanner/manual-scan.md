@@ -147,6 +147,8 @@ Epic #420（V3.1）→ Epic #442（V3.2）。取代「每天自動輪替／背�
 那一份結果，即展開明細回的 `computed_at` 與 `strategy_snapshot_id`）；這一檔現在已發布的結果不是那一份、或點的那一列已不在 → **409**
 `{stage: "recommendation_changed", message: "資料已更新，請重新查看"}`，不存、不替換成其他候選；沒有分析結果 → 404。
 
+**排行榜的 Trend Chart 資料（V3.3-C／#449）**：排行榜回應的 `trends`（代號 → `snapshot_id`、`series`、`pr_threshold`…）隨同一次回應批次帶回目前分頁的列，與列同一個已發布共識版本，0 上游；詳見 `v3.3-refinement.md` 第 4.7 節。
+
 **資料契約（排行榜與展開明細）**：每一列帶已發布共識的 `snapshot_id` 與數值、策略依據（`consensus_snapshot_id`，未知為 null；
 原計算目標價；計算時間）、單檔狀態（上表四種之一＋既有 `result_state`／`family_status`／`last_attempt`）與 `rank_eligible`。
 展開明細回傳同一份版本識別，前端據此判斷主列與明細是否同版本、需不需要重讀。所有讀取 0 上游。

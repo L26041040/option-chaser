@@ -292,8 +292,8 @@ describe("列上的 60 個月 Trend Chart（V3.3-C1／C2，精簡版）", () => 
     const legend = cell.querySelector(".dt-mini") as HTMLElement;            // 小型圖例
     expect(legend).toHaveTextContent("分歧率");
     expect(legend).toHaveTextContent("目前 9.0%");
-    expect(legend).toHaveTextContent("門檻 ≤ 10.0%");
-    expect(legend).toHaveTextContent("PR ≥ 80");
+    expect(legend).toHaveTextContent("門檻≤10.0%");
+    expect(legend).toHaveTextContent("PR≥80");
     expect(cell.querySelector(".dt-legend")).toBeNull();                     // 沒有展開版的圖例清單
     expect(cell.querySelector("p.caption")).toBeNull();                      // 沒有圖表周圍的說明段落
     expect(cell.textContent!.length).toBeLessThan(120);

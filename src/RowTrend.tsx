@@ -17,7 +17,7 @@ import type { RowActions } from "./opportunityText";
 /** 桌面表格版面（≥ 1240px）用較窄的圖；手機與較窄的桌面用整列寬。 */
 export const WIDE_QUERY = "(min-width: 1240px)";
 const SIZE_NARROW = { width: 320, height: 112 };
-const SIZE_WIDE = { width: 212, height: 56 };
+const SIZE_WIDE = { width: 200, height: 56 };
 
 function useWide(): boolean {
   const query = () => typeof window !== "undefined" && typeof window.matchMedia === "function"

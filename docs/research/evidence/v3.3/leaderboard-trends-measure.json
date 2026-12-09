@@ -1,0 +1,23 @@
+{
+  "off": {
+    "label": "without trends (V3.2 shape)",
+    "entries": 30,
+    "trends": 0,
+    "bytes": 33765,
+    "gzip_bytes": 1891,
+    "median_ms": 22.5,
+    "p90_ms": 23.3
+  },
+  "on": {
+    "label": "with trends (V3.3)",
+    "entries": 30,
+    "trends": 24,
+    "bytes": 133552,
+    "gzip_bytes": 4041,
+    "median_ms": 30.8,
+    "p90_ms": 33.5
+  },
+  "delta_bytes": 99787,
+  "delta_gzip_bytes": 2150,
+  "delta_median_ms": 8.3
+}

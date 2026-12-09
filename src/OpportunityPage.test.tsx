@@ -114,7 +114,7 @@ describe("機會頁：打開就是排行榜", () => {
     expect(card.querySelectorAll(".lb-colhead")).toHaveLength(1);
     expect(Array.from(card.querySelectorAll(".lb-colhead > span")).map((s) => s.textContent)).toEqual(
       ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略 · 到期日",
-       "條件收益率 · 每口成本", "共識趨勢（60 個月）", "操作"]);
+       "收益率 · 每口成本", "共識趨勢（60 個月）", "操作"]);
     expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
   });
 

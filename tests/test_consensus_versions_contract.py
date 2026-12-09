@@ -68,6 +68,18 @@ def _rec(symbol="AAA", sid=None, computed_at="2026-09-28T15:00:00Z", price=100.0
 
 # ---------- 儲存層 ----------
 
+def test_details_by_ids_reads_many_versions_in_one_call_and_skips_unknown_ids(storage):
+    """V3.3-C（#449）：排行榜一次批次讀目前分頁每一列的明細（不是每檔一個查詢）——記憶體與 Postgres 同一個行為。"""
+    for sid, sym in (("d1", "AAA"), ("d2", "BBB"), ("d3", "CCC")):
+        storage.save_consensus_snapshot(_snap(symbol=sym, sid=sid))
+        storage.save_consensus_detail(_detail(symbol=sym, sid=sid))
+    got = storage.consensus_details_by_ids(["d1", "d3", "nope", "d1"])
+    assert set(got) == {"d1", "d3"}                                  # 不存在的 id 不出現、重複的 id 只回一次
+    assert got["d1"].symbol == "AAA" and got["d3"].symbol == "CCC"
+    assert got["d1"] == storage.get_consensus_detail_by_id("d1")     # 與逐筆讀同一份內容
+    assert storage.consensus_details_by_ids([]) == {}
+
+
 def test_same_day_two_refreshes_are_two_immutable_versions(storage):
     storage.save_consensus_snapshot(_snap(sid="v1", at="2026-09-28T14:00:00+00:00", mean="100"))
     storage.save_consensus_snapshot(_snap(sid="v2", at="2026-09-28T16:00:00+00:00", mean="105"))

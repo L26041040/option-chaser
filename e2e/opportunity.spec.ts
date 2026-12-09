@@ -1,11 +1,12 @@
 /**
- * 機會頁 e2e（V3-05／#414；V3.2 #444 依已採認設計稿重構）。手機（iPhone）與桌面（Desktop）兩個 project
+ * 機會頁 e2e（V3-05／#414；V3.2 #444；V3.3 #449 依 Owner 裁決精簡）。手機（iPhone）與桌面（Desktop）兩個 project
  * 都跑這一份（`playwright.config.ts`）。API 全部以 route 攔截回 `contracts/` 的後端樣本——不打任何真實後端。
  *
  * 釘住：一張排行榜卡（我的關注在上、系統推薦在下、桌面一組表頭）；策略類型單選（預設 Spread）；一列回答
- * 股價／共識／策略三個問題、沒有最大損失與存成劇本；手機一列一項且互不重疊；第一層展開固定 A 共識趨勢 →
- * B 個別券商 → C 最佳策略與驗算，D 其他策略、E 資料品質預設收合；存成劇本只在展開後；逐檔發布時已發布成果
- * 有變才重讀排行榜、展開中的列不被收掉；中斷依工作分開說明；兩種寬度都沒有水平捲動。
+ * 股價／共識／策略三個問題、列上直接有 60 個月 Trend Chart、加入關注與存成劇本（不展開就有、操作不會誤觸展開）、
+ * 沒有最大損失；手機上下排列、桌面左右並排且互不重疊；第一層展開以券商資料為主，其他策略、資料品質預設收合、
+ * 整條可點；機會頁沒有各腿驗算表與五步算式；逐檔發布時已發布成果有變才重讀排行榜、展開中的列不被收掉；
+ * 中斷依工作分開說明；兩種寬度都沒有水平捲動。
  */
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
@@ -148,7 +149,7 @@ async function expectNoCellOverlap(page: Page) {
   const bad = await page.evaluate(() => {
     const cells = [".lb-c-rank", ".lb-c-stock", ".lb-c-return", ".lb-c-spot", ".lb-c-target",
                    ".lb-c-upside", ".lb-c-disp", ".lb-c-pr", ".lb-c-n", ".lb-c-strat",
-                   ".lb-c-expiry", ".lb-c-cost", ".lb-c-note"];
+                   ".lb-c-expiry", ".lb-c-cost", ".lb-c-trend", ".lb-c-actions", ".lb-c-note"];
     const vw = document.documentElement.clientWidth;
     const out: string[] = [];
     document.querySelectorAll<HTMLElement>(".lb-head").forEach((head) => {
@@ -179,6 +180,12 @@ async function expectNoCellOverlap(page: Page) {
   expect(bad).toEqual([]);
 }
 
+/** 展開／收合一列：點展開按鈕左上角（圖與操作按鈕蓋在按鈕上面，按鈕正中央可能是圖——那裡點了本來就不會展開）。 */
+async function toggleRow(row: ReturnType<Page["locator"]>, symbol: string) {
+  await row.getByRole("button", { name: new RegExp(`(展開|收合) ${symbol}`) })
+    .click({ position: { x: 14, y: 10 } });
+}
+
 const card = (page: Page) => page.getByRole("region", { name: "機會排行榜" });
 const picksOf = (page: Page) => page.getByRole("region", { name: "系統推薦：Spread" });
 const watchOf = (page: Page) => page.getByRole("region", { name: "我的關注：Spread" });
@@ -191,7 +198,7 @@ function overlap(a: { x: number; y: number; width: number; height: number },
   return w > 1 && h > 1;
 }
 
-test("SU：導覽進頁 → 一張排行榜卡、關注在上推薦在下 → 單選 Spread → 展開 A→B→C → 存成劇本 → 看劇本", async ({ page }) => {
+test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展開以券商資料為主 → 列上存成劇本 → 看劇本", async ({ page }) => {
   const hits = await routeBase(page, "superuser");
   const created = { ...sampleRow, id: "opp-new", symbol: "AAA", target_price: 120,
                     target_month: "2027-09", latest_analyzed_at: null, best_return: null };
@@ -201,7 +208,8 @@ test("SU：導覽進頁 → 一張排行榜卡、關注在上推薦在下 → �
     if (route.request().method() === "POST") legacyPosts.push(route.request().postDataJSON());
     return route.fulfill({ json: posted.length ? [created] : [] });
   });
-  // V3.1-T12（#433）：存成劇本走專用端點，只指名哪一列（0 次上游、0 次重算、不自動補齊）。
+  // V3.1-T12（#433）：存成劇本走專用端點，只指名哪一列（0 次上游、0 次重算、不自動補齊）；
+  // V3.3-B（#448）：連同使用者看到的那一份結果的版本識別。
   await page.route("**/api/opportunity/save-as-scenario", (route) => {
     posted.push(route.request().postDataJSON());
     return route.fulfill({ status: 201, json: { ...created, origin: null } });
@@ -225,8 +233,8 @@ test("SU：導覽進頁 → 一張排行榜卡、關注在上推薦在下 → �
   if (isDesktop()) {
     await expect(card(page).locator(".lb-colhead")).toBeVisible();
     await expect(card(page).locator(".lb-colhead > span")).toHaveText(
-      ["#", "股票", "現價", "平均目標價", "目標漲跌", "分歧率", "PR", "券商",
-       "最佳策略 · 履約價", "到期日 · 距錨點", "每口成本", "條件收益率"]);
+      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略 · 到期日",
+       "收益率 · 每口成本", "共識趨勢（60 個月）", "操作"]);
   } else {
     await expect(card(page).locator(".lb-colhead")).toBeHidden();
   }
@@ -237,7 +245,7 @@ test("SU：導覽進頁 → 一張排行榜卡、關注在上推薦在下 → �
   await expect(page.getByRole("region", { name: "系統推薦：Call / Put" })).toHaveCount(0);
   expect(hits.leaderboard.at(-1)).toContain("families=vertical-spread");
 
-  // 一列回答三個問題；沒有最大損失，收合的列上沒有存成劇本。
+  // 一列回答三個問題；沒有最大損失；列上直接有 Trend Chart、加入關注、存成劇本（不必展開）。
   const aaa = picks.locator('li[data-symbol="AAA"]');
   await expect(aaa.locator(".lb-c-return")).toContainText("%");
   await expect(aaa.locator(".lb-c-spot")).toContainText("$100.00");
@@ -250,23 +258,46 @@ test("SU：導覽進頁 → 一張排行榜卡、關注在上推薦在下 → �
   await expect(aaa.locator(".lb-c-cost")).toContainText(/每口 \$/);
   await expect(aaa).not.toContainText("最大損失");
   await expect(aaa).not.toContainText(/前 \d+%/);
-  await expect(aaa.getByRole("button", { name: /存成劇本/ })).toHaveCount(0);
+  const chart = aaa.getByRole("img", { name: /60 個月分析師分歧率走勢/ });
+  await expect(chart).toBeVisible();
+  await expect(aaa.getByRole("group", { name: "走勢圖圖例" })).toContainText("門檻");
+  await expect(aaa.getByRole("button", { name: /^把 AAA .* 存成劇本$/ })).toBeVisible();
+  await expect(aaa.getByRole("button", { name: /把 AAA (加入|移出)我的關注/ })).toBeVisible();
   await expect(picks.locator('li[data-symbol="EEE"]')).toContainText("失敗");
   await expect(picks.locator('li[data-symbol="EEE"] .lb-c-rank')).toHaveText("–");
   await noHorizontalScroll(page);
   await expectNoCellOverlap(page);                       // 含股價過舊、沒有最佳策略的列
 
+  // 版面：手機上下排列（圖在共識之下、策略之上，圖有足夠寬度）；桌面左右並排（資訊在左、圖與操作在右），不是放大的卡片。
+  const box = async (sel: string) => (await aaa.locator(`.lb-head > ${sel}`).boundingBox())!;
+  const [cons, trend, strat, acts] = [await box(".lb-c-cons"), await box(".lb-c-trend"),
+                                      await box(".lb-c-strat"), await box(".lb-c-actions")];
+  const vw = page.viewportSize()!.width;
+  if (isDesktop()) {
+    expect(trend.x).toBeGreaterThan(strat.x + strat.width - 1);        // 圖在策略資訊右邊
+    expect(acts.x).toBeGreaterThanOrEqual(trend.x + trend.width - 1);  // 操作在圖右邊
+    const rowH = (await aaa.locator(".lb-head").boundingBox())!.height;
+    expect(rowH).toBeLessThan(125);                                     // 高資訊密度，不是巨型卡片
+    expect(trend.width).toBeGreaterThan(150);
+  } else {
+    expect(trend.y).toBeGreaterThanOrEqual(cons.y + cons.height - 1);   // 手機：共識 → 圖 → 策略 → 操作（由上到下）
+    expect(strat.y).toBeGreaterThanOrEqual(trend.y + trend.height - 1);
+    expect(acts.y).toBeGreaterThanOrEqual(strat.y + strat.height - 1);
+    const headW = (await aaa.locator(".lb-head").boundingBox())!.width;
+    expect(trend.width).toBeGreaterThanOrEqual(headW - 32);             // 圖佔滿一列的寬度（扣掉內距），有足夠閱讀空間
+    expect(trend.width).toBeGreaterThan(260);
+    expect(trend.height).toBeGreaterThan(90);
+  }
   // 手機：一列一項，彼此不重疊、不超出視窗寬度。
   if (!isDesktop()) {
     const parts = [".lb-c-rank", ".lb-c-stock", ".lb-c-return", ".lb-c-price", ".lb-c-cost",
-                   ".lb-c-cons", ".lb-c-strat", ".lb-c-expiry"];
+                   ".lb-c-cons", ".lb-c-trend", ".lb-c-strat", ".lb-c-expiry", ".lb-c-actions"];
     const boxes: { sel: string; box: { x: number; y: number; width: number; height: number } }[] = [];
     for (const sel of parts) {
       const el = aaa.locator(`.lb-head > ${sel}`);
       if (await el.count()) boxes.push({ sel, box: (await el.boundingBox())! });
     }
-    const vw = page.viewportSize()!.width;
-    for (const { sel, box } of boxes) expect(box.x + box.width, sel).toBeLessThanOrEqual(vw + 1);
+    for (const { sel, box: bx } of boxes) expect(bx.x + bx.width, sel).toBeLessThanOrEqual(vw + 1);
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {
         expect(overlap(boxes[i].box, boxes[j].box), `${boxes[i].sel} 與 ${boxes[j].sel} 重疊`).toBe(false);
@@ -274,59 +305,59 @@ test("SU：導覽進頁 → 一張排行榜卡、關注在上推薦在下 → �
     }
   }
 
-  // 展開：整列可點。第一層固定 A 共識趨勢 → B 個別券商 → C 最佳策略；D、E 預設收合。
-  await aaa.getByRole("button", { name: /展開 AAA/ }).click();
-  const detail = picks.getByRole("region", { name: "AAA 展開明細" });
-  await expect(detail).toBeVisible();
-  const A = detail.getByRole("region", { name: "共識趨勢" });
-  const B = detail.getByRole("region", { name: "個別券商目標價" });
-  const C = detail.getByRole("region", { name: "最佳策略與收益率驗算" });
-  const [a, b, c] = [(await A.boundingBox())!, (await B.boundingBox())!, (await C.boundingBox())!];
-  if (isDesktop()) {                                     // 桌面三欄並排：由左到右 A、B、C
-    expect(a.x).toBeLessThan(b.x);
-    expect(b.x).toBeLessThan(c.x);
-  } else {                                               // 手機由上到下 A、B、C
-    expect(a.y + a.height).toBeLessThanOrEqual(b.y + 1);
-    expect(b.y + b.height).toBeLessThanOrEqual(c.y + 1);
-  }
-  // A：60 個月 Trend Chart 點擊／觸控看月份值。
-  const chart = A.getByRole("img", { name: /60 個月分析師分歧率走勢/ });
-  await expect(chart).toBeVisible();
-  const box = (await chart.boundingBox())!;
-  await chart.click({ position: { x: box.width * 0.5, y: box.height * 0.5 } });
+  // 在圖上點擊看月份讀數；不會展開這一列。
+  const cbox = (await chart.boundingBox())!;
+  await chart.click({ position: { x: cbox.width * 0.5, y: cbox.height * 0.5 } });
   await expect(chart.locator(".chart-tooltip")).toBeVisible();
   await expect(chart.locator(".chart-tooltip")).toContainText(/\d{4}-\d{2}/);
-  // B：完整個別券商表（每一家都在）。
-  const firms = B.getByRole("table", { name: "個別券商目標價明細" });
+  await expect(aaa).not.toHaveClass(/is-open/);
+  await expect(picks.getByRole("region", { name: "AAA 展開明細" })).toHaveCount(0);
+
+  // 展開：整列（圖與操作以外的地方）可點。第一層以券商資料為主；其他策略、資料品質預設收合、整條可點。
+  await toggleRow(aaa, "AAA");
+  const detail = picks.getByRole("region", { name: "AAA 展開明細" });
+  await expect(detail).toBeVisible();
+  const firmsBox = (await detail.getByRole("region", { name: "個別券商目標價" }).boundingBox())!;
+  const othersBar = detail.getByRole("button", { name: /其他合格策略/ });
+  const qualityBar = detail.getByRole("button", { name: /資料品質與詳細時間/ });
+  const [o, q] = [(await othersBar.boundingBox())!, (await qualityBar.boundingBox())!];
+  expect(firmsBox.y + firmsBox.height).toBeLessThanOrEqual(o.y + 1);   // 順序：券商資料 → 其他策略 → 資料品質
+  if (isDesktop()) expect(o.x).toBeLessThan(q.x); else expect(o.y + o.height).toBeLessThanOrEqual(q.y + 1);
+  await expect(detail.getByRole("region", { name: "共識趨勢" })).toHaveCount(0);           // 圖已移到列上
+  await expect(detail.getByRole("table", { name: "各腿報價" })).toHaveCount(0);            // C4：沒有各腿驗算表
+  await expect(detail.getByRole("list", { name: "收益率驗算步驟" })).toHaveCount(0);       // 沒有五步算式
+  // 券商資料：完整個別券商表（每一家都在）、最低／平均／最高。
+  const firms = detail.getByRole("table", { name: "個別券商目標價明細" });
   await expect(firms.getByRole("row")).toHaveCount(1 + boardDetail.consensus_detail.effective.length);
-  // C：各腿 Bid／Ask／採用與五步驗算。
-  await expect(C.getByRole("table", { name: "各腿報價" })).toBeVisible();
-  await expect(C.getByRole("list", { name: "收益率驗算步驟" }).getByRole("listitem")).toHaveCount(5);
-  await expect(C).toContainText("條件收益率");
-  // D、E 預設收合，點開才有內容。
-  const others = detail.getByRole("button", { name: /其他合格策略/ });
-  const quality = detail.getByRole("button", { name: /資料品質與詳細時間/ });
-  await expect(others).toHaveAttribute("aria-expanded", "false");
-  await expect(quality).toHaveAttribute("aria-expanded", "false");
+  await expect(detail.getByLabel("目標價範圍")).toContainText("最低");
+  // 兩個收合區：預設收合、整條可點（有背景與展開箭頭），點開才有內容。
+  await expect(othersBar).toHaveAttribute("aria-expanded", "false");
+  await expect(qualityBar).toHaveAttribute("aria-expanded", "false");
+  await expect(othersBar.locator(".lb-fold-arrow")).toBeVisible();
+  expect(o.height).toBeGreaterThanOrEqual(44);                         // 夠大的點擊區
+  expect(o.width).toBeGreaterThan(200);
   await expect(detail.getByRole("table", { name: "其他合格策略" })).toHaveCount(0);
   await expect(detail.locator(".lb-quality")).toHaveCount(0);
-  await others.click();
+  await othersBar.click();
   await expect(detail.getByRole("table", { name: "其他合格策略" })).toBeVisible();
   // 策略名稱欄不能被其他欄擠成一字一行（手機改成兩行式、桌面才用四欄）。
   const nameBox = (await detail.locator(".lb-other-name").first().boundingBox())!;
   expect(nameBox.width).toBeGreaterThan(150);
   await expect(detail.locator(".lb-other-save").first()).toBeVisible();
-  await quality.click();
+  await qualityBar.click();
   await expect(detail.locator(".lb-quality")).toContainText("共識版本");
+  await expect(detail.locator(".lb-quality")).toContainText("共識趨勢口徑");
   await noHorizontalScroll(page);
 
-  // 存成劇本只在展開後的最佳策略上，只指名被點的那一列。
-  await C.getByRole("button", { name: /^把 AAA .* 存成劇本$/ }).click();
-  const link = detail.getByRole("link", { name: "看劇本" }).first();
+  // 存成劇本在列上（不必展開），只指名被點的那一列＋使用者看到的版本識別。
+  await aaa.locator(".lb-c-actions").getByRole("button", { name: /^把 AAA .* 存成劇本$/ }).click();
+  const link = aaa.locator(".lb-c-actions").getByRole("link", { name: "看劇本" });
   await expect(link).toBeVisible();
-  const best = board.picks.boards["vertical-spread"].entries[0].best;
+  const entry = board.picks.boards["vertical-spread"].entries[0];
+  const best = entry.best;
   expect(posted).toEqual([{ symbol: best.symbol, family: best.family,
-                            candidate_key: best.candidate_key }]);
+                            candidate_key: best.candidate_key, computed_at: entry.computed_at,
+                            consensus_snapshot_id: entry.strategy_snapshot_id }]);
   expect(legacyPosts).toEqual([]);
   await link.click();
   await expect(page).toHaveURL(/#\/s\/opp-new$/);
@@ -368,15 +399,15 @@ test("名詞說明：按 ⓘ 展開、在視窗內、再按收起", async ({ pag
   await expect(note).toHaveCount(0);
 });
 
-test("展開 EEE 的星號：加入我的關注、重讀排行榜，展開中的 AAA 沒有被收掉", async ({ page }) => {
+test("列上的星號：不必展開就能加入我的關注、重讀排行榜，展開中的 AAA 沒有被收掉", async ({ page }) => {
   const hits = await routeBase(page, "superuser");
   await page.goto("/#/opportunity");
   const picks = picksOf(page);
-  await picks.locator('li[data-symbol="AAA"]').getByRole("button", { name: /展開 AAA/ }).click();
+  await toggleRow(picks.locator('li[data-symbol="AAA"]'), "AAA");
   await expect(picks.getByRole("region", { name: "AAA 展開明細" })).toBeVisible();
-  await picks.locator('li[data-symbol="EEE"]').getByRole("button", { name: /展開 EEE/ }).click();
   const before = hits.leaderboard.length;
   await picks.getByRole("button", { name: "把 EEE 加入我的關注" }).click();
+  await expect(picks.locator('li[data-symbol="EEE"]')).not.toHaveClass(/is-open/);   // 按星號不會展開那一列
   await expect.poll(() => hits.watchPost).toEqual([{ symbol: "EEE" }]);
   await expect.poll(() => hits.leaderboard.length).toBeGreaterThan(before);
   await expect(picks.locator('li[data-symbol="AAA"]')).toHaveClass(/is-open/);     // 重讀後仍展開
@@ -482,7 +513,7 @@ test("刷新全部：進頁 0 次掃描 POST；已發布成果有變才重讀排
   expect(posts).toHaveLength(0);                                     // 進頁 0 次掃描 POST
   expect(hits.leaderboard).toHaveLength(1);
   // 使用者正在看 AAA 的明細。
-  await picksOf(page).locator('li[data-symbol="AAA"]').getByRole("button", { name: /展開 AAA/ }).click();
+  await toggleRow(picksOf(page).locator('li[data-symbol="AAA"]'), "AAA");
   await expect(picksOf(page).getByRole("region", { name: "AAA 展開明細" })).toBeVisible();
 
   await page.getByRole("button", { name: "刷新全部", exact: true }).click();

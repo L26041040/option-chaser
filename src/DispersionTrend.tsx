@@ -217,8 +217,8 @@ export default function DispersionTrend({
         <div className="dt-mini" role="group" aria-label="走勢圖圖例">
           <span><i className="dt-key dt-key-line" />分歧率</span>
           <span><i className="dt-key dt-key-current" />目前 {currentPct === null ? "—" : pct(currentPct)}</span>
-          <span><i className="dt-key dt-key-abs" />門檻 ≤ {pct(dispersionMaxPct)}</span>
-          {prPct !== null && <span><i className="dt-key dt-key-pr" />PR ≥ {prMin}</span>}
+          <span><i className="dt-key dt-key-abs" />門檻≤{pct(dispersionMaxPct)}</span>
+          {prPct !== null && <span><i className="dt-key dt-key-pr" />PR≥{prMin}</span>}
         </div>
       ) : (
         <>
