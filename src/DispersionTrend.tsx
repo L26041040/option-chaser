@@ -44,7 +44,9 @@ function nextMonth(key: string): string {
  * 連續月份軸：從序列第一個月到最後一個月，每月一格；沒有取樣點或不合格的月份值為 `null`（斷點）。
  * 值是百分比（分歧率 × 100）。純函式，測試直接驗。
  */
-export function monthlyAxis(series: ConsensusSeriesPoint[]): {
+export function monthlyAxis(
+  series: Pick<ConsensusSeriesPoint, "on" | "dispersion" | "qualified">[],
+): {
   months: string[]; values: (number | null)[]; qualified: number;
 } {
   if (series.length === 0) return { months: [], values: [], qualified: 0 };
@@ -66,10 +68,14 @@ export function prLineText(t: PrThreshold | null, prMin: number): string {
   return `PR ≥ ${prMin} 門檻：分歧率 ${t.inclusive ? "≤" : "<"} ${pct(t.dispersion * 100)}`;
 }
 
+/** 排行榜列上的精簡版（V3.3-C／#449）：同一個元件、同一套數學（序列、y 軸範圍、門檻線、斷線、讀數都不變），
+ *  只是不顯示圖例清單與說明段落，改為單行小圖例；圖的大小依版面（手機寬、桌面窄）由呼叫端指定。 */
+export const TREND_COMPACT_SIZE = { width: 320, height: 112 };
+
 export default function DispersionTrend({
-  series, current, dispersionMaxPct, prThreshold, prMin,
+  series, current, dispersionMaxPct, prThreshold, prMin, compact = false, size,
 }: {
-  series: ConsensusSeriesPoint[];
+  series: Pick<ConsensusSeriesPoint, "on" | "dispersion" | "qualified">[];
   /** 目前分歧率（0–1 比例）與資料日期。 */
   current: { dispersion: number | null; as_of: string | null };
   /** 使用者設定的絕對分歧率門檻（%）。 */
@@ -77,9 +83,11 @@ export default function DispersionTrend({
   prThreshold: PrThreshold | null;
   /** 使用者設定的 PR 門檻（例如 80）。 */
   prMin: number;
+  compact?: boolean;
+  size?: { width: number; height: number };
 }) {
-  const width = TREND_WIDTH;
-  const height = TREND_HEIGHT;
+  const width = compact ? (size?.width ?? TREND_COMPACT_SIZE.width) : TREND_WIDTH;
+  const height = compact ? (size?.height ?? TREND_COMPACT_SIZE.height) : TREND_HEIGHT;
   const axis = monthlyAxis(series);
   const currentPct = current.dispersion === null ? null : current.dispersion * 100;
   const labels = [...axis.months, CURRENT_LABEL];
@@ -129,7 +137,7 @@ export default function DispersionTrend({
   };
 
   return (
-    <div className="dispersion-trend">
+    <div className={`dispersion-trend${compact ? " is-compact" : ""}`}>
       <svg
         ref={svgRef}
         className="iv-trend-chart dispersion-trend-chart"
@@ -204,14 +212,26 @@ export default function DispersionTrend({
             value={activeValue} width={width} height={height} format={pct} />
         )}
       </svg>
-      <ul className="dt-legend" aria-label="走勢圖圖例">
-        <li><span className="dt-key dt-key-line" />每月分歧率（合格月份）</li>
-        <li><span className="dt-key dt-key-current" />
-          目前 {currentPct === null ? "—" : pct(currentPct)}{current.as_of ? `（${current.as_of}）` : ""}</li>
-        <li><span className="dt-key dt-key-abs" />絕對門檻：分歧率 ≤ {pct(dispersionMaxPct)}</li>
-        <li><span className="dt-key dt-key-pr" />{prLineText(prThreshold, prMin)}</li>
-      </ul>
-      <p className="caption">{caption}</p>
+      {compact ? (
+        // 用 div／span、不用 ul／li：圖放在排行榜的 <li> 列裡，圖例不能再多出一堆 listitem。
+        <div className="dt-mini" role="group" aria-label="走勢圖圖例">
+          <span><i className="dt-key dt-key-line" />分歧率</span>
+          <span><i className="dt-key dt-key-current" />目前 {currentPct === null ? "—" : pct(currentPct)}</span>
+          <span><i className="dt-key dt-key-abs" />門檻 ≤ {pct(dispersionMaxPct)}</span>
+          {prPct !== null && <span><i className="dt-key dt-key-pr" />PR ≥ {prMin}</span>}
+        </div>
+      ) : (
+        <>
+          <ul className="dt-legend" aria-label="走勢圖圖例">
+            <li><span className="dt-key dt-key-line" />每月分歧率（合格月份）</li>
+            <li><span className="dt-key dt-key-current" />
+              目前 {currentPct === null ? "—" : pct(currentPct)}{current.as_of ? `（${current.as_of}）` : ""}</li>
+            <li><span className="dt-key dt-key-abs" />絕對門檻：分歧率 ≤ {pct(dispersionMaxPct)}</li>
+            <li><span className="dt-key dt-key-pr" />{prLineText(prThreshold, prMin)}</li>
+          </ul>
+          <p className="caption">{caption}</p>
+        </>
+      )}
     </div>
   );
 }

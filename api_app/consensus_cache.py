@@ -1037,6 +1037,41 @@ def detail_view(storage: Storage, source: AnalystSource | None, symbol: str,
     return body
 
 
+def trend_views(storage: Storage, source: AnalystSource | None, items: Mapping[str, dict],
+                published: Mapping[str, ConsensusSnapshotRecord], symbols: Sequence[str],
+                opportunity: dict, *, rules: ConsensusRules = DEFAULT_RULES) -> dict[str, dict]:
+    """V3.3-C（#449）：排行榜每一列的精簡 Trend Chart 資料，**隨排行榜同一次回應批次帶回**（`symbols`＝目前
+    分頁要顯示的那些列；不預載全部 505 檔、不是每檔一個請求）。只讀資料庫、0 次上游請求。
+
+    每一筆都出自這一檔**已發布的那一個版本**（`snapshot_id` 與排行榜列的共識同一個）：序列、目前分歧率、PR 門檻
+    線（`first_level_view` 用同一個 midrank 函式換算）全部綁同一版；明細與這一檔現在的共識不是同一天、同一個來源
+    （寫入前中斷）時不拿來冒充——那一檔沒有 `trend`，畫面寫「走勢圖尚未產生」。序列只帶畫圖需要的
+    `on`／`dispersion`／`qualified`（讀數用），數值與展開明細的 `consensus_detail.series` 逐點相同。"""
+    if source is None:
+        return {}
+    wanted = [s for s in dict.fromkeys(symbols)
+              if s in published and (items.get(s) or {}).get("snapshot_id") == published[s].snapshot_id]
+    details = storage.consensus_details_by_ids([published[s].snapshot_id for s in wanted])
+    out: dict[str, dict] = {}
+    for symbol in wanted:
+        snap_rec = published[symbol]
+        item = items[symbol]
+        rec = details.get(snap_rec.snapshot_id)
+        if rec is None or rec.source != source.name or rec.as_of != item.get("as_of"):
+            continue
+        view = first_level_view(snapshot_from_dict(snap_rec.snapshot),
+                                opportunity["percentile_max"], rules)
+        series = [{"on": p["on"], "dispersion": _float_or_none(p.get("dispersion")),
+                   "qualified": bool(p["qualified"])} for p in rec.detail["series"]]
+        out[symbol] = {
+            "snapshot_id": snap_rec.snapshot_id, "as_of": item.get("as_of"),
+            "current": {"dispersion": item.get("dispersion"), "as_of": item.get("as_of")},
+            "series": series, "pr_threshold": view["pr_threshold"],
+            "valid_months": sum(1 for p in series if p["qualified"] and p["dispersion"] is not None),
+        }
+    return out
+
+
 # ---------- 每日摘要 ----------
 
 def digest_counts(storage: Storage, source: AnalystSource | None,

@@ -2582,6 +2582,17 @@ export interface LeaderboardSection {
   symbols: string[];
 }
 
+/** V3.3-C（#449）：排行榜每一列的精簡 Trend Chart 資料——隨排行榜同一次回應批次帶回（目前分頁的列），
+ *  與列同一個已發布共識版本（`snapshot_id`）。序列只帶畫圖要的欄位，數值與展開明細逐點相同。 */
+export interface RowTrend {
+  snapshot_id: string;
+  as_of: string | null;
+  current: { dispersion: number | null; as_of: string | null };
+  series: { on: string; dispersion: number | null; qualified: boolean }[];
+  pr_threshold: { dispersion: number | null; inclusive: boolean; all_pass: boolean } | null;
+  valid_months: number;
+}
+
 export interface LeaderboardResponse {
   families: string[];
   sort: string;
@@ -2597,6 +2608,8 @@ export interface LeaderboardResponse {
   scan?: ScanView | null;
   watch: LeaderboardSection;
   picks: LeaderboardSection;
+  /** V3.3-C（#449）：目前分頁每一列的 Trend Chart 資料（代號 → 資料）；沒有資料的列不在裡面。 */
+  trends?: Record<string, RowTrend>;
 }
 
 export type LeaderboardDetail = {

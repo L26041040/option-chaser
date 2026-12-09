@@ -294,6 +294,7 @@ export default function OpportunityPage({
         <section className="card lb-card" aria-label="機會排行榜">
           <ColumnHeads />
           <Board sectionLabel="我的關注" family={shownFamily} board={data.watch.boards[shownFamily]}
+                 trends={data.trends} thresholds={data.thresholds}
                  ranked note={`${data.watch.symbols.length} 檔 · 自己加入的股票`}
                  headRight={(
                    <>
@@ -307,6 +308,7 @@ export default function OpportunityPage({
             {managing && <WatchlistPanel compact onChange={refresh} version={version} />}
           </Board>
           <Board sectionLabel="系統推薦" family={shownFamily} board={data.picks.boards[shownFamily]}
+                 trends={data.trends} thresholds={data.thresholds}
                  ranked actions={pickActions} onMore={() => setLimit((n) => n + PAGE)}
                  note={`${data.picks.symbols.length} 檔 · 通過雙門檻：分歧率 ≤ ${data.thresholds?.dispersion_max ?? "—"}%、PR ≥ ${prMin ?? "—"}`} />
         </section>

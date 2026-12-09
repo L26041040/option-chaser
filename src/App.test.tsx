@@ -2423,11 +2423,9 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
     expect(tab).toHaveAttribute("aria-current", "page");
 
     const board = await screen.findByRole("region", { name: "系統推薦：Spread" });
-    // V3.2（#444）：存成劇本在展開後的最佳策略上（收合的列不放它）。
-    expect(within(board).queryByRole("button", { name: /存成劇本$/ })).not.toBeInTheDocument();
-    await userEvent.click(within(board).getByRole("button", { name: /展開 AAA/ }));
-    const detail = await within(board).findByRole("region", { name: "AAA 展開明細" });
-    await userEvent.click(within(detail).getAllByRole("button", { name: /存成劇本$/ })[0]);
+    // V3.3（#449）：存成劇本在列上（不必展開、不在展開按鈕裡面）。
+    const aaa = within(board).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
+    await userEvent.click(within(aaa).getByRole("button", { name: /存成劇本$/ }));
 
     // V3.1-T12（#433）：走專用端點，只指名哪一列（數字由後端從已發布結果原樣保存）；
     // 不走一般建立端點、存完**不**自動補齊（refresh-run 0 次）。

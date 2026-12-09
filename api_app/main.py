@@ -5239,6 +5239,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                           "offset": offset, "limit": limit}
                       for f, b in picks_full.items()}
         watch_boards = {f: {**b, "offset": 0, "limit": None} for f, b in watch_boards.items()}
+        # V3.3-C（#449）：每一列的精簡 Trend Chart 資料**隨這一次回應批次帶回**——只有目前分頁顯示的列
+        # （我的關注全部＋系統推薦這一頁）；與列同一個已發布共識版本；只讀資料庫，0 次上游。
+        page_symbols = [e["symbol"] for b in (*watch_boards.values(), *picks_page.values())
+                        for e in b["entries"]]
+        trends = consensus_cache.trend_views(
+            db, analyst_source, items, published, page_symbols, opportunity,
+            rules=_effective_consensus_rules)
         return {**base,
                 "source": _analyst_source_view(),
                 "trading_day": td,
@@ -5251,7 +5258,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 "thresholds": {"percentile_max": opportunity["percentile_max"],
                                "dispersion_max": opportunity["dispersion_max"]},
                 "watch": {"boards": watch_boards, "symbols": watch_symbols},
-                "picks": {"boards": picks_page, "symbols": pick_symbols}}
+                "picks": {"boards": picks_page, "symbols": pick_symbols},
+                "trends": trends}
 
     @app.get("/api/opportunity/leaderboard/{symbol}")
     def opportunity_leaderboard_detail(symbol: str, family: str) -> dict:

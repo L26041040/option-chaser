@@ -1074,5 +1074,951 @@
       "AAA",
       "EEE"
     ]
+  },
+  "trends": {
+    "AAA": {
+      "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+      "as_of": "2026-09-28",
+      "current": {
+        "dispersion": 0.09001028747788695,
+        "as_of": "2026-09-28"
+      },
+      "series": [
+        {
+          "on": "2021-09-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2021-10-29",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2021-11-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2021-12-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-01-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-02-28",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-03-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-04-29",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-05-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-06-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-07-29",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-08-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-09-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-10-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-11-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-12-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2023-01-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-02-28",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-03-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-04-28",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-05-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-06-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-07-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-08-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-09-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-10-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-11-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-12-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-01-31",
+          "dispersion": 0.08640987597877146,
+          "qualified": true
+        },
+        {
+          "on": "2024-02-29",
+          "dispersion": 0.08640987597877146,
+          "qualified": true
+        },
+        {
+          "on": "2024-03-29",
+          "dispersion": 0.08640987597877146,
+          "qualified": true
+        },
+        {
+          "on": "2024-04-30",
+          "dispersion": 0.08640987597877146,
+          "qualified": true
+        },
+        {
+          "on": "2024-05-31",
+          "dispersion": 0.08640987597877146,
+          "qualified": true
+        },
+        {
+          "on": "2024-06-28",
+          "dispersion": 0.08640987597877146,
+          "qualified": true
+        },
+        {
+          "on": "2024-07-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-08-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-09-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-10-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-11-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-12-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-01-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-02-28",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-03-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-04-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-05-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-06-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-07-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-08-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-09-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-10-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-11-28",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-12-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-01-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-02-27",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-03-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-04-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-05-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-06-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-07-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-08-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        }
+      ],
+      "pr_threshold": {
+        "dispersion": 0.12961481396815722,
+        "inclusive": false,
+        "all_pass": false
+      },
+      "valid_months": 44
+    },
+    "DDD": {
+      "snapshot_id": "5e4e533c9d0752691cbbcc4d0e347b81",
+      "as_of": "2026-09-28",
+      "current": {
+        "dispersion": 0.031914893617021274,
+        "as_of": "2026-09-28"
+      },
+      "series": [
+        {
+          "on": "2021-09-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2021-10-29",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2021-11-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2021-12-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-01-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-02-28",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-03-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-04-29",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-05-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-06-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-07-29",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-08-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-09-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-10-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-11-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-12-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2023-01-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-02-28",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-03-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-04-28",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-05-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-06-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-07-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-08-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-09-29",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-10-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-11-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2023-12-29",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-01-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-02-29",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-03-29",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-04-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-05-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-06-28",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-07-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-08-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-09-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-10-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-11-29",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2024-12-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-01-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-02-28",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-03-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-04-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-05-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-06-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-07-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-08-29",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-09-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-10-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-11-28",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2025-12-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2026-01-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2026-02-27",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2026-03-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2026-04-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2026-05-29",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2026-06-30",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2026-07-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        },
+        {
+          "on": "2026-08-31",
+          "dispersion": 0.06818181818181818,
+          "qualified": false
+        }
+      ],
+      "pr_threshold": null,
+      "valid_months": 0
+    },
+    "EEE": {
+      "snapshot_id": "f18cb25241f6d32b3381abc0bb16ce9e",
+      "as_of": "2026-09-28",
+      "current": {
+        "dispersion": 0.07855443270797406,
+        "as_of": "2026-09-28"
+      },
+      "series": [
+        {
+          "on": "2021-09-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2021-10-29",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2021-11-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2021-12-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-01-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-02-28",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-03-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-04-29",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-05-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-06-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-07-29",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-08-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-09-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-10-31",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-11-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2022-12-30",
+          "dispersion": null,
+          "qualified": false
+        },
+        {
+          "on": "2023-01-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-02-28",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-03-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-04-28",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-05-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-06-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-07-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-08-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-09-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-10-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-11-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2023-12-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-01-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-02-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-03-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-04-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-05-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-06-28",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-07-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-08-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-09-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-10-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-11-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2024-12-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-01-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-02-28",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-03-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-04-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-05-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-06-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-07-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-08-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-09-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-10-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-11-28",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2025-12-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-01-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-02-27",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-03-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-04-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-05-29",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-06-30",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-07-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        },
+        {
+          "on": "2026-08-31",
+          "dispersion": 0.12961481396815722,
+          "qualified": true
+        }
+      ],
+      "pr_threshold": {
+        "dispersion": 0.12961481396815722,
+        "inclusive": false,
+        "all_pass": false
+      },
+      "valid_months": 44
+    }
   }
 }

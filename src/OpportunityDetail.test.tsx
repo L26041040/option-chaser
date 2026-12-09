@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import boardSample from "../contracts/opportunity_leaderboard_sample.json";
 import detailSample from "../contracts/opportunity_leaderboard_detail_sample.json";
-import { ApiError, type LeaderboardBoard, type LeaderboardDetail, type LeaderboardEntry } from "./api";
+import { ApiError, formatLegs, type LeaderboardBoard, type LeaderboardDetail, type LeaderboardEntry } from "./api";
 import OpportunityDetail from "./OpportunityDetail";
 import type { RowActions } from "./opportunityText";
 
@@ -27,6 +27,8 @@ const ENTRY_B: LeaderboardEntry = { ...ENTRY_A, symbol: "ZZB", computed_at: "202
   strategy_snapshot_id: "b".repeat(32), published_snapshot_id: "b".repeat(32) };
 const DETAIL_B: LeaderboardDetail = {
   ...DETAIL_A, symbol: "ZZB", computed_at: ENTRY_B.computed_at!, strategy_snapshot_id: "b".repeat(32),
+  consensus_detail: { ...DETAIL_A.consensus_detail!, effective: DETAIL_A.consensus_detail!.effective
+    .map((e, i) => ({ ...e, firm: `B 券商 ${i + 1}`, analyst_key: `b-${i}` })) } as LeaderboardDetail["consensus_detail"],
   // B 的履約價整體加 500（畫面上「買 612」只可能來自 B；A 是「買 112」）。
   rows: DETAIL_A.rows.map((r) => ({ ...r, symbol: "ZZB", candidate_key: `zzb|${r.candidate_key}`,
     legs: r.legs.map((l) => ({ ...l, strike: l.strike + 500 })),
@@ -52,6 +54,11 @@ function controlledFetch() {
   return pending;
 }
 
+async function othersSaveButtons() {
+  await userEvent.click(screen.getByRole("button", { name: /其他合格策略/ }));
+  return within(screen.getByRole("table", { name: "其他合格策略" })).getAllByRole("button", { name: /存成劇本/ });
+}
+
 const actions = (over: Partial<RowActions> = {}): RowActions => ({ onSave: async () => "sc1", ...over });
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -68,8 +75,11 @@ describe("較舊的回應不蓋掉較新的、不出現在別檔下面", () => {
     await act(async () => { pending[0].resolve(DETAIL_A); });                // A 的舊回應晚到
     const region = screen.getByRole("region", { name: "ZZB 展開明細" });
     const text = region.textContent ?? "";
-    expect(text).toContain("買 612");                                        // B 的履約價
-    expect(text).not.toContain("買 112");                                    // A 的舊回應沒有蓋上來
+    expect(text).toContain("B 券商 1");                                      // B 的券商資料
+    expect(text).not.toContain("Fixture Alpha");                             // A 的舊回應沒有蓋上來
+    await userEvent.click(within(region).getByRole("button", { name: /其他合格策略/ }));
+    expect(region.textContent).toContain(formatLegs(DETAIL_B.rows[1].legs));  // B 的履約價（A 的整體少 500）
+    expect(region.textContent).not.toContain(formatLegs(DETAIL_A.rows[1].legs));
     expect(screen.queryByRole("region", { name: "AAA 展開明細" })).not.toBeInTheDocument();
   });
 
@@ -99,7 +109,7 @@ describe("明細與主列同版本才當成最新；不同版本明講更新中�
     await act(async () => { pending[0].resolve(DETAIL_A); });
     await screen.findByRole("region", { name: "AAA 展開明細" });
     expect(screen.queryByText(/資料更新中/)).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /存成劇本/ })[0]).toBeEnabled();
+    expect((await othersSaveButtons())[0]).toBeEnabled();
   });
 
   it("主列已是新版本、明細還是舊的：顯示更新中、存成劇本停用；新明細回來後恢復", async () => {
@@ -112,29 +122,30 @@ describe("明細與主列同版本才當成最新；不同版本明講更新中�
       strategy_snapshot_id: "c".repeat(32) };
     view.rerender(<OpportunityDetail entry={newer} family={FAMILY} actions={actions()} />);
     expect(await screen.findByText(/資料更新中/)).toBeInTheDocument();
-    for (const b of screen.getAllByRole("button", { name: /存成劇本/ })) expect(b).toBeDisabled();
+    for (const b of await othersSaveButtons()) expect(b).toBeDisabled();
     await waitFor(() => expect(pending).toHaveLength(2));
     await act(async () => {
       pending[1].resolve({ ...DETAIL_A, computed_at: newer.computed_at!,
                            strategy_snapshot_id: newer.strategy_snapshot_id });
     });
     await waitFor(() => expect(screen.queryByText(/資料更新中/)).not.toBeInTheDocument());
-    expect(screen.getAllByRole("button", { name: /存成劇本/ })[0]).toBeEnabled();
+    expect(within(screen.getByRole("table", { name: "其他合格策略" }))
+      .getAllByRole("button", { name: /存成劇本/ })[0]).toBeEnabled();
   });
 });
 
 describe("存成劇本：存的是使用者看到的那一列，版本變了回 409 並請使用者重新查看", () => {
-  it("送出使用者看到的那一列與它的版本識別（computed_at／strategy_snapshot_id）", async () => {
+  it("展開後「其他合格策略」裡送出使用者看到的那一列與它的版本識別（computed_at／strategy_snapshot_id）", async () => {
     const pending = controlledFetch();
     const onSave = vi.fn(async () => "sc1");
     render(<OpportunityDetail entry={ENTRY_A} family={FAMILY} actions={actions({ onSave })} />);
     await waitFor(() => expect(pending).toHaveLength(1));
     await act(async () => { pending[0].resolve(DETAIL_A); });
     await screen.findByRole("region", { name: "AAA 展開明細" });
-    await userEvent.click(screen.getAllByRole("button", { name: /存成劇本/ })[0]);
+    await userEvent.click((await othersSaveButtons())[0]);
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     const [row, version] = onSave.mock.calls[0] as unknown as [{ candidate_key: string }, unknown];
-    expect(row.candidate_key).toBe(DETAIL_A.rows[0].candidate_key);          // 最佳策略那一列
+    expect(row.candidate_key).toBe(DETAIL_A.rows[1].candidate_key);          // 被點的那一列（展開後的第一個其他策略）
     expect(version).toEqual({ computed_at: DETAIL_A.computed_at,
                               consensus_snapshot_id: DETAIL_A.strategy_snapshot_id });
   });
@@ -165,7 +176,7 @@ describe("存成劇本：存的是使用者看到的那一列，版本變了回 
     await waitFor(() => expect(pending).toHaveLength(1));
     await act(async () => { pending[0].resolve(DETAIL_A); });
     await screen.findByRole("region", { name: "AAA 展開明細" });
-    await userEvent.click(screen.getAllByRole("button", { name: /存成劇本/ })[0]);
+    await userEvent.click((await othersSaveButtons())[0]);
     expect(await screen.findByText("資料已更新，請重新查看")).toBeInTheDocument();
     expect(onStale).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(pending).toHaveLength(2));                    // 重讀了這一檔的明細

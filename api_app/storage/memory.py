@@ -393,6 +393,10 @@ class MemoryStorage:
     def get_consensus_detail_by_id(self, snapshot_id: str) -> ConsensusDetailRecord | None:
         return self._consensus_details.get(snapshot_id)
 
+    def consensus_details_by_ids(self, snapshot_ids: Sequence[str]
+                                 ) -> dict[str, ConsensusDetailRecord]:
+        return {i: self._consensus_details[i] for i in snapshot_ids if i in self._consensus_details}
+
     def scenario_origin_snapshot_ids(self) -> set[str]:
         return {sc.origin["consensus_snapshot_id"] for sc in self._scenarios.values()
                 if sc.origin and sc.origin.get("consensus_snapshot_id")}

@@ -6,24 +6,26 @@
  * - 股價：現價 → 平均目標價、目標漲跌幅、每口成本——這檔值得關注嗎；
  * - 共識：分歧率、集中度 PR、有效券商數——共識可信嗎；
  * - 策略：最佳策略與履約價、實際到期日、與 12 個月錨點的差距——哪個策略最有價值。
- * 沒有最大損失（買方策略與每口成本相同）、沒有存成劇本（移到展開後）、沒有獨立的展開按鈕（整列可點）。
- * 手機一列四行，桌面是有表頭的表格（同一份標記，CSS 決定排法，見 `opportunity.css`）。
+ * 沒有最大損失（買方策略與每口成本相同）。V3.3（#449）：列上直接有 60 個月 Trend Chart（精簡版）、加入關注與
+ * 存成劇本——這些操作不在展開按鈕裡面，在圖上點擊或操作都不會展開這一列。展開後以券商資料為主。
+ * 手機一列上下排列，桌面是有表頭的高密度表格、圖在右側（同一份標記，CSS 決定排法，見 `opportunity.css`）。
  *
  * 單檔狀態（V3.2 #443，後端判定）：只有「策略與已發布共識同版本」的列有名次；策略為上一版、尚未分析的照常
  * 顯示、不給名次，狀態行寫明原因。只讀排行榜 API（不打上游），不重新計算任何損益。
  */
 import { useId, useState, type ReactNode } from "react";
 
-import { formatLegs, type LeaderboardBoard, type LeaderboardEntry } from "./api";
+import { formatLegs, type LeaderboardBoard, type LeaderboardEntry, type RowTrend } from "./api";
 import { costAndMaxLoss } from "./contractUnits";
 import { formatInstant } from "./dataTimes";
 import { strategyLabel } from "./detail";
 import { prLabel, prSentence } from "./dispersionRank";
-import OpportunityDetail from "./OpportunityDetail";
+import OpportunityDetail, { SaveButton } from "./OpportunityDetail";
 import {
   anchorGapShort, BOARD_LABELS, originalTargetText, statusSentence, unpublishedText,
   type RowActions,
 } from "./opportunityText";
+import { RowTrendChart, WatchStar } from "./RowTrend";
 import { formatReturn, money } from "./scenarios";
 import { UPSIDE_REASON_LABELS, upsideText } from "./targetUpside";
 
@@ -69,34 +71,33 @@ export function rowNotes(e: LeaderboardEntry): { text: string; tone: "warn" | "d
   return notes;
 }
 
-/** 桌面表頭（手機隱藏）：欄位順序與已採認設計稿一致。 */
+/** 桌面表頭（手機隱藏）：欄位順序與列一致（V3.3：多了「共識趨勢」與「操作」）。 */
 export function ColumnHeads() {
   return (
     <div className="lb-colhead" aria-hidden="true">
       <span className="lb-c-rank">#</span>
       <span className="lb-c-stock">股票</span>
-      <span className="lb-c-spot">現價</span>
-      <span className="lb-c-target">平均目標價</span>
-      <span className="lb-c-upside">目標漲跌</span>
-      <span className="lb-c-disp">分歧率</span>
-      <span className="lb-c-pr">PR</span>
-      <span className="lb-c-n">券商</span>
-      <span className="lb-c-strat">最佳策略 · 履約價</span>
-      <span className="lb-c-expiry">到期日 · 距錨點</span>
-      <span className="lb-c-cost">每口成本</span>
-      <span className="lb-c-return">條件收益率</span>
+      <span className="lb-c-price">現價 → 平均目標價 · 漲跌</span>
+      <span className="lb-c-cons">分歧率 · PR · 券商</span>
+      <span className="lb-c-strat">最佳策略 · 到期日</span>
+      <span className="lb-c-return">條件收益率 · 每口成本</span>
+      <span className="lb-c-trend">共識趨勢（60 個月）</span>
+      <span className="lb-c-actions">操作</span>
     </div>
   );
 }
 
 /** 一個群組（我的關注／系統推薦）：標題列＋清單。`headRight`：標題右側的操作；`children`：標題下的附加內容。 */
 export function Board({
-  sectionLabel, family, board, actions, ranked, onMore, note, headRight, children,
+  sectionLabel, family, board, actions, ranked, onMore, note, headRight, children, trends, thresholds,
 }: {
   sectionLabel: string;
   family: string;
   board: LeaderboardBoard | undefined;
   actions: RowActions;
+  /** 目前分頁每一列的 Trend Chart 資料（隨排行榜同一次回應批次帶回）。 */
+  trends?: Record<string, RowTrend>;
+  thresholds?: { percentile_max: number; dispersion_max: number };
   /** 系統推薦與我的關注都顯示名次（只給參與排名的列）。 */
   ranked: boolean;
   onMore?: () => void;
@@ -125,7 +126,7 @@ export function Board({
               <EntryRow key={`${sectionLabel}:${e.symbol}`} rowKey={`${sectionLabel}:${e.symbol}`}
                         entry={e} family={family}
                         rank={ranked && e.rank_eligible ? (board?.offset ?? 0) + rank : null}
-                        actions={actions} />
+                        actions={actions} trend={trends?.[e.symbol]} thresholds={thresholds} />
             );
           })}
         </ol>
@@ -140,13 +141,15 @@ export function Board({
 }
 
 function EntryRow({
-  entry, family, rank, actions, rowKey,
+  entry, family, rank, actions, rowKey, trend, thresholds,
 }: {
   rowKey: string;
   entry: LeaderboardEntry;
   family: string;
   rank: number | null;
   actions: RowActions;
+  trend?: RowTrend;
+  thresholds?: { percentile_max: number; dispersion_max: number };
 }) {
   // 展開狀態留在這一列自己身上：排行榜重讀（逐檔發布）、排序改變時，key 不變、元件不重建，所以展開的
   // 股票、它裡面的「其他策略」「資料品質」展開狀態都不會被收掉。
@@ -166,10 +169,18 @@ function EntryRow({
   return (
     <li className={`lb-row lb-state-${entry.state ?? "consistent"}${open ? " is-open" : ""}`}
         data-symbol={entry.symbol} data-row-key={rowKey} data-state={entry.state ?? "consistent"}>
-      <button type="button" className={`lb-head${best ? "" : " no-best"}`} aria-expanded={open}
-              aria-controls={panelId}
-              aria-label={`${open ? "收合" : "展開"} ${entry.symbol} 的${BOARD_LABELS[family] ?? family}策略與分析師資料`}
-              onClick={() => setOpen((v) => !v)}>
+      {/* 整列可點展開：展開按鈕是蓋在整列底下的透明按鈕（`.lb-toggle`），文字格不接收點擊（穿透到按鈕）；
+          圖與操作按鈕在它上面、自己接收操作——所以在圖上滑動、按「加入關注」「存成劇本」都不會展開這一列，
+          也沒有「按鈕裡面再放按鈕」。 */}
+      <div className={`lb-head${best ? "" : " no-best"}`}>
+        <button type="button" className="lb-toggle" aria-expanded={open}
+                aria-controls={panelId}
+                aria-label={`${open ? "收合" : "展開"} ${entry.symbol} 的${BOARD_LABELS[family] ?? family}策略與分析師資料`}
+                onClick={() => setOpen((v) => !v)}>
+          <svg className="lb-chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 6l4 4 4-4" />
+          </svg>
+        </button>
         <span className="lb-c lb-c-rank">{rank ?? "–"}</span>
         <span className="lb-c lb-c-stock">
           <strong className="lb-symbol">{entry.symbol}</strong>
@@ -207,6 +218,18 @@ function EntryRow({
         <span className="lb-c lb-c-expiry">
           {best ? <>{best.expiry} <span className="lb-gap">{anchorGapShort(best)}</span></> : "—"}
         </span>
+        <div className="lb-c lb-c-trend" aria-label={`${entry.symbol} 共識趨勢`}>
+          <RowTrendChart entry={entry} trend={trend} thresholds={thresholds} />
+        </div>
+        <div className="lb-c lb-c-actions">
+          <WatchStar symbol={entry.symbol} actions={actions} />
+          {best && (
+            <SaveButton row={best} actions={actions}
+                        version={{ computed_at: entry.computed_at ?? null,
+                                   consensus_snapshot_id: entry.strategy_snapshot_id ?? null }}
+                        onStale={actions.onStale} />
+          )}
+        </div>
         {notes.length > 0 && (
           <span className="lb-c lb-c-note">
             {notes.map((n) => (
@@ -214,10 +237,7 @@ function EntryRow({
             ))}
           </span>
         )}
-        <svg className="lb-chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4 6l4 4 4-4" />
-        </svg>
-      </button>
+      </div>
       {open && (
         <div id={panelId} className="lb-detail">
           <OpportunityDetail entry={entry} family={family} actions={actions} />
