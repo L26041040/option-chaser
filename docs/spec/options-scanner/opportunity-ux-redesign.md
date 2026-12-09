@@ -3,7 +3,7 @@
 狀態：**Owner 已採認（2026-12-08 台灣，OPTION-CHASER-V3.2-UX-PUBLISH-TICKETS-001）**。本文件與設計稿是 V3.2（Epic #442）施工票
 #444「機會頁 UX/UI 重構」的**唯一視覺基準**；資料面依 [`manual-scan.md`](manual-scan.md)（V3.2 逐檔發布，#443）。
 
-> **V3.3 修訂（2026-12-10 開票，Epic #446／施工票 #449，待 Owner 授權施工）**：Trend Chart 移到排行榜列、第一層展開以券商
+> **V3.3 修訂（2026-12-10 開票，Epic #446／施工票 #449；V3.3-BUILD-001 已施工於 `claude/context-mhpwv6`，待 Owner 驗收，尚未合併／部署）**：Trend Chart 移到排行榜列、第一層展開以券商
 > 資料為主、機會頁移除最佳策略收益率驗算區、加入關注與存成劇本回到列上。被取代的段落集中在**第 9 節**；V3.3 施工以
 > [`v3.3-refinement.md`](v3.3-refinement.md) 為準，本文件其餘部分仍有效。
 

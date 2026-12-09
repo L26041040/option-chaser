@@ -41,7 +41,7 @@ locality）依 `/codebase-design` skill 的定義，不在這裡重複。
 實際採用的權利金（買 Ask、賣 Bid）、最後成交時間（不是報價時間），合約乘數、每口成本、損益兩平、目標價、到期
 達標時的合約價值、淨獲利、條件收益率。數字全部是共用計算機序列化的值（`store._candidate` 的 `multiplier`／
 `baseline_value`／`value_per_contract`／`pnl_per_contract`、`_leg` 的 `premium`），機會只投影、前端只顯示。
-**V3.3 修訂（Epic #446／#449，待施工）**：機會頁不再顯示這份驗算表（完整策略分析交給劇本庫，見「Opportunity Page／Scenario
+**V3.3 修訂（Epic #446／#449，已施工、待 Owner 驗收）**：機會頁不再顯示這份驗算表（完整策略分析交給劇本庫，見「Opportunity Page／Scenario
 Library 定位」）；後端照常保存與回傳，資料契約不刪。
 
 **Consensus Version（共識版本，V3.1-T14／#435）** — 每次分析師資料計算是一個版本，以唯一、不可覆寫的 `snapshot_id`
