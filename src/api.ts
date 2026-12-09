@@ -2674,7 +2674,11 @@ export interface ScanView {
   published_at: string | null;
   finished_at: string | null;
   elapsed_seconds: number;
-  interrupt: { reason: string | null; label: string | null; resume_at: string | null } | null;
+  interrupt: {
+    reason: string | null; label: string | null; resume_at: string | null;
+    /** V3.3-A（#447）：補充說明（例如「另一個更新正在執行」時，執行鎖最晚何時自動釋放）；沒有就是 null。 */
+    message?: string | null;
+  } | null;
   metrics: ScanMetrics;
   cooling: { count: number; earliest: string | null };
   can_continue: boolean;

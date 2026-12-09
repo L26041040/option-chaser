@@ -84,6 +84,9 @@ UPSTREAM_CAP = "upstream_cap"       # 分析師資料每日上游上限（900）
 VENDOR_FUSE = "vendor_fuse"         # 全站 vendor fuse 用盡
 RATE_LIMITED = "rate_limited"       # 上游 429 限流暫停
 PAGE_CLOSED = "page_closed"         # 關閉或離開頁面（伺服器看到進度停了）
+# V3.3-A（#447）：這一批拿不到全站執行鎖（離開頁面前送出的那一批伺服器還在跑，或別人的更新正在跑）。
+# 沒有人在驅動，所以掃描要回到「中斷」、寫明原因，而不是停在沒有人驅動的「進行中」。
+ANOTHER_RUN_ACTIVE = "another_run_active"
 ERROR = "error"
 COOLING = "cooldown"                # 剩餘項目都在冷卻中，等冷卻結束
 INTERRUPT_LABELS = {
@@ -92,6 +95,7 @@ INTERRUPT_LABELS = {
     VENDOR_FUSE: "今日全站報價查詢預算已用完",
     RATE_LIMITED: "報價來源限流暫停中",
     PAGE_CLOSED: "頁面關閉或離開，掃描中斷",
+    ANOTHER_RUN_ACTIVE: "另一個更新正在執行，這次沒有開始",
     ERROR: "發生錯誤，掃描中斷",
     COOLING: "剩餘股票都在冷卻中",
 }

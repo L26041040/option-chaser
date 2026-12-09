@@ -485,7 +485,8 @@ def refresh_symbols(storage: Storage, source: AnalystSource, symbols: Sequence[s
                     sleep: Callable[[float], None] = time.sleep,
                     batch_limit: int | None = None,
                     run_lock_seconds: float = DEFAULT_RUN_LOCK_SECONDS,
-                    force_since: float | None = None) -> dict:
+                    force_since: float | None = None,
+                    continuing: bool = False) -> dict:
     """全站單一執行鎖（`RUN_LOCK_KEY`，期限 `run_lock_seconds`）包住
     `_refresh_symbols_locked()`：別的更新正在跑時立刻回
     `stopped_reason: "another_run_active"`，不讀狀態、不打上游。"""
@@ -504,7 +505,7 @@ def refresh_symbols(storage: Storage, source: AnalystSource, symbols: Sequence[s
         return _refresh_symbols_locked(
             storage, source, symbols, today, budget_exhausted=budget_exhausted,
             rules=rules, policy=policy, clock=clock, sleep=sleep,
-            batch_limit=batch_limit, force_since=force_since)
+            batch_limit=batch_limit, force_since=force_since, continuing=continuing)
     finally:
         storage.release_consensus_refresh_lease(RUN_LOCK_KEY, holder)
 
@@ -516,7 +517,8 @@ def _refresh_symbols_locked(storage: Storage, source: AnalystSource,
                             clock: Callable[[], float],
                             sleep: Callable[[float], None],
                             batch_limit: int | None,
-                            force_since: float | None = None) -> dict:
+                            force_since: float | None = None,
+                            continuing: bool = False) -> dict:
     """處理 `symbols` 裡現在可以抓的（今天還沒試過，或失敗後冷卻已過、還有
     重試次數），最久沒嘗試的先；每處理完一檔檢查一次預算與 `batch_limit`
     （至少處理一檔）。
@@ -540,6 +542,13 @@ def _refresh_symbols_locked(storage: Storage, source: AnalystSource,
         """手動「全部」模式（`force_since`，V3.1-T0／#430）：同一個交易日已成功的也要
         再抓——只有「這一輪手動更新開始之後」才嘗試過的才算這一輪已處理。其餘狀態
         （冷卻、重試用完、處理中、每日上限、429 暫停）規則照舊。"""
+        if (continuing and force_since is not None and st is not None and st.error is None
+                and _epoch(st.attempted_at) >= force_since):
+            # V3.3-A（#447）：**續跑同一輪**時，這一輪開始之後已成功的就是這一輪已完成的工作——跨日也一樣。
+            # `_classify` 用「同一個交易日」判斷成功，所以額度中斷、隔天繼續時，前一天這一輪已更新的股票會被
+            # 當成「還沒做」重抓（違反「已完成的工作 0 次重抓」，還白花每日上游額度）。新的一輪（不是續跑）
+            # 沿用舊規則：隔一個交易日就重抓。
+            return "done"
         state = _classify(st, today, clock(), policy)
         if (force_since is not None and state == "done" and st is not None
                 and _epoch(st.attempted_at) < force_since):

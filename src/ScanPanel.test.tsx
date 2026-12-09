@@ -249,6 +249,34 @@ describe("繼續上次掃描／放棄", () => {
     await waitFor(() => expect(log.scanPosts).toEqual([{ scan_id: "s1" }]));
   });
 
+  it("V3.3-A：按繼續卻拿不到執行鎖——停下、寫明原因與「最晚」釋放時間、不捏造恢復時間，可以再按一次", async () => {
+    const busy = scanView({
+      status: "interrupted",
+      interrupt: {
+        reason: "another_run_active", label: "另一個更新正在執行，這次沒有開始", resume_at: null,
+        message: "另一個分析師資料更新正在執行，這次沒有更新；請稍後再按「繼續更新」若對方已被中止，執行鎖最晚台灣時間 09:35 自動釋放。",
+      },
+    });
+    const { log } = await renderReady({
+      open: scanView({ status: "interrupted",
+        interrupt: { reason: "page_closed", label: "頁面關閉或離開，掃描中斷", resume_at: null } }),
+      posts: [
+        batch(busy, { stopped_reason: "another_run_active", message: busy.interrupt!.message }),
+        batch(PUBLISHED, { done: true }),
+      ],
+    });
+    await userEvent.click(screen.getByRole("button", { name: /^繼續上次掃描/ }));
+    await waitFor(() => expect(screen.getAllByText(/已中斷：另一個更新正在執行/).length).toBeGreaterThan(0));
+    expect(log.scanPosts).toEqual([{ scan_id: "s1" }]);            // 沒有空轉：只送一次、停下
+    expect(screen.getByText(/最晚台灣時間 09:35 自動釋放/)).toBeInTheDocument();
+    expect(screen.queryByText(/後可繼續/)).not.toBeInTheDocument(); // 沒有捏造的「幾點後可繼續」
+    // 沒有卡在「掃描進行中……」：按鈕回來了，可以再按
+    const again = screen.getByRole("button", { name: /^繼續上次掃描/ });
+    expect(again).toBeEnabled();
+    await userEvent.click(again);
+    await waitFor(() => expect(log.scanPosts).toEqual([{ scan_id: "s1" }, { scan_id: "s1" }]));
+  });
+
   it("放棄要二次確認：取消不送請求；確定才呼叫 abandon，並回到可「刷新全部」", async () => {
     const { log } = await renderReady({ open: interrupted });
     await userEvent.click(screen.getByRole("button", { name: "放棄這次掃描" }));
