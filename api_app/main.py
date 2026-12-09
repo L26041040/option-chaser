@@ -442,11 +442,18 @@ class CreateScenarioRequest(BaseModel):
         return self
 
 
+RECOMMENDATION_CHANGED_MESSAGE = "資料已更新，請重新查看"
+
+
 class SaveOpportunityScenarioRequest(BaseModel):
     """V3.1-T12（#433）：機會排行榜「存成劇本」——只指名哪一列，數字全部取自已發布的記錄。"""
     symbol: str = _SYMBOL
     family: Literal[FAMILIES]  # type: ignore[valid-type]
     candidate_key: str = Field(min_length=1, max_length=256)
+    # V3.3-B（#448）：使用者**看到的那一份**結果的版本識別（排行榜／展開明細回的 `computed_at` 與
+    # `strategy_snapshot_id`）。送了就檢查：這一檔現在已發布的結果不是那一份 → 409，不默默存成另一份。
+    computed_at: str | None = Field(default=None, max_length=64)
+    consensus_snapshot_id: str | None = Field(default=None, max_length=64)
 
 
 class EditScenarioRequest(BaseModel):
@@ -5302,10 +5309,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             rec = db.opportunity_analyses().get(canonical)
         row = opportunity_search.published_row(
             rec, family=req.family, candidate_key=req.candidate_key)
-        if row is None:
-            raise HTTPException(
-                status_code=404,
-                detail="找不到這個推薦（機會結果可能已重新發布），請重新整理機會頁後再存")
+        if rec is None or rec.computed_at is None:
+            raise HTTPException(status_code=404, detail="這檔還沒有機會分析結果，沒有可以存的推薦")
+        # V3.3-B（#448）：使用者看到的那一列已經不是現在發布的那一份（重新分析、共識換版、候選消失）→ 409。
+        # **不默默換成排行榜上現在的另一個候選**：存下去的必須是使用者實際點的那一列與它的原始計算依據。
+        changed = (row is None
+                   or (req.computed_at is not None and req.computed_at != rec.computed_at)
+                   or (req.consensus_snapshot_id is not None
+                       and req.consensus_snapshot_id != rec.consensus_snapshot_id))
+        if changed:
+            raise HTTPException(status_code=409, detail={
+                "stage": "recommendation_changed", "message": RECOMMENDATION_CHANGED_MESSAGE})
         origin = opportunity_search.scenario_origin(rec, row, saved_at=now_utc_iso())
         return _create_scenario(CreateScenarioRequest(**row["scenario"]), origin=origin)
 

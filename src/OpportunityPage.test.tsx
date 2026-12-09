@@ -23,6 +23,8 @@ import type { Role } from "./superuser";
 const BOARD = boardSample as unknown as LeaderboardResponse;
 const DETAIL = detailSample as unknown as LeaderboardDetail;
 const ALL = ["single-leg", "vertical-spread"];
+const BOARD_ENTRIES = [...Object.values(BOARD.watch.boards), ...Object.values(BOARD.picks.boards)]
+  .flatMap((b) => b.entries);
 
 function res(status: number, body: unknown): Response {
   return { ok: status < 400, status, headers: new Headers(),
@@ -46,7 +48,14 @@ function mockApi({ role = "superuser" as Role, board = BOARD, policy = ALL, stor
                         opportunity_search: { strategies: body?.opportunity_search?.strategies ?? stored,
                                               sort: body?.opportunity_search?.sort ?? "return" } });
     }
-    if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, detail);
+    if (u.startsWith("/api/opportunity/leaderboard/")) {
+      // 明細一定是被點的那一檔、那個策略類型（V3.3-B／#448：不是這一檔的明細會被丟掉）；版本識別取自排行榜那一列。
+      const m = u.match(/leaderboard\/([^?]+)\?family=(.+)$/);
+      const symbol = m ? decodeURIComponent(m[1]) : (detail as { symbol: string }).symbol;
+      const row = BOARD_ENTRIES.find((e) => e.symbol === symbol);
+      return res(200, { ...detail, symbol, ...(m ? { family: decodeURIComponent(m[2]) } : {}),
+        ...(row ? { computed_at: row.computed_at, strategy_snapshot_id: row.strategy_snapshot_id } : {}) });
+    }
     if (u.startsWith("/api/opportunity/leaderboard")) {
       const fam = new URL(u, "http://x").searchParams.get("families")?.split(",") ?? policy;
       return res(200, { ...board, families: fam,
@@ -329,7 +338,9 @@ describe("操作", () => {
     // V3.1-T12（#433）：只指名哪一列；原始推薦由後端從已發布結果原樣保存。
     const best = BOARD.picks.boards["vertical-spread"].entries[0].best!;
     expect(onSave).toHaveBeenCalledWith({
-      symbol: best.symbol, family: best.family, candidate_key: best.candidate_key });
+      symbol: best.symbol, family: best.family, candidate_key: best.candidate_key,
+      // V3.3-B（#448）：連同使用者看到的那一份結果的版本識別，後端發現已不是現在發布的那一份就回 409。
+      computed_at: DETAIL.computed_at, consensus_snapshot_id: DETAIL.strategy_snapshot_id });
     expect(await within(body).findByText(/已存成劇本/)).toBeInTheDocument();
     expect(within(body).getByRole("link", { name: "看劇本" })).toHaveAttribute("href", "#/s/new-1");
   });

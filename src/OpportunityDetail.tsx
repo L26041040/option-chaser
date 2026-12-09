@@ -17,6 +17,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
+  ApiError,
   formatLegs,
   getLeaderboardDetail,
   type ConsensusEffectiveTarget,
@@ -32,7 +33,7 @@ import DispersionTrend from "./DispersionTrend";
 import { prInputFromPercentileMax, prSentence } from "./dispersionRank";
 import {
   anchorGapShort, directionLine, expiryGapText, originalTargetText, statusSentence,
-  type RowActions,
+  type RowActions, type SaveVersion,
 } from "./opportunityText";
 import { detailHash } from "./route";
 import { formatReturn, money } from "./scenarios";
@@ -51,7 +52,15 @@ type Load =
   | { s: "error"; m: string }
   | { s: "ready"; d: LeaderboardDetail };
 
-export function SaveButton({ row, actions }: { row: OpportunityRow; actions: RowActions }) {
+export function SaveButton({ row, actions, version, busy, onStale }: {
+  row: OpportunityRow; actions: RowActions;
+  /** 使用者看到的那一份結果的版本識別（V3.3-B／#448）：後端發現已經不是現在發布的那一份就回 409。 */
+  version?: SaveVersion;
+  /** 明細正在重讀（畫面上的內容不是最新一版）：先不讓存，避免存到使用者沒看到的版本。 */
+  busy?: boolean;
+  /** 被 409 擋下：呼叫端重讀這一檔的明細。 */
+  onStale?: () => void;
+}) {
   const [state, setState] = useState<
     { s: "idle" } | { s: "saving" } | { s: "saved"; id: string } | { s: "error"; m: string }
   >({ s: "idle" });
@@ -64,13 +73,18 @@ export function SaveButton({ row, actions }: { row: OpportunityRow; actions: Row
   }
   return (
     <div className="lb-save">
-      <button type="button" className="pbtn sm" disabled={state.s === "saving"}
+      <button type="button" className="pbtn sm" disabled={state.s === "saving" || busy === true}
               aria-label={`把 ${row.symbol} ${strategyLabel(row.subtype)} 存成劇本`}
               onClick={async () => {
                 setState({ s: "saving" });
                 try {
-                  setState({ s: "saved", id: await actions.onSave(row) });
+                  setState({ s: "saved", id: await actions.onSave(row, version) });
                 } catch (e) {
+                  if (e instanceof ApiError && e.stage === "recommendation_changed") {
+                    // 使用者看到的那一份已經被新結果取代：不替換成別的候選，請使用者重新查看。
+                    onStale?.();
+                    actions.onStale?.();
+                  }
                   setState({ s: "error", m: e instanceof Error ? e.message : "存檔失敗" });
                 }
               }}>
@@ -87,13 +101,23 @@ export default function OpportunityDetail({ entry, family, actions }: {
   const [detail, setDetail] = useState<Load>({ s: "loading" });
   const [othersOpen, setOthersOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
+  const [reloads, setReloads] = useState(0);                 // 存成劇本被 409 擋下時重讀
   // 這一檔的版本識別（已發布共識、策略依據、完成時間、狀態）變了＝要重讀明細。
   const versionKey = [entry.published_snapshot_id, entry.strategy_snapshot_id, entry.computed_at,
                       entry.state, entry.status].join("|");
   useEffect(() => {
     const controller = new AbortController();
     getLeaderboardDetail(entry.symbol, family, controller.signal)
-      .then((d) => setDetail({ s: "ready", d }))
+      .then((d) => {
+        // V3.3-B（#448）：較舊的回應晚到、或回來的不是這一檔這個策略類型，一律丟掉，不蓋掉畫面也不混用。
+        if (controller.signal.aborted) return;
+        if (d.symbol !== entry.symbol || d.family !== family) {
+          setDetail((prev) => (prev.s === "ready" ? prev
+            : { s: "error", m: "展開明細與這一檔不一致，請重新整理頁面" }));
+          return;
+        }
+        setDetail({ s: "ready", d });
+      })
       .catch((e) => {
         if (controller.signal.aborted) return;
         // 重讀失敗時保留已顯示的內容（不把使用者正在看的明細換成錯誤）。
@@ -101,7 +125,7 @@ export default function OpportunityDetail({ entry, family, actions }: {
           : { s: "error", m: e instanceof Error ? e.message : "載入失敗" }));
       });
     return () => controller.abort();
-  }, [entry.symbol, family, versionKey]);
+  }, [entry.symbol, family, versionKey, reloads]);
 
   if (detail.s === "loading") return <p className="caption lb-detail-loading">載入中……</p>;
   if (detail.s === "error") return <div className="notice error" role="alert">{detail.m}</div>;
@@ -109,18 +133,32 @@ export default function OpportunityDetail({ entry, family, actions }: {
   const best = d.rows[0] ?? null;
   const others = d.rows.slice(1);
   const hint = qualityHint(entry, d);
+  // 主列（排行榜）與這份明細是不是同一個版本：不是就在重讀中——內容照舊顯示、但明講「更新中」，
+  // 並且先不讓存成劇本（不存到使用者沒看到的版本）。
+  const updating = d.symbol !== entry.symbol || d.family !== family
+    || (d.computed_at ?? null) !== (entry.computed_at ?? null)
+    || (d.strategy_snapshot_id ?? null) !== (entry.strategy_snapshot_id ?? null);
+  const version: SaveVersion = {
+    computed_at: d.computed_at ?? null, consensus_snapshot_id: d.strategy_snapshot_id ?? null };
+  const onStale = () => setReloads((n) => n + 1);
   return (
-    <div className="lb-detail-body" role="region" aria-label={`${entry.symbol} 展開明細`}>
+    <div className="lb-detail-body" role="region" aria-label={`${entry.symbol} 展開明細`}
+         aria-busy={updating}>
+      {updating && (
+        <p className="caption lb-updating" role="status">資料更新中，重新讀取後這裡會換成最新一份。</p>
+      )}
       <div className="lb-detail-cols">
         <TrendSection d={d} />
         <FirmsSection d={d} />
-        <BestSection entry={entry} d={d} best={best} actions={actions} />
+        <BestSection entry={entry} d={d} best={best} actions={actions}
+                     version={version} busy={updating} onStale={onStale} />
       </div>
       <div className="lb-detail-foot">
         <Collapsible id={`o-${entry.symbol}`} label="其他合格策略"
                      meta={`${others.length} 組`} open={othersOpen}
                      onToggle={() => setOthersOpen((v) => !v)}>
-          <OthersTable rows={others} actions={actions} />
+          <OthersTable rows={others} actions={actions} version={version} busy={updating}
+                       onStale={onStale} />
         </Collapsible>
         <Collapsible id={`q-${entry.symbol}`} label="資料品質與詳細時間" hint={hint}
                      open={qualityOpen} onToggle={() => setQualityOpen((v) => !v)}>
@@ -318,9 +356,9 @@ function Steps({ v }: { v: YieldVerify }) {
   );
 }
 
-function BestSection({ entry, d, best, actions }: {
+function BestSection({ entry, d, best, actions, version, busy, onStale }: {
   entry: LeaderboardEntry; d: LeaderboardDetail; best: OpportunityRow | null;
-  actions: RowActions;
+  actions: RowActions; version: SaveVersion; busy: boolean; onStale: () => void;
 }) {
   const watched = actions.watched?.(entry.symbol) ?? false;
   const v = best?.verify;
@@ -369,7 +407,7 @@ function BestSection({ entry, d, best, actions }: {
             <p className="caption">舊結果沒有驗算明細；重新分析後才會有。</p>
           )}
           <div className="lb-actions">
-            <SaveButton row={best} actions={actions} />
+            <SaveButton row={best} actions={actions} version={version} busy={busy} onStale={onStale} />
             {actions.onToggleWatch && (
               <button type="button" className="pbtn sm line lb-star" aria-pressed={watched}
                       aria-label={watched ? `把 ${entry.symbol} 移出我的關注`
@@ -397,7 +435,10 @@ function BestSection({ entry, d, best, actions }: {
 
 // ---------- D 其他合格策略 ----------
 
-function OthersTable({ rows, actions }: { rows: OpportunityRow[]; actions: RowActions }) {
+function OthersTable({ rows, actions, version, busy, onStale }: {
+  rows: OpportunityRow[]; actions: RowActions; version: SaveVersion; busy: boolean;
+  onStale: () => void;
+}) {
   if (rows.length === 0) return <p className="caption">沒有其他合格策略。</p>;
   return (
     <div className="lb-others" role="table" aria-label="其他合格策略">
@@ -417,7 +458,7 @@ function OthersTable({ rows, actions }: { rows: OpportunityRow[]; actions: RowAc
             </span>
             <span role="cell" className="num lb-other-cost">{money(u.cost.perContract)}</span>
             <strong role="cell" className="num is-up lb-other-ret">{formatReturn(r.target_return)}</strong>
-            <span role="cell" className="lb-other-save"><SaveButton row={r} actions={actions} /></span>
+            <span role="cell" className="lb-other-save"><SaveButton row={r} actions={actions} version={version} busy={busy} onStale={onStale} /></span>
           </div>
         );
       })}

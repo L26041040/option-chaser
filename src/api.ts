@@ -567,13 +567,14 @@ export type FailureStage =
   | "vendor_budget_exhausted" | "usage_limited"
   | "consensus_daily_cap" | "consensus_not_retryable"
   | "strategies_disabled" | "daily_cpu_budget" | "autofill_cooldown"
-  | "quote_insufficient" | "timed_out" | null;
+  | "quote_insufficient" | "timed_out" | "recommendation_changed" | null;
 
 const STAGES = ["fetch", "analyze", "params", "archived", "rate_limited",
                 "vendor_budget_exhausted", "usage_limited",
                 "consensus_daily_cap", "consensus_not_retryable",
                 "strategies_disabled", "daily_cpu_budget",
-                "autofill_cooldown", "quote_insufficient", "timed_out"] as const;
+                "autofill_cooldown", "quote_insufficient", "timed_out",
+                "recommendation_changed"] as const;
 
 /**
  * SCALE-05（#260）：`stage === "rate_limited"` 時，後端額外揭露的
@@ -817,6 +818,9 @@ export interface SaveOpportunityRequest {
   symbol: string;
   family: string;
   candidate_key: string;
+  /** V3.3-B（#448）：使用者看到的那一份結果的版本識別；後端發現已不是現在發布的那一份就回 409。 */
+  computed_at?: string | null;
+  consensus_snapshot_id?: string | null;
 }
 
 /**

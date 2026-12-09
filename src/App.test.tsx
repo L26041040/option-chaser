@@ -2437,8 +2437,12 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
     const best = (leaderboardSample as { picks: { boards: Record<string, {
       entries: { best: { symbol: string; family: string; candidate_key: string } | null }[] }> } })
       .picks.boards["vertical-spread"].entries[0].best!;
-    expect(JSON.parse(String(saveCall()[0][1]?.body))).toEqual({
+    // V3.3-B（#448）：連同使用者看到的那一份結果的版本識別一起送（展開明細回的 computed_at／strategy_snapshot_id）。
+    const saved = JSON.parse(String(saveCall()[0][1]?.body));
+    expect(saved).toMatchObject({
       symbol: best.symbol, family: best.family, candidate_key: best.candidate_key });
+    expect(Object.keys(saved).sort()).toEqual(
+      ["candidate_key", "computed_at", "consensus_snapshot_id", "family", "symbol"]);
     expect(spy.mock.calls.filter(([u, init]) => u === "/api/scenarios" && init?.method === "POST"))
       .toHaveLength(0);
     expect(await within(board).findByRole("link", { name: "看劇本" }))

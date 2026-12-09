@@ -143,6 +143,10 @@ Epic #420（V3.1）→ Epic #442（V3.2）。取代「每天自動輪替／背�
   其餘排在該區最後、不給名次。
 - 原計算目標價：取結果本身保存的值；紀錄沒有保存時寫「原計算目標價未記錄」，**不得以目前共識補上**。
 
+**存成劇本的版本檢查（V3.3-B／#448）**：`POST /api/opportunity/save-as-scenario` 可帶 `computed_at`、`consensus_snapshot_id`（使用者看到的
+那一份結果，即展開明細回的 `computed_at` 與 `strategy_snapshot_id`）；這一檔現在已發布的結果不是那一份、或點的那一列已不在 → **409**
+`{stage: "recommendation_changed", message: "資料已更新，請重新查看"}`，不存、不替換成其他候選；沒有分析結果 → 404。
+
 **資料契約（排行榜與展開明細）**：每一列帶已發布共識的 `snapshot_id` 與數值、策略依據（`consensus_snapshot_id`，未知為 null；
 原計算目標價；計算時間）、單檔狀態（上表四種之一＋既有 `result_state`／`family_status`／`last_attempt`）與 `rank_eligible`。
 展開明細回傳同一份版本識別，前端據此判斷主列與明細是否同版本、需不需要重讀。所有讀取 0 上游。
