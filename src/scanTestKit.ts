@@ -17,3 +17,21 @@ export function scanView(over: Partial<ScanView> = {}): ScanView {
   };
 }
 
+
+/** V3.2 形狀的掃描（逐檔發布）：兩種工作的進度、已發布成果數、尚待處理數。 */
+export function scanV2(over: Partial<ScanView> = {}): ScanView {
+  return scanView({
+    v2: true, legacy: false, step: "options", step_number: 3, step_label: "取得選擇權資料並計算策略",
+    metrics: {
+      analyst: { total: 20, done: 8, failed: 0, rate: 0.4 },
+      options: { population: 3, valid: 3, rate: 1, provisional: true,
+                 items_total: 5, items_done: 3, pending: 2, by_state: {} },
+      analyst_incomplete: true,
+    },
+    work: {
+      analyst: { total: 20, done: 8, failed: 0, remaining: 12, finished: false, block: null },
+      options: { selected: 5, filtered: 3, done: 3, valid: 3, pending: 2, cooling: 0, block: null },
+    },
+    published: { consensus: 8, strategies: 3 }, pending: 14, ...over,
+  });
+}

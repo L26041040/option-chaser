@@ -199,15 +199,24 @@ def inputs_changed(rec: OpportunityAnalysisRecord, mean: float | None,
     return False
 
 
+def version_mismatch(rec: OpportunityAnalysisRecord, published_snapshot_id: str | None) -> bool:
+    """V3.2（#443）：這份策略結果依據的共識版本，和排行榜上顯示的**已發布共識版本**不同嗎（＝策略為上一版）？
+    結果沒記版本（#435 之前的舊結果）視為不同；還沒有已發布版本（`None`）就沒有可比對的，不判斷。"""
+    return (published_snapshot_id is not None
+            and rec.consensus_snapshot_id != published_snapshot_id)
+
+
 def display_status(rec: OpportunityAnalysisRecord | None, mean: float | None,
                    trading_day: str, now_iso: str,
                    policy: AnalysisPolicy = DEFAULT_POLICY, *,
                    scheduled: bool = True, month: str | None = None,
-                   enabled: Iterable[str] | None = None) -> str:
+                   enabled: Iterable[str] | None = None,
+                   published_snapshot_id: str | None = None) -> str:
     """畫面上的狀態（V3.1-T2／#423：不再有依日期判定的「過期」）。
 
     - 沒有平均目標價 → 無法計算；
-    - 有結果（含「這次更新失敗、舊結果保留」）：輸入變了 → 待重新分析，否則已完成／無合格策略。
+    - 有結果（含「這次更新失敗、舊結果保留」）：輸入變了、或依據的共識版本不是目前已發布的版本（V3.2，
+      `published_snapshot_id`）→ 待重新分析，否則已完成／無合格策略。
       這次嘗試失敗或報價不足**不改變**這份結果的狀態——另由 `last_attempt` 照實標示；
     - 沒有結果：報價不足、失敗各自照實顯示；從沒算過的，系統推薦與我的關注是「計算中」，只因個人
       門檻入選的是「待計算」——都不是「沒有機會」。`trading_day`／`now_iso`／`policy` 只為相容
@@ -215,7 +224,7 @@ def display_status(rec: OpportunityAnalysisRecord | None, mean: float | None,
     if mean is None:
         return STATUS_UNAVAILABLE
     if rec is not None and rec.computed_at is not None:
-        if inputs_changed(rec, mean, month, enabled):
+        if inputs_changed(rec, mean, month, enabled) or version_mismatch(rec, published_snapshot_id):
             return STATUS_NEEDS_REANALYSIS
         # #434：部分完成（含失敗嘗試沿用下來的部分結果、以及 #434 之前直接寫入的逾時結果）。
         if is_partial(rec):

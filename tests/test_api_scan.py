@@ -109,7 +109,7 @@ def test_a_daily_cpu_interrupt_keeps_finished_work_and_resume_touches_only_the_r
     done = [i.symbol for i in items if i.status == scan.DONE]
     pending = [i.symbol for i in items if i.status == scan.PENDING]
     assert len(done) == 2 and len(pending) == N - 2               # 第 3 檔前預算不足：已完成的 2 檔保留
-    assert env.published() == {}                                  # 中斷的掃描不發布
+    assert set(env.published()) == set(done)                      # V3.2：已完成的每一檔都已發布、其餘沒有
     # 額度恢復（下一個交易日）後手動繼續：只處理剩餘；已完成的 0 次重抓、0 次重新分析
     env.client.app.state.job_gate._today = lambda: date(2026, 9, 29)
     env.cpu_per_fetch = 0.0
@@ -144,7 +144,7 @@ def test_a_429_interrupts_with_the_retry_after_and_resumes_without_refetching_fi
     items = {i.symbol: i for i in env.storage.list_scan_items(sc["scan_id"])}
     assert items["NVDA"].status == scan.PENDING                   # 沒有算成：留在待辦
     done = [s for s, i in items.items() if i.status == scan.DONE]
-    assert env.published() == {}
+    assert set(env.published()) == set(done)                      # V3.2：已完成的已發布，NVDA 沒有
     env.fail.clear()
     env.now = START + timedelta(minutes=11)                       # 限流窗過了
     with env.spy.window() as w:
@@ -178,7 +178,10 @@ def test_the_analyst_upstream_cap_interrupts_the_first_step_and_resumes_there():
     assert first["stopped_reason"] == scan.UPSTREAM_CAP
     assert first["scan"]["step"] == "analyst" and first["scan"]["status"] == "interrupted"
     assert first["scan"]["interrupt"]["resume_at"]
-    assert env.published() == {} and env.fetches() == 0           # 還沒進到選擇權步驟
+    # V3.2：上限用完前已更新的幾檔共識逐檔發布了，其中入選的也做了選擇權、策略已發布——不是「還沒進到選擇權步驟」。
+    published = set(env.published())
+    assert published == {"AAPL", "AMZN"} and env.fetches() == len(published)
+    assert set(env.spy.counts.chain) == published
 
 
 # ---------- 4. 兩個動作語意不同 ----------
@@ -199,34 +202,34 @@ def test_an_open_scan_offers_continue_or_abandon_and_start_over():
     assert cont.status_code == 200 and cont.json()["scan"]["scan_id"] == old["scan_id"]
 
 
-def test_abandon_and_start_over_makes_a_new_scan_and_never_publishes_the_old_staging():
+def test_abandon_and_start_over_makes_a_new_scan_and_keeps_what_the_old_one_published():
     env = _env(budget=3.0, cpu_per_fetch=1.0)
     old = env.drive()[-1]["scan"]
     staged = [i.symbol for i in env.storage.list_scan_items(old["scan_id"]) if i.status == scan.DONE]
-    assert staged and env.published() == {}
+    assert staged and set(env.published()) == set(staged)         # V3.2：逐檔發布，沒有「暫存區」
     env.client.app.state.job_gate._today = lambda: date(2026, 9, 29)
     env.cpu_per_fetch = 0.0
     rs = env.drive({"scope": "all", "abandon_scan_id": old["scan_id"]})
     new = rs[-1]["scan"]
     assert new["scan_id"] != old["scan_id"]
     assert env.storage.get_scan_run(old["scan_id"]).status == scan.ABANDONED
-    assert env.storage.get_scan_run(old["scan_id"]).published_at is None   # 暫存結果不發布
+    assert env.storage.get_scan_run(old["scan_id"]).published_at is None   # 放棄的掃描沒有「發布完成」時間
     assert new["status"] == "complete"
-    # 新掃描處理完整範圍（舊掃描暫存過的也重新算）
+    # 新掃描處理完整範圍（舊掃描已經做完的也照「刷新全部」重新算）
     assert set(env.published()) == EVERYONE
 
 
-def test_abandoning_leaves_the_published_leaderboard_unchanged():
+def test_abandoning_never_withdraws_anything_the_scan_already_published():
     env = _env()
     env.drive()
-    before = env.board()["watch"]["boards"]["vertical-spread"]["entries"]
     env.cpu_per_fetch = 1.0
     env.client.app.state.job_gate.budget = 3.0
-    first = env.drive()[-1]["scan"]                     # 第二個掃描，中途中斷
+    first = env.drive()[-1]["scan"]                     # 第二個掃描，中途中斷（已有幾檔逐檔發布）
     assert first["status"] == "interrupted"
+    mid = env.board()["watch"]["boards"]["vertical-spread"]["entries"]
     r = env.client.post(SCAN + "/abandon", json={"scan_id": first["scan_id"]})
     assert r.status_code == 200 and r.json()["scan"]["status"] == "abandoned"
-    assert env.board()["watch"]["boards"]["vertical-spread"]["entries"] == before
+    assert env.board()["watch"]["boards"]["vertical-spread"]["entries"] == mid   # 一筆都沒有被撤回
 
 
 # ---------- 5. 恢復前檢查：不通過 0 次上游 ----------
@@ -285,7 +288,7 @@ def test_symbols_in_a_quote_cooldown_are_skipped_and_the_earliest_retry_time_is_
     assert last["scan"]["interrupt"]["resume_at"] == "2026-09-28T15:10:00Z"   # 最早可試
     assert last["scan"]["cooling"] == {"count": 2, "earliest": "2026-09-28T15:10:00Z"}
     assert not {"NVDA", "MSFT"} & set(env.spy.counts.chain)                    # 冷卻中的 0 次上游
-    assert env.published() == {}                                               # 還沒走完，不發布
+    assert set(env.published()) == EVERYONE - {"NVDA", "MSFT"}                 # 其他逐檔發布了；冷卻中的還沒有結果
     env.now = START + timedelta(minutes=21)                                    # 冷卻都結束了
     resumed = env.drive({"scan_id": last["scan"]["scan_id"]})
     assert resumed[-1]["scan"]["status"] in ("complete", "partial")
@@ -364,9 +367,9 @@ def test_the_leaderboard_banner_tells_complete_partial_and_incomplete_apart():
     assert banner["kind"] == "partial" and f"{N - 1} 檔已更新、1 檔沿用上次結果" in banner["label"]
 
 
-# ---------- 8. 統一發布 ----------
+# ---------- 8. 逐檔發布（V3.2：取代 V3.1「期間不動、結束一次發布」） ----------
 
-def test_the_leaderboard_is_byte_identical_during_the_scan_and_changes_once_at_publish():
+def test_the_leaderboard_follows_the_scan_stock_by_stock_and_publishes_only_forward():
     env = _env()
     env.drive()                                                      # 先有一版已發布的結果
     before = env.board()
@@ -375,15 +378,17 @@ def test_the_leaderboard_is_byte_identical_during_the_scan_and_changes_once_at_p
     seen = []
     while True:
         data = r.json()
-        seen.append(env.board())
+        seen.append((env.board(), data["scan"]["published"]))
         if data["done"] or data["scan"]["status"] != "running":
             break
         r = env.post({"scan_id": data["scan"]["scan_id"]})
     during = seen[:-1]
     assert during, "掃描至少分成兩批，才有「期間」可以看"
-    for snap in during:
-        assert snap["watch"] == before["watch"] and snap["picks"] == before["picks"]
-    assert env.board()["scan"]["published_at"] != before["scan"]["published_at"]   # 發布後才變
+    # 成果逐檔出現：掃描期間排行榜就已經換上新發布的共識與策略（不再是「期間完全不動、結束才一次換」）。
+    assert any(b["picks"] != before["picks"] or b["watch"] != before["watch"] for b, _ in during)
+    counts = [(p["consensus"], p["strategies"]) for _, p in seen]
+    assert counts == sorted(counts)                                  # 已發布的檔數只增不減
+    assert env.board()["scan"]["published_at"] != before["scan"]["published_at"]
 
 
 def test_a_failed_symbol_keeps_its_previous_result_and_its_original_times():
@@ -433,7 +438,7 @@ def test_a_watch_scan_only_updates_and_analyses_the_watchlist():
 def test_watchlist_symbols_without_data_are_processed_before_the_recommended_ones():
     env = _env()
     env.drive({"scope": "all"})
-    order = env.targets()
+    order = list(env.spy.counts.chain)                                # 選擇權處理（抓鏈）的先後順序
     # 第一次：關注裡尚無資料的最先，然後系統推薦，個人門檻入選的最後
     assert set(order[:3]) == set(WATCH)
     assert set(order[3:]) == set(RECOMMENDED)

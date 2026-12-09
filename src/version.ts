@@ -15,7 +15,7 @@
 declare const __BUILD_TIME__: string;
 declare const __BUILD_COMMIT__: string;
 
-export const RELEASE_VERSION = "V3.1";
+export const RELEASE_VERSION = "V3.2";
 
 /** 建置時間（ISO，UTC）與建置 commit（短 SHA）；本機開發／測試沒有 Vercel 環境時 commit 為空。 */
 export const BUILD_TIME_ISO: string = typeof __BUILD_TIME__ === "string" ? __BUILD_TIME__ : "";

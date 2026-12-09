@@ -1,0 +1,292 @@
+/*
+ * 機會頁版面（V3.2 #444，依已採認設計稿；唯一視覺基準：docs/spec/options-scanner/opportunity-ux-redesign.md）。
+ *
+ * 手機優先：排行榜一列四行（標題行／股價／共識／策略）＋狀態行；桌面（≥ 900px）是有表頭的表格，13 欄
+ * 順序與設計稿一致。同一份標記，CSS 決定排法。色彩只用全站 token（Seed Warm），不另造色。
+ * 展開後第一層固定順序 A 趨勢 → B 券商 → C 驗算 → D 其他策略（收合）→ E 資料品質（收合）。
+ */
+
+/* ---- 控制列 ---- */
+.lb-controls { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.lb-seg {
+  display: inline-flex; flex: none; background: var(--soft); border-radius: var(--radius-pill);
+  padding: 2px; gap: 2px;
+}
+.lb-seg button {
+  height: 40px; padding: 0 14px; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; flex: none; white-space: nowrap;
+}
+.lb-seg button.is-on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(60, 40, 20, .14); }
+.lb-seg button:focus-visible, .lb-info-btn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.lb-info-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  border: 0; border-radius: 50%; background: none; color: var(--ink-2); cursor: pointer;
+}
+.lb-info-btn svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.lb-sort { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; }
+.lb-sort select {
+  height: 40px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--radius-pill);
+  background: var(--card); color: var(--ink); font: inherit; font-size: 13px; max-width: 100%; min-width: 0;
+  text-overflow: ellipsis;
+}
+.lb-glossary {
+  margin-top: 8px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius-l); font-size: 12.5px; line-height: 1.55;
+}
+.lb-glossary p { margin: 3px 0; color: var(--ink-2); }
+.lb-glossary strong { color: var(--ink); font-weight: 600; }
+.lb-gloss-basis { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-3, var(--ink-2)); }
+
+/* ---- 排行榜卡片與群組 ---- */
+.lb-card { padding: 0; gap: 0; overflow: hidden; margin-top: 12px; font-variant-numeric: tabular-nums; }
+.lb-colhead { display: none; }
+.lb-group-head {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; padding: 12px 14px 8px;
+  background: var(--card-hover); border-bottom: 1px solid var(--line);
+}
+.lb-group-title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; letter-spacing: 0; }
+.lb-group-note { font-size: 12px; }
+.lb-group-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.lb-group-head + .lb-list, .lb-empty-group { margin: 0; }
+.lb-empty-group { padding: 12px 14px; }
+.lb-list { list-style: none; margin: 0; padding: 0; }
+.lb-more { margin: 10px 14px; }
+
+/* ---- 一列（手機：四行；桌面：表格列） ---- */
+.lb-row { border-bottom: 1px solid var(--line); background: var(--card); }
+.lb-row.is-open { background: var(--card-hover); }
+.lb-head {
+  display: grid; width: 100%; box-sizing: border-box; padding: 12px 14px; text-align: left;
+  background: transparent; border: 0; font: inherit; color: inherit; cursor: pointer;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "rank  stock  return"
+    "labp  price  price"
+    "labc  cons   cons"
+    "labs  strat  strat"
+    ".     expiry cost"
+    "note  note   note";
+  align-items: center; row-gap: 4px; column-gap: 6px;
+}
+.lb-head:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.lb-c-rank { grid-area: rank; font-size: 12px; font-weight: 600; color: var(--mute); }
+.lb-c-stock { grid-area: stock; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.lb-symbol { font-size: 17px; font-weight: 700; }
+.lb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--mute); }
+.lb-c-return { grid-area: return; font-size: 19px; font-weight: 700; color: var(--mute); text-align: right; }
+.lb-c-return.is-ranked { color: var(--up-text); }
+.lb-lab { font-size: 11.5px; color: var(--mute); }
+.lb-lab-price { grid-area: labp; }
+.lb-lab-cons { grid-area: labc; }
+.lb-lab-strat { grid-area: labs; }
+.lb-c-price { grid-area: price; display: flex; align-items: baseline; gap: 6px; font-size: 13px; min-width: 0; white-space: nowrap; }
+.lb-arrow { color: var(--mute); }
+.lb-c-upside { font-weight: 600; flex: none; white-space: nowrap; }
+.lb-c-upside.is-up { color: var(--up-text); }
+.lb-c-upside.is-down { color: var(--down); }
+.lb-c-cost { grid-area: cost; font-size: 12.5px; color: var(--ink-2); text-align: right; white-space: nowrap; }
+.lb-c-cons { grid-area: cons; display: flex; gap: 14px; font-size: 13px; }
+.lb-c-strat { grid-area: strat; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.lb-c-expiry { grid-area: expiry; font-size: 12px; color: var(--ink-2); white-space: nowrap; text-align: left; }
+.lb-gap { color: var(--mute); }
+.lb-c-note { grid-area: note; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; font-weight: 500; }
+.lb-note { display: inline-flex; align-items: center; gap: 6px; }
+.lb-note::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.lb-note-warn { color: var(--warn-text); }
+.lb-note-down { color: var(--down); }
+.lb-note-info { color: var(--info); }
+.lb-chev { grid-area: chev; justify-self: end; fill: none; stroke: var(--mute); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.lb-head .lb-chev { display: none; }
+.lb-head[aria-expanded="true"] .lb-chev, .lb-fold-head[aria-expanded="true"] .lb-chev { transform: rotate(180deg); }
+.lb-state-stale_strategy .lb-c-return, .lb-state-not_analyzed .lb-c-return { color: var(--mute); }
+/* 手機：沒有最佳策略的列不留一行孤立的「— —」（表格版面要保留欄位，所以只在卡片版面隱藏）。 */
+@media (max-width: 1239px) {
+  .lb-head.no-best .lb-c-expiry, .lb-head.no-best .lb-c-cost { display: none; }
+}
+
+/* ---- 展開明細 ---- */
+.lb-detail { background: var(--card-hover); border-top: 1px solid var(--line); padding: 8px 14px 14px; }
+.lb-detail-loading { margin: 8px 0; }
+.lb-detail-cols { display: flex; flex-direction: column; gap: 22px; }
+.lb-sec { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.lb-sec-title { margin: 0; font-size: 13px; line-height: 20px; font-weight: 700; }
+.lb-sec-title span { font-weight: 400; color: var(--ink-2); }
+.lb-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lb-sec-meta { font-size: 11.5px; color: var(--ink-2); }
+.lb-sentence { margin: 0; font-size: 12.5px; line-height: 1.45; }
+.lb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lb-chip2 {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px;
+  border-radius: var(--radius-pill); font-size: 12px; font-weight: 600;
+}
+.lb-chip2 svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lb-chip2.is-ok { background: var(--up-soft); color: var(--up-text); }
+.lb-chip2.is-warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn-text); }
+.lb-sec-trend .dispersion-trend { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; }
+.lb-sec-trend .dispersion-trend-chart { max-width: none; width: 100%; }
+
+/* B：目標價範圍與券商表 */
+.lb-range-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
+.lb-range-nums > div { display: flex; flex-direction: column; }
+.lb-range-nums > div:nth-child(2) { text-align: center; }
+.lb-range-nums > div:nth-child(3) { text-align: right; }
+.lb-range-nums span { font-size: 11.5px; line-height: 16px; color: var(--ink-2); }
+.lb-range-nums strong { font-size: 15px; line-height: 21px; }
+.lb-range-nums .is-mean strong { color: var(--acc-text); font-weight: 700; }
+.lb-range-bar { position: relative; height: 12px; margin-top: 6px; }
+.lb-range-bar::before { content: ""; position: absolute; inset: 4px 0; border-radius: 999px; background: var(--soft); }
+.lb-range-fill { position: absolute; top: 4px; height: 4px; border-radius: 999px; background: #e3a98f; }
+.lb-range-mean { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; box-sizing: border-box; border: 2px solid var(--card); border-radius: 50%; background: var(--acc); }
+.lb-range-spot { position: absolute; top: 0; width: 2px; height: 12px; margin-left: -1px; background: var(--ink); }
+.lb-range-legend { margin: 4px 0 0; }
+.lb-firms, .lb-legs, .lb-others {
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); overflow: hidden;
+}
+.lb-firm, .lb-leg, .lb-other { display: grid; align-items: center; gap: 8px; padding: 0 10px; border-top: 1px solid var(--soft); }
+.lb-firm-head, .lb-leg-head, .lb-other-head { border-top: 0; background: var(--card-hover); font-size: 11.5px; color: var(--ink-2); height: 26px; }
+.lb-firm { grid-template-columns: minmax(0, 1fr) 58px 58px 80px; min-height: 30px; font-size: 12.5px; }
+.lb-firm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-firm-name em { margin-left: 6px; font-size: 10.5px; font-weight: 600; font-style: normal; color: var(--info); }
+.lb-firm .num, .lb-leg .num, .lb-other .num { text-align: right; }
+.lb-firm .is-prev { color: var(--mute); }
+.lb-firm .is-date { color: var(--ink-2); }
+.lb-split { margin: 0; color: var(--info); }
+.lb-yahoo {
+  display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; background: var(--soft);
+  border-radius: var(--radius); font-size: 12px; line-height: 1.4;
+}
+.lb-yahoo > span:first-child { color: var(--ink-2); white-space: nowrap; }
+
+/* C：最佳策略與驗算 */
+.lb-stale { background: var(--acc-soft); border-radius: var(--radius); padding: 8px 10px; font-size: 12px; line-height: 1.45; }
+.lb-nobest { margin: 0; padding: 12px; background: var(--card); border: 1px dashed var(--line-2); border-radius: var(--radius); font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.lb-best-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lb-best-head strong { font-size: 15px; font-weight: 600; }
+.lb-best-head span { font-size: 11.5px; color: var(--ink-2); }
+.lb-leg { grid-template-columns: minmax(0, 1fr) 56px 56px 60px; min-height: 32px; font-size: 13px; }
+.lb-leg .is-mute { color: var(--ink-2); }
+.lb-steps { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); overflow: hidden; }
+.lb-steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--soft); }
+.lb-steps li:last-child { border-bottom: 0; }
+.lb-steps li.is-hl { background: var(--up-soft); }
+.lb-steps li.is-hl strong { color: var(--up-text); font-size: 16px; }
+.lb-step-k { display: block; font-size: 12.5px; line-height: 18px; }
+.lb-step-f { display: block; font-size: 11.5px; line-height: 16px; color: var(--ink-2); }
+.lb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lb-save, .lb-saved { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.lb-save .pbtn, .lb-actions .pbtn { min-height: 44px; }
+.lb-saved { color: var(--up-text); font-size: 13px; }
+.lb-star[aria-pressed="true"] { color: var(--acc-text); }
+
+/* D、E：收合區 */
+.lb-detail-foot { display: flex; flex-direction: column; margin-top: 14px; }
+.lb-fold { min-width: 0; }
+.lb-fold-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0;
+  border-top: 1px solid var(--line-2); background: none; font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--ink); text-align: left; cursor: pointer;
+}
+.lb-fold-meta { font-weight: 400; color: var(--ink-2); }
+.lb-fold-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 500; color: var(--warn-text); }
+.lb-fold-head .lb-chev { margin-left: auto; flex: none; fill: none; stroke: var(--mute); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.lb-fold-body { padding-bottom: 8px; }
+/* 其他合格策略：手機兩行（名稱＋收益率／每口成本＋存成劇本），表格版面才用四欄＋表頭——欄位太窄會把名稱擠成一字一行。 */
+.lb-other {
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name ret" "cost save";
+  min-height: 40px; padding-top: 8px; padding-bottom: 8px; row-gap: 2px; font-size: 12.5px;
+}
+.lb-other-head { display: none; }
+.lb-other-name { grid-area: name; }
+.lb-other .lb-other-ret { grid-area: ret; font-size: 15px; }
+.lb-other .lb-other-cost { grid-area: cost; text-align: left; color: var(--ink-2); }
+.lb-other .lb-other-cost::before { content: "每口 "; }
+.lb-other-save { grid-area: save; justify-self: end; }
+@media (min-width: 1240px) {
+  .lb-other { grid-template-columns: minmax(0, 1fr) 66px 70px 96px; grid-template-areas: none; padding-top: 0; padding-bottom: 0; row-gap: 0; }
+  .lb-other-head { display: grid; }
+  .lb-other-name, .lb-other .lb-other-ret, .lb-other .lb-other-cost, .lb-other-save { grid-area: auto; }
+  .lb-other .lb-other-ret { font-size: inherit; }
+  .lb-other .lb-other-cost { text-align: right; color: inherit; }
+  .lb-other .lb-other-cost::before { content: none; }
+  .lb-other-save { justify-self: stretch; }
+}
+.lb-other-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-other-name small { display: block; font-size: 11px; color: var(--mute); }
+.lb-other .is-up { color: var(--up-text); }
+.lb-other-save .pbtn { min-height: 36px; padding: 0 10px; }
+.lb-quality { margin: 0; }
+.lb-quality > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 26px; padding: 2px 0; border-top: 1px solid var(--soft); font-size: 12.5px; }
+.lb-quality dt { color: var(--ink-2); }
+.lb-quality dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.lb-quality .is-warn dd { color: var(--warn-text); }
+
+/* ---- 掃描進度區 ---- */
+.scan-panel { margin-top: 12px; gap: 10px; padding: 14px; }
+.scan-head { display: flex; align-items: center; gap: 8px; min-height: 22px; flex-wrap: wrap; }
+.scan-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
+.scan-dot-done { background: var(--up); }
+.scan-dot-stop { background: var(--warn); }
+.scan-title { font-size: 15px; font-weight: 600; }
+.scan-sub { margin-left: auto; font-size: 12px; }
+.scan-bars { display: flex; flex-direction: column; gap: 10px; }
+.scan-bar-head { display: flex; justify-content: space-between; font-size: 13px; line-height: 19px; }
+.scan-bar-text { color: var(--ink-2); }
+.scan-bar-track { height: 6px; margin-top: 5px; background: var(--soft); border-radius: 999px; overflow: hidden; }
+.scan-bar-fill { height: 6px; border-radius: 999px; }
+.scan-bar-analyst { background: var(--info); }
+.scan-bar-options { background: var(--acc); }
+.scan-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.scan-stat strong { display: block; font-size: 17px; font-weight: 700; line-height: 22px; font-variant-numeric: tabular-nums; }
+.scan-stat span { display: block; font-size: 11.5px; line-height: 16px; color: var(--ink-2); }
+.scan-alert strong { font-size: 13px; line-height: 19px; }
+.scan-alert span { font-size: 12px; line-height: 17px; color: var(--ink-2); font-weight: 400; }
+.scan-line { margin: 0; font-weight: 600; }
+.scan-note, .scan-budget, .scan-last { margin: 0; font-size: 12px; line-height: 17px; }
+.scan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.scan-actions .pbtn { min-height: 44px; }
+.scan-confirm p { margin: 0 0 4px; }
+
+/* ---- 桌面（≥ 900px）：表格式排行榜、展開三欄、掃描區四欄 ---- */
+/* 表格版面（有表頭、一列一行）要夠寬才放得下全部欄位；更窄就沿用上面的卡片版面（不限寬、不會壓到隔壁）。 */
+@media (min-width: 1240px) {
+  .lb-card {
+    --lb-cols: 28px minmax(84px, 1fr) 68px 72px 64px 68px 48px 44px minmax(140px, 1.4fr) 156px 104px 88px 24px;
+  }
+  .lb-colhead {
+    display: grid; grid-template-columns: var(--lb-cols); gap: 8px; align-items: center; height: 36px;
+    padding: 0 16px; font-size: 11.5px; color: var(--ink-2); border-bottom: 1px solid var(--line);
+  }
+  .lb-colhead .lb-c-spot, .lb-colhead .lb-c-target, .lb-colhead .lb-c-upside, .lb-colhead .lb-c-disp,
+  .lb-colhead .lb-c-pr, .lb-colhead .lb-c-n, .lb-colhead .lb-c-cost, .lb-colhead .lb-c-return { text-align: right; }
+  .lb-colhead .lb-c-strat { padding-left: 8px; }
+  .lb-head {
+    grid-template-columns: var(--lb-cols); grid-template-areas: none; column-gap: 8px; row-gap: 0;
+    padding: 8px 16px; min-height: 57px; font-size: 13.5px;
+  }
+  .lb-head .lb-lab, .lb-head .lb-arrow { display: none; }
+  .lb-head .lb-chev { display: block; grid-column: 13; grid-row: 1; }
+  .lb-c-price, .lb-c-cons { display: contents; }
+  .lb-c-rank { grid-area: auto; grid-column: 1; grid-row: 1; }
+  .lb-c-stock { grid-area: auto; grid-column: 2; grid-row: 1; }
+  .lb-c-price .lb-c-spot { grid-column: 3; grid-row: 1; text-align: right; }
+  .lb-c-price .lb-c-target { grid-column: 4; grid-row: 1; text-align: right; }
+  .lb-c-price .lb-c-upside { grid-column: 5; grid-row: 1; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .lb-c-cons .lb-c-disp { grid-column: 6; grid-row: 1; text-align: right; }
+  .lb-c-cons .lb-c-pr { grid-column: 7; grid-row: 1; text-align: right; }
+  .lb-c-cons .lb-c-n { grid-column: 8; grid-row: 1; text-align: right; }
+  .lb-c-strat { grid-area: auto; grid-column: 9; grid-row: 1; padding-left: 8px; font-size: 13.5px; }
+  .lb-c-expiry { grid-area: auto; grid-column: 10; grid-row: 1; text-align: left; font-size: 13.5px; color: var(--ink); }
+  .lb-c-cost { grid-area: auto; grid-column: 11; grid-row: 1; font-size: 13.5px; color: var(--ink); }
+  .lb-c-return { grid-area: auto; grid-column: 12; grid-row: 1; font-size: 16px; }
+  .lb-c-note { grid-area: auto; grid-column: 2 / 10; grid-row: 2; }
+}
+
+@media (min-width: 900px) {
+  .lb-detail { padding: 18px 20px 16px; }
+  .lb-detail-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .lb-detail-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; margin-top: 14px; }
+  .scan-panel .scan-bars { flex-direction: row; gap: 32px; }
+  .scan-panel .scan-bars > div { flex: 1; }
+  .scan-panel .scan-stats { max-width: 420px; }
+}

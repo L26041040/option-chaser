@@ -135,7 +135,10 @@ def test_all_zero_bids_is_quote_insufficient_and_keeps_the_previous_result_exact
     assert attempt_run.upstream_requests == 1               # 等於實際請求數
     # 排行榜：舊結果照常顯示，另帶「最近嘗試」；狀態不是「無合格策略」
     entry = env.entry()
-    assert entry["status"] == oa.STATUS_DONE and entry["best"] is not None
+    # V3.2：這次掃描已先把新版本的共識逐檔發布了，策略還是舊共識算的——舊結果照常列出（不是消失、不是
+    # 「無合格策略」），但標成「策略為上一版」、不排名，不會和新共識錯配。
+    assert entry["best"] is not None and entry["state"] == "stale_strategy"
+    assert entry["rank_eligible"] is False
     assert entry["last_attempt"]["status"] == "quote_insufficient"
     assert entry["last_attempt"]["at"] == "2026-09-28T15:00:00Z"
     assert entry["last_attempt"]["next_retry_at"] == "2026-09-28T15:15:00Z"
@@ -320,7 +323,8 @@ def test_a_failed_update_keeps_the_original_five_times():
     assert entry["times"] == original                       # 不被本次嘗試的時間覆蓋
     assert entry["last_attempt"]["status"] == "failed"
     assert entry["last_attempt"]["at"] == "2026-09-28T16:00:00Z"
-    assert entry["status"] == oa.STATUS_DONE and entry["best"] is not None
+    assert entry["best"] is not None and entry["state"] == "stale_strategy"      # 舊結果仍在，標示策略為上一版（V3.2）
+    assert entry["rank_eligible"] is False
 
 
 # ---------- 休市顯示 ----------

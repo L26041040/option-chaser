@@ -1,20 +1,20 @@
 /**
- * 手動全量掃描面板（V3.1-T8／#425），整合在機會頁。釘住：
+ * 掃描進度區（V3.1-T8／#425；V3.2 #443／#444 逐檔發布），整合在機會頁。釘住：
  * - 進頁只讀一次掃描狀態（0 POST）；沒有計時器自動開始、自動繼續；
- * - 「刷新全部」逐批續跑到發布；發布前排行榜不重讀（掃描期間 DOM 不動），發布後才重讀並顯示標示；
- * - 「繼續上次掃描」只帶 scan_id（不是新掃描）；放棄要二次確認；
- * - 中斷：顯示步驟、原因、可恢復時間，停止送請求，不自動繼續；
+ * - 「刷新全部」逐批續跑；**已發布成果有變就重讀排行榜**（只讀資料庫），沒有變就不重讀；
+ * - 「繼續上次掃描」只帶 scan_id（不是新掃描）；放棄要二次確認，只停止剩餘工作；
+ * - 中斷：兩種工作各自的原因與可恢復時間，停止送請求，不自動繼續；
  * - 預算用盡：按鈕停用並說明；休市：開始前提醒、可選擇仍要開始；
- * - 離開頁面就不再送請求。
+ * - 離開頁面就不再送請求；V3.2 的兩條進度、三個數字與設計稿一致。
  */
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import boardSample from "../contracts/opportunity_leaderboard_sample.json";
 import OpportunityPage from "./OpportunityPage";
 import type { LeaderboardResponse, ScanBudget, ScanView } from "./api";
-import { scanView } from "./scanTestKit";
+import { scanV2, scanView } from "./scanTestKit";
 import { resetStrategyPolicyForTest } from "./strategyPolicy";
 
 const BOARD = boardSample as unknown as LeaderboardResponse;
@@ -106,7 +106,7 @@ function mockApi(init: Partial<Fake> = {}) {
 async function renderReady(init: Partial<Fake> = {}) {
   const api = mockApi(init);
   const view = render(<OpportunityPage onSaveAsScenario={vi.fn()} />);
-  await screen.findByRole("region", { name: "系統推薦" });
+  await screen.findByRole("region", { name: /系統推薦/ });
   await screen.findByText(/今日程式測得 CPU 已用/);
   return { ...api, view };
 }
@@ -138,7 +138,7 @@ describe("掃描面板：進頁只讀、不自動開始", () => {
 
   it("改類型、排序只重讀排行榜，不碰掃描（0 次掃描 POST、掃描狀態不再重讀）", async () => {
     const { log } = await renderReady();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Spread" }));
+    await userEvent.click(screen.getByRole("button", { name: "Call / Put" }));   // 單選切換
     await tick();
     expect(log.scanPosts).toHaveLength(0);
     expect(log.scanGets).toBe(1);
@@ -146,25 +146,24 @@ describe("掃描面板：進頁只讀、不自動開始", () => {
 });
 
 describe("刷新全部：逐批續跑到發布", () => {
-  it("發布前排行榜不重讀（DOM 不動），發布後才重讀並顯示完整度標示", async () => {
-    const running1 = scanView();
-    const running2 = scanView({ step: "options", step_number: 3,
-      step_label: "取得選擇權資料並計算策略",
-      metrics: { ...scanView().metrics, analyst: { total: 5, done: 5, failed: 0, rate: 1 },
-                 analyst_incomplete: false } });
+  it("逐檔發布：已發布成果有變才重讀排行榜（只讀）；沒有變就不重讀；完成後顯示「掃描完成」", async () => {
+    const v = (consensus: number, strategies: number, over: Partial<ScanView> = {}) =>
+      scanV2({ published: { consensus, strategies }, ...over });
     const { log, fake } = await renderReady({
-      posts: [batch(running1), batch(running2), batch(PUBLISHED, { done: true })],
+      posts: [batch(v(1, 0)), batch(v(1, 0)), batch(v(2, 1)),
+              batch(PUBLISHED, { done: true })],
     });
     fake.boardScan = PUBLISHED;
     await userEvent.click(screen.getByRole("button", { name: "刷新全部" }));
-    await waitFor(() => expect(log.scanPosts).toHaveLength(3));
-    expect(log.scanPosts).toEqual([{ scope: "all" }, { scan_id: "s1" }, { scan_id: "s1" }]);
-    // 三次 POST 發生時，排行榜都還只讀過進頁那一次
-    expect(log.leaderboardAtPost).toEqual([1, 1, 1]);
-    await waitFor(() => expect(log.leaderboard).toBe(2));        // 發布後才重讀
-    const banner = await screen.findByRole("status", { name: "排行榜結果完整度" });
-    expect(banner).toHaveTextContent("部分結果");
-    expect(banner).toHaveTextContent("3 檔已更新、2 檔沿用上次結果");
+    await waitFor(() => expect(log.scanPosts).toHaveLength(4));
+    expect(log.scanPosts).toEqual([{ scope: "all" }, { scan_id: "s1" }, { scan_id: "s1" },
+                                   { scan_id: "s1" }]);
+    // 進頁 1 次；第一批有了第一個已發布成果、第三批又多發布、完成各重讀 1 次；第二批沒有變化＝不重讀；
+    // 完成那一批只重讀一次（不因「發布完成」再重複一次）。
+    await waitFor(() => expect(log.leaderboard).toBe(4));
+    await tick();
+    expect(log.leaderboard).toBe(4);
+    expect(await screen.findByText("掃描完成")).toBeInTheDocument();
   });
 
   it("休市：開始前提醒；「先不要」不送請求，「仍要開始」才開始", async () => {
@@ -204,7 +203,7 @@ describe("刷新全部：逐批續跑到發布", () => {
     await tick();
     expect(log.scanPosts).toHaveLength(2);                         // 沒有第三次
     expect(log.leaderboard).toBe(1);
-    expect(screen.getAllByText(/掃描中斷於步驟 1\/5「更新分析師資料」/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/已中斷：今日程式測得 CPU 預算已用完/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/台灣時間 9\/29 00:00 後可繼續/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "繼續上次掃描（已完成 2／5）" })).toBeEnabled();
   });
@@ -244,7 +243,7 @@ describe("繼續上次掃描／放棄", () => {
     });
     await tick();
     expect(log.scanPosts).toHaveLength(0);
-    expect(screen.getAllByText(/報價來源限流暫停中/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/已中斷：報價來源限流暫停中/).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "刷新全部" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^繼續上次掃描/ }));
     await waitFor(() => expect(log.scanPosts).toEqual([{ scan_id: "s1" }]));
@@ -254,7 +253,7 @@ describe("繼續上次掃描／放棄", () => {
     const { log } = await renderReady({ open: interrupted });
     await userEvent.click(screen.getByRole("button", { name: "放棄這次掃描" }));
     expect(screen.getByRole("alertdialog", { name: "放棄掃描確認" }))
-      .toHaveTextContent("暫存結果不會發布");
+      .toHaveTextContent("已經發布的共識與策略全部保留");
     await userEvent.click(screen.getByRole("button", { name: "取消" }));
     await tick();
     expect(log.abandons).toHaveLength(0);
@@ -303,5 +302,63 @@ describe("預算與離開頁面", () => {
     await tick();
     await tick();
     expect(log.scanPosts).toHaveLength(1);               // 沒有第二批
+  });
+});
+
+
+describe("V3.2 掃描進度區（設計稿）：兩條進度、三個數字、分工作的中斷", () => {
+  it("進行中：分析師資料與選擇權分析兩條進度、已發布成果／尚待處理／今日額度三個數字", async () => {
+    await renderReady({ open: scanV2({ published: { consensus: 8, strategies: 3 }, pending: 14 }) });
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(within(panel).getByText("掃描進行中")).toBeInTheDocument();
+    expect(within(panel).getByRole("progressbar", { name: "分析師資料進度" })).toHaveAttribute("aria-valuenow", "8");
+    expect(within(panel).getByRole("progressbar", { name: "選擇權分析進度" })).toHaveAttribute("aria-valuenow", "3");
+    expect(within(panel).getByText("8 / 20 檔")).toBeInTheDocument();
+    expect(within(panel).getByText("3 / 5 檔入選")).toBeInTheDocument();
+    const stats = within(panel).getByLabelText("掃描成果");
+    expect(stats).toHaveTextContent("3已發布成果（檔）");
+    expect(stats).toHaveTextContent("14尚待處理（檔）");
+    expect(stats).toHaveTextContent("12 / 300今日額度（秒）");
+  });
+
+  it("分析師資料上限用完、選擇權可繼續：外層提示分工作說明原因與可恢復時間，按鈕仍可繼續", async () => {
+    const open = scanV2({
+      status: "interrupted",
+      interrupt: { reason: "upstream_cap", label: "分析師資料今日上游上限已用完",
+                   resume_at: "2026-09-28T16:00:00Z" },
+      work: {
+        analyst: { total: 20, done: 8, failed: 0, remaining: 12, finished: false,
+                   block: { reason: "upstream_cap", label: "分析師資料今日上游上限已用完",
+                            resume_at: "2026-09-28T16:00:00Z", message: null } },
+        options: { selected: 5, filtered: 3, done: 3, valid: 3, pending: 2, cooling: 0, block: null },
+      },
+    });
+    const { log } = await renderReady({ open, posts: [batch(PUBLISHED, { done: true })] });
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(within(panel).getByText("掃描已中斷")).toBeInTheDocument();
+    expect(panel).toHaveTextContent("已中斷：分析師資料今日上游上限已用完");
+    expect(panel).toHaveTextContent("分析師資料：分析師資料今日上游上限已用完，台灣時間 9/29 00:00 後可繼續");
+    expect(panel).toHaveTextContent("已發布的成果都保留，已完成的不重抓");
+    await userEvent.click(within(panel).getByRole("button", { name: /^繼續上次掃描/ }));
+    await waitFor(() => expect(log.scanPosts).toEqual([{ scan_id: "s1" }]));
+  });
+
+  it("V3.1 形狀的未完成掃描：說明按「繼續」會一次轉換、已完成的不重抓", async () => {
+    await renderReady({ open: scanView({ status: "interrupted", legacy: true, v2: false,
+      interrupt: { reason: "page_closed", label: "頁面關閉或離開，掃描中斷", resume_at: null } }) });
+    expect(screen.getByRole("region", { name: "掃描進度" }))
+      .toHaveTextContent("先前版本留下的掃描：按「繼續」會一次轉換，已完成的不重抓");
+  });
+
+  it("沒有未完成的掃描：顯示上次完成的成果數字與「刷新全部」，並說明不會自動重跑", async () => {
+    await renderReady({ last: scanV2({ status: "complete", step: "done", can_continue: false,
+      published_at: "2026-09-28T01:05:00Z", finished_at: "2026-09-28T01:05:00Z",
+      metrics: { ...scanView().metrics, options: { ...scanView().metrics.options, valid: 41,
+        by_state: { no_candidates: 2, failed: 1 } } } }) });
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(within(panel).getByText("掃描完成")).toBeInTheDocument();
+    expect(within(panel).getByLabelText("掃描成果")).toHaveTextContent("41有效成果（檔）");
+    expect(panel).toHaveTextContent("要再更新請按「刷新全部」；系統不會自動重跑");
+    expect(within(panel).getByRole("button", { name: "刷新全部" })).toBeEnabled();
   });
 });

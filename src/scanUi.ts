@@ -1,5 +1,7 @@
 /**
- * 手動全量掃描的顯示文案（V3.1-T8／#425）——純函式，不碰網路。
+ * 手動掃描的顯示文案（V3.1-T8／#425；V3.2 逐檔發布 #443／#444）——純函式，不碰網路。
+ *
+ * V3.2：已取得的有效成果逐檔發布、立即顯示；進度分成兩條（分析師資料、選擇權分析），中斷以工作為單位。
  *
  * 規則（文案不得違反）：
  * - 沒有任何「自動」措辭：掃描由使用者手動開始，中斷後也只由使用者手動繼續。
@@ -7,7 +9,7 @@
  * - 「刷新全部」（開新掃描）與「繼續上次掃描」（接續、不重抓已完成）是兩個不同的動作，文案各自分開。
  * - 完成率分開顯示：分析師資料更新完成率、選擇權有效分析完成率；後者的分母不因失敗縮小。
  */
-import type { ScanBudget, ScanMetrics, ScanView } from "./api";
+import type { ScanBlock, ScanBudget, ScanMetrics, ScanView } from "./api";
 import { formatInstant } from "./dataTimes";
 import { statusLabel } from "./statusCatalogue";
 
@@ -36,7 +38,7 @@ export function budgetExhaustedText(b: ScanBudget): string | null {
     + "恢復後請手動繼續。";
 }
 
-/** 目前步驟的進度句：「步驟 1/5　更新分析師資料：已完成 120／503 檔」。 */
+/** 目前步驟的進度句：「步驟 1/5　更新分析師資料：已完成 120／503 檔」（V3.1 形狀的掃描）。 */
 export function progressText(scan: ScanView): string {
   const head = scan.step_number !== null
     ? `步驟 ${scan.step_number}/${scan.steps_total}　${scan.step_label ?? ""}`
@@ -53,12 +55,46 @@ export function progressText(scan: ScanView): string {
   return head;
 }
 
-/** 「繼續上次掃描（已完成 N／M）」——N／M 是本次掃描目前步驟已完成數。 */
+/** 「繼續上次掃描（已完成 N／M）」——N／M 是本次掃描目前還在做的那種工作的已完成數。 */
 export function continueLabel(scan: ScanView): string {
-  const [done, total] = scan.step === "analyst"
-    ? [scan.metrics.analyst.done, scan.metrics.analyst.total]
-    : [scan.metrics.options.items_done, scan.metrics.options.items_total];
+  const w = scan.work;
+  const [done, total] = w !== undefined && w.analyst.finished
+    ? [w.options.done, w.options.selected]
+    : scan.step === "analyst"
+      ? [scan.metrics.analyst.done, scan.metrics.analyst.total]
+      : [scan.metrics.options.items_done, scan.metrics.options.items_total];
   return `繼續上次掃描（已完成 ${done}／${total}）`;
+}
+
+export const WORK_LABELS = { analyst: "分析師資料", options: "選擇權分析" } as const;
+
+/** 某種工作被擋住時的一句話：原因與可恢復時間（V3.2：中斷以工作為單位）。 */
+export function blockText(work: keyof typeof WORK_LABELS, block: ScanBlock): string {
+  const reason = block.label ?? "暫停中";
+  const resume = block.resume_at ? `，台灣時間 ${formatInstant(block.resume_at)} 後可繼續` : "";
+  return `${WORK_LABELS[work]}：${reason}${resume}`;
+}
+
+/** 掃描進度區的狀態標題。 */
+export function scanTitle(scan: ScanView | null, lastDone: boolean): string {
+  if (scan === null) return lastDone ? "掃描完成" : "尚未掃描";
+  return scan.status === "interrupted" ? "掃描已中斷" : "掃描進行中";
+}
+
+/** 中斷的外層提示（兩種工作各自的原因與可恢復時間）。沒有 `work` 的 V3.1 形狀掃描用舊文案。 */
+export function interruptAlert(scan: ScanView): { title: string; detail: string } | null {
+  if (scan.status !== "interrupted" || scan.interrupt === null) return null;
+  const blocks: string[] = [];
+  const w = scan.work;
+  if (w?.analyst.block) blocks.push(blockText("analyst", w.analyst.block));
+  if (w?.options.block) blocks.push(blockText("options", w.options.block));
+  const reason = scan.interrupt.label ?? "掃描中斷";
+  const detail = blocks.length > 0
+    ? `${blocks.join("；")}。已發布的成果都保留，已完成的不重抓。`
+    : (scan.interrupt.resume_at
+      ? `台灣時間 ${formatInstant(scan.interrupt.resume_at)} 後可繼續；已完成的不重抓。`
+      : "可以繼續；已完成的不重抓。");
+  return { title: `已中斷：${reason}`, detail };
 }
 
 /** 中斷說明：停在哪一步、原因、可恢復時間；明說不會自動繼續。 */
@@ -101,7 +137,7 @@ export const CLOSED_MARKET_REMINDER =
   + "現在開始仍會消耗今日預算。仍要開始嗎？";
 
 export const ABANDON_REMINDER =
-  "放棄後這次掃描的暫存結果不會發布（已發布的排行榜不變），之後要重新「刷新全部」。確定放棄嗎？";
+  "放棄只會停止剩餘的工作：已經發布的共識與策略全部保留、不會撤回；之後要重新「刷新全部」。確定放棄嗎？";
 
 /** 連續幾批沒有任何進展就停下（防止伺服器異常時前端空轉）。 */
 export const NO_PROGRESS_LIMIT = 3;
@@ -110,5 +146,37 @@ export const NO_PROGRESS_LIMIT = 3;
 export function progressSignature(scan: ScanView): string {
   const m = scan.metrics;
   return JSON.stringify([scan.step, m.analyst.done, m.analyst.failed,
-                         m.options.items_done, m.options.by_state]);
+                         m.options.items_done, m.options.by_state,
+                         scan.published?.consensus ?? null, scan.published?.strategies ?? null,
+                         scan.work?.options.selected ?? null]);
+}
+
+
+/** 已發布成果的簽章：它變了＝有新的共識或策略發布，排行榜該重讀（只讀資料庫，不觸發任何行情請求）。
+ *  只看「已發布的內容」：掃描開始、中斷、繼續這類狀態變化不改變排行榜上的任何東西，所以不算；
+ *  還沒有任何成果的掃描簽章為空字串（跟沒有掃描一樣）。 */
+export function publishedSignature(scan: ScanView | null): string {
+  if (scan === null) return "";
+  const consensus = scan.published?.consensus ?? 0;
+  const strategies = scan.published?.strategies ?? 0;
+  if (consensus === 0 && strategies === 0 && scan.published_at === null) return "";
+  return JSON.stringify([scan.scan_id, consensus, strategies, scan.published_at]);
+}
+
+/** 排行榜「目前依據」的簽章：進行中的掃描已有成果就看它；還沒有任何成果（剛開始）或沒有未完成的掃描，
+ *  就看上次發布完成的那份——所以「開始／中斷／完成後從未完成清單消失」都不會被誤判成新成果。 */
+export function shownSignature(scan: ScanView | null, last: ScanView | null): string {
+  const own = publishedSignature(scan);
+  return own !== "" ? own : publishedSignature(last);
+}
+
+/** 完成後三個數字（有效成果、無合格策略、更新失敗）——取自掃描結束時存下的指標。 */
+export function finishedStats(m: ScanMetrics): { valid: number; none: number; failed: number } {
+  const by = m.options.by_state ?? {};
+  return {
+    valid: m.options.valid,
+    none: (by["no_candidates"] ?? 0) + (by["no_profitable_strategy"] ?? 0)
+      + (by["direction_unclear"] ?? 0),
+    failed: (by["failed"] ?? 0) + (by["quote_insufficient"] ?? 0) + (by["timed_out"] ?? 0),
+  };
 }

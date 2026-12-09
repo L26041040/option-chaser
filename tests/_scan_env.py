@@ -136,6 +136,7 @@ class Env:
         return self.storage.opportunity_analyses()
 
     def targets(self) -> list[str]:
-        """凍結名單（掃描的範圍）。"""
+        """入選名單（掃描的選擇權待辦範圍）：V3.2 逐檔篩選的結果＝非 `filtered` 的掃描項目。"""
         scan = self.storage.open_scan_run() or self.storage.latest_published_scan()
-        return [e["symbol"] for e in (scan.frozen_scope or [])]
+        return [i.symbol for i in self.storage.list_scan_items(scan.scan_id)
+                if i.status != "filtered"]

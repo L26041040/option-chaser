@@ -3,6 +3,13 @@
   "name": null,
   "family": "vertical-spread",
   "status": "done",
+  "state": "consistent",
+  "version_match": true,
+  "rank_eligible": true,
+  "published_snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+  "strategy_snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+  "strategy_target_price": 120.0,
+  "strategy_target_month": "2027-09",
   "rows": [
     {
       "symbol": "AAA",

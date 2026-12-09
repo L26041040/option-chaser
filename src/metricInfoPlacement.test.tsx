@@ -65,25 +65,32 @@ afterEach(() => {
   window.location.hash = "";
 });
 
-describe("機會頁的 ⓘ（V3-05／#414）", () => {
-  it("系統推薦說明策略報酬、成本與最大損失、目標漲跌幅；展開的共識明細說明三個指標", async () => {
+describe("機會頁的 ⓘ（V3-05／#414；V3.2 #444 收進控制列的「名詞說明」）", () => {
+  it("名詞說明：列上與展開用到的指標各有定義、方向、計算口徑，文字取自 metricHelp.ts（唯一來源）", async () => {
     mockPage();
     const user = userEvent.setup();
     render(<OpportunityPage onSaveAsScenario={vi.fn()} />);
-    const picks = await screen.findByRole("region", { name: "系統推薦" });
-    for (const key of ["scenarioReturn", "costAndMaxLoss", "targetUpside"] as const) {
-      expectHelp(picks, key);
+    await screen.findByRole("region", { name: /^系統推薦：/ });
+    const button = screen.getByRole("button", { name: "名詞說明" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("note", { name: "名詞說明" })).not.toBeInTheDocument();
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    const note = screen.getByRole("note", { name: "名詞說明" });
+    for (const key of ["targetUpside", "dispersionRate", "dispersionRank", "validBrokerCount",
+                       "scenarioReturn"] as const) {
+      const entry = note.querySelector(`[data-metric="${key}"]`) as HTMLElement;
+      expect(entry, key).not.toBeNull();
+      expect(entry).toHaveTextContent(METRIC_HELP[key].name);
+      expect(entry).toHaveTextContent(METRIC_HELP[key].definition);
+      expect(entry).toHaveTextContent(METRIC_HELP[key].direction);
+      expect(entry).toHaveTextContent(METRIC_HELP[key].basis);
     }
-    const board = within(picks).getByRole("region", { name: "系統推薦：Spread" });
-    await user.click(within(board).getByRole("button", { name: /展開 AAA/ }));
-    await within(board).findByText(/顯示 \d+／保留 \d+/);
-    // V3.1-T16（#437）：列上的分歧率與集中度 PR 共用區塊頂端「怎麼看」的 ⓘ；展開第一層同樣有。
-    const legend = picks.querySelector(".lb-help") as HTMLElement;
-    for (const key of ["dispersionRank", "dispersionRate"] as const) expectHelp(legend, key);
-    const panel = within(board).getByRole("region", { name: "AAA 共識明細" });
-    for (const key of ["dispersionRank", "dispersionRate", "validBrokerCount"] as const) {
-      expectHelp(panel, key);
-    }
+    // PR 的白話說明一定寫出比較對象。
+    expect(note).toHaveTextContent("PR90＝目前共識比自身歷史約90%的有效月份更集中");
+    // 再按一次收起。
+    await user.click(button);
+    expect(screen.queryByRole("note", { name: "名詞說明" })).not.toBeInTheDocument();
   });
 });
 

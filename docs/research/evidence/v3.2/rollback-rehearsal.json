@@ -1,0 +1,311 @@
+{
+  "tree_v32": "/home/user/option-chaser",
+  "tree_v31": "/tmp/v31tree",
+  "A_v32_partial": {
+    "api_status": "interrupted",
+    "stopped_reason": "daily_cpu",
+    "raw_scans": [
+      [
+        "17bec82cd6d840c9a60cc28dc5580e96",
+        "interrupted_v2",
+        "options",
+        "daily_cpu"
+      ]
+    ],
+    "items": {
+      "done": [
+        "AMZN",
+        "MSFT"
+      ],
+      "pending": [
+        "NVDA"
+      ],
+      "filtered": 500
+    },
+    "published_pointers": 503,
+    "results": {
+      "AMZN": [
+        "done",
+        true
+      ],
+      "MSFT": [
+        "no_candidates",
+        true
+      ]
+    },
+    "chain_fetches": {
+      "AMZN": 1,
+      "MSFT": 1
+    }
+  },
+  "B_v31_on_v32_data": {
+    "GET /api/opportunity/scan": 200,
+    "v31_sees_open_scan": false,
+    "v31_can_start": true,
+    "GET /api/opportunity/leaderboard": 200,
+    "GET /api/opportunity/consensus": 200,
+    "GET /api/scenarios": 200,
+    "v31_watch_rows": {
+      "AMZN": [
+        "done",
+        true
+      ],
+      "MSFT": [
+        "no_candidates",
+        false
+      ],
+      "NVDA": [
+        "queued",
+        false
+      ]
+    },
+    "v31_new_scan_status": "complete",
+    "v31_new_scan_http": [
+      200,
+      200
+    ],
+    "raw_scans_after": [
+      [
+        "c7167a51fd65463681f554c03b87387f",
+        "complete",
+        "done",
+        null
+      ],
+      [
+        "17bec82cd6d840c9a60cc28dc5580e96",
+        "interrupted_v2",
+        "options",
+        "daily_cpu"
+      ]
+    ],
+    "results": {
+      "AMZN": [
+        "done",
+        true
+      ],
+      "MSFT": [
+        "no_candidates",
+        true
+      ],
+      "NVDA": [
+        "no_candidates",
+        true
+      ]
+    }
+  },
+  "C_v32_after_rollback": {
+    "v32_sees_open_scan": true,
+    "v32_open_is_v2": true,
+    "legacy_open_scans": [],
+    "final_status": "complete",
+    "done_before_refetched": {
+      "AMZN": 0,
+      "MSFT": 0
+    },
+    "chain_fetches_in_resume": {
+      "NVDA": 1
+    },
+    "raw_scans_after": [
+      [
+        "c7167a51fd65463681f554c03b87387f",
+        "complete",
+        "done",
+        null
+      ],
+      [
+        "17bec82cd6d840c9a60cc28dc5580e96",
+        "complete",
+        "done",
+        null
+      ]
+    ]
+  },
+  "D_v31_interrupted": {
+    "api_status": "interrupted",
+    "step": "options",
+    "stopped_reason": "daily_cpu",
+    "raw_scans": [
+      [
+        "2b6c52d98c0c472da87a4cc943384a77",
+        "interrupted",
+        "options",
+        "daily_cpu"
+      ]
+    ],
+    "staged_done": [
+      "AMZN",
+      "MSFT"
+    ],
+    "published_results_before": {},
+    "chain_fetches": {
+      "AMZN": 1,
+      "MSFT": 1
+    }
+  },
+  "D_v32_convert": {
+    "seen_as_legacy": true,
+    "raw_before": [
+      [
+        "2b6c52d98c0c472da87a4cc943384a77",
+        "interrupted",
+        "options",
+        "daily_cpu"
+      ]
+    ],
+    "first_http": 200,
+    "results_right_after_first_batch": {
+      "AMZN": [
+        "done",
+        true
+      ],
+      "MSFT": [
+        "no_candidates",
+        true
+      ],
+      "NVDA": [
+        "no_candidates",
+        true
+      ]
+    },
+    "staged_before": [
+      "AMZN",
+      "MSFT"
+    ],
+    "staged_refetched": {
+      "AMZN": 0,
+      "MSFT": 0
+    },
+    "final_status": "complete",
+    "converted_from": "v3.1",
+    "raw_after": [
+      [
+        "2b6c52d98c0c472da87a4cc943384a77",
+        "complete",
+        "done",
+        null
+      ]
+    ],
+    "records_cleared": true,
+    "results_after": {
+      "AMZN": [
+        "done",
+        true
+      ],
+      "MSFT": [
+        "no_candidates",
+        true
+      ],
+      "NVDA": [
+        "no_candidates",
+        true
+      ]
+    }
+  },
+  "E_v31_interrupted": {
+    "api_status": "interrupted",
+    "step": "analyst",
+    "stopped_reason": "upstream_cap",
+    "raw_scans": [
+      [
+        "73b7fa92a47143899f566015c0fe719f",
+        "interrupted",
+        "analyst",
+        "upstream_cap"
+      ]
+    ],
+    "analyst_calls": 8,
+    "published_pointers": 0
+  },
+  "E_v32_convert": {
+    "seen_as_legacy": true,
+    "published_before": 0,
+    "final_status": "complete",
+    "analyst_refetched_of_already_updated": {
+      "A": 0,
+      "AAPL": 0,
+      "ABBV": 0,
+      "ABNB": 0,
+      "ABT": 0,
+      "ACGL": 0,
+      "ACN": 0,
+      "ADBE": 0
+    },
+    "already_updated_count": 8,
+    "published_after": 503,
+    "converted_from": "v3.1"
+  },
+  "checks": [
+    {
+      "name": "A V3.2 掃描被 CPU 預算中斷，狀態值是 interrupted_v2（V3.1 認不得的那一代）",
+      "ok": true,
+      "detail": "[['17bec82cd6d840c9a60cc28dc5580e96', 'interrupted_v2', 'options', 'daily_cpu']]"
+    },
+    {
+      "name": "A 中斷前已逐檔發布：有共識指標、有策略結果、仍有待辦",
+      "ok": true,
+      "detail": "指標 503、完成 ['AMZN', 'MSFT']、待辦 ['NVDA']"
+    },
+    {
+      "name": "B 回滾：V3.1 看不到 V3.2 的未完成掃描、可以開新掃描",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B 回滾：V3.1 讀排行榜／掃描狀態／共識清單／劇本全部 200",
+      "ok": true,
+      "detail": "{'GET /api/opportunity/scan': 200, 'GET /api/opportunity/leaderboard': 200, 'GET /api/opportunity/consensus': 200, 'GET /api/scenarios': 200}"
+    },
+    {
+      "name": "B 回滾：V3.1 自己跑完一個新掃描（唯一索引不與 V3.2 的未完成掃描衝突）",
+      "ok": true,
+      "detail": "[['c7167a51fd65463681f554c03b87387f', 'complete', 'done', None], ['17bec82cd6d840c9a60cc28dc5580e96', 'interrupted_v2', 'options', 'daily_cpu']]"
+    },
+    {
+      "name": "B 回滾：V3.2 的未完成掃描原封不動（沒被 V3.1 動過）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C 再升級：V3.2 找得到自己的未完成掃描、V3.1 掃描已是終局（沒有 V3.1 形狀的未完成掃描）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C 再升級：續跑完成；續跑前已完成的股票 0 次重抓",
+      "ok": true,
+      "detail": "{'AMZN': 0, 'MSFT': 0}"
+    },
+    {
+      "name": "D V3.1 掃描停在選擇權步驟、有暫存結果未發布（V3.1 形狀：status=interrupted）",
+      "ok": true,
+      "detail": "暫存 ['AMZN', 'MSFT']、已發布結果 {}"
+    },
+    {
+      "name": "D V3.2 看得到它是 V3.1 形狀（legacy）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D 第一次繼續：暫存結果先被發布（轉換），已暫存的股票 0 次重抓",
+      "ok": true,
+      "detail": "暫存 ['AMZN', 'MSFT']、重抓 {'AMZN': 0, 'MSFT': 0}"
+    },
+    {
+      "name": "D 轉換後掃描完成、狀態值換成 V3.2 一代、暫存已清除、轉換來源有記錄",
+      "ok": true,
+      "detail": "[['2b6c52d98c0c472da87a4cc943384a77', 'complete', 'done', None]]"
+    },
+    {
+      "name": "E V3.1 掃描停在分析師資料步驟（上游上限）、什麼都還沒發布",
+      "ok": true,
+      "detail": "{'api_status': 'interrupted', 'step': 'analyst', 'stopped_reason': 'upstream_cap', 'raw_scans': [['73b7fa92a47143899f566015c0fe719f', 'interrupted', 'analyst', 'upstream_cap']], 'analyst_calls': 8, 'published_pointers': 0}"
+    },
+    {
+      "name": "E V3.2 轉換並繼續：已成功更新的股票 0 次重抓分析師資料，共識被發布",
+      "ok": true,
+      "detail": "{'seen_as_legacy': True, 'published_before': 0, 'final_status': 'complete', 'analyst_refetched_of_already_updated': {'A': 0, 'AAPL': 0, 'ABBV': 0, 'ABNB': 0, 'ABT': 0, 'ACGL': 0, 'ACN': 0, 'ADBE': 0}, 'already_updated_count': 8, 'published_after': 503, 'converted_from': 'v3.1'}"
+    }
+  ],
+  "passed": 14,
+  "failed": 0
+}

@@ -1,22 +1,21 @@
 /**
- * 機會頁（V3-05／#414）：打開就是已經算好的選擇權機會排行榜。
+ * 機會頁（V3-05／#414；V3.2 #444 依已採認設計稿重構，唯一視覺基準：
+ * `docs/spec/options-scanner/opportunity-ux-redesign.md` 與 11 張畫板）。
  *
- * 依 #159 設計稿與 Owner/GPT 七項修訂：
- * - 「我的關注」永遠在上、「系統推薦」在下，兩區分開、不混排；同一檔可以同時
- *   出現在兩區，各自標示。
- * - 勾選的策略類型（Call / Put、Spread、Butterfly）各自一張排行榜，依「股價達到
- *   平均目標價時的策略報酬」由高到低（成本最低、最大損失最小為次要排序）。
- * - 每檔只列該類型的最佳策略；其他合格策略與共識明細收在展開區。
- * - 不需要按「搜尋選擇權」，也沒有任何自動更新（V3.1-T0／#430）：資料只由兩種手動操作更新——
- *   加入關注時算一次、以及機會頁的「刷新全部」（V3.1-T8／#425：依序更新分析師資料→篩選→
- *   取得選擇權資料並計算→統一發布；中斷後手動「繼續上次掃描」）。進頁、改設定、排序只讀已
- *   保存的結果，掃描期間排行榜維持上一版，發布後才換新。
- * - 分析師資料的狀態與「更新」控制仍保留給 Super User／Super Admin，收在頁尾
- *   的「分析師資料（進階）」裡，不佔首頁。
+ * 版面由上到下：頁首 → 掃描進度區 → 控制列（策略類型單選切換、名詞說明、排序）→ 排行榜（一張卡、兩個群組
+ * 「我的關注」「系統推薦」，各自排名、不混排；桌面有表頭）→ 一句免責說明 → 分析師資料（進階，收合）。
+ *
+ * - 策略類型是**單選切換**（Call / Put 與 Spread 各自呈現），記住使用者上次的選擇，首次預設 Spread。
+ * - 掃描逐檔發布（V3.2 #443）：每批回應之後、已發布成果有變就重讀排行榜（只讀資料庫、0 上游）；
+ *   重讀時保留展開的股票、它裡面的展開狀態、策略類型、排序與閱讀位置（以展開列或畫面最上方那一列為錨點）。
+ * - 沒有任何自動更新行情：資料只由使用者手動操作更新（加入關注時算一次、機會頁「刷新全部」）；
+ *   進頁、改設定、排序只讀已保存的結果。
+ * - 既有功能都在：加入／移出關注（展開後）、關注清單管理與刷新我的關注（「我的關注」標題右側）、分析師資料
+ *   （進階，頁尾）、放棄掃描（掃描進度區）、方向近期切換提示（列的狀態行）。
  *
  * 權限維持現狀：只有 Super User／Super Admin 能進（其他角色導回首頁）。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import AnalystUpdatePanel from "./AnalystUpdatePanel";
 import { describeAutoFill } from "./autoFill";
@@ -36,16 +35,16 @@ import {
   type SettingsView,
 } from "./api";
 import { setAuthStatusCache, subscribeAuthStatus } from "./fetchCache";
-import { Board, BOARD_LABELS, type RowActions } from "./Leaderboard";
-import MetricInfo from "./MetricInfo";
+import { prInputFromPercentileMax } from "./dispersionRank";
+import { Board, BOARD_LABELS, ColumnHeads, type RowActions } from "./Leaderboard";
+import { METRIC_HELP, type MetricHelpKey } from "./metricHelp";
 import ScanPanel, { WatchScanButton } from "./ScanPanel";
-import { BANNER_TITLES } from "./scanUi";
 import { statusLabel } from "./statusCatalogue";
-import { formatInstant } from "./dataTimes";
 import { useEnabledFamilies } from "./strategyPolicy";
 import { roleAtLeast, type Role } from "./superuser";
 import { useScan } from "./useScan";
 import WatchlistPanel from "./WatchlistPanel";
+import "./opportunity.css";
 
 export const RETURN_DISCLAIMER =
   "策略報酬是「到期時股價剛好等於分析師平均目標價」的試算，不是預期報酬，也不是勝率。";
@@ -92,10 +91,10 @@ export default function OpportunityPage({
     if (role !== null && !allowed) window.location.replace("#/");
   }, [role, allowed]);
 
-  // 勾選的策略類型與排序：讀既有設定（`opportunity_search.strategies`／`sort`），
-  // 改了就存回去。
+  // 策略類型（單選）與排序：讀既有設定（`opportunity_search.strategies`／`sort`），改了就存回去。
+  // 單選記住上次的選擇；沒有存過單一類型（含 V3.1 的複選）就是首次使用，預設 Spread。
   const [settings, setSettings] = useState<SettingsView | null>(null);
-  const [families, setFamilies] = useState<string[] | null>(null);
+  const [family, setFamily] = useState<string | null>(null);
   const [sort, setSort] = useState<string | null>(null);
   useEffect(() => {
     if (!allowed) return;
@@ -103,12 +102,12 @@ export default function OpportunityPage({
     getSettings(controller.signal)
       .then((s) => {
         setSettings(s);
-        setFamilies(s.opportunity_search.strategies);
+        setFamily(initialFamily(s.opportunity_search.strategies, enabledFamilies));
         setSort(s.opportunity_search.sort);
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        setFamilies([...enabledFamilies]);
+        setFamily(initialFamily([], enabledFamilies));
         setSort("return");
       });
     return () => controller.abort();
@@ -126,20 +125,37 @@ export default function OpportunityPage({
   const [limit, setLimit] = useState(PAGE);
   const [version, setVersion] = useState(0);
   const [board, setBoard] = useState<Load<LeaderboardResponse>>({ state: "loading" });
+  // 重讀排行榜（逐檔發布）前先記下閱讀位置的錨點，換上新資料之後把捲動位置補回去。
+  const anchor = useRef<{ key: string; top: number } | null>(null);
   useEffect(() => {
-    if (!allowed || families === null || sort === null) return;
+    if (!allowed || family === null || sort === null) return;
     const controller = new AbortController();
-    getLeaderboard({ families, sort, limit }, controller.signal)
-      .then((data) => setBoard({ state: "ok", data }))
+    getLeaderboard({ families: [family], sort, limit }, controller.signal)
+      .then((data) => {
+        anchor.current = captureAnchor();
+        setBoard({ state: "ok", data });
+      })
       .catch((e) => {
-        if (!controller.signal.aborted) setBoard({ state: "error", message: errorMessage(e) });
+        // 重讀失敗時保留畫面上已有的排行榜（只在還沒有資料時才顯示錯誤）。
+        if (!controller.signal.aborted) {
+          setBoard((prev) => (prev.state === "ok" ? prev
+            : { state: "error", message: errorMessage(e) }));
+        }
       });
     return () => controller.abort();
-  }, [allowed, families, sort, limit, version]);
+  }, [allowed, family, sort, limit, version]);
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    anchor.current = null;
+    if (a === null) return;
+    const el = document.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(a.key)}"]`);
+    if (el === null) return;
+    const delta = el.getBoundingClientRect().top - a.top;
+    if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+  }, [board]);
 
-  // V3.1-T0（#430）：沒有任何自動輪詢。排行榜只在進入頁面、改類型／排序／分頁、
-  // 或使用者明確操作（加入／移出關注、更新資料）之後讀一次——每次進入機會頁排行榜
-  // API 至多一次，頁面開著也不會自己再抓。
+  // V3.1-T0（#430）：沒有任何自動更新行情。排行榜只在進入頁面、改類型／排序／分頁、使用者明確操作
+  // （加入／移出關注、更新資料）、以及掃描逐檔發布（V3.2）之後讀一次——只讀資料庫，不打上游。
 
   // 分析師資料（進階）：只在展開時讀共識清單。
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -158,10 +174,12 @@ export default function OpportunityPage({
   const watchSet = useMemo(() => new Set(data?.watch.symbols ?? []), [data]);
   const [watchError, setWatchError] = useState<string | null>(null);
   const [watchNote, setWatchNote] = useState<string | null>(null);
+  const [glossary, setGlossary] = useState(false);
+  const [managing, setManaging] = useState(false);
 
   const refresh = () => setVersion((v) => v + 1);
-  // V3.1-T8（#425）：手動掃描。排行榜只在**發布之後**才重讀（掃描中 DOM 不動）。
-  const scan = useScan({ enabled: allowed, onPublished: refresh });
+  // 手動掃描（V3.1-T8／#425；V3.2 逐檔發布 #443）：成果每發布一檔就重讀排行榜（只讀資料庫）。
+  const scan = useScan({ enabled: allowed, onPublished: refresh, onUpdate: refresh });
   const save = async (row: OpportunityRow) => (await onSaveAsScenario({
     symbol: row.symbol, family: row.family, candidate_key: row.candidate_key })).id;
   const toggleWatch = async (symbol: string) => {
@@ -189,14 +207,13 @@ export default function OpportunityPage({
     return <div className="screen opp-page">{role === null && <p className="caption">載入中……</p>}</div>;
   }
 
-  const shown = families ?? [];
-  const toggleFamily = (f: string) => {
-    const next = shown.includes(f) ? shown.filter((x) => x !== f) : [...shown, f];
-    if (next.length === 0) return;   // 至少留一個
-    const ordered = enabledFamilies.filter((x) => next.includes(x));
-    setFamilies(ordered);
-    persist({ strategies: ordered });
+  const shownFamily = family ?? initialFamily([], enabledFamilies);
+  const selectFamily = (f: string) => {
+    if (f === family) return;
+    setFamily(f);
+    persist({ strategies: [f] });
   };
+  const prMin = data?.thresholds ? prInputFromPercentileMax(data.thresholds.percentile_max) : null;
 
   return (
     <div className="screen opp-page">
@@ -204,7 +221,7 @@ export default function OpportunityPage({
         <a className="nav-back" href="#/">‹ 劇本庫</a>
         <h1 className="toolbar-title">機會</h1>
         <p className="caption opp-sub">
-          排行榜顯示上次發布的結果；要更新請按「刷新全部」。
+          高共識股票，與目標價成立時的最佳選擇權策略。
           {data?.trading_day && <span className="opp-asof"> 資料交易日 {data.trading_day}</span>}
         </p>
         {data?.source.is_fixture && (
@@ -218,20 +235,25 @@ export default function OpportunityPage({
         )}
       </header>
 
+      <ScanPanel scan={scan} />
+
       <div className="lb-controls" role="group" aria-label="排行榜設定">
-        <fieldset className="lb-families">
-          <legend className="lb-legend">策略類型</legend>
+        <div className="lb-seg" role="group" aria-label="策略類型">
           {enabledFamilies.map((f) => (
-            <label key={f} className="lb-check">
-              <input type="checkbox" checked={shown.includes(f)}
-                     onChange={() => toggleFamily(f)} />
-              {BOARD_LABELS[f]}
-            </label>
+            <button key={f} type="button" aria-pressed={shownFamily === f}
+                    className={shownFamily === f ? "is-on" : undefined}
+                    onClick={() => selectFamily(f)}>{BOARD_LABELS[f]}</button>
           ))}
-        </fieldset>
+        </div>
+        <button type="button" className="lb-info-btn" aria-label="名詞說明" aria-expanded={glossary}
+                onClick={() => setGlossary((v) => !v)}>
+          <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.3" /><path d="M8 7.3v3.5M8 5.1v.2" />
+          </svg>
+        </button>
         <label className="lb-sort">
-          <span className="lb-legend">排序</span>
-          <select value={sort ?? "return"} onChange={(e) => {
+          <span className="sr-only">排序</span>
+          <select aria-label="排序方式" value={sort ?? "return"} onChange={(e) => {
             setSort(e.target.value);
             persist({ sort: e.target.value });
           }}>
@@ -240,15 +262,16 @@ export default function OpportunityPage({
           </select>
         </label>
       </div>
-
-      <ScanPanel scan={scan} />
-
-      {data?.scan?.banner && (
-        <div className={`scan-banner scan-banner-${data.scan.banner.kind}`} role="status"
-             aria-label="排行榜結果完整度">
-          <strong>{BANNER_TITLES[data.scan.banner.kind]}</strong>
-          <span>{data.scan.banner.label}</span>
-          <span className="caption">發布於 {formatInstant(data.scan.published_at)}</span>
+      {glossary && (
+        <div className="lb-glossary" role="note" aria-label="名詞說明">
+          {GLOSSARY.map((k) => (
+            <p key={k} data-metric={k}>
+              <strong>{METRIC_HELP[k].name}</strong>　{METRIC_HELP[k].definition}{" "}
+              {METRIC_HELP[k].direction}
+              <span className="lb-gloss-basis">計算口徑：{METRIC_HELP[k].basis}</span>
+            </p>
+          ))}
+          <p><strong>12 個月錨點</strong>　今天起算 12 個月那個月的第三個星期五；各股取最接近的掛牌到期日，並標示相差幾天。</p>
         </div>
       )}
 
@@ -263,47 +286,29 @@ export default function OpportunityPage({
       {watchError && <div className="notice error" role="alert">{watchError}</div>}
       {watchNote && <div className="notice warn" role="status">{watchNote}</div>}
 
-      <section className="card lb-section" aria-label="我的關注">
-        <div className="scan-watch-row"><WatchScanButton scan={scan} /></div>
-        <WatchlistPanel compact onChange={refresh} version={version} />
-        {data && data.source.configured && data.watch.symbols.length > 0 && (
-          <div className="lb-boards">
-            {data.families.map((f) => (
-              <Board key={f} sectionLabel="我的關注" family={f}
-                     board={data.watch.boards[f]} actions={{
-                       ...watchActions,
-                       watched: () => true,
-                       onToggleWatch: (s) => void toggleWatch(s),
-                     }} ranked={false} />
-            ))}
-          </div>
-        )}
-      </section>
-
       {data && data.source.configured && (
-        <section className="card lb-section" aria-label="系統推薦">
-          <div className="lb-section-head">
-            <h2 className="section-title">系統推薦</h2>
-            <span className="caption">
-              分析師看法一致的股票（{data.picks.symbols.length} 檔）
-            </span>
-          </div>
-          <p className="caption lb-help">
-            怎麼看：<span>策略報酬 <MetricInfo metric="scenarioReturn" /></span>
-            <span>成本與最大損失 <MetricInfo metric="costAndMaxLoss" /></span>
-            <span>目標漲跌幅 <MetricInfo metric="targetUpside" /></span>
-            {/* V3.1-T16（#437）：列上的分歧率與集中度 PR 共用這裡的 ⓘ（分開說明兩者），列本身保持緊湊。 */}
-            <span>分歧率 <MetricInfo metric="dispersionRate" /></span>
-            <span>集中度 PR <MetricInfo metric="dispersionRank" /></span>
-          </p>
-          <div className="lb-boards">
-            {data.families.map((f) => (
-              <Board key={f} sectionLabel="系統推薦" family={f} board={data.picks.boards[f]}
-                     actions={pickActions} ranked onMore={() => setLimit((n) => n + PAGE)} />
-            ))}
-          </div>
-          <p className="caption lb-note">{RETURN_DISCLAIMER} {data.scope_note}。</p>
+        <section className="card lb-card" aria-label="機會排行榜">
+          <ColumnHeads />
+          <Board sectionLabel="我的關注" family={shownFamily} board={data.watch.boards[shownFamily]}
+                 ranked note={`${data.watch.symbols.length} 檔 · 自己加入的股票`}
+                 headRight={(
+                   <>
+                     <button type="button" className="pbtn sm line" aria-expanded={managing}
+                             onClick={() => setManaging((v) => !v)}>管理</button>
+                     <WatchScanButton scan={scan} />
+                   </>
+                 )}
+                 actions={{ ...watchActions, watched: () => true,
+                            onToggleWatch: (s) => void toggleWatch(s) }}>
+            {managing && <WatchlistPanel compact onChange={refresh} version={version} />}
+          </Board>
+          <Board sectionLabel="系統推薦" family={shownFamily} board={data.picks.boards[shownFamily]}
+                 ranked actions={pickActions} onMore={() => setLimit((n) => n + PAGE)}
+                 note={`${data.picks.symbols.length} 檔 · 通過雙門檻：分歧率 ≤ ${data.thresholds?.dispersion_max ?? "—"}%、PR ≥ ${prMin ?? "—"}`} />
         </section>
+      )}
+      {data && data.source.configured && (
+        <p className="caption lb-note">{RETURN_DISCLAIMER} {data.scope_note}。</p>
       )}
 
       <details className="card lb-advanced"
@@ -320,4 +325,25 @@ export default function OpportunityPage({
       </details>
     </div>
   );
+}
+
+/** 名詞說明卡裡列的指標（文字來自 `metricHelp.ts` 唯一來源）。 */
+const GLOSSARY: MetricHelpKey[] = [
+  "targetUpside", "dispersionRate", "dispersionRank", "validBrokerCount", "scenarioReturn",
+];
+
+/** 首次使用（沒有存過單一類型）預設 Spread；存過單一類型就沿用。 */
+export function initialFamily(stored: readonly string[], enabled: readonly string[]): string {
+  if (stored.length === 1 && enabled.includes(stored[0])) return stored[0];
+  if (enabled.includes("vertical-spread")) return "vertical-spread";
+  return enabled[0] ?? "single-leg";
+}
+
+/** 閱讀位置的錨點：展開中的那一列；沒有展開就是畫面最上方看得到的那一列。 */
+function captureAnchor(): { key: string; top: number } | null {
+  const open = document.querySelector<HTMLElement>(".lb-row.is-open");
+  const el = open ?? Array.from(document.querySelectorAll<HTMLElement>(".lb-row"))
+    .find((r) => r.getBoundingClientRect().bottom > 0) ?? null;
+  const key = el?.dataset.rowKey;
+  return el !== null && el !== undefined && key ? { key, top: el.getBoundingClientRect().top } : null;
 }

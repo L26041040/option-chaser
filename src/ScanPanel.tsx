@@ -1,17 +1,16 @@
 /**
- * 「刷新全部」面板（V3.1-T8／#425）：機會排行榜唯一的資料更新入口。
+ * 掃描進度區（V3.1-T8／#425；V3.2 #444 依已採認設計稿重排）：機會排行榜唯一的資料更新入口。
  *
- * 一次手動操作依序完成：更新分析師資料 → 篩選 → 取得選擇權資料並計算策略 → 統一發布。
- * 掃描期間排行榜維持上一版，走完才一次換成新結果；中斷（每日預算、上游保護、限流、錯誤、關頁）
- * 時保留已完成的結果與待辦，顯示原因與可恢復時間，由使用者手動「繼續上次掃描」。
+ * 一次手動操作逐檔推進：每一檔「更新分析師資料 → 發布共識 → 篩選 → 取得選擇權資料並計算 → 發布策略」，
+ * 已發布的成果立即顯示在排行榜上，不必等整輪走完。這裡只呈現使用者需要的：兩條進度（分析師資料、選擇權
+ * 分析）、三個數字（已發布成果、尚待處理、今日額度）、中斷原因與可繼續時間（兩種工作各自）、一顆主按鈕。
  *
  * 兩個動作不同：「刷新全部」開新掃描（可能重抓一切）；「繼續上次掃描」只處理剩下的，已完成的股票
- * 0 次重抓。放棄未完成的掃描要二次確認（暫存結果不會發布）。
+ * 0 次重抓。放棄未完成的掃描要二次確認（只停止剩餘工作，已發布的成果保留）。沒有任何自動重跑。
  */
 import { useEffect, useState } from "react";
 
 import { formatInstant } from "./dataTimes";
-import { statusLabel } from "./statusCatalogue";
 import {
   ABANDON_REMINDER,
   BANNER_TITLES,
@@ -20,10 +19,12 @@ import {
   budgetText,
   continueLabel,
   coolingText,
+  finishedStats,
   formatElapsed,
-  interruptText,
+  interruptAlert,
   progressText,
   ratesText,
+  scanTitle,
 } from "./scanUi";
 import type { UseScan } from "./useScan";
 
@@ -41,17 +42,38 @@ function useTick(active: boolean): number {
   return now;
 }
 
+const pct = (done: number, total: number) =>
+  total > 0 ? `${Math.min(100, Math.round((done / total) * 1000) / 10)}%` : "0%";
+
+function Bar({ label, done, total, text, tone }: {
+  label: string; done: number; total: number; text: string; tone: "analyst" | "options";
+}) {
+  return (
+    <div className="scan-bar">
+      <div className="scan-bar-head"><span>{label}</span><span className="scan-bar-text">{text}</span></div>
+      <div className="scan-bar-track" role="progressbar" aria-label={`${label}進度`}
+           aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.min(done, total)}>
+        <div className={`scan-bar-fill scan-bar-${tone}`} style={{ width: pct(done, total) }} />
+      </div>
+    </div>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return <div className="scan-stat"><strong>{value}</strong><span>{label}</span></div>;
+}
+
 export default function ScanPanel({ scan }: { scan: UseScan }) {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const { load, driving, notice, receivedAt } = scan;
   const now = useTick(driving);
 
   if (load.state === "loading") {
-    return <section className="card scan-panel" aria-label="刷新全部"><p className="caption">載入中……</p></section>;
+    return <section className="card scan-panel" aria-label="掃描進度"><p className="caption">載入中……</p></section>;
   }
   if (load.state === "error") {
     return (
-      <section className="card scan-panel" aria-label="刷新全部">
+      <section className="card scan-panel" aria-label="掃描進度">
         <div className="notice error" role="alert">{load.message}</div>
       </section>
     );
@@ -59,6 +81,7 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
 
   const { data } = load;
   const open = data.scan;                       // 未完成（running／interrupted）的掃描
+  const last = data.last_published;
   const running = open !== null && open.status === "running";
   const interrupted = open !== null && open.status === "interrupted";
   const exhausted = budgetExhaustedText(data.budget);
@@ -66,6 +89,33 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
   const elapsed = open !== null
     ? open.elapsed_seconds + (driving && receivedAt !== null ? (now - receivedAt) / 1000 : 0)
     : 0;
+  const w = open?.work;
+  const alert = open !== null ? interruptAlert(open) : null;
+  const legacy = open !== null && open.legacy === true && open.v2 !== true;
+
+  // 兩條進度與三個數字：進行中／中斷看這次掃描；沒有未完成的掃描看上次完成的那一次。
+  const shown = open ?? last;
+  const m = shown?.metrics;
+  const analystDone = w?.analyst.done ?? m?.analyst.done ?? 0;
+  const analystTotal = w?.analyst.total ?? m?.analyst.total ?? 0;
+  const optDone = w?.options.valid ?? m?.options.valid ?? 0;
+  const optTotal = w?.options.selected ?? m?.options.items_total ?? 0;
+  const stats = open !== null
+    ? [
+      { value: String(open.published?.strategies ?? 0), label: "已發布成果（檔）" },
+      { value: String(open.pending ?? 0), label: "尚待處理（檔）" },
+      { value: `${Math.round(data.budget.used)} / ${Math.round(data.budget.budget)}`, label: "今日額度（秒）" },
+    ]
+    : (m !== undefined && last !== null
+      ? (() => {
+        const f = finishedStats(m);
+        return [
+          { value: String(f.valid), label: "有效成果（檔）" },
+          { value: String(f.none), label: "無合格策略" },
+          { value: String(f.failed), label: "更新失敗（保留舊）" },
+        ];
+      })()
+      : []);
 
   const begin = () => {
     // 休市先提醒（只提醒，仍可繼續）。`market_open` 看不出來時不打擾。
@@ -73,39 +123,56 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
     else scan.start("all");
   };
 
+  const note = open === null
+    ? (last !== null ? "要再更新請按「刷新全部」；系統不會自動重跑。" : null)
+    : legacy
+      ? "這是先前版本留下的掃描：按「繼續」會一次轉換，已完成的不重抓。"
+      : open.converted_from
+        ? "已接續上次進度，先前完成的檔數不重抓。"
+        : running ? "完成一檔就先顯示一檔；請保持此頁開啟。" : null;
+
   return (
-    <section className="card scan-panel" aria-label="刷新全部">
-      <div className="lb-section-head">
-        <h2 className="section-title">刷新全部</h2>
-        <span className="caption">手動更新、統一發布</span>
+    <section className="card scan-panel" aria-label="掃描進度">
+      <div className="scan-head">
+        <span className={`scan-dot scan-dot-${open === null ? "done" : interrupted ? "stop" : "run"}`}
+              aria-hidden="true" />
+        <strong className="scan-title">{scanTitle(open, last !== null)}</strong>
+        <span className="caption scan-sub">
+          {open !== null
+            ? `${formatInstant(open.started_at)} 開始${running ? `・已經過 ${formatElapsed(elapsed)}` : ""}`
+            : (last?.published_at ? `${formatInstant(last.published_at)} 完成` : "")}
+          {running && !driving ? "・另一個分頁或裝置正在進行" : ""}
+        </span>
       </div>
-      <p className="caption">
-        依序更新分析師資料、篩選、取得選擇權資料並計算策略，完成後一次發布；掃描期間排行榜維持上一版。
-        不會自動重跑，離開頁面後也不會繼續；中斷時進度保留，由你手動繼續。
-      </p>
-      <p className="caption scan-budget">{budgetText(data.budget)}</p>
+
+      {shown !== null && shown !== undefined && (
+        <div className="scan-bars">
+          <Bar label="分析師資料" tone="analyst" done={analystDone} total={analystTotal}
+               text={`${analystDone} / ${analystTotal} 檔`} />
+          <Bar label="選擇權分析" tone="options" done={optDone} total={optTotal}
+               text={`${optDone} / ${optTotal} 檔入選`} />
+        </div>
+      )}
+      {stats.length > 0 && (
+        <div className="scan-stats" aria-label="掃描成果">
+          {stats.map((s) => <Stat key={s.label} {...s} />)}
+        </div>
+      )}
+
+      {legacy && open !== null && <p className="scan-line">{progressText(open)}</p>}
+      {alert !== null && (
+        <div className="notice warn scan-alert" role="status">
+          <strong>{alert.title}</strong>
+          <span>{alert.detail}</span>
+        </div>
+      )}
+      {open !== null && coolingText(open) && <p className="caption">{coolingText(open)}</p>}
       {exhausted && <p className="caption scan-exhausted" role="note">{exhausted}</p>}
       {!data.source.configured && (
         <p className="caption" role="note">尚未設定分析師資料來源，無法掃描。</p>
       )}
-
-      {open !== null && (
-        <div className="scan-progress" role="status" aria-live="polite">
-          <p className="scan-line">{progressText(open)}</p>
-          <p className="caption">
-            <span className={`lb-chip lb-chip-${running ? "queued" : "failed"}`}>
-              {statusLabel(running ? "scan_running" : "scan_interrupted")}
-            </span>
-            {running && !driving ? "　另一個分頁或裝置正在進行" : ""}　已經過 {formatElapsed(elapsed)}
-          </p>
-          {coolingText(open) && <p className="caption">{coolingText(open)}</p>}
-        </div>
-      )}
-
-      {interrupted && open !== null && (
-        <div className="notice warn" role="status">{interruptText(open)}</div>
-      )}
       {notice && <div className="notice warn" role="status">{notice}</div>}
+      {note && <p className="caption scan-note">{note}</p>}
 
       {confirm === "closed" && (
         <div className="notice warn scan-confirm" role="alertdialog" aria-label="休市提醒">
@@ -148,25 +215,26 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
         </div>
       )}
 
-      {data.last_published && (
+      <p className="caption scan-budget">{budgetText(data.budget)}</p>
+      {open === null && last && (
         <p className="caption scan-last">
-          上次發布：{formatInstant(data.last_published.published_at)}
-          （{data.last_published.banner ? BANNER_TITLES[data.last_published.banner.kind] : "—"}）
-          <br />{ratesText(data.last_published.metrics)}
+          上次完成：{formatInstant(last.published_at)}
+          （{last.banner ? BANNER_TITLES[last.banner.kind] : "—"}）
+          <br />{ratesText(last.metrics)}
         </p>
       )}
     </section>
   );
 }
 
-/** 「我的關注」區塊的小按鈕：只掃我的關注（scope = watch）；掃描進行中或已有未完成掃描時停用。 */
+/** 「我的關注」群組標題右側的小按鈕：只掃我的關注（scope = watch）；掃描進行中或已有未完成掃描時停用。 */
 export function WatchScanButton({ scan }: { scan: UseScan }) {
   const { load, driving } = scan;
   if (load.state !== "ok" || !load.data.source.configured) return null;
   const disabled = driving || load.data.scan !== null || load.data.budget.over_budget;
   return (
-    <button type="button" className="pbtn sm line" disabled={disabled}
+    <button type="button" className="pbtn sm line"
             title={load.data.scan !== null ? "已有未完成的掃描，請先繼續或放棄" : undefined}
-            onClick={() => scan.start("watch")}>刷新我的關注</button>
+            disabled={disabled} onClick={() => scan.start("watch")}>刷新我的關注</button>
   );
 }

@@ -722,6 +722,13 @@ ALTER TABLE opportunity_analysis ADD COLUMN IF NOT EXISTS consensus_snapshot_id 
 ALTER TABLE scenarios ADD COLUMN IF NOT EXISTS origin JSONB;
 -- V3.1 收尾：掃描凍結時整個範圍的共識版本對照（只給本版程式用；新表 scan_runs 的新欄位）。
 ALTER TABLE scan_runs ADD COLUMN IF NOT EXISTS frozen_consensus JSONB;
+-- V3.2（#443）：逐檔發布的掃描狀態。純加法；只有 V3.2 程式讀寫。V3.2 的未完成掃描用獨立的狀態值
+-- running_v2／interrupted_v2 與自己的部分唯一索引，V3.1 的 open_scan_run()（只看 running／interrupted）
+-- 看不到它，回滾後 V3.1 不會誤續跑一個它不認得形狀的掃描。
+ALTER TABLE scan_runs ADD COLUMN IF NOT EXISTS v32 JSONB;
+ALTER TABLE scan_items ADD COLUMN IF NOT EXISTS entry JSONB;
+CREATE UNIQUE INDEX IF NOT EXISTS scan_runs_one_open_v2_idx
+    ON scan_runs ((1)) WHERE status IN ('running_v2', 'interrupted_v2');
 """
 
 # IRI-06：所有「一次鎖多張 owner 相關表」的操作（Beta Reset、absorb）共用
@@ -1503,6 +1510,36 @@ class PostgresStorage:
                     f"VALUES (%s, %s, %s) ON CONFLICT (symbol) {conflict}",
                     [(symbol, sid, published_at) for symbol, sid in pointers.items()])
 
+    def publish_consensus_forward(self, pointers, *, published_at):
+        """V3.2：只往較新的版本移動（見 Storage 協定）。每個 symbol 先鎖住它的指標列（`FOR UPDATE`；
+        還沒有列就以 `ON CONFLICT` 序列化），再比版本時間，所以兩個並行的發布者不會把指標拉回舊版本。"""
+        moved: dict[str, str] = {}
+        if not pointers:
+            return moved
+        ids = list(dict.fromkeys(pointers.values()))
+        versions = self.consensus_snapshots_by_id(ids)
+        with self._connect() as conn:
+            for symbol, sid in pointers.items():
+                new = versions.get(sid)
+                if new is None:
+                    continue                                   # 版本不存在：不發布空指標
+                row = conn.execute(
+                    "SELECT snapshot_id FROM consensus_published WHERE symbol = %s FOR UPDATE",
+                    (symbol,)).fetchone()
+                if row is not None and row[0] == sid:
+                    continue
+                if row is not None:
+                    cur = self.consensus_snapshots_by_id([row[0]]).get(row[0])
+                    if cur is not None and (cur.as_of, cur.computed_at) >= (new.as_of, new.computed_at):
+                        continue                               # 目前的指標不比新版本舊：不倒退、不橫移
+                conn.execute(
+                    "INSERT INTO consensus_published (symbol, snapshot_id, published_at) "
+                    "VALUES (%s, %s, %s) ON CONFLICT (symbol) DO UPDATE SET "
+                    "snapshot_id = EXCLUDED.snapshot_id, published_at = EXCLUDED.published_at",
+                    (symbol, sid, published_at))
+                moved[symbol] = sid
+        return moved
+
     def opportunity_analyses_for_update(self, symbols: Sequence[str]
                                         ) -> dict[str, OpportunityAnalysisRecord]:
         symbols = list(symbols)
@@ -2249,7 +2286,7 @@ class PostgresStorage:
 
     _SCAN_RUN_COLS = ("scan_id, scope, owner_id, owner_role, started_at, updated_at, step, "
                       "status, interrupt_reason, resume_at, analyst_since, budget_day, "
-                      "metrics, frozen_scope, published_at, finished_at, frozen_consensus")
+                      "metrics, frozen_scope, published_at, finished_at, frozen_consensus, v32")
 
     @staticmethod
     def _scan_run_from_row(row) -> ScanRun:
@@ -2258,7 +2295,7 @@ class PostgresStorage:
             started_at=row[4], updated_at=row[5], step=row[6], status=row[7],
             interrupt_reason=row[8], resume_at=row[9], analyst_since=row[10],
             budget_day=row[11], metrics=row[12], frozen_scope=row[13],
-            published_at=row[14], finished_at=row[15], frozen_consensus=row[16])
+            published_at=row[14], finished_at=row[15], frozen_consensus=row[16], v32=row[17])
 
     def create_scan_run(self, run):
         with self._connect() as conn:
@@ -2266,7 +2303,7 @@ class PostgresStorage:
                 with conn.transaction():
                     conn.execute(
                         f"INSERT INTO scan_runs ({self._SCAN_RUN_COLS}) VALUES "
-                        "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        "(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                         (run.scan_id, run.scope, run.owner_id, run.owner_role,
                          run.started_at, run.updated_at, run.step, run.status,
                          run.interrupt_reason, run.resume_at, run.analyst_since,
@@ -2274,9 +2311,10 @@ class PostgresStorage:
                          Jsonb(run.metrics) if run.metrics is not None else None,
                          Jsonb(run.frozen_scope) if run.frozen_scope is not None else None,
                          run.published_at, run.finished_at,
-                         Jsonb(run.frozen_consensus) if run.frozen_consensus is not None else None))
+                         Jsonb(run.frozen_consensus) if run.frozen_consensus is not None else None,
+                         Jsonb(run.v32) if run.v32 is not None else None))
             except psycopg.errors.UniqueViolation:
-                return False          # 全站已經有未完成的掃描（部分唯一索引）
+                return False          # 同一代狀態值已經有未完成的掃描（部分唯一索引）
         return True
 
     def get_scan_run(self, scan_id):
@@ -2287,12 +2325,16 @@ class PostgresStorage:
         return None if row is None else self._scan_run_from_row(row)
 
     def open_scan_run(self):
+        runs = self.open_scan_runs()
+        return runs[0] if runs else None
+
+    def open_scan_runs(self):
         with self._connect() as conn:
-            row = conn.execute(
+            rows = conn.execute(
                 f"SELECT {self._SCAN_RUN_COLS} FROM scan_runs "
-                "WHERE status IN ('running', 'interrupted') "
-                "ORDER BY started_at DESC LIMIT 1").fetchone()
-        return None if row is None else self._scan_run_from_row(row)
+                "WHERE status IN ('running', 'interrupted', 'running_v2', 'interrupted_v2') "
+                "ORDER BY started_at DESC").fetchall()
+        return [self._scan_run_from_row(r) for r in rows]
 
     def latest_published_scan(self):
         with self._connect() as conn:
@@ -2304,7 +2346,7 @@ class PostgresStorage:
 
     _SCAN_RUN_UPDATABLE = {
         "step", "status", "interrupt_reason", "resume_at", "metrics", "frozen_scope",
-        "published_at", "finished_at", "updated_at", "analyst_since", "frozen_consensus"}
+        "published_at", "finished_at", "updated_at", "analyst_since", "frozen_consensus", "v32"}
 
     def update_scan_run(self, scan_id, fields):
         bad = set(fields) - self._SCAN_RUN_UPDATABLE
@@ -2315,7 +2357,7 @@ class PostgresStorage:
         sets, args = [], []
         for k, v in fields.items():
             sets.append(f"{k} = %s")
-            args.append(Jsonb(v) if k in ("metrics", "frozen_scope", "frozen_consensus")
+            args.append(Jsonb(v) if k in ("metrics", "frozen_scope", "frozen_consensus", "v32")
                         and v is not None else v)
         with self._connect() as conn:
             cur = conn.execute(
@@ -2332,15 +2374,17 @@ class PostgresStorage:
                     conn.execute(
                         "INSERT INTO scan_items (scan_id, symbol, step, position, status, "
                         "origin, result_state, attempts, next_try_at, record, cpu_seconds, "
-                        "error, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                        "error, updated_at, entry) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                         "ON CONFLICT (scan_id, symbol, step) DO NOTHING",
                         (scan_id, i.symbol, i.step, i.position, i.status, i.origin,
                          i.result_state, i.attempts, i.next_try_at,
                          Jsonb(i.record) if i.record is not None else None,
-                         i.cpu_seconds, i.error, i.updated_at))
+                         i.cpu_seconds, i.error, i.updated_at,
+                         Jsonb(i.entry) if i.entry is not None else None))
 
     _SCAN_ITEM_UPDATABLE = {"status", "result_state", "attempts", "next_try_at", "record",
-                            "cpu_seconds", "error", "updated_at", "origin", "position"}
+                            "cpu_seconds", "error", "updated_at", "origin", "position", "entry"}
 
     def update_scan_item(self, scan_id, symbol, fields, *, step="options"):
         bad = set(fields) - self._SCAN_ITEM_UPDATABLE
@@ -2351,7 +2395,7 @@ class PostgresStorage:
         sets, args = [], []
         for k, v in fields.items():
             sets.append(f"{k} = %s")
-            args.append(Jsonb(v) if k == "record" and v is not None else v)
+            args.append(Jsonb(v) if k in ("record", "entry") and v is not None else v)
         with self._connect() as conn:
             cur = conn.execute(
                 f"UPDATE scan_items SET {', '.join(sets)} "
@@ -2363,12 +2407,13 @@ class PostgresStorage:
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT scan_id, symbol, step, position, status, origin, result_state, "
-                "attempts, next_try_at, record, cpu_seconds, error, updated_at "
+                "attempts, next_try_at, record, cpu_seconds, error, updated_at, entry "
                 "FROM scan_items WHERE scan_id = %s ORDER BY position, symbol",
                 (scan_id,)).fetchall()
         return [ScanItem(scan_id=r[0], symbol=r[1], step=r[2], position=r[3], status=r[4],
                          origin=r[5], result_state=r[6], attempts=r[7], next_try_at=r[8],
-                         record=r[9], cpu_seconds=r[10], error=r[11], updated_at=r[12])
+                         record=r[9], cpu_seconds=r[10], error=r[11], updated_at=r[12],
+                         entry=r[13])
                 for r in rows]
 
     def purge_scan_runs(self, before):

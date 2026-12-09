@@ -197,62 +197,74 @@ def test_consensus_changes_during_an_interrupted_scan_and_a_cross_day_resume(bac
     pointers_before = st.published_consensus(list(first))
     assert pointers_before == first
 
-    # 第二次掃描：分析師資料全部更新（新版本），選擇權分析到一半被限流中斷。
+    # 第二次掃描：分析師資料全部更新（新版本，逐檔發布），選擇權分析到一半被限流中斷。
     env.now += timedelta(minutes=5)
     env.fail["MSFT"] = RateLimitedError("Yahoo 429（測試）", retry_after_seconds=60)
     last = env.drive()[-1]
     assert not last["done"] and last["stopped_reason"]
     run = st.open_scan_run()
-    frozen = {e["symbol"]: e["snapshot_id"] for e in run.frozen_scope}
-    assert all(frozen.values()) and set(frozen.values()).isdisjoint(set(first.values()))
-    # 掃描期間：排行榜仍是上一版（推薦名單、共識版本都沒變）。
-    assert _board_versions(env) == first
+    bound = {i.symbol: i.entry["snapshot_id"] for i in st.list_scan_items(run.scan_id)
+             if i.symbol in FIXTURE_SYMBOLS}
+    assert set(bound) == set(FIXTURE_SYMBOLS)
+    assert all(bound.values()) and set(bound.values()).isdisjoint(set(first.values()))
+    # V3.2：共識逐檔發布——中斷時排行榜的共識已經是這次掃描綁定的新版本（不是上一版），
+    # 還沒重新分析的股票策略仍是上一版、標示「待重新分析」且不排名，不會和新共識錯配。
+    assert _board_versions(env) == bound
+    board = env.board()
+    stale = [e for sec in ("picks", "watch") for b in board[sec]["boards"].values()
+             for e in b["entries"] if e["state"] == "stale_strategy"]
+    assert stale and all(e["rank_eligible"] is False for e in stale)
 
-    # 隔天：MSFT 的分析師資料又變了一次（第三版），然後手動繼續。
+    # 隔天：MSFT 的分析師資料又變了一次（第三版，另一次刷新寫的、沒發布），然後手動繼續。
     env.fail.clear()
     env.now += timedelta(days=1)
     env.client.app.state.job_gate._today = lambda: env.now.date()
     latest = st.latest_consensus_snapshots(["MSFT"], source="fixture")["MSFT"]
-    st.save_consensus_snapshot(dataclasses.replace(            # 另一次刷新產生的新版本
+    st.save_consensus_snapshot(dataclasses.replace(
         latest, snapshot_id="msft-third", computed_at=(env.now).isoformat()))
     third = st.latest_consensus_snapshots(["MSFT"], source="fixture")["MSFT"].snapshot_id
-    assert third != frozen["MSFT"]
-    assert _board_versions(env) == first                             # 還沒發布，照舊
+    assert third != bound["MSFT"]
+    assert _board_versions(env) == bound                             # 還沒發布，照舊
     done = env.drive({"scan_id": run.scan_id})[-1]
     assert done["done"]
-    # 發布後：每一檔都是凍結時綁定的版本（跨日續跑沒有重讀最新的第三版混入）。
+    # 續跑完成：每一檔分析用的都是綁定的版本（跨日續跑沒有重讀最新的第三版混入），指標也沒被拉走。
     records = st.opportunity_analyses()
-    for symbol, sid in frozen.items():
+    for symbol, sid in bound.items():
         if records.get(symbol) and records[symbol].result is not None:
             assert records[symbol].consensus_snapshot_id == sid, symbol
-    assert st.published_consensus(list(frozen)) == {
-        s: sid for s, sid in frozen.items() if records.get(s)}
-    assert _board_versions(env)["MSFT"] == frozen["MSFT"]
+    assert st.published_consensus(list(bound)) == bound
+    assert _board_versions(env)["MSFT"] == bound["MSFT"]
 
 
 @pytest.mark.parametrize("backend", ["memory", "postgres"])
-def test_a_scan_publish_that_fails_midway_keeps_the_previous_version(backend, monkeypatch):
+def test_a_stock_publish_that_fails_midway_leaves_no_half_result_and_resumes(backend, monkeypatch):
+    """V3.2 沒有「結束時一次發布」：每檔各一個交易。一檔發布到一半失敗，那一檔的寫入整個回滾（已發布的
+    策略結果不變、掃描項目沒有被標成完成），掃描停在可繼續的狀態；修好後續跑，結果與沒壞過一樣。"""
     st = MemoryStorage() if backend == "memory" else _postgres()
     env = Env(storage=st, watch=FIXTURE_SYMBOLS)
     assert env.drive()[-1]["done"]
     before_records = {s: r.consensus_snapshot_id for s, r in st.opportunity_analyses().items()}
-    before_pointers = st.published_consensus(None)
     env.now += timedelta(minutes=5)
 
-    real = st.publish_consensus
-
-    def boom(pointers, *, published_at, only_missing=False):
-        if only_missing:                                          # 掃描開始時的凍結照常
-            return real(pointers, published_at=published_at, only_missing=True)
+    def boom(record):
         raise RuntimeError("發布交易中途失敗（測試）")
-    monkeypatch.setattr(st, "publish_consensus", boom)
+    monkeypatch.setattr(st, "save_opportunity_analysis", boom)
     with pytest.raises(RuntimeError):
         env.drive()
+    # 已發布的策略結果一筆都沒變（沒有半個結果）；失敗那一檔也沒有被標成完成。
     assert {s: r.consensus_snapshot_id for s, r in st.opportunity_analyses().items()} == before_records
+    run = st.open_scan_run()
+    assert run is not None and run.status == "interrupted_v2" and run.interrupt_reason == "error"
+    assert all(i.status != "done" for i in st.list_scan_items(run.scan_id))
     monkeypatch.undo()
-    # 已發布的版本沒有被這次失敗的發布改動（掃描開始時只補「還沒有指標」的股票）。
-    assert st.published_consensus(list(before_pointers)) == before_pointers
-    assert st.open_scan_run() is not None                          # 沒有標成已發布
+    # 修好之後手動繼續：同一個掃描走完，結果都換成這次綁定的新版本。
+    done = env.drive({"scan_id": run.scan_id})[-1]
+    assert done["done"] and done["scan"]["status"] in ("complete", "partial")   # 走完（有沒有合格策略的股票是資料本身）
+    assert done["scan"]["scan_id"] == run.scan_id                                # 同一個掃描
+    bound = {i.symbol: i.entry["snapshot_id"] for i in st.list_scan_items(run.scan_id)}
+    for symbol, r in st.opportunity_analyses().items():
+        if r.result is not None and symbol in bound:
+            assert r.consensus_snapshot_id == bound[symbol], symbol
 
 
 def test_the_v3_shaped_tables_are_a_write_through_latest_value_mirror_postgres():
