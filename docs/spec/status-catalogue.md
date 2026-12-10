@@ -39,7 +39,7 @@ Epic #420。後端 `api_app/status_catalogue.py` 是代碼、分組、「是否�
 | 結果 | `no_profitable_strategy` | 目標價成立仍無獲利策略 | 是 | 同上 |
 | 結果 | `direction_unclear` | 方向不明確 | 是 | 同上 |
 | 結果 | `strategy_disabled` | 策略已停用，僅保留歷史結果 | — | 同上 |
-| 掃描 | `scan_running`／`scan_interrupted`／`scan_abandoned` | 掃描中／掃描中斷（可繼續）／已放棄 | — | 同上（`ScanPanel.test.tsx`） |
+| 掃描 | `scan_running`／`scan_interrupted`／`scan_abandoned`；**V3.4（#452，待施工）新增** `scan_waiting_budget`／`scan_waiting_rate_limit`／`scan_paused` | 掃描中／掃描中斷（可繼續）／已放棄；**V3.4**：背景掃描中／等待每日額度恢復／等待上游限流解除／手動暫停／異常中斷（`scan_interrupted` 收窄為異常中斷）／已放棄 | — | 同上（`ScanPanel.test.tsx`） |
 | 發布 | `publish_complete`／`publish_partial`／`publish_incomplete` | 完整結果／部分結果／不完整 | — | 同上（**V3.2**：不再描述「一次發布的那份結果」，改描述掃描結束時的涵蓋程度，顯示在掃描進度區；排行榜頂端橫幅移除） |
 | 時間 | `option_quote_time_unknown` | 選擇權報價時間未知 | — | `dataTimes.test.ts` |
 
