@@ -140,10 +140,13 @@ export default function OpportunityDetail({ entry, family, actions }: {
   const others = d.rows.slice(1);
   const hint = qualityHint(entry, d);
   // 主列（排行榜）與這份明細是不是同一個版本：不是就在重讀中——內容照舊顯示、但明講「更新中」，
-  // 並且先不讓存成劇本（不存到使用者沒看到的版本）。
+  // 並且先不讓存成劇本（不存到使用者沒看到的版本）。版本識別三個都要比：策略結果（computed_at、
+  // strategy_snapshot_id）與**已發布共識版本**（published_snapshot_id）——列上的 Trend Chart 與這份券商明細
+  // 都綁已發布共識版本，兩邊不同版就不混用（V3.3-RELEASE-001）。
   const updating = d.symbol !== entry.symbol || d.family !== family
     || (d.computed_at ?? null) !== (entry.computed_at ?? null)
-    || (d.strategy_snapshot_id ?? null) !== (entry.strategy_snapshot_id ?? null);
+    || (d.strategy_snapshot_id ?? null) !== (entry.strategy_snapshot_id ?? null)
+    || (d.published_snapshot_id ?? null) !== (entry.published_snapshot_id ?? null);
   const version: SaveVersion = {
     computed_at: d.computed_at ?? null, consensus_snapshot_id: d.strategy_snapshot_id ?? null };
   const onStale = () => setReloads((n) => n + 1);

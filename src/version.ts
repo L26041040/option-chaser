@@ -10,12 +10,12 @@
  *   開啟的時間，也不是 API 查詢的時間；每次部署重新建置，自動換成新的。
  *   只有前端壓進去的 commit 與後端回報的 commit 相同時才顯示（開著舊分頁、後端已經換版時
  *   不顯示一個對不上的時間）。
- * - 版本名稱 `RELEASE_VERSION` 是產品版本標籤（Owner 指定「V3.1」），發新版本時改這一行。
+ * - 版本名稱 `RELEASE_VERSION` 是產品版本標籤（Owner 指定；現為「V3.3」），發新版本時改這一行。
  */
 declare const __BUILD_TIME__: string;
 declare const __BUILD_COMMIT__: string;
 
-export const RELEASE_VERSION = "V3.2";
+export const RELEASE_VERSION = "V3.3";
 
 /** 建置時間（ISO，UTC）與建置 commit（短 SHA）；本機開發／測試沒有 Vercel 環境時 commit 為空。 */
 export const BUILD_TIME_ISO: string = typeof __BUILD_TIME__ === "string" ? __BUILD_TIME__ : "";
