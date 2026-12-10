@@ -37,6 +37,7 @@ import {
 import { setAuthStatusCache, subscribeAuthStatus } from "./fetchCache";
 import { prInputFromPercentileMax } from "./dispersionRank";
 import { Board, BOARD_LABELS, ColumnHeads, type RowActions } from "./Leaderboard";
+import type { SaveVersion } from "./opportunityText";
 import { METRIC_HELP, type MetricHelpKey } from "./metricHelp";
 import ScanPanel, { WatchScanButton } from "./ScanPanel";
 import { statusLabel } from "./statusCatalogue";
@@ -180,8 +181,10 @@ export default function OpportunityPage({
   const refresh = () => setVersion((v) => v + 1);
   // 手動掃描（V3.1-T8／#425；V3.2 逐檔發布 #443）：成果每發布一檔就重讀排行榜（只讀資料庫）。
   const scan = useScan({ enabled: allowed, onPublished: refresh, onUpdate: refresh });
-  const save = async (row: OpportunityRow) => (await onSaveAsScenario({
-    symbol: row.symbol, family: row.family, candidate_key: row.candidate_key })).id;
+  const save = async (row: OpportunityRow, version?: SaveVersion) => (await onSaveAsScenario({
+    symbol: row.symbol, family: row.family, candidate_key: row.candidate_key,
+    ...(version ? { computed_at: version.computed_at,
+                    consensus_snapshot_id: version.consensus_snapshot_id } : {}) })).id;
   const toggleWatch = async (symbol: string) => {
     setWatchError(null);
     setWatchNote(null);
@@ -196,9 +199,10 @@ export default function OpportunityPage({
       setWatchError(errorMessage(e));
     }
   };
-  const watchActions: RowActions = { onSave: save };
+  const watchActions: RowActions = { onSave: save, onStale: refresh };
   const pickActions: RowActions = {
     onSave: save,
+    onStale: refresh,
     watched: (s) => watchSet.has(s),
     onToggleWatch: (s) => void toggleWatch(s),
   };
@@ -290,6 +294,7 @@ export default function OpportunityPage({
         <section className="card lb-card" aria-label="機會排行榜">
           <ColumnHeads />
           <Board sectionLabel="我的關注" family={shownFamily} board={data.watch.boards[shownFamily]}
+                 trends={data.trends} thresholds={data.thresholds}
                  ranked note={`${data.watch.symbols.length} 檔 · 自己加入的股票`}
                  headRight={(
                    <>
@@ -303,6 +308,7 @@ export default function OpportunityPage({
             {managing && <WatchlistPanel compact onChange={refresh} version={version} />}
           </Board>
           <Board sectionLabel="系統推薦" family={shownFamily} board={data.picks.boards[shownFamily]}
+                 trends={data.trends} thresholds={data.thresholds}
                  ranked actions={pickActions} onMore={() => setLimit((n) => n + PAGE)}
                  note={`${data.picks.symbols.length} 檔 · 通過雙門檻：分歧率 ≤ ${data.thresholds?.dispersion_max ?? "—"}%、PR ≥ ${prMin ?? "—"}`} />
         </section>

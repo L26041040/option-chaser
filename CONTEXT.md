@@ -41,6 +41,8 @@ locality）依 `/codebase-design` skill 的定義，不在這裡重複。
 實際採用的權利金（買 Ask、賣 Bid）、最後成交時間（不是報價時間），合約乘數、每口成本、損益兩平、目標價、到期
 達標時的合約價值、淨獲利、條件收益率。數字全部是共用計算機序列化的值（`store._candidate` 的 `multiplier`／
 `baseline_value`／`value_per_contract`／`pnl_per_contract`、`_leg` 的 `premium`），機會只投影、前端只顯示。
+**V3.3 修訂（Epic #446／#449，已施工、待 Owner 驗收）**：機會頁不再顯示這份驗算表（完整策略分析交給劇本庫，見「Opportunity Page／Scenario
+Library 定位」）；後端照常保存與回傳，資料契約不刪。
 
 **Consensus Version（共識版本，V3.1-T14／#435）** — 每次分析師資料計算是一個版本，以唯一、不可覆寫的 `snapshot_id`
 識別（來源、股票、日期、計算時間、內容的雜湊；同一天手動刷新多次是多個版本）；快照與明細同一個 id、同一個交易寫入。
@@ -441,6 +443,14 @@ degradation／cleanup lifecycle 可驗證／CI 正常／storage 成長可
 標的並產生劇本，再由既有引擎窮舉、跨標的排序的功能。排名口徑與 Scenario Bet Ranking
 相同。
 _Avoid_: 掃描器推薦、選股器
+
+**Opportunity Page／Scenario Library 定位（V3.3 固化，Epic #446）** — **機會頁**＝分析師共識
+篩選器與投資機會雷達：快速瀏覽分析師共識、60 個月歷史趨勢與代表策略。**劇本庫**＝完整選擇權
+計算與策略分析工具：各腿報價、完整候選、驗算與歷史。機會頁不重複呈現完整計算機的內容，
+上面的策略是「代表策略」，完整分析靠「存成劇本」。共用計算機仍是唯一一份金融規則；後端資料
+契約（原始報價、驗算數值、版本依據）不因畫面精簡而刪除。規格：
+`docs/spec/options-scanner/v3.3-refinement.md`。
+_Avoid_: 把機會頁當成第二個計算機
 
 **Search Universe（掃描股票範圍）** — 使用者選定的標的集合：預設 **S&P 500 成分股**
 （repo 內帶版本日期的清單 `api_app/sp500_constituents.py`，#404），或自訂清單。舊的

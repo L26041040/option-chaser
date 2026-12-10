@@ -1158,6 +1158,11 @@ class Storage(Protocol):
     def get_consensus_detail_by_id(self, snapshot_id: str) -> ConsensusDetailRecord | None:
         """指定版本的明細（#435）；不存在回 `None`。"""
 
+    def consensus_details_by_ids(self, snapshot_ids: Sequence[str]
+                                 ) -> dict[str, ConsensusDetailRecord]:
+        """指定版本的明細，一次查完（V3.3-C／#449：排行榜一次帶回目前分頁每一列的 Trend Chart 資料，
+        不是每檔一個查詢）；不存在的 id 不出現在回傳中。"""
+
     def scenario_origin_snapshot_ids(self) -> set[str]:
         """全部劇本（含封存）的機會原始推薦引用的共識版本（#433／#435：這些版本永久保留）。"""
 

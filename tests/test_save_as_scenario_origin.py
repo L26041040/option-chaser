@@ -119,10 +119,66 @@ def test_editing_keeps_the_origin_and_marks_the_conditions_modified(published):
 
 
 def test_an_unknown_row_is_refused_not_invented(published):
+    """V3.3-B（#448）：這檔有結果、但使用者點的那一列已經不在（結果重新發布了）→ 409，不創造、不替換。"""
     client, _, _, family, row = published
     r = client.post("/api/opportunity/save-as-scenario", json={
         "symbol": row["symbol"], "family": family, "candidate_key": "nope"})
+    assert r.status_code == 409
+    assert r.json()["detail"] == {"stage": "recommendation_changed",
+                                  "message": "資料已更新，請重新查看"}
+
+
+def _seen(client, row, family):
+    """使用者畫面上看到的版本識別（展開明細回的 `computed_at`／`strategy_snapshot_id`）。"""
+    d = client.get(f"/api/opportunity/leaderboard/{row['symbol']}?family={family}").json()
+    return d["computed_at"], d["strategy_snapshot_id"]
+
+
+def test_saving_with_the_version_the_user_saw_succeeds_and_keeps_that_exact_row(published):
+    client, _, _, family, row = published
+    computed_at, sid = _seen(client, row, family)
+    r = client.post("/api/opportunity/save-as-scenario", json={
+        "symbol": row["symbol"], "family": family, "candidate_key": row["candidate_key"],
+        "computed_at": computed_at, "consensus_snapshot_id": sid})
+    assert r.status_code == 201, r.text
+    assert r.json()["origin"]["recommendation"]["candidate_key"] == row["candidate_key"]
+
+
+@pytest.mark.parametrize("field,value", [("computed_at", "2020-01-01T00:00:00+00:00"),
+                                          ("consensus_snapshot_id", "0" * 32)])
+def test_saving_a_version_that_is_no_longer_published_is_a_409_and_creates_nothing(
+        published, field, value):
+    client, _, _, family, row = published
+    computed_at, sid = _seen(client, row, family)
+    before = len(client.get("/api/scenarios").json())
+    body = {"symbol": row["symbol"], "family": family, "candidate_key": row["candidate_key"],
+            "computed_at": computed_at, "consensus_snapshot_id": sid, field: value}
+    r = client.post("/api/opportunity/save-as-scenario", json=body)
+    assert r.status_code == 409
+    assert r.json()["detail"]["stage"] == "recommendation_changed"
+    assert r.json()["detail"]["message"] == "資料已更新，請重新查看"
+    assert len(client.get("/api/scenarios").json()) == before      # 沒有存下任何東西
+
+
+def test_saving_a_stock_that_has_no_analysis_is_a_404(published):
+    client, _, _, family, row = published
+    r = client.post("/api/opportunity/save-as-scenario", json={
+        "symbol": "ZZZZ", "family": family, "candidate_key": row["candidate_key"]})
     assert r.status_code == 404
+
+
+def test_the_row_saved_is_the_row_clicked_not_the_current_best(published):
+    """存的是使用者點的那一列（可以是「其他合格策略」裡的），原始計算依據逐欄相同。"""
+    client, _, _, family, row = published
+    d = client.get(f"/api/opportunity/leaderboard/{row['symbol']}?family={family}").json()
+    clicked = d["rows"][-1]
+    r = client.post("/api/opportunity/save-as-scenario", json={
+        "symbol": clicked["symbol"], "family": family, "candidate_key": clicked["candidate_key"],
+        "computed_at": d["computed_at"], "consensus_snapshot_id": d["strategy_snapshot_id"]})
+    assert r.status_code == 201, r.text
+    saved = r.json()["origin"]["recommendation"]
+    assert saved == {k: v for k, v in clicked.items() if k != "scenario"}
+    assert saved["verify"]["legs"] == clicked["verify"]["legs"]     # 原始報價依據一併保存
 
 
 def test_the_referenced_consensus_version_is_kept_by_later_publishes(published):

@@ -442,11 +442,18 @@ class CreateScenarioRequest(BaseModel):
         return self
 
 
+RECOMMENDATION_CHANGED_MESSAGE = "資料已更新，請重新查看"
+
+
 class SaveOpportunityScenarioRequest(BaseModel):
     """V3.1-T12（#433）：機會排行榜「存成劇本」——只指名哪一列，數字全部取自已發布的記錄。"""
     symbol: str = _SYMBOL
     family: Literal[FAMILIES]  # type: ignore[valid-type]
     candidate_key: str = Field(min_length=1, max_length=256)
+    # V3.3-B（#448）：使用者**看到的那一份**結果的版本識別（排行榜／展開明細回的 `computed_at` 與
+    # `strategy_snapshot_id`）。送了就檢查：這一檔現在已發布的結果不是那一份 → 409，不默默存成另一份。
+    computed_at: str | None = Field(default=None, max_length=64)
+    consensus_snapshot_id: str | None = Field(default=None, max_length=64)
 
 
 class EditScenarioRequest(BaseModel):
@@ -2426,7 +2433,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     def _refresh_consensus(symbols: list[str], *, batch_limit: int | None,
                            budget: timedelta,
-                           force_since: float | None = None) -> dict:
+                           force_since: float | None = None,
+                           continuing: bool = False) -> dict:
         """cron 與 SU 端點共用的唯一入口（LIVE-T3／#398）。`budget`：cron 用
         `cron_run_budget`（V3-01／#410），SU 用 `refresh_run_budget`。"""
         deadline = time.monotonic() + budget.total_seconds()
@@ -2436,7 +2444,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             rules=_effective_consensus_rules,
             policy=_effective_consensus_refresh_policy,
             clock=_clock, sleep=_consensus_refresh_sleep, batch_limit=batch_limit,
-            force_since=force_since,
+            force_since=force_since, continuing=continuing,
             # 全站單一執行鎖的期限：函式上限＋餘裕（V3-01／#410）——不論
             # 這次的預算多短，函式被砍之前鎖都不會先過期。
             run_lock_seconds=(FUNCTION_MAX_DURATION_SECONDS
@@ -5231,6 +5239,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                           "offset": offset, "limit": limit}
                       for f, b in picks_full.items()}
         watch_boards = {f: {**b, "offset": 0, "limit": None} for f, b in watch_boards.items()}
+        # V3.3-C（#449）：每一列的精簡 Trend Chart 資料**隨這一次回應批次帶回**——只有目前分頁顯示的列
+        # （我的關注全部＋系統推薦這一頁）；與列同一個已發布共識版本；只讀資料庫，0 次上游。
+        page_symbols = [e["symbol"] for b in (*watch_boards.values(), *picks_page.values())
+                        for e in b["entries"]]
+        trends = consensus_cache.trend_views(
+            db, analyst_source, items, published, page_symbols, opportunity,
+            rules=_effective_consensus_rules)
         return {**base,
                 "source": _analyst_source_view(),
                 "trading_day": td,
@@ -5243,7 +5258,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 "thresholds": {"percentile_max": opportunity["percentile_max"],
                                "dispersion_max": opportunity["dispersion_max"]},
                 "watch": {"boards": watch_boards, "symbols": watch_symbols},
-                "picks": {"boards": picks_page, "symbols": pick_symbols}}
+                "picks": {"boards": picks_page, "symbols": pick_symbols},
+                "trends": trends}
 
     @app.get("/api/opportunity/leaderboard/{symbol}")
     def opportunity_leaderboard_detail(symbol: str, family: str) -> dict:
@@ -5301,10 +5317,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             rec = db.opportunity_analyses().get(canonical)
         row = opportunity_search.published_row(
             rec, family=req.family, candidate_key=req.candidate_key)
-        if row is None:
-            raise HTTPException(
-                status_code=404,
-                detail="找不到這個推薦（機會結果可能已重新發布），請重新整理機會頁後再存")
+        if rec is None or rec.computed_at is None:
+            raise HTTPException(status_code=404, detail="這檔還沒有機會分析結果，沒有可以存的推薦")
+        # V3.3-B（#448）：使用者看到的那一列已經不是現在發布的那一份（重新分析、共識換版、候選消失）→ 409。
+        # **不默默換成排行榜上現在的另一個候選**：存下去的必須是使用者實際點的那一列與它的原始計算依據。
+        changed = (row is None
+                   or (req.computed_at is not None and req.computed_at != rec.computed_at)
+                   or (req.consensus_snapshot_id is not None
+                       and req.consensus_snapshot_id != rec.consensus_snapshot_id))
+        if changed:
+            raise HTTPException(status_code=409, detail={
+                "stage": "recommendation_changed", "message": RECOMMENDATION_CHANGED_MESSAGE})
         origin = opportunity_search.scenario_origin(rec, row, saved_at=now_utc_iso())
         return _create_scenario(CreateScenarioRequest(**row["scenario"]), origin=origin)
 
@@ -5544,7 +5567,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             "elapsed_seconds": round(max(0.0, (end - started).total_seconds()), 1),
             "interrupt": ({"reason": run.interrupt_reason,
                            "label": scan.INTERRUPT_LABELS.get(run.interrupt_reason),
-                           "resume_at": run.resume_at}
+                           "resume_at": run.resume_at,
+                           "message": (_lock_busy_message()
+                                       if run.interrupt_reason == scan.ANOTHER_RUN_ACTIVE
+                                       else None)}
                           if run.status in (scan.INTERRUPTED, scan.INTERRUPTED_V2) else None),
             "metrics": metrics,
             "cooling": {"count": len(cooling),
@@ -5620,6 +5646,28 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         _db().update_scan_run(run.scan_id, {
             "status": scan.INTERRUPTED_V2, "interrupt_reason": reason, "resume_at": resume_at,
             "updated_at": _iso(_now_dt())})
+
+    def _lock_busy_message() -> str:
+        """「另一個更新正在執行」的說明。**不捏造恢復時間**：對方什麼時候做完我們不知道（通常幾十秒內），
+        所以 `resume_at` 不填；唯一確定的是執行鎖的期限——對方就算被平台中止，鎖最晚到期就自動釋放——
+        只把這個「最晚」時間寫進說明（台灣時間）。每次現算，不存。"""
+        expires = _db().consensus_refresh_leases(now=_clock()).get(consensus_cache.RUN_LOCK_KEY)
+        detail = consensus_cache.RUN_ACTIVE_MESSAGE
+        if expires is not None:
+            at = datetime.fromtimestamp(expires, timezone.utc) + timedelta(hours=8)
+            detail += f"若對方已被中止，執行鎖最晚台灣時間 {at:%H:%M} 自動釋放。"
+        return detail
+
+    def _scan_lock_busy(run: ScanRun) -> dict:
+        """V3.3-A（#447）：使用者按「繼續上次掃描」、這一批卻拿不到全站執行鎖（離開頁面前送出的那一批
+        伺服器還在跑，單批約 45 秒）。`_scan_batch` 開頭已把掃描從「中斷」標成「進行中」，但這一批什麼都沒做、
+        也沒有人在驅動：不能讓它停在「進行中」（畫面會顯示「另一個分頁正在進行」、再等 120 秒才被判成離開
+        頁面）。恢復成原本的「中斷」、寫明原因；0 次上游請求、進度與已發布的成果都不動。
+        只在**原本就是中斷**時才恢復；原本就是「進行中」的（別的分頁正在驅動）不動它，免得把別人的驅動
+        迴圈停掉。"""
+        _scan_interrupt(run, scan.ANOTHER_RUN_ACTIVE)
+        return _scan_response(run.scan_id, stopped_reason=scan.ANOTHER_RUN_ACTIVE,
+                              message=_lock_busy_message())
 
     def _scan_response(run_id: str, *, stopped_reason: str | None = None,
                        message: str | None = None, extra: dict | None = None) -> dict:
@@ -5904,10 +5952,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 analyst_block=ws["analyst"].get("block"),
                 options_block=ws["options"].get("block"), last=ws["last"], now_iso=now_iso)
             if pick == scan.WORK_ANALYST:
-                return _scan_analyst_batch(run)
-            if pick == scan.WORK_OPTIONS:
-                return _scan_options_batch(run, ready)
-            return _scan_settle(run)
+                out = _scan_analyst_batch(run)
+            elif pick == scan.WORK_OPTIONS:
+                out = _scan_options_batch(run, ready)
+            else:
+                return _scan_settle(run)
+            if out.get("stopped_reason") == scan.ANOTHER_RUN_ACTIVE and was_interrupted:
+                return _scan_lock_busy(run)             # 沒有人在驅動：恢復成「中斷」並寫明原因（#447）
+            return out
         except BaseException:           # noqa: BLE001 — 任何錯誤都要讓掃描停在可繼續的狀態
             _logger.error("scan batch failed", exc_info=True)
             _scan_interrupt(db.get_scan_run(run.scan_id) or run, scan.ERROR)
@@ -5975,7 +6027,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 result = _refresh_consensus(
                     symbols, batch_limit=_effective_consensus_refresh_policy.batch_size,
                     budget=refresh_run_budget,
-                    force_since=since.timestamp() if since else None)
+                    force_since=since.timestamp() if since else None,
+                    continuing=True)
         except BaseException:
             job.stopped_reason = "error"
             job.finish(outcome="failed")
@@ -5991,7 +6044,6 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         job.detail = {"scan_id": run.scan_id, "step": "analyst", "analyst": progress}
         job.finish()
         if reason == "another_run_active":
-            db.update_scan_run(run.scan_id, {"updated_at": _iso(_now_dt())})
             return _scan_response(run.scan_id, stopped_reason="another_run_active",
                                   message=result.get("message"))
         _scan_set_last(run.scan_id, scan.WORK_ANALYST)
@@ -6039,7 +6091,6 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                                   now=_clock(), ttl_seconds=lock_ttl):
             job.stopped_reason = "another_run_active"
             job.finish(outcome="skipped")
-            db.update_scan_run(run.scan_id, {"updated_at": _iso(_now_dt())})
             return _scan_response(run.scan_id, stopped_reason="another_run_active")
         token = _system_job.set(True)
         deadline = time.monotonic() + refresh_run_budget.total_seconds()
@@ -6229,7 +6280,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             with job_runs.activate(run):
                 result = _refresh_consensus(
                     symbols, batch_limit=_effective_consensus_refresh_policy.batch_size,
-                    budget=refresh_run_budget, force_since=force_since)
+                    budget=refresh_run_budget, force_since=force_since,
+                    continuing=body.since is not None)
         except BaseException:
             run.stopped_reason = "error"
             run.finish(outcome="failed")

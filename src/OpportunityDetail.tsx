@@ -1,38 +1,35 @@
 /**
- * 機會頁排行榜展開明細（V3.2 #444，依已採認設計稿）：第一層固定順序
+ * 展開明細（V3.3-C／#449）：機會頁是「分析師共識篩選器與投資機會雷達」，完整策略分析在劇本庫——所以展開後
+ * **以個別券商資料為主**，順序固定：
+ *   1. 券商資料（直接呈現）：最低／平均／最高目標價、有效券商數、近期更新比例、完整個別券商表
+ *      （前次／最新／發布日期，發布超過 90 天的列標示較舊）、Yahoo 共識對照；
+ *   2. 其他合格策略（預設收合，整條可點）；
+ *   3. 資料品質與詳細時間（預設收合，整條可點；含 Trend Chart 的口徑說明與策略版本）。
+ * 60 個月 Trend Chart 與最佳策略、加入關注、存成劇本都在排行榜列上（`Leaderboard.tsx`）。各腿 Bid／Ask 驗算表與
+ * 五步收益率算式不再顯示在機會頁——後端的原始報價、驗算數值與版本依據照常保存與回傳（資料契約不刪）。
  *
- *   A. 共識趨勢（60 個月分析師分歧率 Trend Chart）
- *   B. 個別券商目標價（最低／平均／最高、近 90 天更新、**完整**四欄表格、Yahoo 一行對照）
- *   C. 最佳策略與收益率驗算（各腿 Bid／Ask／採用、五步算式；存成劇本、加入／移出關注）
- *   D. 其他合格策略（預設收合）
- *   E. 資料品質與詳細時間（預設收合；有異常時收合列右側帶一句提示）
- *
- * A、B、C 直接呈現、不藏在第二層。資料全是後端同一個已發布版本的原值（`GET /api/opportunity/
- * leaderboard/{symbol}`，只讀資料庫、0 上游）；**前端只格式化，不寫任何成本、收益率、損益兩平公式**——
- * 五步算式的每個數字都是共用計算機的值，使用者拿各腿報價自己按計算機就能對出條件收益率。
- *
- * 排行榜重讀（掃描逐檔發布）時，這一檔的版本識別變了就重新讀取明細（保留已顯示的內容與展開狀態，
- * 讀到新的才換），主列與明細不會停在不同版本。
+ * 版本一致（#448／#449）：明細只在與主列同一版本時當成最新；不同版本明講「資料更新中」並停用存成劇本；較舊的回應、
+ * 不是這一檔這個策略類型的回應一律丟掉。前端只格式化，不寫任何成本、收益率、損益兩平公式。
  */
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
+  ApiError,
   formatLegs,
   getLeaderboardDetail,
   type ConsensusEffectiveTarget,
   type LeaderboardDetail,
   type LeaderboardEntry,
   type OpportunityRow,
-  type YieldVerify,
 } from "./api";
 import { costAndMaxLoss } from "./contractUnits";
 import { formatInstant, lastAttemptText, recencyLabel, timeRows } from "./dataTimes";
 import { strategyLabel } from "./detail";
-import DispersionTrend from "./DispersionTrend";
+import { monthlyAxis, prLineText } from "./DispersionTrend";
 import { prInputFromPercentileMax, prSentence } from "./dispersionRank";
 import {
-  anchorGapShort, directionLine, expiryGapText, originalTargetText, statusSentence,
-  type RowActions,
+  anchorGapShort, directionLine, originalTargetText, statusSentence,
+  type RowActions, type SaveVersion,
 } from "./opportunityText";
 import { detailHash } from "./route";
 import { formatReturn, money } from "./scenarios";
@@ -46,12 +43,30 @@ const FLAG_TEXT: Record<string, string> = {
 const m = (x: number | null | undefined) => (x === null || x === undefined ? "—" : money(x));
 const sameValue = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
+/** 券商目標價「較舊」的界線（天）：與「近 90 天更新比例」同一條；只改畫面標示（V3.3 裁決 3）。 */
+const OLD_DAYS = 90;
+/** 發布日（YYYY-MM-DD）離共識日期幾天；讀不懂回 `null`。以共識日期為準（不依賴現在的時鐘，同一版本永遠同一個結果）。 */
+export function ageDays(publishedOn: string, asOf: string | null): number | null {
+  if (!asOf) return null;
+  const a = Date.parse(`${publishedOn}T00:00:00Z`);
+  const b = Date.parse(`${asOf}T00:00:00Z`);
+  return Number.isNaN(a) || Number.isNaN(b) ? null : Math.round((b - a) / 86_400_000);
+}
+
 type Load =
   | { s: "loading" }
   | { s: "error"; m: string }
   | { s: "ready"; d: LeaderboardDetail };
 
-export function SaveButton({ row, actions }: { row: OpportunityRow; actions: RowActions }) {
+export function SaveButton({ row, actions, version, busy, onStale }: {
+  row: OpportunityRow; actions: RowActions;
+  /** 使用者看到的那一份結果的版本識別（V3.3-B／#448）：後端發現已經不是現在發布的那一份就回 409。 */
+  version?: SaveVersion;
+  /** 明細正在重讀（畫面上的內容不是最新一版）：先不讓存，避免存到使用者沒看到的版本。 */
+  busy?: boolean;
+  /** 被 409 擋下：呼叫端重讀這一檔的明細。 */
+  onStale?: () => void;
+}) {
   const [state, setState] = useState<
     { s: "idle" } | { s: "saving" } | { s: "saved"; id: string } | { s: "error"; m: string }
   >({ s: "idle" });
@@ -64,13 +79,18 @@ export function SaveButton({ row, actions }: { row: OpportunityRow; actions: Row
   }
   return (
     <div className="lb-save">
-      <button type="button" className="pbtn sm" disabled={state.s === "saving"}
+      <button type="button" className="pbtn sm" disabled={state.s === "saving" || busy === true}
               aria-label={`把 ${row.symbol} ${strategyLabel(row.subtype)} 存成劇本`}
               onClick={async () => {
                 setState({ s: "saving" });
                 try {
-                  setState({ s: "saved", id: await actions.onSave(row) });
+                  setState({ s: "saved", id: await actions.onSave(row, version) });
                 } catch (e) {
+                  if (e instanceof ApiError && e.stage === "recommendation_changed") {
+                    // 使用者看到的那一份已經被新結果取代：不替換成別的候選，請使用者重新查看。
+                    onStale?.();
+                    actions.onStale?.();
+                  }
                   setState({ s: "error", m: e instanceof Error ? e.message : "存檔失敗" });
                 }
               }}>
@@ -87,13 +107,23 @@ export default function OpportunityDetail({ entry, family, actions }: {
   const [detail, setDetail] = useState<Load>({ s: "loading" });
   const [othersOpen, setOthersOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
+  const [reloads, setReloads] = useState(0);                 // 存成劇本被 409 擋下時重讀
   // 這一檔的版本識別（已發布共識、策略依據、完成時間、狀態）變了＝要重讀明細。
   const versionKey = [entry.published_snapshot_id, entry.strategy_snapshot_id, entry.computed_at,
                       entry.state, entry.status].join("|");
   useEffect(() => {
     const controller = new AbortController();
     getLeaderboardDetail(entry.symbol, family, controller.signal)
-      .then((d) => setDetail({ s: "ready", d }))
+      .then((d) => {
+        // V3.3-B（#448）：較舊的回應晚到、或回來的不是這一檔這個策略類型，一律丟掉，不蓋掉畫面也不混用。
+        if (controller.signal.aborted) return;
+        if (d.symbol !== entry.symbol || d.family !== family) {
+          setDetail((prev) => (prev.s === "ready" ? prev
+            : { s: "error", m: "展開明細與這一檔不一致，請重新整理頁面" }));
+          return;
+        }
+        setDetail({ s: "ready", d });
+      })
       .catch((e) => {
         if (controller.signal.aborted) return;
         // 重讀失敗時保留已顯示的內容（不把使用者正在看的明細換成錯誤）。
@@ -101,7 +131,7 @@ export default function OpportunityDetail({ entry, family, actions }: {
           : { s: "error", m: e instanceof Error ? e.message : "載入失敗" }));
       });
     return () => controller.abort();
-  }, [entry.symbol, family, versionKey]);
+  }, [entry.symbol, family, versionKey, reloads]);
 
   if (detail.s === "loading") return <p className="caption lb-detail-loading">載入中……</p>;
   if (detail.s === "error") return <div className="notice error" role="alert">{detail.m}</div>;
@@ -109,18 +139,30 @@ export default function OpportunityDetail({ entry, family, actions }: {
   const best = d.rows[0] ?? null;
   const others = d.rows.slice(1);
   const hint = qualityHint(entry, d);
+  // 主列（排行榜）與這份明細是不是同一個版本：不是就在重讀中——內容照舊顯示、但明講「更新中」，
+  // 並且先不讓存成劇本（不存到使用者沒看到的版本）。版本識別三個都要比：策略結果（computed_at、
+  // strategy_snapshot_id）與**已發布共識版本**（published_snapshot_id）——列上的 Trend Chart 與這份券商明細
+  // 都綁已發布共識版本，兩邊不同版就不混用（V3.3-RELEASE-001）。
+  const updating = d.symbol !== entry.symbol || d.family !== family
+    || (d.computed_at ?? null) !== (entry.computed_at ?? null)
+    || (d.strategy_snapshot_id ?? null) !== (entry.strategy_snapshot_id ?? null)
+    || (d.published_snapshot_id ?? null) !== (entry.published_snapshot_id ?? null);
+  const version: SaveVersion = {
+    computed_at: d.computed_at ?? null, consensus_snapshot_id: d.strategy_snapshot_id ?? null };
+  const onStale = () => setReloads((n) => n + 1);
   return (
-    <div className="lb-detail-body" role="region" aria-label={`${entry.symbol} 展開明細`}>
-      <div className="lb-detail-cols">
-        <TrendSection d={d} />
-        <FirmsSection d={d} />
-        <BestSection entry={entry} d={d} best={best} actions={actions} />
-      </div>
+    <div className="lb-detail-body" role="region" aria-label={`${entry.symbol} 展開明細`}
+         aria-busy={updating}>
+      {updating && (
+        <p className="caption lb-updating" role="status">資料更新中，重新讀取後這裡會換成最新一份。</p>
+      )}
+      <FirmsSection d={d} />
       <div className="lb-detail-foot">
         <Collapsible id={`o-${entry.symbol}`} label="其他合格策略"
                      meta={`${others.length} 組`} open={othersOpen}
                      onToggle={() => setOthersOpen((v) => !v)}>
-          <OthersTable rows={others} actions={actions} />
+          <OthersTable rows={others} actions={actions} version={version} busy={updating}
+                       onStale={onStale} />
         </Collapsible>
         <Collapsible id={`q-${entry.symbol}`} label="資料品質與詳細時間" hint={hint}
                      open={qualityOpen} onToggle={() => setQualityOpen((v) => !v)}>
@@ -135,73 +177,29 @@ function Collapsible({ id, label, meta, hint, open, onToggle, children }: {
   id: string; label: string; meta?: string; hint?: string | null; open: boolean;
   onToggle: () => void; children: ReactNode;
 }) {
+  // 整條都是按鈕：有背景、左側圖示、右側明顯的展開箭頭（V3.3-C5）；`aria-expanded` 由瀏覽器／輔助技術讀取。
   return (
-    <div className="lb-fold">
+    <div className={`lb-fold${open ? " is-open" : ""}`}>
       <button type="button" className="lb-fold-head" aria-expanded={open}
               aria-controls={`${id}-panel`} onClick={onToggle}>
+        <svg className="lb-fold-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3 4.5h10M3 8h10M3 11.5h6" />
+        </svg>
         <span className="lb-fold-label">{label}</span>
         {meta && <span className="lb-fold-meta">{meta}</span>}
         {hint && <span className="lb-fold-hint">{hint}</span>}
-        <svg className="lb-chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4 6l4 4 4-4" />
-        </svg>
+        <span className="lb-fold-arrow" aria-hidden="true">
+          <svg className="lb-chev" width="18" height="18" viewBox="0 0 16 16">
+            <path d="M4 6l4 4 4-4" />
+          </svg>
+        </span>
       </button>
       {open && <div id={`${id}-panel`} className="lb-fold-body">{children}</div>}
     </div>
   );
 }
 
-// ---------- A 共識趨勢 ----------
-
-function Chip({ ok, children }: { ok: boolean; children: ReactNode }) {
-  return (
-    <span className={`lb-chip2 ${ok ? "is-ok" : "is-warn"}`}>
-      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-        <path d={ok ? "M2.5 6.3l2.3 2.3 4.7-5.1" : "M3 3l6 6M9 3l-6 6"} />
-      </svg>
-      {children}
-    </span>
-  );
-}
-
-function TrendSection({ d }: { d: LeaderboardDetail }) {
-  const cd = d.consensus_detail;
-  const item = cd?.item ?? null;
-  return (
-    <section className="lb-sec lb-sec-trend" aria-label="共識趨勢">
-      <h3 className="lb-sec-title">共識趨勢 <span>· 60 個月分析師分歧率</span></h3>
-      {cd === undefined || item === null ? (
-        <p className="caption">{cd?.message ?? "共識明細尚未產生。"}</p>
-      ) : (
-        <>
-          <div className="lb-chips">
-            <Chip ok={item.gate.second}>
-              分歧率 {item.dispersion === null ? "—" : `${(item.dispersion * 100).toFixed(1)}%`}
-              {item.gate.second ? " ≤ " : " > "}門檻 {cd.thresholds.dispersion_max}%
-            </Chip>
-            <Chip ok={item.gate.first}>
-              PR {item.percentile === null ? "—" : Math.floor(100 - item.percentile * 100 + 1e-9)}
-              {item.gate.first ? " ≥ " : " < "}門檻 {prInputFromPercentileMax(cd.thresholds.percentile_max)}
-            </Chip>
-          </div>
-          <p className="lb-sentence">{prSentence(item.percentile, item.status)}</p>
-          {cd.detail_available ? (
-            <DispersionTrend
-              series={cd.series}
-              current={{ dispersion: item.dispersion, as_of: item.as_of }}
-              dispersionMaxPct={cd.thresholds.dispersion_max}
-              prThreshold={cd.pr_threshold ?? null}
-              prMin={prInputFromPercentileMax(cd.thresholds.percentile_max)} />
-          ) : (
-            <p className="caption">明細尚未產生：下一次共識更新後才有每月序列。</p>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-// ---------- B 個別券商目標價 ----------
+// ---------- 券商資料 ----------
 
 function FirmsSection({ d }: { d: LeaderboardDetail }) {
   const cd = d.consensus_detail;
@@ -261,14 +259,22 @@ function FirmsSection({ d }: { d: LeaderboardDetail }) {
               </div>
               {rows.map((e) => {
                 const split = !sameValue(e.target_price, e.adjusted_price);
+                // 發布超過 90 天（與「近 90 天更新比例」同一條界線）：只標示、不改有效資格或計算權重（V3.3 裁決 3）。
+                const age = ageDays(e.published_on, cd.item?.as_of ?? null);
+                const old = age !== null && age > OLD_DAYS;
                 return (
-                  <div key={e.analyst_key} className="lb-firm" role="row">
+                  <div key={e.analyst_key} className={`lb-firm${old ? " is-old" : ""}`} role="row"
+                       data-old={old ? "true" : undefined}>
                     <span role="cell" className="lb-firm-name">
                       {e.firm}{split && <em title={`原目標價 ${money(e.target_price)}`}>已換算</em>}
                     </span>
                     <span role="cell" className="num is-prev">{m(e.prior_target)}</span>
                     <strong role="cell" className="num">{money(e.adjusted_price)}</strong>
-                    <span role="cell" className="num is-date">{e.published_on}</span>
+                    <span role="cell" className="num is-date">
+                      {e.published_on}
+                      {old && <small className="lb-old-tag" title={`發布超過 ${OLD_DAYS} 天（只標示，不影響有效資格或計算）`}>
+                        {age} 天前</small>}
+                    </span>
                   </div>
                 );
               })}
@@ -293,111 +299,12 @@ function FirmsSection({ d }: { d: LeaderboardDetail }) {
   );
 }
 
-// ---------- C 最佳策略與收益率驗算 ----------
+// ---------- 其他合格策略 ----------
 
-function Steps({ v }: { v: YieldVerify }) {
-  const mult = v.multiplier === null ? "" : ` × ${v.multiplier} 股`;
-  const steps: { k: string; f: string; val: string; hl?: boolean }[] = [
-    { k: "每口投入成本", f: `每股 ${m(v.cost_per_share)}${mult}`, val: m(v.cost_per_contract) },
-    { k: "損益兩平價", f: "到期價格達到這個價位才不虧", val: m(v.breakeven) },
-    { k: `目標價 ${m(v.target_price)} 時到期價值`, f: `每股 ${m(v.value_per_share)}${mult}`,
-      val: m(v.value_per_contract) },
-    { k: "淨獲利", f: `${m(v.value_per_contract)} − ${m(v.cost_per_contract)}`, val: m(v.pnl_per_contract) },
-    { k: "條件收益率", f: `${m(v.pnl_per_contract)} ÷ ${m(v.cost_per_contract)}`,
-      val: formatReturn(v.return), hl: true },
-  ];
-  return (
-    <ol className="lb-steps" aria-label="收益率驗算步驟">
-      {steps.map((s) => (
-        <li key={s.k} className={s.hl ? "is-hl" : undefined}>
-          <span><span className="lb-step-k">{s.k}</span><span className="lb-step-f">{s.f}</span></span>
-          <strong>{s.val}</strong>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function BestSection({ entry, d, best, actions }: {
-  entry: LeaderboardEntry; d: LeaderboardDetail; best: OpportunityRow | null;
-  actions: RowActions;
+function OthersTable({ rows, actions, version, busy, onStale }: {
+  rows: OpportunityRow[]; actions: RowActions; version: SaveVersion; busy: boolean;
+  onStale: () => void;
 }) {
-  const watched = actions.watched?.(entry.symbol) ?? false;
-  const v = best?.verify;
-  return (
-    <section className="lb-sec lb-sec-best" aria-label="最佳策略與收益率驗算">
-      <h3 className="lb-sec-title">最佳策略 <span>· 收益率驗算</span></h3>
-      {entry.state === "stale_strategy" && best && (
-        <div className="lb-stale" role="status">
-          此策略依舊共識計算（{originalTargetText(entry)}）；共識已更新，待重新分析。以下是原始計算依據。
-        </div>
-      )}
-      {best === null ? (
-        <p className="lb-nobest">{d.family_status
-          ? `${statusSentence({ ...entry, family_status: d.family_status })}${d.family_status.message ? `：${d.family_status.message}` : ""}`
-          : (d.no_candidates?.message ?? statusSentence(entry))}</p>
-      ) : (
-        <>
-          <div className="lb-best-head">
-            <strong>{strategyLabel(best.subtype)} {formatLegs(best.legs)}</strong>
-            <span>到期 {best.expiry}{expiryGapText(best) || ""}{v?.multiplier ? ` · 每口 ${v.multiplier} 股` : ""}</span>
-          </div>
-          {v ? (
-            <>
-              <div className="lb-legs" role="table" aria-label="各腿報價">
-                <div className="lb-leg lb-leg-head" role="row">
-                  <span role="columnheader">方向 · 合約</span>
-                  <span role="columnheader" className="num">Bid</span>
-                  <span role="columnheader" className="num">Ask</span>
-                  <span role="columnheader" className="num">採用</span>
-                </div>
-                {v.legs.map((l) => (
-                  <div key={l.contract_symbol} className="lb-leg" role="row">
-                    <span role="cell"><b>{SIDE[l.side]}{l.quantity > 1 ? ` ×${l.quantity}` : ""}</b>{" "}
-                      {TYPE[l.option_type] ?? l.option_type} {money(l.strike)}</span>
-                    <span role="cell" className="num is-mute">{money(l.bid)}</span>
-                    <span role="cell" className="num is-mute">{money(l.ask)}</span>
-                    <strong role="cell" className="num">{m(l.premium)}</strong>
-                  </div>
-                ))}
-              </div>
-              <p className="caption">買進採 Ask、賣出採 Bid；以下每步都可用上表手算。
-                {v.quality_flags.length > 0 && `（${v.quality_flags.map((f) => FLAG_TEXT[f] ?? f).join("、")}）`}</p>
-              <Steps v={v} />
-            </>
-          ) : (
-            <p className="caption">舊結果沒有驗算明細；重新分析後才會有。</p>
-          )}
-          <div className="lb-actions">
-            <SaveButton row={best} actions={actions} />
-            {actions.onToggleWatch && (
-              <button type="button" className="pbtn sm line lb-star" aria-pressed={watched}
-                      aria-label={watched ? `把 ${entry.symbol} 移出我的關注`
-                                          : `把 ${entry.symbol} 加入我的關注`}
-                      onClick={() => actions.onToggleWatch!(entry.symbol)}>
-                {watched ? "★ 已關注" : "☆ 加入關注"}
-              </button>
-            )}
-          </div>
-        </>
-      )}
-      {best === null && actions.onToggleWatch && (
-        <div className="lb-actions">
-          <button type="button" className="pbtn sm line lb-star" aria-pressed={watched}
-                  aria-label={watched ? `把 ${entry.symbol} 移出我的關注`
-                                      : `把 ${entry.symbol} 加入我的關注`}
-                  onClick={() => actions.onToggleWatch!(entry.symbol)}>
-            {watched ? "★ 已關注" : "☆ 加入關注"}
-          </button>
-        </div>
-      )}
-    </section>
-  );
-}
-
-// ---------- D 其他合格策略 ----------
-
-function OthersTable({ rows, actions }: { rows: OpportunityRow[]; actions: RowActions }) {
   if (rows.length === 0) return <p className="caption">沒有其他合格策略。</p>;
   return (
     <div className="lb-others" role="table" aria-label="其他合格策略">
@@ -417,7 +324,7 @@ function OthersTable({ rows, actions }: { rows: OpportunityRow[]; actions: RowAc
             </span>
             <span role="cell" className="num lb-other-cost">{money(u.cost.perContract)}</span>
             <strong role="cell" className="num is-up lb-other-ret">{formatReturn(r.target_return)}</strong>
-            <span role="cell" className="lb-other-save"><SaveButton row={r} actions={actions} /></span>
+            <span role="cell" className="lb-other-save"><SaveButton row={r} actions={actions} version={version} busy={busy} onStale={onStale} /></span>
           </div>
         );
       })}
@@ -425,7 +332,7 @@ function OthersTable({ rows, actions }: { rows: OpportunityRow[]; actions: RowAc
   );
 }
 
-// ---------- E 資料品質與詳細時間 ----------
+// ---------- 資料品質與詳細時間 ----------
 
 /** 收合列右側的一句重要異常提示（沒有就不顯示）。 */
 export function qualityHint(entry: LeaderboardEntry, d: LeaderboardDetail): string | null {
@@ -452,6 +359,29 @@ function QualityList({ entry, d, best }: {
       warn: entry.state === "stale_strategy" },
     ...timeRows(d.times).map((r) => ({ k: r.label, v: r.value })),
   ];
+  // 沒有最佳策略時的獨立原因與後端說明（機會頁不再有最佳策略區塊，原因放在資料品質區；列的狀態行有一句話版）。
+  if (d.family_status) {
+    rows.push({ k: "沒有最佳策略的原因",
+      v: `${statusSentence({ ...entry, family_status: d.family_status })}${d.family_status.message ? `：${d.family_status.message}` : ""}`,
+      warn: true });
+  } else if (d.no_candidates?.message) {
+    rows.push({ k: "沒有最佳策略的原因", v: d.no_candidates.message, warn: true });
+  }
+  const cd = d.consensus_detail;
+  if (cd?.item && cd.detail_available) {
+    const axis = monthlyAxis(cd.series);
+    const prMin = prInputFromPercentileMax(cd.thresholds.percentile_max);
+    rows.push({
+      k: "共識趨勢口徑",
+      v: `每月分歧率＝券商目標價標準差 ÷ 平均；有效月份 ${axis.qualified} / ${axis.months.length} 個月，缺資料或不合格的月份留白、不連線。`
+        + `絕對門檻：分歧率 ≤ ${cd.thresholds.dispersion_max}%；${prLineText(cd.pr_threshold ?? null, prMin)}。`
+        + `${prSentence(cd.item.percentile, cd.item.status)}`,
+    });
+  }
+  const flags = best?.verify?.quality_flags ?? [];
+  if (flags.length > 0) {
+    rows.push({ k: "報價提醒", v: flags.map((f) => FLAG_TEXT[f] ?? f).join("、"), warn: true });
+  }
   const trades = best?.verify?.legs.map((l) => ({
     k: `最後成交 · ${SIDE[l.side]} ${TYPE[l.option_type] ?? l.option_type} ${money(l.strike)}`,
     v: l.last_trade_time ? formatInstant(l.last_trade_time) : "—",

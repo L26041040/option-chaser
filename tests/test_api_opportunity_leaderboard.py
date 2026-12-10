@@ -265,3 +265,75 @@ def test_expanding_shows_the_first_level_consensus_detail_from_the_published_ver
     assert cd["item"]["snapshot_id"] == entry["consensus"]["snapshot_id"]
     assert cd["detail_available"] is True and cd["effective"] and cd["series"]
     assert set(cd) >= {"range", "fresh", "cross_check", "pr_threshold", "thresholds"}
+
+
+# ---------- V3.3-C（#449）：每一列的精簡 Trend Chart 隨排行榜同一次回應批次帶回 ----------
+
+def _detail_of(client, symbol, family="vertical-spread"):
+    return client.get(f"{BOARD}/{symbol}", params={"family": family}).json()
+
+
+def test_the_leaderboard_batches_the_row_trend_charts_for_the_current_page_only():
+    client, _, _, _ = _app()
+    _ready(client, watch=("DDD",))
+    full = _board(client, limit=100)
+    page = _board(client, limit=1)
+    pick_syms = {e["symbol"] for b in page["picks"]["boards"].values() for e in b["entries"]}
+    watch_syms = {e["symbol"] for b in page["watch"]["boards"].values() for e in b["entries"]}
+    assert set(page["trends"]) <= pick_syms | watch_syms          # 只有目前分頁顯示的列（不預載全部）
+    assert set(page["trends"]) == {s for s in pick_syms | watch_syms
+                                   if any(e["symbol"] == s and e["consensus"]["snapshot_id"]
+                                          for b in [*page["picks"]["boards"].values(),
+                                                    *page["watch"]["boards"].values()]
+                                          for e in b["entries"])}
+    assert len(page["trends"]) < len(full["trends"]) or len(full["trends"]) <= 2
+
+
+def test_each_row_trend_is_bound_to_the_rows_published_consensus_version():
+    client, _, _, _ = _app()
+    _ready(client)
+    body = _board(client, limit=100)
+    entries = [e for b in body["picks"]["boards"].values() for e in b["entries"]]
+    assert body["trends"] and entries
+    for e in entries:
+        t = body["trends"].get(e["symbol"])
+        if e["published_snapshot_id"] is None:
+            assert t is None
+            continue
+        assert t is not None and t["snapshot_id"] == e["published_snapshot_id"]
+        assert t["current"]["dispersion"] == e["consensus"]["dispersion"]
+
+
+def test_the_row_trend_numbers_equal_the_expanded_detail_point_for_point():
+    """精簡版不改任何數值：序列、目前分歧率、PR 門檻線都與展開明細（同一個已發布版本）逐點相同。"""
+    client, _, _, _ = _app()
+    _ready(client)
+    body = _board(client, limit=100)
+    checked = 0
+    for symbol, t in body["trends"].items():
+        cd = _detail_of(client, symbol)["consensus_detail"]
+        if not cd["detail_available"]:
+            continue
+        assert [(p["on"], p["dispersion"], p["qualified"]) for p in cd["series"]] == \
+               [(p["on"], p["dispersion"], p["qualified"]) for p in t["series"]]
+        assert t["pr_threshold"] == cd["pr_threshold"]
+        assert t["valid_months"] == cd["qualified_points"]
+        checked += 1
+    assert checked >= 1
+
+
+def test_the_leaderboard_with_trends_reads_the_database_only_and_in_one_batch(monkeypatch):
+    client, storage, fetch, _ = _app()
+    _ready(client)
+    singles, batches = [], []
+    real_one, real_many = storage.get_consensus_detail_by_id, storage.consensus_details_by_ids
+    monkeypatch.setattr(storage, "get_consensus_detail_by_id",
+                        lambda *a, **k: singles.append(a) or real_one(*a, **k))
+    monkeypatch.setattr(storage, "consensus_details_by_ids",
+                        lambda *a, **k: batches.append(a) or real_many(*a, **k))
+    fetch.calls.clear()
+    body = _board(client, limit=100)
+    assert body["trends"]
+    assert singles == []                       # 不是每檔一個查詢
+    assert len(batches) == 1                   # 一次批次讀
+    assert fetch.calls == []                   # 0 次上游（選擇權鏈）

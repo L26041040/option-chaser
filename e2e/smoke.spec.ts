@@ -1560,7 +1560,7 @@ test("手機版：Historical IV 切自訂、存 token，只看得到遮罩（Set
   await expect(page.locator("body")).not.toContainText("tok-secret-abcd");
 });
 
-test("手機版：未登入的設定頁只有意見回饋、刪除我的資料、免責聲明與底部登入" +
+test("手機版：未登入的設定頁只有意見回饋、刪除我的資料、免責聲明、底部登入與版本資訊" +
      "（CLAUDE-SETTINGS-ROLE-IA-001）", async ({ page }) => {
   // 刻意不用 `routeSettingsMobile`——那個 helper 為了讓其餘既有測試
   // 繼續測「設定頁資料流」而非登入流程，預設模擬已登入 Super Admin；
@@ -1578,7 +1578,8 @@ test("手機版：未登入的設定頁只有意見回饋、刪除我的資料�
   await expect(page.getByLabel("密碼")).toBeVisible();
   const regions = await page.getByRole("region")
     .evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-  expect(regions).toEqual(["意見回饋", "刪除我的資料", "免責聲明", "登入"]);
+  // 版本資訊在整頁最底部（登入區之下；VERSION-DISPLAY-HOTFIX-001 起）。
+  expect(regions).toEqual(["意見回饋", "刪除我的資料", "免責聲明", "登入", "版本資訊"]);
   await expect(page.getByText("Data / API")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Diagnostics" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /進入管理中心/ })).toHaveCount(0);

@@ -567,13 +567,14 @@ export type FailureStage =
   | "vendor_budget_exhausted" | "usage_limited"
   | "consensus_daily_cap" | "consensus_not_retryable"
   | "strategies_disabled" | "daily_cpu_budget" | "autofill_cooldown"
-  | "quote_insufficient" | "timed_out" | null;
+  | "quote_insufficient" | "timed_out" | "recommendation_changed" | null;
 
 const STAGES = ["fetch", "analyze", "params", "archived", "rate_limited",
                 "vendor_budget_exhausted", "usage_limited",
                 "consensus_daily_cap", "consensus_not_retryable",
                 "strategies_disabled", "daily_cpu_budget",
-                "autofill_cooldown", "quote_insufficient", "timed_out"] as const;
+                "autofill_cooldown", "quote_insufficient", "timed_out",
+                "recommendation_changed"] as const;
 
 /**
  * SCALE-05（#260）：`stage === "rate_limited"` 時，後端額外揭露的
@@ -817,6 +818,9 @@ export interface SaveOpportunityRequest {
   symbol: string;
   family: string;
   candidate_key: string;
+  /** V3.3-B（#448）：使用者看到的那一份結果的版本識別；後端發現已不是現在發布的那一份就回 409。 */
+  computed_at?: string | null;
+  consensus_snapshot_id?: string | null;
 }
 
 /**
@@ -2578,6 +2582,17 @@ export interface LeaderboardSection {
   symbols: string[];
 }
 
+/** V3.3-C（#449）：排行榜每一列的精簡 Trend Chart 資料——隨排行榜同一次回應批次帶回（目前分頁的列），
+ *  與列同一個已發布共識版本（`snapshot_id`）。序列只帶畫圖要的欄位，數值與展開明細逐點相同。 */
+export interface RowTrend {
+  snapshot_id: string;
+  as_of: string | null;
+  current: { dispersion: number | null; as_of: string | null };
+  series: { on: string; dispersion: number | null; qualified: boolean }[];
+  pr_threshold: { dispersion: number | null; inclusive: boolean; all_pass: boolean } | null;
+  valid_months: number;
+}
+
 export interface LeaderboardResponse {
   families: string[];
   sort: string;
@@ -2593,6 +2608,8 @@ export interface LeaderboardResponse {
   scan?: ScanView | null;
   watch: LeaderboardSection;
   picks: LeaderboardSection;
+  /** V3.3-C（#449）：目前分頁每一列的 Trend Chart 資料（代號 → 資料）；沒有資料的列不在裡面。 */
+  trends?: Record<string, RowTrend>;
 }
 
 export type LeaderboardDetail = {
@@ -2674,7 +2691,11 @@ export interface ScanView {
   published_at: string | null;
   finished_at: string | null;
   elapsed_seconds: number;
-  interrupt: { reason: string | null; label: string | null; resume_at: string | null } | null;
+  interrupt: {
+    reason: string | null; label: string | null; resume_at: string | null;
+    /** V3.3-A（#447）：補充說明（例如「另一個更新正在執行」時，執行鎖最晚何時自動釋放）；沒有就是 null。 */
+    message?: string | null;
+  } | null;
   metrics: ScanMetrics;
   cooling: { count: number; earliest: string | null };
   can_continue: boolean;

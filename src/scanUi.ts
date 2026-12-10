@@ -89,11 +89,14 @@ export function interruptAlert(scan: ScanView): { title: string; detail: string 
   if (w?.analyst.block) blocks.push(blockText("analyst", w.analyst.block));
   if (w?.options.block) blocks.push(blockText("options", w.options.block));
   const reason = scan.interrupt.label ?? "掃描中斷";
+  // V3.3-A（#447）：伺服器的補充說明（例如另一個更新正在執行、執行鎖最晚何時釋放）。不顯示捏造的恢復時間——
+  // 只有伺服器確定的 `resume_at` 才會寫出時間。
+  const extra = scan.interrupt.message ? `${scan.interrupt.message}` : "";
   const detail = blocks.length > 0
     ? `${blocks.join("；")}。已發布的成果都保留，已完成的不重抓。`
     : (scan.interrupt.resume_at
       ? `台灣時間 ${formatInstant(scan.interrupt.resume_at)} 後可繼續；已完成的不重抓。`
-      : "可以繼續；已完成的不重抓。");
+      : `${extra}${extra ? "" : "可以繼續；"}已完成的不重抓。`);
   return { title: `已中斷：${reason}`, detail };
 }
 

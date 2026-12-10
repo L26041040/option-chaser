@@ -1,0 +1,10 @@
+# V3.3-A（#447）修正前（同一支腳本 scripts/scan_resume_verify.mjs，後端還原成 V3.2 @ 69d9fa8）的真瀏覽器輸出
+OK    金絲雀：瀏覽器連到本次的本機驗證站，寫入落在本機資料庫 ocscanresume
+PASS  SU 登入
+FAIL  離開頁面時掃描還沒做完  {"consensus":2,"strategies":0}      # 當時的檢查條件較嚴（要求 status=running），之後放寬為「還有待辦」；不是修正的對象
+PASS  重新進入：伺服器判定為中斷（page_closed 或執行鎖被占著），不是沒人驅動的「進行中」  "page_closed"
+PASS  重新進入：「繼續上次掃描」按鈕存在且可按
+FAIL  按繼續後：拿不到鎖就維持「已中斷」並寫明原因；拿到鎖就開始往下做（兩者都不是沒人驅動的進行中）  {"reason":"page_closed","status":"interrupted","lockWindow":6}
+ABORT  等不到：繼續後有選擇權成果；最後狀態 "interrupted" {"reason":"page_closed","label":"頁面關閉或離開，掃描中斷","resume_at":null}
+# 解讀：按下「繼續上次掃描」後，這一批拿不到執行鎖（離開頁面前送出的那一批還在跑），掃描被標成「進行中」卻沒有人驅動，
+# 沒有任何進度，也沒有說明原因；之後又被判回 page_closed——和 Owner 在正式站看到的「繼續沒有用」同一個樣子。

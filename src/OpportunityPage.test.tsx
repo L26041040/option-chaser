@@ -4,7 +4,7 @@
  * 釘住（#414 票面、#159／#175 設計與 Owner/GPT 裁決）：
  * - 沒有任何需要先按才會計算的按鈕；一張排行榜卡，「我的關注」在上、「系統推薦」在下，共用一組表頭；
  * - 策略類型**單選**（Call / Put｜Spread），首次預設 Spread、記住上次的選擇並存回設定；只請求選到的那一種；
- * - 列上一眼看到三個問題的答案（細節見 Leaderboard.test.tsx）；展開後才有存成劇本、加入／移出關注；
+ * - 列上一眼看到三個問題的答案、60 個月 Trend Chart、加入關注與存成劇本（細節見 Leaderboard.test.tsx）；
  * - 六種狀態各有清楚的畫面；資料時間與新舊標示在展開後的「資料品質與詳細時間」，重要異常收合列有提示；
  * - 沒有輪詢、沒有自動更新行情；重讀排行榜不收掉使用者正在看的列；
  * - Normal 導回首頁。
@@ -23,6 +23,8 @@ import type { Role } from "./superuser";
 const BOARD = boardSample as unknown as LeaderboardResponse;
 const DETAIL = detailSample as unknown as LeaderboardDetail;
 const ALL = ["single-leg", "vertical-spread"];
+const BOARD_ENTRIES = [...Object.values(BOARD.watch.boards), ...Object.values(BOARD.picks.boards)]
+  .flatMap((b) => b.entries);
 
 function res(status: number, body: unknown): Response {
   return { ok: status < 400, status, headers: new Headers(),
@@ -46,7 +48,14 @@ function mockApi({ role = "superuser" as Role, board = BOARD, policy = ALL, stor
                         opportunity_search: { strategies: body?.opportunity_search?.strategies ?? stored,
                                               sort: body?.opportunity_search?.sort ?? "return" } });
     }
-    if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, detail);
+    if (u.startsWith("/api/opportunity/leaderboard/")) {
+      // 明細一定是被點的那一檔、那個策略類型（V3.3-B／#448：不是這一檔的明細會被丟掉）；版本識別取自排行榜那一列。
+      const m = u.match(/leaderboard\/([^?]+)\?family=(.+)$/);
+      const symbol = m ? decodeURIComponent(m[1]) : (detail as { symbol: string }).symbol;
+      const row = BOARD_ENTRIES.find((e) => e.symbol === symbol);
+      return res(200, { ...detail, symbol, ...(m ? { family: decodeURIComponent(m[2]) } : {}),
+        ...(row ? { computed_at: row.computed_at, strategy_snapshot_id: row.strategy_snapshot_id } : {}) });
+    }
     if (u.startsWith("/api/opportunity/leaderboard")) {
       const fam = new URL(u, "http://x").searchParams.get("families")?.split(",") ?? policy;
       return res(200, { ...board, families: fam,
@@ -104,8 +113,8 @@ describe("機會頁：打開就是排行榜", () => {
     expect(watch.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(card.querySelectorAll(".lb-colhead")).toHaveLength(1);
     expect(Array.from(card.querySelectorAll(".lb-colhead > span")).map((s) => s.textContent)).toEqual(
-      ["#", "股票", "現價", "平均目標價", "目標漲跌", "分歧率", "PR", "券商",
-       "最佳策略 · 履約價", "到期日 · 距錨點", "每口成本", "條件收益率"]);
+      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略 · 到期日",
+       "收益率 · 每口成本", "共識趨勢（60 個月）", "操作"]);
     expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
   });
 
@@ -222,15 +231,26 @@ describe("展開：只讀資料庫的明細，順序與預設收合見 Leaderboa
     expect(within(body).getByRole("button", { name: /其他合格策略/ })).toHaveTextContent("9 組");
   });
 
-  it("共識趨勢：PR 句子寫出比較對象；60 個月 Trend Chart 在第一層", async () => {
+  it("列上的 60 個月 Trend Chart 隨排行榜同一次回應批次帶回：不展開就有、不是每檔各打一個請求、0 次上游", async () => {
+    const { spy } = await renderReady();
+    const charts = picks().querySelectorAll("svg.dispersion-trend-chart");
+    expect(charts.length).toBeGreaterThan(0);
+    // 只有排行榜 API（目前這一頁的列＋我的關注）；沒有任何以股票為單位的走勢請求，也沒有展開明細請求
+    expect(calls(spy, "/api/opportunity/leaderboard/")).toHaveLength(0);
+    expect(calls(spy, "/api/opportunity/consensus-detail")).toHaveLength(0);
+    expect(calls(spy, "/api/opportunity/leaderboard?")).toHaveLength(1);
+  });
+
+  it("展開後的共識資料：PR 句子寫在資料品質區（口徑說明），券商資料在第一層", async () => {
     await renderReady();
     await userEvent.click(within(picks()).getByRole("button", { name: /展開 AAA/ }));
     const body = await within(picks()).findByRole("region", { name: "AAA 展開明細" });
-    const trend = within(body).getByRole("region", { name: "共識趨勢" });
-    expect(trend.querySelector(".lb-sentence")?.textContent)
-      .toMatch(/^目前共識比自身歷史約\d+%的有效月份更集中。$|^有效月份不足/);
-    expect(within(trend).getByRole("img", { name: /60 個月分析師分歧率走勢/ })).toBeInTheDocument();
-    expect(trend.textContent).not.toMatch(/前 \d+%/);
+    expect(within(body).getByRole("table", { name: "個別券商目標價明細" })).toBeInTheDocument();
+    expect(within(body).queryByRole("region", { name: "共識趨勢" })).not.toBeInTheDocument();
+    await userEvent.click(within(body).getByRole("button", { name: /資料品質與詳細時間/ }));
+    const quality = body.querySelector(".lb-quality") as HTMLElement;
+    expect(quality.textContent).toMatch(/目前共識比自身歷史約\d+%的有效月份更集中。|有效月份不足/);
+    expect(quality.textContent).not.toMatch(/前 \d+%/);
   });
 
   describe("資料時間與新舊標示（V3.1-T2／#423）：在「資料品質與詳細時間」", () => {
@@ -319,28 +339,31 @@ describe("操作", () => {
     }
   });
 
-  it("存成劇本：展開後才有；只指名被點的那一列（#433），原地顯示已存成劇本與連結", async () => {
+  it("存成劇本：在列上（不必展開）；只指名被點的那一列（#433），原地顯示已存成劇本與連結", async () => {
     const onSave = vi.fn(async () => ({ id: "new-1" }));
     await renderReady({}, onSave);
-    expect(within(picks()).queryByRole("button", { name: /存成劇本/ })).not.toBeInTheDocument();
-    await userEvent.click(within(picks()).getByRole("button", { name: /展開 AAA/ }));
-    const body = await within(picks()).findByRole("region", { name: "AAA 展開明細" });
-    await userEvent.click(within(body).getAllByRole("button", { name: /存成劇本$/ })[0]);
+    const row = within(picks()).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
+    expect(row).not.toHaveClass("is-open");
+    await userEvent.click(within(row).getByRole("button", { name: /^把 AAA .* 存成劇本$/ }));
     // V3.1-T12（#433）：只指名哪一列；原始推薦由後端從已發布結果原樣保存。
-    const best = BOARD.picks.boards["vertical-spread"].entries[0].best!;
+    const entry = BOARD.picks.boards["vertical-spread"].entries[0];
+    const best = entry.best!;
     expect(onSave).toHaveBeenCalledWith({
-      symbol: best.symbol, family: best.family, candidate_key: best.candidate_key });
-    expect(await within(body).findByText(/已存成劇本/)).toBeInTheDocument();
-    expect(within(body).getByRole("link", { name: "看劇本" })).toHaveAttribute("href", "#/s/new-1");
+      symbol: best.symbol, family: best.family, candidate_key: best.candidate_key,
+      // V3.3-B（#448）：連同使用者在列上看到的那一份結果的版本識別，後端發現已不是現在發布的那一份就回 409。
+      computed_at: entry.computed_at, consensus_snapshot_id: entry.strategy_snapshot_id });
+    expect(await within(row).findByText(/已存成劇本/)).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "看劇本" })).toHaveAttribute("href", "#/s/new-1");
+    expect(row).not.toHaveClass("is-open");                                   // 存成劇本不會展開這一列
   });
 
-  it("展開後的星號：加入我的關注後重讀排行榜，而且正在看的那一列沒有被收掉", async () => {
+  it("列上的星號：不必展開，加入我的關注後重讀排行榜，而且正在看的那一列沒有被收掉", async () => {
     const { spy } = await renderReady();
     await userEvent.click(within(picks()).getByRole("button", { name: /展開 AAA/ }));
     await within(picks()).findByRole("region", { name: "AAA 展開明細" });
-    await userEvent.click(within(picks()).getByRole("button", { name: /展開 EEE/ }));
     const before = calls(spy, "/api/opportunity/leaderboard?").length;
     await userEvent.click(await within(picks()).findByRole("button", { name: "把 EEE 加入我的關注" }));
+    expect(rowsOf(picks()).find((r) => r.dataset.symbol === "EEE")).not.toHaveClass("is-open");   // 沒有誤觸展開
     await waitFor(() => expect(calls(spy, "/api/opportunity/watchlist", "POST")).toHaveLength(1));
     await waitFor(() => expect(calls(spy, "/api/opportunity/leaderboard?").length).toBeGreaterThan(before));
     const aaa = rowsOf(picks()).find((r) => r.dataset.symbol === "AAA")!;

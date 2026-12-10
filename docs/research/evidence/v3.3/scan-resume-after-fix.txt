@@ -1,0 +1,19 @@
+OK    金絲雀：瀏覽器連到本次的本機驗證站，寫入落在本機資料庫 ocscanresume
+PASS  SU 登入
+PASS  離開頁面時掃描還沒做完（還有待辦）  {"status":"interrupted","consensus":2,"strategies":0}
+PASS  重新進入：伺服器判定為中斷（page_closed 或執行鎖被占著），不是沒人驅動的「進行中」  "page_closed"
+PASS  重新進入：「繼續上次掃描」按鈕存在且可按
+PASS  按繼續後：拿不到鎖就維持「已中斷」並寫明原因；拿到鎖就開始往下做（兩者都不是沒人驅動的進行中）  {"reason":"another_run_active","status":"interrupted","lockWindow":6}
+PASS  拿不到鎖時畫面寫出原因與「最晚」釋放時間，沒有捏造恢復時間
+PASS  拿不到鎖後按鈕回來，可以再按
+PASS  兩輪離開頁面、重新進入、繼續之後，同一個掃描走完（不是重開新的）  {"status":"complete"}
+PASS  已發布成果：5 檔關注的共識都已發布、策略都有結果  {"consensus":5,"strategies":5}
+PASS  分析師資料每一檔只抓一次（掃描期間 5 次＝5 檔）  {"analyst":5}
+PASS  選擇權鏈每一檔只抓一次（掃描期間 5 次＝5 檔）  {"chains":5}
+PASS  被擋的對外連線 0 次  []
+PASS  離開頁面時的進度沒有倒退（第二次離開時成果數不少於第一次）
+{
+  "checks": 13,
+  "passed": 13,
+  "failed": 0
+}

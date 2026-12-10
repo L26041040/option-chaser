@@ -1475,6 +1475,17 @@ class PostgresStorage:
                 (snapshot_id,)).fetchone()
         return None if row is None else self._detail(row)
 
+    def consensus_details_by_ids(self, snapshot_ids: Sequence[str]
+                                 ) -> dict[str, ConsensusDetailRecord]:
+        ids = list(dict.fromkeys(snapshot_ids))
+        if not ids:
+            return {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._DETAIL_COLS} FROM consensus_detail_versions "
+                "WHERE snapshot_id = ANY(%s)", (ids,)).fetchall()
+        return {r[5]: self._detail(r) for r in rows}
+
     def scenario_origin_snapshot_ids(self) -> set[str]:
         with self._connect() as conn:
             rows = conn.execute(

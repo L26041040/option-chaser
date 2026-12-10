@@ -142,9 +142,18 @@ export function priceLine(e: { consensus: LeaderboardEntry["consensus"] }): stri
   return `${price} → ${mean}（${upsideText(c)}）`;
 }
 
+/** 使用者看到的那一份機會結果的版本識別（展開明細回的 `computed_at`／`strategy_snapshot_id`）。 */
+export interface SaveVersion {
+  computed_at: string | null;
+  consensus_snapshot_id: string | null;
+}
+
 export interface RowActions {
-  /** 這一列存成劇本；回傳劇本 id（存好後原地顯示「看劇本」）。 */
-  onSave: (row: OpportunityRow) => Promise<string>;
+  /** 這一列存成劇本；回傳劇本 id（存好後原地顯示「看劇本」）。`version`＝使用者看到的那一份結果的版本識別
+   *  （V3.3-B／#448）：後端發現已經不是現在發布的那一份就回 409，不默默存成另一份。 */
+  onSave: (row: OpportunityRow, version?: SaveVersion) => Promise<string>;
+  /** 存成劇本被 409 擋下（資料已更新）：頁面重讀排行榜。 */
+  onStale?: () => void;
   /** 系統推薦：加入／移出我的關注。我的關注：移除。 */
   watched?: (symbol: string) => boolean;
   onToggleWatch?: (symbol: string) => void;
