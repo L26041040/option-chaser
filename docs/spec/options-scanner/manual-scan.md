@@ -9,7 +9,7 @@
 > 已發布的共識版本（#435，CONTEXT.md「Consensus Version」）；逾時不覆蓋舊結果（#434，CONTEXT.md「Attempt Settlement」）。
 > 裁決見 [`shared-calculator-correctness.md`](shared-calculator-correctness.md)。
 
-> **V3.4 修訂（Epic #451，施工票 #452；2026-12-11 開票，待 Owner 授權施工）**：掃描改為**獨立於瀏覽器的持久化背景任務**——離開頁面、關閉瀏覽器
+> **V3.4 修訂（Epic #451，施工票 #452；2026-12-11 開票，2026-12-12 已施工於 `claude/context-mhpwv6`、未部署；實作見第 15 節）**：掃描改為**獨立於瀏覽器的持久化背景任務**——離開頁面、關閉瀏覽器
 > 都繼續；每日額度恢復、上游限流結束後**自動續跑**；新增「手動暫停」。因此本文件下列規則**被取代**（施工時以
 > [`v3.4-usability.md`](v3.4-usability.md) 為準，不得同時遵守舊規則）：第 1 節「沒有自動繼續、沒有排程、沒有伺服器自我串接／離開頁面就中斷」、
 > 第 5 節「`page_closed`」與「不會自動繼續」。**不變**：仍禁止每天自動建立新掃描；每日 CPU 預算、上游 900、vendor fuse 2000、冷卻、
@@ -258,3 +258,15 @@ V3.2 新增 `tests/test_scan_progressive.py`（#443，小型可控案例＋儲�
 - **不得靜默失敗**：續跑被拒時一定回報具體原因與可繼續時間；掃描不得停在「進行中」卻沒有人驅動。
 - 第 1、5 節的其餘規則（手動、無排程、120 秒判定、每日 CPU 帳本、上游上限、限流冷卻、單一未完成掃描）不變；120 秒判定或執行鎖
   存續時間只在證據顯示是根因時才可調整，並寫明理由。
+
+## 15. V3.4 背景驅動（Epic #451／施工票 #452；已施工，未部署）
+
+架構全文與免費額度依據見 [`v3.4-usability.md`](v3.4-usability.md) 第 8 節。對本文件各節的具體影響：
+
+- **誰驅動**：使用者按「刷新全部」／「繼續」做**一批**（行為同 V3.3），之後 `bg` 接手——Queue 訊息 `{scan_id, seq}` 叫醒 `GET /api/cron/scan-wake`，
+  每次喚醒在全站執行鎖內做有界批次（≤ 180 秒）再排下一次喚醒。`page_closed` 與 120 秒閒置判定**只對 `bg.mode=client` 的掃描**（Queue 拒收時的後備、V3.3 舊掃描）仍有效。
+- **狀態對照**（`scan.status`／`interrupt.reason` 沒有新增資料庫狀態值，回滾相容）：背景掃描中＝`running_v2`＋`bg.mode=background`；等待每日額度／上游限流／冷卻／他人執行中＝`interrupted_v2`＋對應 `reason`＋`interrupt.auto_resume`；
+  手動暫停＝`interrupted_v2`＋`reason=paused`；異常中斷重試中＝`bg.retries/retry_at`；停在 `error`／`stalled` 才等人。
+- **回滾**：舊版（V3.3）程式讀得懂上述欄位（只多了它不認得的 JSON 鍵）；但 Queue 訊息綁定部署 ID，回滾前先暫停掃描（`POST /api/opportunity/scan/pause`）。
+- **測試**：`tests/test_scan_background.py`（18，Queue 替身＋可控時鐘）、`tests/test_scan_wake.py`、`scripts/scan_background_verify.mjs`（真實瀏覽器＋Postgres：關閉所有瀏覽器仍完成，15/15）。
+
