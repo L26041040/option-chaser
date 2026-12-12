@@ -114,6 +114,19 @@ Vercel 排程觸發 Cron 時會自動帶上 `Authorization: Bearer <CRON_SECRET>
 header。分析師資料與選擇權機會的更新只由使用者手動「刷新全部」觸發（沒有排程），預算與中斷規則見
 [`docs/spec/options-scanner/manual-scan.md`](spec/options-scanner/manual-scan.md)。
 
+## 背景掃描（V3.4-A／#452）：Vercel Queues ＋ `scan-wake` 消費端
+
+使用者按下「刷新全部」之後，掃描由 **Vercel Queues**（topic `scan-wake`）一則一則叫醒後端接續，關閉所有瀏覽器也會做完。
+Neon 的 `scan_runs.v32.bg` 是任務狀態唯一真相；Queue 只負責叫醒。
+
+- **不需要額外設定的部分**：`vercel.json` 已宣告消費端 `api/queues/scan-wake.ts`（`experimentalTriggers: queue/v2beta`、`maxDeliveries: 6`）；
+  Python 端以 `vercel-queue` SDK 送訊息，OIDC 權杖取自進來的請求標頭（部署環境預設啟用）。Queues 為 Beta、所有方案含 Hobby 可用，Hobby 內含前 100 萬次 Queue API operations。
+- **必要的環境變數**：沿用 `CRON_SECRET`（消費端用它呼叫 `GET /api/cron/scan-wake`；沒設定時消費端拒絕呼叫、掃描退回備援排程）。可選 `SCAN_WAKE_BASE_URL` 覆寫消費端呼叫的後端網址（預設為正式網域）。
+- **關閉開關**：環境變數 `OC_SCAN_BACKGROUND=off`（`0／false／no` 亦可）→ 完全不送 Queue 訊息，掃描退回 V3.3 的前端驅動。
+- **備援排程**：`/api/cron/scan-watchdog` 每天 06:30、18:30 UTC（兩個獨立排程項目，每項每日一次，符合 Hobby 限制）；只補送遺失的喚醒並就地推進**已存在**的背景掃描，**絕不建立新掃描**。
+- **回滾須知**：Queue 訊息綁定部署 ID。回滾前先暫停掃描（`POST /api/opportunity/scan/pause`）；不要在 Preview 啟動掃描（Preview 與 Production 共用同一個 Neon）。
+- **尚未在 Vercel 驗證**：推送實際送達、TypeScript 消費端在「Vite ＋ Python」混合建置中的打包、Python `send` 的 OIDC 權杖、排程觸發時間。部署後第一次手動掃描請看 `/api/health` 與 `cron-summary` 日誌（Hobby 只保留 1 小時）。
+
 ## Treasury Cron 預熱（SCALE-07／#257，需求方操作一次，選用）
 
 `vercel.json` 已設一個每個交易日 UTC 11:00（約美東早上 6-7 點，視

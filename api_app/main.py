@@ -5752,9 +5752,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             v["bg"] = bg
         return _save_v32(run_id, mutate)
 
-    def _bg_arm(run_id: str, *, delay: float, patch: dict | None = None) -> bool:
+    def _bg_arm(run_id: str, *, delay: float, patch: dict | None = None,
+                keep_background: bool = False) -> bool:
         """排定下一次喚醒：`bg.seq` 加一並記下預定時間（先寫資料庫，再送出），冪等鍵 `scan_id:seq`。
-        Queue 拒收（沒有可用的 Queue、送出失敗）＝回傳 `False` 並退回前端驅動模式——掃描不會因此壞掉。"""
+        Queue 拒收（沒有可用的 Queue、送出失敗）＝回傳 `False`。初次交棒（使用者剛按開始／繼續，`keep_background=False`）
+        退回前端驅動模式——掃描不會因此壞掉；已經是背景任務的掃描（`keep_background=True`）**維持背景模式**，
+        只是沒有下一則喚醒（`next_wake_at=None`、`arm_failed_at`），由備援排程補送並就地推進——一次暫時性的送出失敗
+        不能把已經沒有人看著的掃描丟回「需要瀏覽器」的模式。"""
         run = _db().get_scan_run(run_id)
         if run is None or not _wake.enabled:
             return False
@@ -5765,7 +5769,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                            "next_wake_at": scan_wake.iso(due)})
         if _wake.schedule(run_id, seq, delay_seconds=delay):
             return True
-        _bg_patch(run_id, {"mode": scan_wake.MODE_CLIENT, "next_wake_at": None})
+        if keep_background:
+            _bg_patch(run_id, {"next_wake_at": None, "arm_failed_at": scan_wake.iso(_now_dt())})
+        else:
+            _bg_patch(run_id, {"mode": scan_wake.MODE_CLIENT, "next_wake_at": None})
         return False
 
     def _bg_plan(run: ScanRun, bg: dict, *, progressed: bool, locked_out: bool,
@@ -5812,9 +5819,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             _bg_patch(run_id, {"retries": retries, "retry_at": None, "next_wake_at": None})
             return {**info, "retrying": False}
         at = _now_dt() + timedelta(seconds=d)
-        armed = _bg_arm(run_id, delay=d, patch={"retries": retries, "retry_at": scan_wake.iso(at)})
-        if not armed:
-            _bg_patch(run_id, {"retry_at": None})
+        armed = _bg_arm(run_id, delay=d, keep_background=True,
+                        patch={"retries": retries, "retry_at": scan_wake.iso(at)})
         return {**info, "retrying": armed, "retry_in": d if armed else None}
 
     def _scan_advance(scan_id: str, seq: int | None) -> dict:
@@ -5852,7 +5858,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 return {"result": "waiting_manual", "reason": reason}
             due = scan_wake.parse_iso(bg.get("retry_at") if retrying else run.resume_at)
             if due is not None and (due - now).total_seconds() > scan_wake.EARLY_TOLERANCE:
-                _bg_arm(scan_id, delay=scan_wake.resume_delay(scan_wake.iso(due), now) or 60.0)
+                _bg_arm(scan_id, delay=scan_wake.resume_delay(scan_wake.iso(due), now) or 60.0,
+                        keep_background=True)
                 return {"result": "early"}           # 還沒到恢復時間：0 次上游，只重新排定
         deadline = time.monotonic() + scan_wake.WAKE_BUDGET_SECONDS
         batches, progressed_any, locked = 0, False, False
@@ -5889,7 +5896,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if delay is None:
             _bg_patch(scan_id, patch)
             return {"result": "waiting_manual", "batches": batches, "reason": run.interrupt_reason}
-        if not _bg_arm(scan_id, delay=delay, patch=patch):
+        if not _bg_arm(scan_id, delay=delay, patch=patch, keep_background=True):
             return {"result": "unscheduled", "batches": batches}
         return {"result": "continues" if run.status == scan.RUNNING_V2 else "waiting",
                 "batches": batches, "next_in": round(delay, 1)}
@@ -5957,7 +5964,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 if run.status == scan.INTERRUPTED_V2 and run.interrupt_reason not in \
                         scan_wake.AUTO_RESUME_REASONS and not bg.get("retry_at"):
                     continue                              # 等人：不動
-                _bg_arm(run.scan_id, delay=scan_wake.NEXT_BATCH_DELAY)
+                _bg_arm(run.scan_id, delay=scan_wake.NEXT_BATCH_DELAY, keep_background=True)
                 fresh = _db().get_scan_run(run.scan_id)
                 results.append({"scan_id": run.scan_id, "rearmed": True,
                                 **_scan_advance(run.scan_id, int(_bg_of(fresh).get("seq") or 0))})

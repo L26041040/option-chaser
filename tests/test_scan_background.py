@@ -379,6 +379,33 @@ def test_the_watchdog_takes_over_when_the_queue_wake_was_lost():
     assert env.storage.latest_published_scan().scan_id == sid
 
 
+def test_a_queue_send_failure_in_the_middle_keeps_the_scan_in_background_mode_and_the_watchdog_finishes_it(
+        monkeypatch):
+    """自我審查補的洞：已經沒有人看著的背景掃描，一次暫時性的 Queue 送出失敗不能把它丟回「需要瀏覽器」的模式。"""
+    monkeypatch.setattr(scan_wake, "WAKE_BUDGET_SECONDS", 0.0)          # 每次喚醒只做一批，確保掃描還沒做完
+    env, wake = make()
+    sid = start(env)["scan_id"]
+    wake.accept = False                                       # 中途 Queue 開始拒收
+    due = wake.next_due()
+    env.now = datetime.fromtimestamp(due, timezone.utc)
+    (scan_id, seq), = wake.pop_due()
+    out = deliver(env, scan_id, seq).json()
+    assert out["result"] == "unscheduled", out
+    run = db_run(env, sid)
+    assert run.status != "complete"
+    bg = (run.v32 or {}).get("bg") or {}
+    assert bg["mode"] == "background" and bg.get("next_wake_at") is None and bg.get("arm_failed_at")
+    assert env.state()["scan"]["driver"] == "background"          # 仍是背景任務，不是「請保持此頁開啟」
+    env.now += scan_wake.WATCHDOG_GRACE + timedelta(minutes=5)
+    for _ in range(40):                                          # 備援排程沒有 Queue 也能就地推進
+        env.client.get(WATCHDOG, headers=AUTH)
+        if db_run(env, sid).status == "complete":
+            break
+        env.now += scan_wake.WATCHDOG_GRACE + timedelta(minutes=5)
+    assert db_run(env, sid).status == "complete"
+    assert all(n == 1 for n in env.spy.counts.analyst.values()), env.spy.counts.analyst
+
+
 def test_the_watchdog_leaves_paused_and_waiting_for_a_person_scans_alone():
     env, wake = make()
     sid = start(env)["scan_id"]
