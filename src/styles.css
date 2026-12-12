@@ -3210,6 +3210,42 @@ body {
   padding: 4px;
 }
 
+/* V3.4-B（#453，Owner 手機實測）：手機卡片上編輯（鉛筆）與封存（垃圾桶）圖示太小、很難點準。
+   - 兩顆鈕的**實際點擊範圍**（按鈕本身的方框，不是只放大圖示）各 ≥ 44×44 CSS px；圖示 22px（建議 20～24）。
+   - 整個右欄就是動作區：直向排列、兩鈕間隔 8px，欄位從卡片頂排到底、不與文字重疊；落在欄內任何地方（含鈕與鈕之間）
+     的點按都不會穿透到下面整張卡的連結而打開劇本（誤觸展開）。
+   - 卡片文字讓出右欄（`padding-right`），卡片至少 104px 高（96px 的兩顆鈕＋上下各 4px），一屏仍看得到 ≥ 3 張。
+   - 只套在手機版（`CompactScenarioList`）；桌面表格列（`.lib-row-actions`）維持原本的資訊密度。
+   沿用既有 iOS 風格與色票（`.icon-button` 的顏色、按下回饋不變）。 */
+.compact-actions:not(.lib-row-actions) {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 56px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.compact-actions:not(.lib-row-actions) .icon-button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.compact-actions:not(.lib-row-actions) .icon-button svg {
+  width: 22px;
+  height: 22px;
+}
+
+.compact-card-tap:not(.lib-row-tap) {
+  padding-right: 60px;
+  min-height: 104px;
+}
+
 /* 編輯模式的動作列：取消（文字鈕）與儲存變更（主要鈕）同一列。 */
 .form-actions {
   display: flex;

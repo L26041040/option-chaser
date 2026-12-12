@@ -1267,6 +1267,49 @@ test("Compact row 的密度：一個手機視窗至少看得到 4 個劇本，�
     expect(visibleWithoutScrolling).toBeGreaterThanOrEqual(3);
   });
 
+test("V3.4-B（#453）手機：編輯、封存按鈕的實際點擊範圍 ≥ 44×44、不重疊、間距足夠、點按不會打開劇本",
+  async ({ page }) => {
+    const rows = [libraryRow({ id: "s1", symbol: "AAA" }), libraryRow({ id: "s2", symbol: "BBB" })];
+    await page.route("**/api/scenarios", (route) => route.fulfill({ json: rows }));
+    await page.goto("/");
+    const card = page.locator("li.compact-card").first();
+    const edit = card.getByRole("button", { name: /^編輯 / });
+    const archive = card.getByRole("button", { name: /^封存 / });
+    await expect(edit).toBeVisible();
+    const cardBox = (await card.boundingBox())!;
+    const e = (await edit.boundingBox())!;
+    const a = (await archive.boundingBox())!;
+
+    // 量的是按鈕本身的方框（實際可點範圍），不是圖示的視覺大小
+    for (const box of [e, a]) {
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    // 圖示 20～24px
+    const icon = (await edit.locator("svg").boundingBox())!;
+    expect(icon.width).toBeGreaterThanOrEqual(20);
+    expect(icon.width).toBeLessThanOrEqual(24);
+    // 兩鈕不重疊、間距 ≥ 8px（編輯在上、封存在下），而且都在卡片範圍內
+    const gap = a.y - (e.y + e.height);
+    expect(gap).toBeGreaterThanOrEqual(8);
+    expect(e.y).toBeGreaterThanOrEqual(cardBox.y);
+    expect(a.y + a.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 0.5);
+    // 卡片的文字讓出右欄：最後一列文字的右緣不超過按鈕的左緣
+    const tier3 = (await card.locator(".compact-tier3").boundingBox())!;
+    expect(tier3.x + tier3.width).toBeLessThanOrEqual(e.x + 1);
+
+    // 點在兩鈕之間的空隙：不會穿透去打開劇本，頁面還在劇本庫
+    const hashBefore = new URL(page.url()).hash;
+    await page.touchscreen.tap(e.x + e.width / 2, e.y + e.height + gap / 2);
+    expect(new URL(page.url()).hash).toBe(hashBefore);
+    await expect(page.getByRole("heading", { name: "劇本庫" })).toBeVisible();
+
+    // 點編輯＝打開編輯表單，不是打開劇本；兩鈕的行為（封存、編輯）與放大前相同
+    await edit.tap();
+    await expect(page.getByRole("button", { name: "儲存變更" })).toBeVisible();
+    expect(new URL(page.url()).hash).toBe(hashBefore);
+  });
+
 test("劇本庫卡片有概覽用的價格欄位：現價／最高／最低（QA 修正）",
    async ({ page }) => {
   // 有填區間的劇本：現價與最高／最低都要在卡片上讀得到，不必點進去
