@@ -463,11 +463,12 @@ def test_another_super_user_sees_the_same_open_scan_and_normal_users_get_403():
 # ---------- 11. 沒有新排程；進度只打進度端點 ----------
 
 def test_no_new_schedule_was_added():
+    """V3.4-A（#452）：唯一新增的是 `scan-watchdog`（背景掃描的備援，只接續已授權的掃描、不建立新掃描）。"""
     root = Path(__file__).resolve().parent.parent
     crons = json.loads((root / "vercel.json").read_text(encoding="utf-8")).get("crons", [])
     assert {c["path"].split("?")[0] for c in crons} == {
         "/api/cron/warm-rate-cache", "/api/cron/cleanup-abandoned-owners",
-        "/api/cron/daily-digest"}
+        "/api/cron/daily-digest", "/api/cron/scan-watchdog"}
 
 
 def test_the_progress_endpoint_makes_zero_upstream_requests():

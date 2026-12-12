@@ -5,6 +5,17 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 300
+    },
+    "api/queues/scan-wake.ts": {
+      "maxDuration": 300,
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "scan-wake",
+          "retryAfterSeconds": 60,
+          "maxDeliveries": 6
+        }
+      ]
     }
   },
   "crons": [
@@ -19,6 +30,14 @@
     {
       "path": "/api/cron/daily-digest",
       "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/scan-watchdog",
+      "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/cron/scan-watchdog",
+      "schedule": "30 18 * * *"
     }
   ],
   "rewrites": [

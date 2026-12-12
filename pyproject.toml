@@ -25,6 +25,9 @@ dependencies = [
   # `SENTRY_DSN` 環境變數存在時才真的呼叫 `sentry_sdk.init()`——未設
   # 定時整個模組是 no-op，不改變既有行為。
   "sentry-sdk==2.69.2",
+  # V3.4-A（#452）：背景掃描的喚醒要送進 Vercel Queues（官方 Python SDK，同步版）。只在 Vercel 上才會被呼叫
+  # （`api_app/scan_wake.py` 在函式內才 import，本機與測試沒有它也照跑）。釘死版本，同上。
+  "vercel-queue==0.11.4",
 ]
 
 [project.scripts]

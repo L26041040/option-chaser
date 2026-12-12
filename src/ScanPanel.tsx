@@ -6,7 +6,11 @@
  * 分析）、三個數字（已發布成果、尚待處理、今日額度）、中斷原因與可繼續時間（兩種工作各自）、一顆主按鈕。
  *
  * 兩個動作不同：「刷新全部」開新掃描（可能重抓一切）；「繼續上次掃描」只處理剩下的，已完成的股票
- * 0 次重抓。放棄未完成的掃描要二次確認（只停止剩餘工作，已發布的成果保留）。沒有任何自動重跑。
+ * 0 次重抓。放棄未完成的掃描要二次確認（只停止剩餘工作，已發布的成果保留）。
+ *
+ * V3.4-A（#452）：**手動啟動，不代表手動維持。** 開始後由後端背景任務持續進行（離開頁面、關閉瀏覽器都繼續），
+ * 這裡只負責啟動、暫停、繼續、放棄與顯示六種狀態：背景掃描中／等待每日額度恢復／等待上游限流解除／手動暫停／
+ * 異常中斷／掃描完成。系統仍不會自己開新掃描。
  */
 import { useEffect, useState } from "react";
 
@@ -22,8 +26,13 @@ import {
   finishedStats,
   formatElapsed,
   interruptAlert,
+  blockText,
+  isAutonomous,
+  needsPerson,
+  phaseView,
   progressText,
   ratesText,
+  scanPhase,
   scanTitle,
 } from "./scanUi";
 import type { UseScan } from "./useScan";
@@ -83,14 +92,23 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
   const open = data.scan;                       // 未完成（running／interrupted）的掃描
   const last = data.last_published;
   const running = open !== null && open.status === "running";
-  const interrupted = open !== null && open.status === "interrupted";
-  const exhausted = budgetExhaustedText(data.budget);
+  const phase = open !== null ? scanPhase(open) : null;
+  const autonomous = phase !== null && isAutonomous(phase);          // 背景任務自己在往前走
+  const stopped = phase !== null && needsPerson(phase);              // 等人按「繼續」
+  const view = open !== null ? phaseView(open) : null;
+  const exhausted = budgetExhaustedText(data.budget, autonomous);
   const blocked = driving || data.budget.over_budget || !data.source.configured;
   const elapsed = open !== null
     ? open.elapsed_seconds + (driving && receivedAt !== null ? (now - receivedAt) / 1000 : 0)
     : 0;
   const w = open?.work;
-  const alert = open !== null ? interruptAlert(open) : null;
+  // 背景任務在等額度／限流：把兩種工作各自的原因與「自動續跑」時間列出來；其餘（前端驅動／舊版中斷）沿用中斷提示。
+  const waitLines = open !== null && autonomous
+    ? [
+      ...(open.work?.analyst.block ? [blockText("analyst", open.work.analyst.block, true)] : []),
+      ...(open.work?.options.block ? [blockText("options", open.work.options.block, true)] : []),
+    ] : [];
+  const alert = open !== null && !autonomous ? interruptAlert(open) : null;
   const legacy = open !== null && open.legacy === true && open.v2 !== true;
 
   // 兩條進度與三個數字：進行中／中斷看這次掃描；沒有未完成的掃描看上次完成的那一次。
@@ -124,24 +142,26 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
   };
 
   const note = open === null
-    ? (last !== null ? "要再更新請按「刷新全部」；系統不會自動重跑。" : null)
+    ? (last !== null ? "要再更新請按「刷新全部」；系統不會自己開新的掃描。" : null)
     : legacy
-      ? "這是先前版本留下的掃描：按「繼續」會一次轉換，已完成的不重抓。"
+      ? "這是先前版本留下的掃描：按「繼續」會一次轉換，已完成的不重抓，之後改由背景接續。"
       : open.converted_from
         ? "已接續上次進度，先前完成的檔數不重抓。"
-        : running ? "完成一檔就先顯示一檔；請保持此頁開啟。" : null;
+        : phase === "background_running" ? "完成一檔就先顯示一檔。"
+          : phase === "client_running" ? "完成一檔就先顯示一檔；請保持此頁開啟。" : null;
 
   return (
     <section className="card scan-panel" aria-label="掃描進度">
       <div className="scan-head">
-        <span className={`scan-dot scan-dot-${open === null ? "done" : interrupted ? "stop" : "run"}`}
+        <span className={`scan-dot scan-dot-${open === null ? "done"
+          : view?.tone === "stop" ? "stop" : view?.tone === "wait" ? "wait" : "run"}`}
               aria-hidden="true" />
         <strong className="scan-title">{scanTitle(open, last !== null)}</strong>
         <span className="caption scan-sub">
           {open !== null
             ? `${formatInstant(open.started_at)} 開始${running ? `・已經過 ${formatElapsed(elapsed)}` : ""}`
             : (last?.published_at ? `${formatInstant(last.published_at)} 完成` : "")}
-          {running && !driving ? "・另一個分頁或裝置正在進行" : ""}
+          {running && !driving && phase === "client_running" ? "・另一個分頁或裝置正在進行" : ""}
         </span>
       </div>
 
@@ -160,6 +180,13 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
       )}
 
       {legacy && open !== null && <p className="scan-line">{progressText(open)}</p>}
+      {open !== null && view?.detail && (
+        <div className={`notice scan-phase ${stopped ? "warn" : ""}`} role="status">
+          <strong>{view.title}</strong>
+          <span>{view.detail}</span>
+          {waitLines.map((line) => <span key={line} className="scan-wait-line">{line}</span>)}
+        </div>
+      )}
       {alert !== null && (
         <div className="notice warn scan-alert" role="status">
           <strong>{alert.title}</strong>
@@ -203,7 +230,14 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
             <button type="button" className="pbtn" disabled={blocked || !data.can_start}
                     onClick={begin}>刷新全部</button>
           )}
-          {open !== null && !driving && (
+          {open !== null && !driving && autonomous && (
+            <>
+              <button type="button" className="pbtn line" onClick={() => scan.pause()}>暫停</button>
+              <button type="button" className="pbtn line"
+                      onClick={() => setConfirm("abandon")}>放棄這次掃描</button>
+            </>
+          )}
+          {open !== null && !driving && !autonomous && (
             <>
               <button type="button" className="pbtn" disabled={blocked}
                       onClick={() => scan.resume()}>{continueLabel(open)}</button>
@@ -211,7 +245,12 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
                       onClick={() => setConfirm("abandon")}>放棄這次掃描</button>
             </>
           )}
-          {driving && <button type="button" className="pbtn" disabled>掃描進行中……</button>}
+          {driving && (
+            <>
+              <button type="button" className="pbtn" disabled>掃描進行中……</button>
+              <button type="button" className="pbtn line" onClick={() => scan.pause()}>暫停</button>
+            </>
+          )}
         </div>
       )}
 

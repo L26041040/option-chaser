@@ -592,10 +592,13 @@ def test_vercel_runs_fluid_compute_with_the_function_limit_the_code_assumes():
 
 def test_there_is_no_automatic_market_data_refresh_schedule():
     """V3.1-T0（#430）：`vercel.json` 沒有任何市場資料排程（分析師資料或選擇權），
-    只剩三個維護排程；`/api/cron/consensus-refresh` 路由也不存在。"""
+    只剩三個維護排程；`/api/cron/consensus-refresh` 路由也不存在。
+    V3.4-A（#452）：多一個**備援**排程 `scan-watchdog`（每天兩次）——它只接續「已經存在、由使用者按下開始」的背景
+    掃描，絕不建立新掃描、也不更新任何不屬於那個掃描的行情（`tests/test_scan_background.py` 逐項驗證）。"""
     paths = [c["path"] for c in _crons()]
-    assert sorted(paths) == ["/api/cron/cleanup-abandoned-owners",
-                             "/api/cron/daily-digest", "/api/cron/warm-rate-cache"]
+    assert sorted(paths) == ["/api/cron/cleanup-abandoned-owners", "/api/cron/daily-digest",
+                             "/api/cron/scan-watchdog", "/api/cron/scan-watchdog",
+                             "/api/cron/warm-rate-cache"]
     assert not any("consensus" in p or "opportunity" in p for p in paths)
     client = _app(MemoryStorage(), source=FixtureAnalystSource(FIXTURE))
     assert client.get("/api/cron/consensus-refresh", headers=CRON).status_code in (404, 405)

@@ -2,11 +2,13 @@
  * 手動掃描的前端狀態（V3.1-T8／#425；V3.2 #444）。
  *
  * - 進頁只讀一次 `GET /api/opportunity/scan`（只讀資料庫，0 次上游請求）。
- * - 「刷新全部」／「繼續上次掃描」＝使用者手動按：依回應一批一批往下做（沿用「更新分析師資料」
- *   的既有續跑模式），直到發布、中斷或錯誤。**沒有計時器自動重跑、沒有自動恢復**：中斷後只由使用者
- *   手動繼續；關閉或離開頁面就停止送請求（伺服器看到進度停了，把掃描標為中斷、進度保留）。
- * - 只有「別的分頁／裝置正在跑」（進頁時看到 `running` 卻不是這個前端在驅動）才輪詢狀態——
- *   輪詢只讀資料庫，不打上游；沒有別人在跑就不輪詢。
+ * - V3.4-A（#452）：「刷新全部」／「繼續上次掃描」＝使用者手動**啟動**；之後由後端的背景任務持續推進
+ *   （離開頁面、關閉瀏覽器都繼續；額度恢復、限流解除後自動續跑）。**前端不再負責維持掃描運作**，只負責
+ *   啟動、暫停、繼續、放棄與顯示進度。回應的 `scan.driver === "background"` 時，按下之後就只輪詢狀態。
+ * - 沒有可用的 Queue 時後端回 `driver: "client"`：退回 V3.3 的做法——依回應一批一批往下做，離開頁面就
+ *   停止（伺服器看到進度停了，把掃描標為中斷、進度保留），中斷後由使用者手動繼續。
+ * - 背景任務在推進時（或別的分頁／裝置在驅動時）輪詢狀態——只讀資料庫、0 上游；頁面隱藏時不輪詢，
+ *   回到前景立刻讀一次；沒有人在推進（暫停、異常中斷、完成）就不輪詢。
  * - V3.2（#443／#444）：成果逐檔發布，所以每一批回應之後、只要「已發布成果」變了就通知頁面重讀排行榜
  *   （`onUpdate`；只讀資料庫，不觸發任何行情請求），不必等整輪走完。別的分頁／裝置在跑時，輪詢到
  *   已發布成果變了也一樣由頁面重讀。
@@ -17,15 +19,20 @@ import {
   abandonScan,
   continueScan,
   getScanState,
+  pauseScan,
   startScan,
   type ScanBatchResponse,
   type ScanStateResponse,
   type ScanView,
 } from "./api";
-import { NO_PROGRESS_LIMIT, progressSignature, shownSignature } from "./scanUi";
+import {
+  NO_PROGRESS_LIMIT, isAutonomous, progressSignature, scanPhase, shownSignature,
+} from "./scanUi";
 import { statusLabel } from "./statusCatalogue";
 
-const POLL_MS = 5000;
+/** 輪詢背景任務的間隔（只讀資料庫）：進行中 10 秒；等待額度／限流時不會有變化，放慢到 60 秒。 */
+const POLL_MS = 10_000;
+const WAIT_POLL_MS = 60_000;
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : "載入失敗，請稍後再試";
@@ -46,6 +53,8 @@ export interface UseScan {
   receivedAt: number | null;
   start: (scope: "all" | "watch") => void;
   resume: () => void;
+  /** V3.4-A：手動暫停背景任務（進度與已發布成果都保留）。 */
+  pause: () => void;
   abandonAndRestart: (scope: "all" | "watch") => void;
   abandon: () => void;
 }
@@ -95,13 +104,23 @@ export function useScan({ enabled, onPublished, onUpdate }: {
     return () => c.abort();
   }, [enabled, reload]);
 
-  // 別的分頁／裝置正在跑：只輪詢狀態（只讀資料庫）；沒有人在跑就不輪詢。
-  const foreignRunning = load.state === "ok" && load.data.scan?.status === "running" && !driving;
+  // 背景任務（或別的分頁／裝置）正在推進：只輪詢狀態（只讀資料庫）；沒有人在推進就不輪詢。
+  const open = load.state === "ok" ? load.data.scan : null;
+  const phase = open !== null ? scanPhase(open) : null;
+  const watching = open !== null && !driving
+    && ((phase !== null && isAutonomous(phase)) || open.status === "running");
+  const pollMs = phase === "waiting_budget" || phase === "waiting_rate_limit" ? WAIT_POLL_MS : POLL_MS;
   useEffect(() => {
-    if (!enabled || !foreignRunning) return;
-    const id = window.setInterval(() => void reload(), POLL_MS);
-    return () => window.clearInterval(id);
-  }, [enabled, foreignRunning, reload]);
+    if (!enabled || !watching) return;
+    const tick = () => { if (document.visibilityState !== "hidden") void reload(); };
+    const onVisible = () => { if (document.visibilityState === "visible") void reload(); };
+    const id = window.setInterval(tick, pollMs);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [enabled, watching, pollMs, reload]);
 
   // 別的分頁／裝置的進度讓「已發布成果」變了：通知頁面重讀排行榜（自己驅動時由 `apply` 通知）。
   const polledSignature = load.state === "ok"
@@ -155,8 +174,10 @@ export function useScan({ enabled, onPublished, onUpdate }: {
       let notified = apply(resp);
       let same = 0;
       let signature = resp.scan ? progressSignature(resp.scan) : "";
+      // 背景任務接手之後（`driver === "background"`）這裡就不再逐批送請求：伺服器自己往下做，頁面只輪詢狀態。
       while (alive.current && !c.signal.aborted && !resp.done && !resp.stopped_reason
-             && resp.scan !== null && resp.scan.status === "running") {
+             && resp.scan !== null && resp.scan.status === "running"
+             && resp.scan.driver !== "background") {
         resp = await continueScan(resp.scan.scan_id, c.signal);
         notified = apply(resp);
         const next = resp.scan ? progressSignature(resp.scan) : "";
@@ -195,6 +216,19 @@ export function useScan({ enabled, onPublished, onUpdate }: {
     void drive((signal) => continueScan(id, signal));
   }, [drive, load]);
 
+  const pause = useCallback(() => {
+    if (load.state !== "ok" || load.data.scan === null) return;
+    const id = load.data.scan.scan_id;
+    setNotice(null);
+    controller.current?.abort();            // 前端驅動模式：停止送請求；背景模式：沒有進行中的請求
+    void pauseScan(id).then(async () => {
+      await reload();
+      if (alive.current) setNotice("已手動暫停：已完成的結果都保留，按「繼續上次掃描」接續。");
+    }).catch((e) => {
+      if (alive.current) setNotice(errorMessage(e));
+    });
+  }, [load, reload]);
+
   const abandonAndRestart = useCallback((scope: "all" | "watch") => {
     if (load.state !== "ok" || load.data.scan === null) return;
     const id = load.data.scan.scan_id;
@@ -215,5 +249,5 @@ export function useScan({ enabled, onPublished, onUpdate }: {
     });
   }, [load, reload]);
 
-  return { load, driving, notice, receivedAt, start, resume, abandonAndRestart, abandon };
+  return { load, driving, notice, receivedAt, start, resume, pause, abandonAndRestart, abandon };
 }

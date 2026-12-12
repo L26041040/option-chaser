@@ -2695,6 +2695,18 @@ export interface ScanView {
     reason: string | null; label: string | null; resume_at: string | null;
     /** V3.3-A（#447）：補充說明（例如「另一個更新正在執行」時，執行鎖最晚何時自動釋放）；沒有就是 null。 */
     message?: string | null;
+    /** V3.4-A（#452）：背景模式下，額度／限流類中斷會在恢復時間之後自動續跑。 */
+    auto_resume?: boolean;
+  } | null;
+  /** V3.4-A（#452）：誰在推進這個掃描——`background`＝後端的背景任務（離開頁面、關閉瀏覽器都繼續）；
+   *  `client`＝沒有可用的 Queue 時退回的前端驅動（V3.3 行為，離頁就停）。 */
+  driver?: "background" | "client";
+  /** 掃描進度區的相位（六種狀態＋前端驅動／舊版中斷）。 */
+  phase?: ScanPhase;
+  /** 背景任務的喚醒資訊（只有 `driver === "background"` 才有）。 */
+  wake?: {
+    next_at: string | null; last_at: string | null; overdue: boolean;
+    retry: { n: number; max: number; at: string | null };
   } | null;
   metrics: ScanMetrics;
   cooling: { count: number; earliest: string | null };
@@ -2716,6 +2728,12 @@ export interface ScanView {
   /** 尚待處理的檔數（分析師資料還沒更新的＋選擇權待辦）。 */
   pending?: number;
 }
+
+/** V3.4-A（#452）：背景掃描中／等待每日額度恢復／等待上游限流解除／手動暫停／異常中斷（含自動重試中）／掃描完成，
+ *  另有前端驅動（沒有 Queue）與舊版中斷（等人按繼續）。 */
+export type ScanPhase =
+  | "background_running" | "waiting_budget" | "waiting_rate_limit" | "paused" | "retrying"
+  | "interrupted_error" | "complete" | "abandoned" | "client_running" | "interrupted";
 
 export interface ScanBlock {
   reason: string;
@@ -2771,6 +2789,13 @@ export function startScan(
 /** 「繼續上次掃描」：接續同一個掃描，只處理剩餘待辦（已完成的股票 0 次重抓、0 次重算）。 */
 export function continueScan(scanId: string, signal?: AbortSignal): Promise<ScanBatchResponse> {
   return request<ScanBatchResponse>("/api/opportunity/scan", {
+    ...POST_JSON({ scan_id: scanId }), signal,
+  });
+}
+
+/** V3.4-A（#452）：手動暫停背景掃描——不再喚醒，進度與已發布成果都保留；之後由「繼續上次掃描」接續。 */
+export function pauseScan(scanId: string, signal?: AbortSignal): Promise<ScanBatchResponse> {
+  return request<ScanBatchResponse>("/api/opportunity/scan/pause", {
     ...POST_JSON({ scan_id: scanId }), signal,
   });
 }

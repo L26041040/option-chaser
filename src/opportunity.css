@@ -228,6 +228,11 @@
 .scan-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
 .scan-dot-done { background: var(--up); }
 .scan-dot-stop { background: var(--warn); }
+.scan-dot-wait { background: var(--warn); opacity: 0.55; }   /* V3.4-A：等待額度／限流，會自動續跑 */
+.scan-phase { display: flex; flex-direction: column; gap: 2px; }
+.scan-phase strong { font-size: 13px; line-height: 19px; }
+.scan-phase span { font-size: 12px; line-height: 17px; color: var(--ink-2); font-weight: 400; }
+.scan-phase .scan-wait-line { color: var(--ink-3); }
 .scan-title { font-size: 15px; font-weight: 600; }
 .scan-sub { margin-left: auto; font-size: 12px; }
 .scan-bars { display: flex; flex-direction: column; gap: 10px; }

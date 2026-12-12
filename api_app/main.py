@@ -45,7 +45,7 @@ from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
 from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
-from . import market_session, quote_quality, scan, status_catalogue
+from . import market_session, quote_quality, scan, scan_wake, status_catalogue
 from . import (job_runs, leaderboard, opportunity_analysis, refresh_rules,
                strategy_policy, watchlist)
 from . import opportunity_search, search_universe
@@ -53,6 +53,10 @@ from .analyst_source import AnalystSource
 from . import (anonymous_lifecycle, chain_backoff, diagnostics, metrics,
               ops_alerts, providers, superuser, vendor_fuse)
 from .clock import now_utc_iso, ny_today
+try:                                     # V3.4-A：Queue SDK 的 OIDC token 來自進來的請求標頭；沒裝就沒有這件事
+    from vercel.headers import set_headers as _vercel_set_headers
+except Exception:                        # noqa: BLE001 — 本機／測試沒有安裝 SDK
+    _vercel_set_headers = None
 from .digest import DigestSnapshot, build_digest_text, send_digest_email
 from .dividend_cache import cached_loader as cached_dividend_loader
 from .identity import (IdentityResolver, cookie_identity_resolver,
@@ -1083,6 +1087,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                consensus_refresh_policy: consensus_cache.RefreshPolicy | None = None,
                consensus_refresh_sleep: Callable[[float], None] | None = None,
                daily_cpu_budget_seconds: float | None = None,
+               wake_scheduler: scan_wake.WakeScheduler | None = None,
                ) -> FastAPI:
     """`fetch`／`storage`／`rate_loader`／`dividend_loader` 皆可注入：
     測試傳入固定快照、記憶體假體與假來源，因此不打真網路、不碰真資料庫，
@@ -1489,6 +1494,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         provided = (request.headers.get("authorization") or "").encode("utf-8", "replace")
         expected = f"Bearer {_effective_cron_secret}".encode("utf-8")
         return secrets.compare_digest(provided, expected)
+
+    # V3.4-A（#452）：背景掃描的喚醒轉接器。`None`＝依環境決定（Vercel 上用 Queue、其他地方沒有 Queue，掃描
+    # 退回 V3.3 的前端驅動）；測試與本機驗證注入 `InMemoryWake`。
+    _wake: scan_wake.WakeScheduler = (
+        wake_scheduler if wake_scheduler is not None else scan_wake.default_scheduler(os.environ))
+
     # AUTH-02／AUTH-03（#309／#310）：三層角色模型的登入密碼，軸二
     # 唯一的驗證機制，取代 PB-09 的 `admin_secret`（已整組退役，見
     # `create_app()` docstring）。同一套「`None`＝呼叫時才讀環境
@@ -1962,6 +1973,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     @app.middleware("http")
     async def _request_scope_middleware(request: Request, call_next):
+        if _vercel_set_headers is not None and _wake.enabled:
+            _vercel_set_headers(dict(request.headers))      # 讓 Queue SDK 找得到這個請求的 OIDC token
         with diagnostics.correlation_scope() as cid:
             try:
                 # ARCH-REVIEW-001（#343）：`request_scope` 現在是 `Storage`
@@ -5570,7 +5583,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                            "resume_at": run.resume_at,
                            "message": (_lock_busy_message()
                                        if run.interrupt_reason == scan.ANOTHER_RUN_ACTIVE
-                                       else None)}
+                                       else None),
+                           # V3.4-A：背景模式下，額度／限流類中斷會在恢復時間之後自動續跑
+                           "auto_resume": bool(
+                               ((run.v32 or {}).get("bg") or {}).get("mode") == scan_wake.MODE_BACKGROUND
+                               and not ((run.v32 or {}).get("bg") or {}).get("paused")
+                               and run.interrupt_reason in scan_wake.AUTO_RESUME_REASONS)}
                           if run.status in (scan.INTERRUPTED, scan.INTERRUPTED_V2) else None),
             "metrics": metrics,
             "cooling": {"count": len(cooling),
@@ -5584,6 +5602,19 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             # 工作不重抓）。
             "v2": v2, "legacy": run.status in scan.OPEN,
         }
+        # V3.4-A（#452）：驅動模式與畫面相位（背景掃描中／等待額度／等待限流／手動暫停／異常中斷／完成）。
+        bg = (run.v32 or {}).get("bg") or {}
+        background = bg.get("mode") == scan_wake.MODE_BACKGROUND
+        view["driver"] = scan_wake.MODE_BACKGROUND if background else scan_wake.MODE_CLIENT
+        view["phase"] = scan_wake.phase(status=scan.public_status(run.status),
+                                        reason=run.interrupt_reason, bg=bg)
+        due = scan_wake.parse_iso(bg.get("next_wake_at"))
+        view["wake"] = ({
+            "next_at": bg.get("next_wake_at"), "last_at": bg.get("last_wake_at"),
+            "overdue": bool(opened and not bg.get("paused") and due is not None
+                            and now - due > scan_wake.WATCHDOG_GRACE),
+            "retry": {"n": int(bg.get("retries") or 0), "max": len(scan_wake.ERROR_RETRY_DELAYS),
+                      "at": bg.get("retry_at")}} if background else None)
         if v2 or run.status in scan.OPEN:
             ws = _work_state(run)
             prog = (metrics.get("analyst") or {})
@@ -5614,8 +5645,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     def _scan_stale_check(run: ScanRun) -> ScanRun:
         """`running` 卻很久沒有進度（頁面已關閉或被平台中止）視為中斷——**不自動續跑**，只標記。"""
-        if run.status in (scan.RUNNING, scan.RUNNING_V2) and scan.stale_running(
-                run.updated_at, _now_dt()):
+        # V3.4-A：背景驅動的掃描不看「頁面有沒有開著」（沒有人需要維持它）；遺失的喚醒由備援排程接手。
+        if (run.status in (scan.RUNNING, scan.RUNNING_V2)
+                and _bg_of(run).get("mode") != scan_wake.MODE_BACKGROUND
+                and scan.stale_running(run.updated_at, _now_dt())):
             _db().update_scan_run(run.scan_id, {
                 "status": (scan.INTERRUPTED_V2 if run.status == scan.RUNNING_V2
                            else scan.INTERRUPTED),
@@ -5676,6 +5709,254 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 "market_open": market_session.market_open(_now_dt()),
                 "stopped_reason": stopped_reason, "message": message,
                 "done": run is not None and not scan.is_open(run.status), **(extra or {})}
+
+    # ---- V3.4-A（#452）：背景任務。Neon（`scan_runs.v32.bg`）是唯一真相；Queue 只負責喚醒 ----
+    # 一次喚醒（`_scan_advance`）＝在全站單一執行鎖之下，連續做幾批有界的工作（最多 `WAKE_BUDGET_SECONDS`），
+    # 然後依掃描現況排定下一次喚醒：還有工作→馬上；額度／限流→恢復時間；暫停、完成、放棄→不再排定。
+    # 喚醒冪等（`bg.seq` 不符＝過期、重複投遞無害）、可復原（進度都在資料庫）、不空轉（遞增退避＋上限）。
+
+    def _scan_budget_message(info: dict) -> str:
+        """掃描內的預算用盡說明：不寫「請手動繼續」——背景模式會自動接續，前端驅動模式由面板依驅動模式說明。"""
+        return (f"今日程式測得 CPU 已用 {info['used']:.1f}／{info['budget']:g} 秒，已停止；額度在 "
+                f"{info['resume_at']} 恢復，已完成的結果與未完成的工作都保留")
+
+    def _bg_of(run: ScanRun | None) -> dict:
+        return dict(((run.v32 or {}).get("bg")) or {}) if run is not None else {}
+
+    def _bg_patch(run_id: str, patch: dict) -> ScanRun | None:
+        def mutate(v):
+            bg = dict(v.get("bg") or {})
+            bg.update(patch)
+            v["bg"] = bg
+        return _save_v32(run_id, mutate)
+
+    def _bg_arm(run_id: str, *, delay: float, patch: dict | None = None) -> bool:
+        """排定下一次喚醒：`bg.seq` 加一並記下預定時間（先寫資料庫，再送出），冪等鍵 `scan_id:seq`。
+        Queue 拒收（沒有可用的 Queue、送出失敗）＝回傳 `False` 並退回前端驅動模式——掃描不會因此壞掉。"""
+        run = _db().get_scan_run(run_id)
+        if run is None or not _wake.enabled:
+            return False
+        delay = scan_wake.clamp_delay(delay)
+        seq = int(_bg_of(run).get("seq") or 0) + 1
+        due = _now_dt() + timedelta(seconds=delay)
+        _bg_patch(run_id, {**(patch or {}), "mode": scan_wake.MODE_BACKGROUND, "seq": seq,
+                           "next_wake_at": scan_wake.iso(due)})
+        if _wake.schedule(run_id, seq, delay_seconds=delay):
+            return True
+        _bg_patch(run_id, {"mode": scan_wake.MODE_CLIENT, "next_wake_at": None})
+        return False
+
+    def _bg_plan(run: ScanRun, bg: dict, *, progressed: bool, locked_out: bool,
+                 now: datetime) -> tuple[float | None, dict]:
+        """這次喚醒做完之後：下一次喚醒的延遲（`None`＝不需要）與要記下的 `bg` 欄位。不得無限空轉：連續沒有
+        進展就遞增退避，超過上限（次數或天數）就停下來等人。"""
+        if not scan.is_open(run.status) or bg.get("paused"):
+            return None, {"next_wake_at": None}
+        patch: dict = {}
+        if progressed:
+            idle = 0
+            patch.update(idle=0, retries=0, retry_at=None, last_progress_at=_iso(now))
+        else:
+            idle = int(bg.get("idle") or 0) + 1
+            patch["idle"] = idle
+            last = scan_wake.parse_iso(bg.get("last_progress_at")) or _parse_iso(run.started_at) or now
+            if idle > scan_wake.MAX_IDLE_WAKES or now - last > scan_wake.MAX_NO_PROGRESS_AGE:
+                return None, {**patch, "next_wake_at": None, "retry_at": None, "stalled": True}
+        if run.status == scan.RUNNING_V2:
+            if locked_out:
+                return max(scan_wake.LOCK_BUSY_DELAY, scan_wake.idle_delay(idle)), patch
+            return (scan_wake.NEXT_BATCH_DELAY if progressed else scan_wake.idle_delay(idle - 1)), patch
+        reason = run.interrupt_reason
+        if reason in scan_wake.AUTO_RESUME_REASONS:
+            d = scan_wake.resume_delay(run.resume_at, now)
+            if reason == scan.ANOTHER_RUN_ACTIVE or d is None:
+                d = scan_wake.LOCK_BUSY_DELAY
+            if not progressed:
+                d = max(d, scan_wake.idle_delay(idle - 1))
+            return d, patch
+        return None, {**patch, "next_wake_at": None}            # 異常中斷（另有有上限的重試）、暫停、停滯：等人
+
+    def _bg_after_error(run_id: str, exc: BaseException, batches: int) -> dict:
+        """一批丟出例外（`_scan_batch` 已把掃描標成「異常中斷」並記錄堆疊）：有上限的自動重試（5／15／45 分鐘，
+        最多三次），超過就停下來等人。回應只帶例外類別名稱，不帶訊息。"""
+        run = _db().get_scan_run(run_id)
+        if run is not None and scan.is_open(run.status):
+            _scan_interrupt(run, scan.ERROR)          # 不論錯誤發生在哪裡，畫面都要是「異常中斷」而不是卡在進行中
+        bg = _bg_of(run)
+        retries = int(bg.get("retries") or 0) + 1
+        d = scan_wake.error_delay(retries)
+        info = {"result": "error", "error": type(exc).__name__, "batches": batches, "retries": retries}
+        if d is None or run is None or not scan.is_open(run.status):
+            _bg_patch(run_id, {"retries": retries, "retry_at": None, "next_wake_at": None})
+            return {**info, "retrying": False}
+        at = _now_dt() + timedelta(seconds=d)
+        armed = _bg_arm(run_id, delay=d, patch={"retries": retries, "retry_at": scan_wake.iso(at)})
+        if not armed:
+            _bg_patch(run_id, {"retry_at": None})
+        return {**info, "retrying": armed, "retry_in": d if armed else None}
+
+    def _scan_advance(scan_id: str, seq: int | None) -> dict:
+        """一次喚醒。回傳 `{"result": ...}`：`closed`／`legacy`／`not_background`／`stale`／`paused`／
+        `waiting_manual`／`early`／`done`／`continues`／`waiting`／`stalled`／`error`。**絕不建立新掃描。**
+        任何錯誤（含讀不到資料庫的暫時性故障）都走同一條有上限的重試，不讓例外直接變成無限重投遞。"""
+        batches = [0]
+        try:
+            return _scan_advance_inner(scan_id, seq, batches)
+        except Exception as exc:                      # noqa: BLE001
+            _logger.error("scan wake failed", exc_info=True)
+            return _bg_after_error(scan_id, exc, batches[0])
+
+    def _scan_advance_inner(scan_id: str, seq: int | None, batches_done: list) -> dict:
+        db = _db()
+        run = db.get_scan_run(scan_id)
+        if run is None or not scan.is_open(run.status):
+            return {"result": "closed"}
+        if run.status not in scan.OPEN_V2:
+            return {"result": "legacy"}              # V3.1 形狀：先由使用者按「繼續」轉換，背景不碰
+        bg = _bg_of(run)
+        if bg.get("mode") != scan_wake.MODE_BACKGROUND:
+            return {"result": "not_background"}
+        if seq is not None and int(seq) != int(bg.get("seq") or 0):
+            return {"result": "stale"}              # 已有更新的喚醒取代它（重複投遞、重疊）
+        if bg.get("paused"):
+            return {"result": "paused"}
+        now = _now_dt()
+        _bg_patch(scan_id, {"last_wake_at": _iso(now)})
+        if run.status == scan.INTERRUPTED_V2:
+            reason = run.interrupt_reason
+            retrying = reason == scan.ERROR and bg.get("retry_at")
+            if reason not in scan_wake.AUTO_RESUME_REASONS and not retrying:
+                _bg_patch(scan_id, {"next_wake_at": None})
+                return {"result": "waiting_manual", "reason": reason}
+            due = scan_wake.parse_iso(bg.get("retry_at") if retrying else run.resume_at)
+            if due is not None and (due - now).total_seconds() > scan_wake.EARLY_TOLERANCE:
+                _bg_arm(scan_id, delay=scan_wake.resume_delay(scan_wake.iso(due), now) or 60.0)
+                return {"result": "early"}           # 還沒到恢復時間：0 次上游，只重新排定
+        deadline = time.monotonic() + scan_wake.WAKE_BUDGET_SECONDS
+        batches, progressed_any, locked = 0, False, False
+        view = _scan_view(run)
+        before = scan_wake.progress_signature(view)
+        while True:
+            run = db.get_scan_run(scan_id)
+            if run is None or not scan.is_open(run.status):
+                return {"result": "closed", "batches": batches}
+            if _bg_of(run).get("paused"):            # 暫停最多讓進行中的那一批做完
+                return {"result": "paused", "batches": batches}
+            out = _scan_batch(run)                         # 例外由外層統一走有上限的重試
+            batches += 1
+            batches_done[0] = batches
+            after = scan_wake.progress_signature(out.get("scan"))
+            progressed = after != before
+            progressed_any = progressed_any or progressed
+            before = after
+            run = db.get_scan_run(scan_id)
+            if out.get("done") or run is None or not scan.is_open(run.status):
+                _bg_patch(scan_id, {"next_wake_at": None, "idle": 0, "retries": 0, "retry_at": None})
+                return {"result": "done", "batches": batches}
+            locked = out.get("stopped_reason") == scan.ANOTHER_RUN_ACTIVE
+            if (run.status == scan.RUNNING_V2 and progressed and not locked
+                    and time.monotonic() < deadline):
+                continue
+            break
+        bg = _bg_of(run)
+        delay, patch = _bg_plan(run, bg, progressed=progressed_any, locked_out=locked, now=_now_dt())
+        if patch.pop("stalled", False):
+            _bg_patch(scan_id, patch)
+            _scan_interrupt(run, scan.STALLED)
+            return {"result": "stalled", "batches": batches}
+        if delay is None:
+            _bg_patch(scan_id, patch)
+            return {"result": "waiting_manual", "batches": batches, "reason": run.interrupt_reason}
+        if not _bg_arm(scan_id, delay=delay, patch=patch):
+            return {"result": "unscheduled", "batches": batches}
+        return {"result": "continues" if run.status == scan.RUNNING_V2 else "waiting",
+                "batches": batches, "next_in": round(delay, 1)}
+
+    def _bg_after_inline(out: dict, run_id: str) -> dict:
+        """使用者按「開始／繼續」那一批做完之後：把掃描交給背景任務（Queue 可用時），並解除暫停。Queue 不可用
+        ＝維持 V3.3 的前端驅動（回應的 `scan.driver` 是 `client`）。"""
+        if not _wake.enabled:
+            return out
+        run = _db().get_scan_run(run_id)
+        if run is None or not scan.is_open(run.status) or run.status not in scan.OPEN_V2:
+            return out
+        now = _now_dt()
+        base = {"paused": False, "stalled": False, "idle": 0, "retries": 0, "retry_at": None,
+                "last_progress_at": _iso(now)}
+        bg = _bg_of(run)
+        if run.status == scan.RUNNING_V2:
+            delay = scan_wake.NEXT_BATCH_DELAY
+        elif run.interrupt_reason in scan_wake.AUTO_RESUME_REASONS:
+            delay = (scan_wake.LOCK_BUSY_DELAY if run.interrupt_reason == scan.ANOTHER_RUN_ACTIVE
+                     else scan_wake.resume_delay(run.resume_at, now) or scan_wake.LOCK_BUSY_DELAY)
+        else:
+            _bg_patch(run_id, {**base, "mode": scan_wake.MODE_BACKGROUND, "next_wake_at": None,
+                               "seq": int(bg.get("seq") or 0)})
+            return _scan_response(run_id, stopped_reason=out.get("stopped_reason"),
+                                  message=out.get("message"))
+        _bg_arm(run_id, delay=delay, patch=base)
+        return _scan_response(run_id, stopped_reason=out.get("stopped_reason"),
+                              message=out.get("message"))
+
+    @app.get("/api/cron/scan-wake")
+    def cron_scan_wake(request: Request, scan_id: str, seq: int | None = None) -> dict:
+        """Queue 喚醒的入口（由 `api/queues/scan-wake.ts` 轉呼叫；`CRON_SECRET` 保護、不建立 owner）。回傳 200
+        代表這則訊息已處理（含「過期」「已暫停」等 no-op）；只有未預期的基礎設施錯誤才讓呼叫端重試。"""
+        if not _cron_authorized(request):
+            raise HTTPException(status_code=401, detail="unauthorized")
+        token = _system_job.set(True)
+        try:
+            return _scan_advance(scan_id, seq)
+        finally:
+            _system_job.reset(token)
+
+    @app.get("/api/cron/scan-watchdog")
+    def cron_scan_watchdog(request: Request) -> dict:
+        """備援（每天兩次）：背景任務的喚醒遺失（Queue 訊息沒送達、消費端壞掉、部署切換）時接手。**只接續已存在的
+        未完成背景掃描，絕不建立新掃描。** 該醒而沒醒（預定時間已晚了 `WATCHDOG_GRACE` 以上）→ 重新排定一次喚醒，
+        並**直接在這次呼叫裡推進一段**（不依賴 Queue 是否正常）。"""
+        if not _cron_authorized(request):
+            raise HTTPException(status_code=401, detail="unauthorized")
+        if analyst_source is None:
+            return {"ok": True, "result": "source_not_configured"}
+        token = _system_job.set(True)
+        try:
+            now = _now_dt()
+            results = []
+            for run in _db().open_scan_runs():
+                bg = _bg_of(run)
+                if (run.status not in scan.OPEN_V2 or bg.get("mode") != scan_wake.MODE_BACKGROUND
+                        or bg.get("paused")):
+                    continue
+                due = scan_wake.parse_iso(bg.get("next_wake_at"))
+                if due is not None and now - due < scan_wake.WATCHDOG_GRACE:
+                    results.append({"scan_id": run.scan_id, "result": "on_schedule"})
+                    continue
+                if run.status == scan.INTERRUPTED_V2 and run.interrupt_reason not in \
+                        scan_wake.AUTO_RESUME_REASONS and not bg.get("retry_at"):
+                    continue                              # 等人：不動
+                _bg_arm(run.scan_id, delay=scan_wake.NEXT_BATCH_DELAY)
+                fresh = _db().get_scan_run(run.scan_id)
+                results.append({"scan_id": run.scan_id, "rearmed": True,
+                                **_scan_advance(run.scan_id, int(_bg_of(fresh).get("seq") or 0))})
+            return {"ok": True, "scans": results}
+        finally:
+            _system_job.reset(token)
+
+    @app.post("/api/opportunity/scan/pause")
+    def opportunity_scan_pause(body: ScanRequest) -> dict:
+        """手動暫停：背景任務不再喚醒（進行中的那一批做完為止，最多一批），等使用者手動繼續。已發布成果與進度都保留。"""
+        _require_opportunity_role()
+        if body.scan_id is None:
+            raise HTTPException(status_code=400, detail="需要 scan_id")
+        target = _db().get_scan_run(body.scan_id)
+        if target is None or not scan.is_open(target.status):
+            raise HTTPException(status_code=404, detail="找不到可以暫停的未完成掃描")
+        if target.status not in scan.OPEN_V2:
+            raise HTTPException(status_code=409, detail="這是舊版的未完成掃描，請先按「繼續上次掃描」")
+        _bg_patch(target.scan_id, {"paused": True, "next_wake_at": None, "retry_at": None})
+        _scan_interrupt(_db().get_scan_run(target.scan_id) or target, scan.PAUSED)
+        return _scan_response(target.scan_id)
 
     # ---- 單檔策略發布（V3.2：每檔一個交易；與 V3.1 掃描發布、單筆刷新同一套保護規則） ----
 
@@ -5853,6 +6134,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         db.update_scan_run(target.scan_id, {
             "status": scan.ABANDONED, "updated_at": _iso(_now_dt()),
             "finished_at": _iso(_now_dt())})
+        if _bg_of(target):
+            _bg_patch(target.scan_id, {"next_wake_at": None, "retry_at": None})   # 放棄後不再喚醒
 
     @app.post("/api/opportunity/scan")
     def opportunity_scan(body: ScanRequest) -> dict:
@@ -5898,7 +6181,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             run = _scan_current(convert=True)
             if run is None or run.scan_id != body.scan_id:
                 raise HTTPException(status_code=404, detail="找不到這個未完成的掃描")
-        return _scan_batch(run)
+        try:
+            out = _scan_batch(run)
+        except Exception as exc:                      # noqa: BLE001 — 背景模式下錯誤也走有上限的自動重試
+            if _wake.enabled:
+                _bg_after_error(run.scan_id, exc, 0)
+            raise
+        return _bg_after_inline(out, run.scan_id)
 
     @app.post("/api/opportunity/scan/abandon")
     def opportunity_scan_abandon(body: ScanRequest) -> dict:
@@ -6017,9 +6306,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                   scan_run_id=run.scan_id)
         if isinstance(started, job_runs.Refusal):
             info = started.to_json()                  # 每日 CPU 預算：兩種工作都擋
+            msg = _scan_budget_message(info)
             _scan_block(run.scan_id, scan.WORKS,
-                        scan.make_block(scan.DAILY_CPU, info["resume_at"], info["message"]))
-            return _scan_settle(run, message=info["message"])
+                        scan.make_block(scan.DAILY_CPU, info["resume_at"], msg))
+            return _scan_settle(run, message=msg)
         job = started
         since = _parse_iso(run.analyst_since)
         try:
@@ -6081,9 +6371,10 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                   scan_run_id=run.scan_id, estimate=first_cost)
         if isinstance(started, job_runs.Refusal):
             info = started.to_json()
+            msg = _scan_budget_message(info)
             _scan_block(run.scan_id, scan.WORKS,
-                        scan.make_block(scan.DAILY_CPU, info["resume_at"], info["message"]))
-            return _scan_settle(run, message=info["message"])
+                        scan.make_block(scan.DAILY_CPU, info["resume_at"], msg))
+            return _scan_settle(run, message=msg)
         job = started
         holder = f"scan-options:{uuid.uuid4().hex}"
         lock_ttl = FUNCTION_MAX_DURATION_SECONDS + consensus_cache.RUN_LOCK_MARGIN_SECONDS
@@ -6111,7 +6402,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                         _scan_block(run.scan_id, scan.WORKS, scan.make_block(
                             scan.DAILY_CPU, job_runs.resume_at(job_runs.budget_day(ny_today())),
                             f"今日程式測得 CPU 預算不足以處理下一檔（剩 {max(room, 0):.1f} 秒、"
-                            f"預估 {est:.1f} 秒），已停止；進度保留，額度恢復後請手動繼續"))
+                            f"預估 {est:.1f} 秒），已停止；進度保留，額度恢復後接續"))
                         break
                     entry = item.entry or {}
                     cons = {"mean": entry.get("mean"), "target_month": entry.get("target_month")}

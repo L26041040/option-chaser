@@ -39,6 +39,10 @@ describe("scanUi 文案", () => {
     expect(text).toContain("已完成的結果與未完成的工作都會保留");
     expect(text).toContain("台灣時間 9/29 00:00 後可恢復");
     expect(text).toContain("請手動繼續");
+    // V3.4-A：背景任務在推進時，恢復後自動續跑，不再要使用者手動繼續
+    const auto = budgetExhaustedText(budget({ over_budget: true, resume_at: "2026-09-28T16:00:00Z" }), true)!;
+    expect(auto).toContain("恢復後會自動續跑");
+    expect(auto).not.toContain("手動繼續");
   });
 
   it("進度句：分析師步驟與選擇權步驟各自的分子分母", () => {
@@ -63,7 +67,7 @@ describe("scanUi 文案", () => {
     expect(text).toContain("步驟 1/5「更新分析師資料」");
     expect(text).toContain("今日程式測得 CPU 預算已用完");
     expect(text).toContain("台灣時間 9/29 00:00 後可繼續");
-    expect(text).toContain("不會自動繼續，請手動按「繼續上次掃描」");
+    expect(text).toContain("請手動按「繼續上次掃描」（按下後改由背景接續）");
     expect(interruptText(scanView())).toBeNull();
   });
 

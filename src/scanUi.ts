@@ -3,13 +3,16 @@
  *
  * V3.2：已取得的有效成果逐檔發布、立即顯示；進度分成兩條（分析師資料、選擇權分析），中斷以工作為單位。
  *
+ * V3.4-A（#452）：掃描開始後由後端的背景任務持續進行（離開頁面、關閉瀏覽器都繼續）；額度耗盡、上游限流
+ * 之後在恢復時間自動續跑；只有「手動暫停」與「異常中斷」等使用者。沒有 Queue 時退回前端驅動（`client`），文案照 V3.3。
+ *
  * 規則（文案不得違反）：
- * - 沒有任何「自動」措辭：掃描由使用者手動開始，中斷後也只由使用者手動繼續。
+ * - 「自動」只指**使用者已經按下開始**的那一個掃描的接續；系統不會自己開新掃描（「刷新全部」永遠是使用者按的）。
  * - CPU 用量永遠標明是「程式內量測」，不是 Vercel 計費的 Active CPU。
  * - 「刷新全部」（開新掃描）與「繼續上次掃描」（接續、不重抓已完成）是兩個不同的動作，文案各自分開。
  * - 完成率分開顯示：分析師資料更新完成率、選擇權有效分析完成率；後者的分母不因失敗縮小。
  */
-import type { ScanBlock, ScanBudget, ScanMetrics, ScanView } from "./api";
+import type { ScanBlock, ScanBudget, ScanMetrics, ScanPhase, ScanView } from "./api";
 import { formatInstant } from "./dataTimes";
 import { statusLabel } from "./statusCatalogue";
 
@@ -30,12 +33,12 @@ export function budgetText(b: ScanBudget): string {
     + "（程式內量測，非 Vercel 計費用量）";
 }
 
-/** 預算用盡時的說明（含可恢復時間）；還有預算回 `null`。 */
-export function budgetExhaustedText(b: ScanBudget): string | null {
+/** 預算用盡時的說明（含可恢復時間）；還有預算回 `null`。`auto`＝這個掃描由背景任務驅動，恢復後會自動續跑。 */
+export function budgetExhaustedText(b: ScanBudget, auto = false): string | null {
   if (!b.over_budget) return null;
   return "今日預算已用完：已完成的結果與未完成的工作都會保留"
     + (b.resume_at ? `，台灣時間 ${formatInstant(b.resume_at)} 後可恢復，` : "，")
-    + "恢復後請手動繼續。";
+    + (auto ? "恢復後會自動續跑。" : "恢復後請手動繼續。");
 }
 
 /** 目前步驟的進度句：「步驟 1/5　更新分析師資料：已完成 120／503 檔」（V3.1 形狀的掃描）。 */
@@ -68,17 +71,80 @@ export function continueLabel(scan: ScanView): string {
 
 export const WORK_LABELS = { analyst: "分析師資料", options: "選擇權分析" } as const;
 
-/** 某種工作被擋住時的一句話：原因與可恢復時間（V3.2：中斷以工作為單位）。 */
-export function blockText(work: keyof typeof WORK_LABELS, block: ScanBlock): string {
+/** 某種工作被擋住時的一句話：原因與可恢復時間（V3.2：中斷以工作為單位）。`auto`＝恢復後自動續跑（背景任務）。 */
+export function blockText(work: keyof typeof WORK_LABELS, block: ScanBlock, auto = false): string {
   const reason = block.label ?? "暫停中";
-  const resume = block.resume_at ? `，台灣時間 ${formatInstant(block.resume_at)} 後可繼續` : "";
+  const resume = block.resume_at
+    ? `，台灣時間 ${formatInstant(block.resume_at)} 後${auto ? "自動續跑" : "可繼續"}` : "";
   return `${WORK_LABELS[work]}：${reason}${resume}`;
+}
+
+/** 掃描進度區目前的相位（舊後端沒有 `phase`：依狀態推回前端驅動的兩種）。 */
+export function scanPhase(scan: ScanView): ScanPhase {
+  if (scan.phase !== undefined) return scan.phase;
+  return scan.status === "interrupted" ? "interrupted" : "client_running";
+}
+
+/** 背景任務還在自己往前走（不需要使用者動作）：背景掃描中、等待額度、等待限流、自動重試中。 */
+export function isAutonomous(phase: ScanPhase): boolean {
+  return phase === "background_running" || phase === "waiting_budget"
+    || phase === "waiting_rate_limit" || phase === "retrying";
+}
+
+/** 這個相位下使用者要按「繼續」才會動（暫停、異常中斷、前端驅動／舊版中斷）。 */
+export function needsPerson(phase: ScanPhase): boolean {
+  return phase === "paused" || phase === "interrupted_error" || phase === "interrupted";
+}
+
+export interface PhaseView {
+  title: string;
+  detail: string | null;
+  tone: "run" | "wait" | "stop" | "done";
+}
+
+/** 掃描進度區的狀態標題與一句說明。**只寫確定的時間**（伺服器給的 `resume_at`／`next_at`），不推測。 */
+export function phaseView(scan: ScanView): PhaseView {
+  const phase = scanPhase(scan);
+  const resume = scan.interrupt?.resume_at ?? scan.wake?.next_at ?? null;
+  const at = resume ? `台灣時間 ${formatInstant(resume)} 後` : "額度恢復後";
+  switch (phase) {
+    case "background_running":
+      return { title: "背景掃描中", tone: "run",
+               detail: "掃描在伺服器背景進行：離開頁面、關閉瀏覽器都會繼續，回來時直接看到最新進度。" };
+    case "waiting_budget":
+      return { title: "等待每日額度恢復", tone: "wait",
+               detail: `已完成的結果都保留；${at}自動續跑，不需要保持頁面開啟。` };
+    case "waiting_rate_limit":
+      return { title: "等待上游限流解除", tone: "wait",
+               detail: `暫停期間不會打上游；${resume ? `台灣時間 ${formatInstant(resume)} 後` : "解除後"}自動續跑。` };
+    case "paused":
+      return { title: "已手動暫停", tone: "stop",
+               detail: "已完成的結果都保留，不會再消耗任何額度；按「繼續上次掃描」接續原任務。" };
+    case "retrying": {
+      const r = scan.wake?.retry;
+      const when = r?.at ? `台灣時間 ${formatInstant(r.at)} 自動重試` : "稍後自動重試";
+      return { title: "異常中斷，將自動重試", tone: "wait",
+               detail: `已完成的結果都保留；${when}${r ? `（第 ${r.n}／最多 ${r.max} 次）` : ""}。` };
+    }
+    case "interrupted_error":
+      return { title: "異常中斷", tone: "stop",
+               detail: "已停止自動重試；已完成的結果都保留。原因排除後按「繼續上次掃描」，已完成的不重抓。" };
+    case "complete":
+      return { title: "掃描完成", detail: null, tone: "done" };
+    case "abandoned":
+      return { title: "已放棄", detail: null, tone: "done" };
+    case "client_running":
+      return { title: "掃描進行中", tone: "run",
+               detail: "目前由這個頁面驅動掃描，請保持此頁開啟；離開頁面會中斷，之後可再按「繼續上次掃描」。" };
+    default:
+      return { title: "掃描已中斷", detail: null, tone: "stop" };
+  }
 }
 
 /** 掃描進度區的狀態標題。 */
 export function scanTitle(scan: ScanView | null, lastDone: boolean): string {
   if (scan === null) return lastDone ? "掃描完成" : "尚未掃描";
-  return scan.status === "interrupted" ? "掃描已中斷" : "掃描進行中";
+  return phaseView(scan).title;
 }
 
 /** 中斷的外層提示（兩種工作各自的原因與可恢復時間）。沒有 `work` 的 V3.1 形狀掃描用舊文案。 */
@@ -100,7 +166,7 @@ export function interruptAlert(scan: ScanView): { title: string; detail: string 
   return { title: `已中斷：${reason}`, detail };
 }
 
-/** 中斷說明：停在哪一步、原因、可恢復時間；明說不會自動繼續。 */
+/** 中斷說明：停在哪一步、原因、可恢復時間；這是前端驅動／舊版中斷（等人按繼續）的說明。 */
 export function interruptText(scan: ScanView): string | null {
   if (scan.status !== "interrupted" || scan.interrupt === null) return null;
   const at = scan.step_number !== null
@@ -110,7 +176,7 @@ export function interruptText(scan: ScanView): string | null {
     ? `台灣時間 ${formatInstant(scan.interrupt.resume_at)} 後可繼續`
     : "可以繼續";
   return `掃描中斷於${at}：${reason}。已完成的結果與待辦都已保留，${resume}；`
-    + "不會自動繼續，請手動按「繼續上次掃描」。";
+    + "請手動按「繼續上次掃描」（按下後改由背景接續）。";
 }
 
 export function coolingText(scan: ScanView): string | null {

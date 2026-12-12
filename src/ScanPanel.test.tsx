@@ -55,7 +55,7 @@ interface Fake {
 function mockApi(init: Partial<Fake> = {}) {
   const fake: Fake = { open: null, last: null, budget: budget(), marketOpen: true,
                        posts: [], boardScan: null, ...init };
-  const log = { scanPosts: [] as unknown[], abandons: [] as unknown[],
+  const log = { scanPosts: [] as unknown[], abandons: [] as unknown[], pauses: [] as unknown[],
                 leaderboardAtPost: [] as number[], leaderboard: 0, scanGets: 0 };
   const spy = vi.fn(async (url: string, req?: RequestInit) => {
     const u = String(url);
@@ -68,6 +68,13 @@ function mockApi(init: Partial<Fake> = {}) {
       return res(200, { market_data: { mode: "default", provider: null },
                         historical_iv: { mode: "default", provider: null },
                         opportunity_search: { strategies: ALL, sort: "return" } });
+    }
+    if (u.startsWith("/api/opportunity/scan/pause")) {
+      log.pauses.push(JSON.parse(String(req!.body)));
+      fake.open = fake.open === null ? null : {
+        ...fake.open, status: "interrupted", phase: "paused",
+        interrupt: { reason: "paused", label: "已手動暫停", resume_at: null, auto_resume: false } };
+      return res(200, batch(fake.open));
     }
     if (u.startsWith("/api/opportunity/scan/abandon")) {
       log.abandons.push(JSON.parse(String(req!.body)));
@@ -338,7 +345,7 @@ describe("V3.2 掃描進度區（設計稿）：兩條進度、三個數字、�
   it("進行中：分析師資料與選擇權分析兩條進度、已發布成果／尚待處理／今日額度三個數字", async () => {
     await renderReady({ open: scanV2({ published: { consensus: 8, strategies: 3 }, pending: 14 }) });
     const panel = screen.getByRole("region", { name: "掃描進度" });
-    expect(within(panel).getByText("掃描進行中")).toBeInTheDocument();
+    expect(within(panel).getAllByText("掃描進行中").length).toBeGreaterThan(0);
     expect(within(panel).getByRole("progressbar", { name: "分析師資料進度" })).toHaveAttribute("aria-valuenow", "8");
     expect(within(panel).getByRole("progressbar", { name: "選擇權分析進度" })).toHaveAttribute("aria-valuenow", "3");
     expect(within(panel).getByText("8 / 20 檔")).toBeInTheDocument();
@@ -386,7 +393,116 @@ describe("V3.2 掃描進度區（設計稿）：兩條進度、三個數字、�
     const panel = screen.getByRole("region", { name: "掃描進度" });
     expect(within(panel).getByText("掃描完成")).toBeInTheDocument();
     expect(within(panel).getByLabelText("掃描成果")).toHaveTextContent("41有效成果（檔）");
-    expect(panel).toHaveTextContent("要再更新請按「刷新全部」；系統不會自動重跑");
+    expect(panel).toHaveTextContent("要再更新請按「刷新全部」；系統不會自己開新的掃描");
     expect(within(panel).getByRole("button", { name: "刷新全部" })).toBeEnabled();
+  });
+});
+
+// ---------- V3.4-A（#452）：背景任務——前端只啟動、暫停、繼續、放棄與顯示；六種狀態 ----------
+
+const bg = (over: Partial<ScanView> = {}): ScanView => scanV2({
+  driver: "background", phase: "background_running",
+  wake: { next_at: "2026-09-28T01:01:00Z", last_at: "2026-09-28T01:00:30Z", overdue: false,
+          retry: { n: 0, max: 3, at: null } },
+  ...over,
+});
+
+describe("V3.4-A 背景掃描：離開頁面照樣進行，前端只顯示狀態", () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const poll = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); await Promise.resolve(); });
+
+  it("開始掃描：後端回 driver=background 之後前端不再逐批送請求——只送 1 次 POST，之後只輪詢狀態", async () => {
+    const { log, fake } = await renderReady({ posts: [batch(bg())] });
+    await userEvent.setup({ advanceTimers: () => undefined }).click(screen.getByRole("button", { name: "刷新全部" }));
+    fake.open = bg();
+    await tick();
+    expect(log.scanPosts).toEqual([{ scope: "all" }]);              // 沒有第二批
+    const gets = log.scanGets;
+    await poll(10_000);
+    await tick();
+    expect(log.scanGets).toBeGreaterThan(gets);                      // 只輪詢（GET，只讀資料庫）
+    expect(log.scanPosts).toHaveLength(1);
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(panel).toHaveTextContent("背景掃描中");
+    expect(panel).toHaveTextContent("離開頁面、關閉瀏覽器都會繼續");
+    expect(within(panel).getByRole("button", { name: "暫停" })).toBeEnabled();
+    expect(within(panel).queryByRole("button", { name: /^繼續上次掃描/ })).not.toBeInTheDocument();
+  });
+
+  it("等待每日額度恢復：說明確定的自動續跑時間，不要求手動繼續、不停止輪詢", async () => {
+    const open = bg({
+      status: "interrupted", phase: "waiting_budget",
+      interrupt: { reason: "daily_cpu", label: "今日程式測得 CPU 預算已用完",
+                   resume_at: "2026-09-28T16:00:00Z", auto_resume: true },
+      work: { analyst: { total: 20, done: 8, failed: 0, remaining: 12, finished: false, block: null },
+              options: { selected: 5, filtered: 3, done: 3, valid: 3, pending: 2, cooling: 0,
+                         block: { reason: "daily_cpu", label: "今日程式測得 CPU 預算已用完",
+                                  resume_at: "2026-09-28T16:00:00Z", message: null } } },
+    });
+    const { log } = await renderReady({ open });
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(panel).toHaveTextContent("等待每日額度恢復");
+    expect(panel).toHaveTextContent("台灣時間 9/29 00:00 後自動續跑");
+    expect(panel).toHaveTextContent("選擇權分析：今日程式測得 CPU 預算已用完，台灣時間 9/29 00:00 後自動續跑");
+    expect(panel).not.toHaveTextContent("不會自動繼續");
+    expect(within(panel).queryByRole("button", { name: /^繼續上次掃描/ })).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "暫停" })).toBeEnabled();
+    const gets = log.scanGets;
+    await poll(60_000);
+    await tick();
+    expect(log.scanGets).toBeGreaterThan(gets);                      // 等待期間放慢輪詢，但仍會看到恢復
+    expect(log.scanPosts).toHaveLength(0);
+  });
+
+  it("等待上游限流解除：寫明暫停期間不打上游、解除後自動續跑", async () => {
+    await renderReady({ open: bg({ status: "interrupted", phase: "waiting_rate_limit",
+      interrupt: { reason: "rate_limited", label: "報價來源限流暫停中",
+                   resume_at: "2026-09-28T03:00:00Z", auto_resume: true } }) });
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(panel).toHaveTextContent("等待上游限流解除");
+    expect(panel).toHaveTextContent("暫停期間不會打上游");
+    expect(panel).toHaveTextContent("後自動續跑");
+  });
+
+  it("手動暫停：顯示「已手動暫停」與「繼續上次掃描」，不再輪詢；按暫停只送 pause 請求", async () => {
+    const { log, fake } = await renderReady({ open: bg() });
+    await userEvent.setup({ advanceTimers: () => undefined }).click(screen.getByRole("button", { name: "暫停" }));
+    await tick();
+    expect(log.pauses).toEqual([{ scan_id: "s1" }]);
+    expect(fake.open?.phase).toBe("paused");
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(panel).toHaveTextContent("已手動暫停");
+    expect(panel).toHaveTextContent("不會再消耗任何額度");
+    expect(within(panel).getByRole("button", { name: /^繼續上次掃描/ })).toBeEnabled();
+    const gets = log.scanGets;
+    await poll(120_000);
+    await tick();
+    expect(log.scanGets).toBe(gets);                                 // 等人的狀態不輪詢
+    expect(log.scanPosts).toHaveLength(0);
+  });
+
+  it("異常中斷：自動重試中顯示第幾次與時間（有上限）", async () => {
+    await renderReady({ open: bg({ status: "interrupted", phase: "retrying",
+      interrupt: { reason: "error", label: "發生錯誤，掃描中斷", resume_at: null, auto_resume: false },
+      wake: { next_at: null, last_at: null, overdue: false,
+              retry: { n: 1, max: 3, at: "2026-09-28T01:10:00Z" } } }) });
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(panel).toHaveTextContent("異常中斷，將自動重試");
+    expect(panel).toHaveTextContent("第 1／最多 3 次");
+  });
+
+  it("異常中斷（重試用完）：停止自動重試，等使用者按「繼續上次掃描」", async () => {
+    await renderReady({ open: bg({ status: "interrupted", phase: "interrupted_error",
+      interrupt: { reason: "error", label: "發生錯誤，掃描中斷", resume_at: null, auto_resume: false } }) });
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(panel).toHaveTextContent("已停止自動重試");
+    expect(within(panel).getByRole("button", { name: /^繼續上次掃描/ })).toBeEnabled();
+  });
+
+  it("沒有 Queue（driver=client）：維持 V3.3 的前端驅動，提醒保持此頁開啟", async () => {
+    await renderReady({ open: scanV2({ driver: "client", phase: "client_running" }) });
+    expect(screen.getByRole("region", { name: "掃描進度" })).toHaveTextContent("請保持此頁開啟");
   });
 });

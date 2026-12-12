@@ -89,7 +89,13 @@ PAGE_CLOSED = "page_closed"         # 關閉或離開頁面（伺服器看到進
 ANOTHER_RUN_ACTIVE = "another_run_active"
 ERROR = "error"
 COOLING = "cooldown"                # 剩餘項目都在冷卻中，等冷卻結束
+# V3.4-A（#452）：使用者手動暫停（背景任務不再喚醒，等手動繼續）；背景任務連續多次沒有進展時停下來等人
+# （不得無限空轉）。兩者都不會自動恢復。
+PAUSED = "paused"
+STALLED = "stalled"
 INTERRUPT_LABELS = {
+    PAUSED: "已手動暫停",
+    STALLED: "連續多次沒有進展，已停止自動重試",
     DAILY_CPU: "今日程式測得 CPU 預算已用完",
     UPSTREAM_CAP: "分析師資料今日上游上限已用完",
     VENDOR_FUSE: "今日全站報價查詢預算已用完",
