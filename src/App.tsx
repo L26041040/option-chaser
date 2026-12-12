@@ -75,6 +75,8 @@ import {
   refreshScenario,
   saveOpportunityAsScenario,
   toFailure,
+  type EditResult,
+  type FailureStage,
   type RefreshFailure,
   type SaveOpportunityRequest,
   type ScenarioSummary,
@@ -119,6 +121,9 @@ export default function App() {
   // （見 `runBatch`），跑完才重新設定。
   const [runSummary, setRunSummary] = useState<string | null>(null);
   const refreshBusy = updatingIds.size > 0;
+  // V3.4-C：編輯後重新分析的協調器狀態（每個劇本一份）與最近一次刷新失敗的分層。
+  const reanalysis = useRef(new Map<string, { again: boolean }>());
+  const lastStage = useRef(new Map<string, FailureStage>());
   // #75：建立劇本表單預設收合，靠工具列的膠囊鈕展開／收合——不再是
   // 掛在全部劇本卡片下面、永遠展開的表單。
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -189,6 +194,7 @@ export default function App() {
     markUpdating([id]);
     try {
       const row = await refreshScenario(id, manual, autoFill);
+      lastStage.current.delete(id);
       setRows((prev) => prev.map((r) => (r.id === id ? row : r)));
       setFailures((prev) => {
         if (!(id in prev)) return prev;
@@ -200,12 +206,48 @@ export default function App() {
       invalidateUsageSummary();
       return true;
     } catch (e) {
-      setFailures((prev) => ({ ...prev, [id]: toFailure(e) }));
+      const failure = toFailure(e);
+      lastStage.current.set(id, failure.stage);
+      // V3.4-C（#454）：分析進行中參數又被更新的編輯取代——那份結果已被後端丟棄，**不是失敗**：
+      // 不在卡片上亮失敗，由編輯後的重新分析協調器依最新參數再分析一次。
+      if (failure.stage !== "superseded") {
+        setFailures((prev) => ({ ...prev, [id]: failure }));
+      }
       return false;
     } finally {
       clearUpdating(id);
     }
   }, [markUpdating, clearUpdating]);
+
+  /**
+   * V3.4-C（#454）：編輯計算參數並成功儲存後，自動單筆重新分析一次（取代 #430 的「編輯只儲存」）。
+   * **最新者為準**：同一個劇本同時最多一個分析在跑；分析進行中又有新的編輯，只記下「做完再補一次」
+   * （多次修改合併成一次，永遠依最新參數）；舊參數的結果後端已丟棄、卡片在新結果出來之前一直是
+   * 「待重新分析」＋「更新中」，不會把舊結果當成目前結果。其他失敗（預算用盡、限流…）就停下，
+   * 卡片照實顯示原因與重試鈕，不在背後反覆重試。
+   */
+  const reanalyze = useCallback((id: string) => {
+    const running = reanalysis.current.get(id);
+    if (running) {
+      running.again = true;
+      return;
+    }
+    const state = { again: false };
+    reanalysis.current.set(id, state);
+    void (async () => {
+      try {
+        do {
+          state.again = false;
+          await refreshOne(id, false, false);
+          invalidateScenarioCache(id);
+          const stage = lastStage.current.get(id);
+          if (stage !== undefined && stage !== "superseded") break;      // 真的失敗：不重試
+        } while (state.again || lastStage.current.get(id) === "superseded");
+      } finally {
+        reanalysis.current.delete(id);
+      }
+    })();
+  }, [refreshOne]);
 
   /**
    * 一輪刷新（T08／#196，接上後端 Refresh Run／T06＋T07）：三個正式
@@ -525,16 +567,15 @@ export default function App() {
 
   async function saveEdit(id: string, draft: DraftScenario) {
     setBusy(true);
-    let updated: ScenarioSummary;
+    let saved: EditResult;
     try {
-      updated = await editScenario(id, draft);
+      saved = await editScenario(id, draft);
     } finally {
       setBusy(false);
     }
-    // V3.1-T0（#430）：編輯只儲存設定——後端不清結果、不抓上游、不跑引擎，
-    // 回來的列是 `stale_params`（headline 已清空、舊結果在 `previous_result`）。
-    // 手上那份詳細頁快取仍是舊的一組，主動作廢它，下次開詳細頁才會帶到
-    // `analysis_state`；**不再自動重新分析**——使用者按單筆「刷新」才重算。
+    const { reanalysis: hint, ...updated } = saved;
+    // 儲存本身只存設定（後端 0 上游、0 引擎），回來的列是 `stale_params`（headline 已清空、舊結果在
+    // `previous_result`，標「參數已修改，待重新分析」）。手上那份詳細頁快取仍是舊的一組，主動作廢它。
     invalidateScenarioCache(id);
     // SW-13（PR #344 P2）：「最佳報酬」摘要可能因為 headline 被清空而換人。
     invalidateUsageSummary();
@@ -543,6 +584,8 @@ export default function App() {
     setEditing(null);
     setShowCreateForm(false);
     setError(null);
+    // V3.4-C（#454）：後端說計算參數實際改變了 → 自動單筆重新分析一次（只改備註、儲存相同內容不會）。
+    if (hint?.needed) reanalyze(id);
   }
 
   async function archive(id: string) {

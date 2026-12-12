@@ -3850,7 +3850,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         選哪些到期日，兩者一改，舊結果的每個數字都是對著另一個問題算出來的——所以
         它不能被當成目前結果：讀取時 `refresh_rules.analysis_state()` 判成
         `stale_params`，卡片清掉 headline、舊結果只放在 `previous_result`。歷史
-        結果不刪；使用者按單筆「刷新」才重算。
+        結果不刪。
+
+        **V3.4-C（#454）：影響計算的參數實際改變＝新的分析需求。** 回應多一個 `reanalysis`：
+        `needed`（是否要自動重新分析一次）與 `reason`。判斷只在這裡（`refresh_rules.
+        calc_params_changed`，單一來源）；實際分析由前端立刻呼叫既有的單筆刷新端點（與新增劇本的分析
+        同一條路徑、同一份預算守門）。這個端點本身仍然 0 上游、0 引擎。只改備註、儲存未改變的參數、
+        存的策略全被停用（沒有東西可算）→ `needed=False`。
         """
         sc = _require(scenario_id)
         # ARCH-REVIEW-001（#343）：垃圾桶劇本硬擋，跟 `refresh_scenario()`
@@ -3899,7 +3905,16 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
         latest = _db().latest_result(scenario_id, owner=owner)
         enabled = _enabled_families()
-        return _card(updated, ny_today(), latest, enabled)
+        changed = refresh_rules.calc_params_changed(sc, updated, enabled)
+        has_active = bool(strategy_policy.split_families(updated.strategies, enabled)[0])
+        if not changed:
+            reanalysis = {"needed": False,
+                          "reason": "notes_only" if sc.notes != updated.notes else "no_change"}
+        elif not has_active:
+            reanalysis = {"needed": False, "reason": "strategies_disabled"}
+        else:
+            reanalysis = {"needed": True, "reason": "params_changed"}
+        return {**_card(updated, ny_today(), latest, enabled), "reanalysis": reanalysis}
 
     @app.get("/api/scenarios")
     def list_scenarios(include_archived: bool = False) -> list[dict]:
@@ -4069,6 +4084,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                             f"分析耗時超過安全上限（未完成：{names}），沿用上一份完整結果；"
                             "請稍後重試")
         analyzed_at = view["analyzed_at"]
+        # V3.4-C（#454）：分析進行的這段時間，使用者又改了計算參數（連續修改）——這份結果是對著舊參數算的，
+        # **不寫入**（不成為這個劇本的最新結果，也不蓋過依較新參數算的結果）；呼叫端（前端的最新者為準協調器）
+        # 會依最新參數再分析一次。舊的歷史結果原樣保留。
+        current = _db().get_scenario(sc.id, owner=identity_resolver())
+        if current is not None and refresh_rules.calc_params_changed(sc, current, enabled):
+            raise _fail("superseded", 409,
+                        "分析進行中參數又被修改，這份依舊參數計算的結果已丟棄；會依最新參數重新分析")
         # S0 指標 #3：這次分析實際用掉的是不是陳舊的利率／股利備援值
         # ——直接讀 `view["params"]`（`dataclasses.asdict(AnalysisParams)`
         # 的既有欄位，RC1／#87 與 #123 早已存在），不重新判斷一次。

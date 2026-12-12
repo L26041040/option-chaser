@@ -567,14 +567,14 @@ export type FailureStage =
   | "vendor_budget_exhausted" | "usage_limited"
   | "consensus_daily_cap" | "consensus_not_retryable"
   | "strategies_disabled" | "daily_cpu_budget" | "autofill_cooldown"
-  | "quote_insufficient" | "timed_out" | "recommendation_changed" | null;
+  | "quote_insufficient" | "timed_out" | "recommendation_changed" | "superseded" | null;
 
 const STAGES = ["fetch", "analyze", "params", "archived", "rate_limited",
                 "vendor_budget_exhausted", "usage_limited",
                 "consensus_daily_cap", "consensus_not_retryable",
                 "strategies_disabled", "daily_cpu_budget",
                 "autofill_cooldown", "quote_insufficient", "timed_out",
-                "recommendation_changed"] as const;
+                "recommendation_changed", "superseded"] as const;
 
 /**
  * SCALE-05（#260）：`stage === "rate_limited"` 時，後端額外揭露的
@@ -1034,12 +1034,21 @@ const POST_JSON = (body: unknown): RequestInit => ({
 });
 
 /** 編輯劇本（#132）。**不送 symbol**——標的不可改，後端也沒有那個欄位。 */
+/**
+ * V3.4-C（#454）：編輯回應多一個 `reanalysis`——後端判斷這次儲存有沒有**實際改變影響計算的參數**
+ * （目標價、目標月份、最高／最低價位、啟用的策略集合；備註不算）。`needed` 為真，前端儲存後立刻
+ * 自動單筆重新分析一次（走既有的單筆刷新端點）；判斷只在後端，前端不自己比較。舊後端沒有這個欄位＝不觸發。
+ */
+export interface EditResult extends ScenarioSummary {
+  reanalysis?: { needed: boolean; reason: string | null };
+}
+
 export function editScenario(
   id: string,
   draft: CreateScenarioRequest,
-): Promise<ScenarioSummary> {
+): Promise<EditResult> {
   const { symbol: _ignored, ...thesis } = draft;
-  return request<ScenarioSummary>(`/api/scenarios/${encodeURIComponent(id)}`, {
+  return request<EditResult>(`/api/scenarios/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(thesis),
