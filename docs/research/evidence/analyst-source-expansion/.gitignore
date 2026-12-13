@@ -1,0 +1,5 @@
+# 第三方原始回應不入庫（條款：Yahoo 禁止散布；api.nasdaq.com robots 全禁）。重現方式見 README.md。
+yahoo_events.json
+nq_*.json
+__pycache__/
+*.jsonl

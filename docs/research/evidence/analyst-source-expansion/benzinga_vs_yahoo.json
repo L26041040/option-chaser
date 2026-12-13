@@ -1,0 +1,1152 @@
+{
+ "AAPL": {
+  "symbol": "AAPL",
+  "yahoo_rows": 971,
+  "yahoo_pt_events": 946,
+  "yahoo_firms_all": 53,
+  "yahoo_first": "2012-09-12",
+  "yahoo_effective_12m": 27,
+  "yahoo_consensus_n": 38,
+  "bz_pt_events": 31,
+  "bz_firms": 17,
+  "bz_first": "2020-03-10",
+  "bz_last": "2020-06-10",
+  "overlap": [
+   "2020-03-10",
+   "2020-06-10"
+  ],
+  "ov_yahoo": 51,
+  "ov_bz": 31,
+  "matched": 26,
+  "split_basis": 5,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 20,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [
+   [
+    "bernstein",
+    3
+   ],
+   [
+    "nomura",
+    3
+   ],
+   [
+    "wedbush",
+    2
+   ],
+   [
+    "bofa",
+    2
+   ],
+   [
+    "goldman",
+    2
+   ],
+   [
+    "creditsuisse",
+    1
+   ]
+  ],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [
+   [
+    "Jefferies",
+    "2020-03-17",
+    "320",
+    "2020-03-17",
+    "80.0"
+   ],
+   [
+    "Goldman Sachs",
+    "2020-04-17",
+    "233",
+    "2020-04-17",
+    "58.25"
+   ],
+   [
+    "Daiwa Capital",
+    "2020-04-23",
+    "297",
+    "2020-04-23",
+    "74.25"
+   ],
+   [
+    "DA Davidson",
+    "2020-05-01",
+    "355",
+    "2020-05-01",
+    "88.75"
+   ]
+  ],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "MSFT": {
+  "symbol": "MSFT",
+  "yahoo_rows": 953,
+  "yahoo_pt_events": 900,
+  "yahoo_firms_all": 60,
+  "yahoo_first": "2012-11-28",
+  "yahoo_effective_12m": 31,
+  "yahoo_consensus_n": 54,
+  "bz_pt_events": 0,
+  "bz_firms": 0,
+  "bz_first": "None",
+  "bz_last": "None",
+  "overlap": null,
+  "ov_yahoo": 0,
+  "ov_bz": 0,
+  "matched": 0,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 0,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "NVDA": {
+  "symbol": "NVDA",
+  "yahoo_rows": 950,
+  "yahoo_pt_events": 932,
+  "yahoo_firms_all": 50,
+  "yahoo_first": "2019-04-12",
+  "yahoo_effective_12m": 32,
+  "yahoo_consensus_n": 58,
+  "bz_pt_events": 138,
+  "bz_firms": 36,
+  "bz_first": "2012-01-11",
+  "bz_last": "2020-05-26",
+  "overlap": [
+   "2019-04-13",
+   "2020-05-26"
+  ],
+  "ov_yahoo": 87,
+  "ov_bz": 86,
+  "matched": 84,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 2,
+  "yahoo_only": 3,
+  "bz_only_firms": [
+   [
+    "benchmark",
+    1
+   ],
+   [
+    "creditsuisse",
+    1
+   ]
+  ],
+  "yahoo_only_firms": [
+   [
+    "craig",
+    1
+   ],
+   [
+    "wellsfargo",
+    1
+   ],
+   [
+    "morganstanley",
+    1
+   ]
+  ],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [
+   [
+    "Benchmark",
+    "2019-08-21",
+    "210",
+    "Benchmark Assumes NVIDIA at Buy, Announces $210 Price Target"
+   ],
+   [
+    "Credit Suisse",
+    "2020-05-21",
+    "425",
+    "Credit Suisse Reinstates Outperform on NVIDIA, Announces $425 Price Target"
+   ]
+  ],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 52,
+  "bz_distinct_months_before_yahoo": 17,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 87
+ },
+ "AMZN": {
+  "symbol": "AMZN",
+  "yahoo_rows": 986,
+  "yahoo_pt_events": 985,
+  "yahoo_firms_all": 57,
+  "yahoo_first": "2020-05-01",
+  "yahoo_effective_12m": 36,
+  "yahoo_consensus_n": 61,
+  "bz_pt_events": 20,
+  "bz_firms": 18,
+  "bz_first": "2020-04-27",
+  "bz_last": "2020-06-01",
+  "overlap": [
+   "2020-05-02",
+   "2020-06-01"
+  ],
+  "ov_yahoo": 3,
+  "ov_bz": 1,
+  "matched": 1,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 2,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [
+   [
+    "bofa",
+    1
+   ],
+   [
+    "china",
+    1
+   ]
+  ],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 2,
+  "bz_distinct_months_before_yahoo": 1,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 1
+ },
+ "GOOGL": {
+  "symbol": "GOOGL",
+  "yahoo_rows": 994,
+  "yahoo_pt_events": 977,
+  "yahoo_firms_all": 60,
+  "yahoo_first": "2012-03-14",
+  "yahoo_effective_12m": 33,
+  "yahoo_consensus_n": 55,
+  "bz_pt_events": 72,
+  "bz_firms": 27,
+  "bz_first": "2018-08-29",
+  "bz_last": "2020-05-12",
+  "overlap": [
+   "2018-08-29",
+   "2020-05-12"
+  ],
+  "ov_yahoo": 92,
+  "ov_bz": 72,
+  "matched": 67,
+  "split_basis": 0,
+  "conflict": 1,
+  "bz_only": 4,
+  "yahoo_only": 24,
+  "bz_only_firms": [
+   [
+    "morganstanley",
+    1
+   ],
+   [
+    "mkm",
+    1
+   ],
+   [
+    "citi",
+    1
+   ],
+   [
+    "creditsuisse",
+    1
+   ]
+  ],
+  "yahoo_only_firms": [
+   [
+    "deutsche",
+    3
+   ],
+   [
+    "pivotal",
+    2
+   ],
+   [
+    "oppenheimer",
+    2
+   ],
+   [
+    "jmp",
+    2
+   ],
+   [
+    "ubs",
+    2
+   ],
+   [
+    "bofa",
+    2
+   ]
+  ],
+  "bz_only_alias_suspect": 1,
+  "bz_only_alias_examples": [
+   [
+    "Credit Suisse",
+    "Deutsche Bank",
+    "2020-02-04",
+    "1700"
+   ]
+  ],
+  "bz_only_examples": [
+   [
+    "Morgan Stanley",
+    "2018-08-29",
+    "2500",
+    "Morgan Stanley Lifts Amazon's Price Target To $2,500, Bullish On Waymo's Prospects For Alp"
+   ],
+   [
+    "MKM Partners",
+    "2019-08-02",
+    "1450.00",
+    "MKM Partners Assumes Alphabet at Buy, Announces $1.45K Price Target"
+   ],
+   [
+    "Citigroup",
+    "2019-12-03",
+    "1500",
+    "Citigroup Assumes Alphabet at Buy, Raises $1,500 Price Target"
+   ],
+   [
+    "Credit Suisse",
+    "2020-02-04",
+    "1700",
+    "Credit Suisse Maintains Outperform On Alphabet, $1700 Price Target As Firm Notes 3 Factors"
+   ]
+  ],
+  "conflict_examples": [
+   [
+    "Bank of America",
+    "2018-10-26",
+    "1390",
+    "2018-10-26",
+    "1350.0"
+   ]
+  ],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "GOOG": {
+  "symbol": "GOOG",
+  "yahoo_rows": 708,
+  "yahoo_pt_events": 691,
+  "yahoo_firms_all": 64,
+  "yahoo_first": "2012-06-22",
+  "yahoo_effective_12m": 6,
+  "yahoo_consensus_n": 16,
+  "bz_pt_events": 29,
+  "bz_firms": 13,
+  "bz_first": "2019-01-23",
+  "bz_last": "2020-05-05",
+  "overlap": [
+   "2019-01-23",
+   "2020-05-05"
+  ],
+  "ov_yahoo": 62,
+  "ov_bz": 29,
+  "matched": 28,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 1,
+  "yahoo_only": 34,
+  "bz_only_firms": [
+   [
+    "creditsuisse",
+    1
+   ]
+  ],
+  "yahoo_only_firms": [
+   [
+    "truist",
+    3
+   ],
+   [
+    "mizuho",
+    3
+   ],
+   [
+    "bmo",
+    3
+   ],
+   [
+    "bofa",
+    3
+   ],
+   [
+    "morganstanley",
+    3
+   ],
+   [
+    "barclays",
+    2
+   ]
+  ],
+  "bz_only_alias_suspect": 1,
+  "bz_only_alias_examples": [
+   [
+    "Credit Suisse",
+    "Citigroup",
+    "2020-02-04",
+    "1700"
+   ]
+  ],
+  "bz_only_examples": [
+   [
+    "Credit Suisse",
+    "2020-02-04",
+    "1700",
+    "Credit Suisse Maintains Outperform On Alphabet, $1700 Price Target As Firm Notes 3 Factors"
+   ]
+  ],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "COF": {
+  "symbol": "COF",
+  "yahoo_rows": 401,
+  "yahoo_pt_events": 352,
+  "yahoo_firms_all": 37,
+  "yahoo_first": "2012-02-13",
+  "yahoo_effective_12m": 17,
+  "yahoo_consensus_n": 22,
+  "bz_pt_events": 48,
+  "bz_firms": 18,
+  "bz_first": "2016-07-08",
+  "bz_last": "2020-05-20",
+  "overlap": [
+   "2016-07-08",
+   "2020-05-20"
+  ],
+  "ov_yahoo": 60,
+  "ov_bz": 48,
+  "matched": 44,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 4,
+  "yahoo_only": 16,
+  "bz_only_firms": [
+   [
+    "davidson",
+    1
+   ],
+   [
+    "wedbush",
+    1
+   ],
+   [
+    "wellsfargo",
+    1
+   ],
+   [
+    "deutsche",
+    1
+   ]
+  ],
+  "yahoo_only_firms": [
+   [
+    "morganstanley",
+    3
+   ],
+   [
+    "wellsfargo",
+    3
+   ],
+   [
+    "citi",
+    2
+   ],
+   [
+    "buckingham",
+    1
+   ],
+   [
+    "creditsuisse",
+    1
+   ],
+   [
+    "bmo",
+    1
+   ]
+  ],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [
+   [
+    "DA Davidson",
+    "2016-07-08",
+    "76",
+    "DA Davidson Upgrades Capital One from Neutral to Buy, $76 Price Target Maintained"
+   ],
+   [
+    "Wedbush",
+    "2016-10-11",
+    "78.00",
+    "Wedbush Initiates Coverage On Capital One Financial Corporation Common Stock at Neutral, A"
+   ],
+   [
+    "Wells Fargo",
+    "2017-10-11",
+    "96.00",
+    "Wells Fargo Reinstates Capital One Financial With An Outperform Rating, Announces $96.00 P"
+   ],
+   [
+    "Deutsche Bank",
+    "2019-07-08",
+    "98",
+    "Deutsche Bank Reinstates Hold on Capital One Financial, Announces $98 Price Target"
+   ]
+  ],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "WMT": {
+  "symbol": "WMT",
+  "yahoo_rows": 761,
+  "yahoo_pt_events": 718,
+  "yahoo_firms_all": 50,
+  "yahoo_first": "2012-02-22",
+  "yahoo_effective_12m": 27,
+  "yahoo_consensus_n": 41,
+  "bz_pt_events": 0,
+  "bz_firms": 0,
+  "bz_first": "None",
+  "bz_last": "None",
+  "overlap": null,
+  "ov_yahoo": 0,
+  "ov_bz": 0,
+  "matched": 0,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 0,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "AVGO": {
+  "symbol": "AVGO",
+  "yahoo_rows": 635,
+  "yahoo_pt_events": 597,
+  "yahoo_firms_all": 50,
+  "yahoo_first": "2012-07-24",
+  "yahoo_effective_12m": 27,
+  "yahoo_consensus_n": 47,
+  "bz_pt_events": 92,
+  "bz_firms": 28,
+  "bz_first": "2017-03-31",
+  "bz_last": "2020-06-05",
+  "overlap": [
+   "2017-03-31",
+   "2020-06-05"
+  ],
+  "ov_yahoo": 98,
+  "ov_bz": 92,
+  "matched": 90,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 2,
+  "yahoo_only": 8,
+  "bz_only_firms": [
+   [
+    "deutsche",
+    1
+   ],
+   [
+    "morganstanley",
+    1
+   ]
+  ],
+  "yahoo_only_firms": [
+   [
+    "bofa",
+    2
+   ],
+   [
+    "keybanc",
+    2
+   ],
+   [
+    "canaccord",
+    1
+   ],
+   [
+    "barclays",
+    1
+   ],
+   [
+    "jefferies",
+    1
+   ],
+   [
+    "morganstanley",
+    1
+   ]
+  ],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [
+   [
+    "Deutsche Bank",
+    "2018-11-08",
+    "310",
+    "Deutsche Bank Reinstates Buy on Broadcom, Announces $310 Price Target"
+   ],
+   [
+    "Morgan Stanley",
+    "2018-11-28",
+    "260",
+    "Morgan Stanley Reinstates Equal-Weight on Broadcom, Announces $260 Price Target"
+   ]
+  ],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "JPM": {
+  "symbol": "JPM",
+  "yahoo_rows": 452,
+  "yahoo_pt_events": 401,
+  "yahoo_firms_all": 45,
+  "yahoo_first": "2012-02-29",
+  "yahoo_effective_12m": 16,
+  "yahoo_consensus_n": 24,
+  "bz_pt_events": 0,
+  "bz_firms": 0,
+  "bz_first": "None",
+  "bz_last": "None",
+  "overlap": null,
+  "ov_yahoo": 0,
+  "ov_bz": 0,
+  "matched": 0,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 0,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "BABA": {
+  "symbol": "BABA",
+  "yahoo_rows": 545,
+  "yahoo_pt_events": 523,
+  "yahoo_firms_all": 49,
+  "yahoo_first": "2014-09-08",
+  "yahoo_effective_12m": 8,
+  "yahoo_consensus_n": 40,
+  "bz_pt_events": 58,
+  "bz_firms": 24,
+  "bz_first": "2015-06-10",
+  "bz_last": "2020-05-26",
+  "overlap": [
+   "2015-06-10",
+   "2020-05-26"
+  ],
+  "ov_yahoo": 109,
+  "ov_bz": 58,
+  "matched": 53,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 5,
+  "yahoo_only": 56,
+  "bz_only_firms": [
+   [
+    "hsbc",
+    1
+   ],
+   [
+    "citi",
+    1
+   ],
+   [
+    "stifel",
+    1
+   ],
+   [
+    "mizuho",
+    1
+   ],
+   [
+    "keybanc",
+    1
+   ]
+  ],
+  "yahoo_only_firms": [
+   [
+    "morganstanley",
+    6
+   ],
+   [
+    "deutsche",
+    4
+   ],
+   [
+    "baird",
+    3
+   ],
+   [
+    "keybanc",
+    3
+   ],
+   [
+    "barclays",
+    3
+   ],
+   [
+    "brean",
+    3
+   ]
+  ],
+  "bz_only_alias_suspect": 1,
+  "bz_only_alias_examples": [
+   [
+    "Stifel",
+    "Keybanc",
+    "2018-01-29",
+    "230"
+   ]
+  ],
+  "bz_only_examples": [
+   [
+    "HSBC",
+    "2015-06-10",
+    "124",
+    "HSBC Cuts Alibaba Price Target To $124, But Maintains Buy"
+   ],
+   [
+    "Citi",
+    "2016-10-27",
+    "133",
+    "Citi Raises Alibaba's Price Target To $133 Just Days Before Earnings Report"
+   ],
+   [
+    "Stifel",
+    "2018-01-29",
+    "230",
+    "Stifel Raises Alibaba Price Target From $210 To $230, Says Co. Has Been Executing Well To "
+   ],
+   [
+    "Mizuho",
+    "2018-12-13",
+    "200",
+    "Mizuho Assumes Alibaba Group Holding at Buy, Announces $200 Price Target"
+   ],
+   [
+    "KeyBanc",
+    "2020-02-14",
+    "260",
+    "KeyBanc Maintains Overweight Rating, $260 Price Target On Alibaba As Firm Notes 'monetizat"
+   ]
+  ],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "TSM": {
+  "symbol": "TSM",
+  "yahoo_rows": 107,
+  "yahoo_pt_events": 81,
+  "yahoo_firms_all": 12,
+  "yahoo_first": "2013-02-21",
+  "yahoo_effective_12m": 9,
+  "yahoo_consensus_n": 20,
+  "bz_pt_events": 1,
+  "bz_firms": 1,
+  "bz_first": "2019-09-30",
+  "bz_last": "2019-09-30",
+  "overlap": [
+   "2019-09-30",
+   "2019-09-30"
+  ],
+  "ov_yahoo": 1,
+  "ov_bz": 1,
+  "matched": 1,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 0,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "NVO": {
+  "symbol": "NVO",
+  "yahoo_rows": 114,
+  "yahoo_pt_events": 51,
+  "yahoo_firms_all": 13,
+  "yahoo_first": "2019-09-13",
+  "yahoo_effective_12m": 4,
+  "yahoo_consensus_n": 13,
+  "bz_pt_events": 2,
+  "bz_firms": 1,
+  "bz_first": "2019-09-13",
+  "bz_last": "2020-01-17",
+  "overlap": [
+   "2019-09-13",
+   "2020-01-17"
+  ],
+  "ov_yahoo": 2,
+  "ov_bz": 2,
+  "matched": 2,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 0,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "ASML": {
+  "symbol": "ASML",
+  "yahoo_rows": 155,
+  "yahoo_pt_events": 95,
+  "yahoo_firms_all": 17,
+  "yahoo_first": "2012-09-19",
+  "yahoo_effective_12m": 6,
+  "yahoo_consensus_n": 16,
+  "bz_pt_events": 12,
+  "bz_firms": 6,
+  "bz_first": "2018-06-13",
+  "bz_last": "2020-04-16",
+  "overlap": [
+   "2018-06-13",
+   "2020-04-16"
+  ],
+  "ov_yahoo": 12,
+  "ov_bz": 12,
+  "matched": 12,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 0,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "WDFC": {
+  "symbol": "WDFC",
+  "yahoo_rows": 46,
+  "yahoo_pt_events": 39,
+  "yahoo_firms_all": 6,
+  "yahoo_first": "2013-08-15",
+  "yahoo_effective_12m": 1,
+  "yahoo_consensus_n": 3,
+  "bz_pt_events": 4,
+  "bz_firms": 2,
+  "bz_first": "2018-07-11",
+  "bz_last": "2020-04-13",
+  "overlap": [
+   "2018-07-11",
+   "2020-04-13"
+  ],
+  "ov_yahoo": 4,
+  "ov_bz": 4,
+  "matched": 4,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 0,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "EXPD": {
+  "symbol": "EXPD",
+  "yahoo_rows": 200,
+  "yahoo_pt_events": 182,
+  "yahoo_firms_all": 26,
+  "yahoo_first": "2012-02-16",
+  "yahoo_effective_12m": 11,
+  "yahoo_consensus_n": 16,
+  "bz_pt_events": 22,
+  "bz_firms": 9,
+  "bz_first": "2017-11-13",
+  "bz_last": "2020-05-11",
+  "overlap": [
+   "2017-11-13",
+   "2020-05-11"
+  ],
+  "ov_yahoo": 28,
+  "ov_bz": 22,
+  "matched": 22,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 6,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [
+   [
+    "stifel",
+    2
+   ],
+   [
+    "baird",
+    1
+   ],
+   [
+    "creditsuisse",
+    1
+   ],
+   [
+    "ubs",
+    1
+   ],
+   [
+    "morganstanley",
+    1
+   ]
+  ],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "NWSA": {
+  "symbol": "NWSA",
+  "yahoo_rows": 96,
+  "yahoo_pt_events": 75,
+  "yahoo_firms_all": 25,
+  "yahoo_first": "2012-02-09",
+  "yahoo_effective_12m": 4,
+  "yahoo_consensus_n": 9,
+  "bz_pt_events": 5,
+  "bz_firms": 5,
+  "bz_first": "2011-07-11",
+  "bz_last": "2019-08-12",
+  "overlap": [
+   "2012-02-09",
+   "2019-08-12"
+  ],
+  "ov_yahoo": 49,
+  "ov_bz": 4,
+  "matched": 4,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 45,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [
+   [
+    "deutsche",
+    7
+   ],
+   [
+    "creditsuisse",
+    6
+   ],
+   [
+    "wunderlich",
+    4
+   ],
+   [
+    "nomura",
+    3
+   ],
+   [
+    "citi",
+    3
+   ],
+   [
+    "barclays",
+    3
+   ]
+  ],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 1,
+  "bz_distinct_months_before_yahoo": 1,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 7
+ },
+ "FDS": {
+  "symbol": "FDS",
+  "yahoo_rows": 259,
+  "yahoo_pt_events": 242,
+  "yahoo_firms_all": 23,
+  "yahoo_first": "2012-03-07",
+  "yahoo_effective_12m": 13,
+  "yahoo_consensus_n": 16,
+  "bz_pt_events": 39,
+  "bz_firms": 12,
+  "bz_first": "2017-05-10",
+  "bz_last": "2020-06-03",
+  "overlap": [
+   "2017-05-10",
+   "2020-06-03"
+  ],
+  "ov_yahoo": 46,
+  "ov_bz": 39,
+  "matched": 38,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 1,
+  "yahoo_only": 8,
+  "bz_only_firms": [
+   [
+    "barclays",
+    1
+   ]
+  ],
+  "yahoo_only_firms": [
+   [
+    "morganstanley",
+    4
+   ],
+   [
+    "creditsuisse",
+    2
+   ],
+   [
+    "barclays",
+    1
+   ],
+   [
+    "bofa",
+    1
+   ]
+  ],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [
+   [
+    "Barclays",
+    "2018-09-26",
+    "210",
+    "Barclays Maintains Underweight on FactSet Research Systems, Raises Price Target to $210"
+   ]
+  ],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ },
+ "LKQ": {
+  "symbol": "LKQ",
+  "yahoo_rows": 87,
+  "yahoo_pt_events": 74,
+  "yahoo_firms_all": 15,
+  "yahoo_first": "2012-07-27",
+  "yahoo_effective_12m": 5,
+  "yahoo_consensus_n": 7,
+  "bz_pt_events": 0,
+  "bz_firms": 0,
+  "bz_first": "None",
+  "bz_last": "None",
+  "overlap": null,
+  "ov_yahoo": 0,
+  "ov_bz": 0,
+  "matched": 0,
+  "split_basis": 0,
+  "conflict": 0,
+  "bz_only": 0,
+  "yahoo_only": 0,
+  "bz_only_firms": [],
+  "yahoo_only_firms": [],
+  "bz_only_alias_suspect": 0,
+  "bz_only_alias_examples": [],
+  "bz_only_examples": [],
+  "conflict_examples": [],
+  "split_examples": [],
+  "bz_events_before_yahoo": 0,
+  "bz_distinct_months_before_yahoo": 0,
+  "bz_events_in_current_60m_window": 0,
+  "bz_months_before_yahoo": 0
+ }
+}

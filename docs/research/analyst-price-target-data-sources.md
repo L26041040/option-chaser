@@ -1,5 +1,7 @@
 # 個別分析師目標價（含歷史）資料源比較：誰能餵 Consensus Gate
 
+> **後續（2026-12-13）**：免費來源擴充研究與跨來源實測見 [`analyst-source-expansion-research.md`](analyst-source-expansion-research.md)（結論：維持 Yahoo；Yahoo 事件與獨立上游 Benzinga 吻合 96.2%）。
+
 研究日期：2026-11-18（所有價格、方案、條款均為當日查得；價格會變，
 採用前請重查）。對應功能：`docs/spec/options-scanner/01-design.md` 的
 Consensus Gate（Target Dispersion ＋ Dispersion Percentile）。用語依
