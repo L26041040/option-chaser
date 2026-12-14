@@ -96,7 +96,7 @@ def storage(request):
                      "consensus_snapshots, consensus_refresh_state, consensus_refresh_leases, "
                      "consensus_details, consensus_published, consensus_versions, consensus_detail_versions, "
                      "opportunity_analysis, system_settings, job_runs, "
-                     "scan_runs, scan_items "
+                     "scan_runs, scan_items, analyst_events "
                      "RESTART IDENTITY")
     yield st
 
@@ -4546,3 +4546,46 @@ def test_purge_scan_runs_removes_old_scans_and_their_items(storage):
     assert storage.purge_scan_runs("2026-06-01T00:00:00+00:00") == 1
     assert storage.get_scan_run("old") is None and storage.list_scan_items("old") == []
     assert storage.get_scan_run("new") is not None and len(storage.list_scan_items("new")) == 1
+
+
+# ---------- V3.1-T15／#436：分析師原始事件（memory 與 Postgres 同一份契約） ----------
+
+def _event_row(**kw):
+    from api_app.storage import AnalystEventRow
+    base = dict(symbol="TST", firm_norm="alpha", event_date="2026-11-20", content_hash="h1", firm_raw="Alpha",
+                firm_key="alpha", alias_version="v0", action="Raises", target_price="150", prior_target="140",
+                split_adjusted_through=None, source="syn", first_seen_at="2026-12-01T00:00:00+00:00",
+                last_seen_at="2026-12-01T00:00:00+00:00", superseded_at=None, revision_of=None)
+    base.update(kw)
+    return AnalystEventRow(**base)
+
+
+def test_analyst_events_upsert_is_idempotent_and_overwrites_by_identity(storage):
+    a = _event_row()
+    b = _event_row(content_hash="h2", target_price="155", revision_of="h1")
+    storage.upsert_analyst_events([a, b])
+    storage.upsert_analyst_events([a, b])
+    assert [r.content_hash for r in storage.list_analyst_events("TST")] == ["h1", "h2"]
+    storage.upsert_analyst_events([_event_row(superseded_at="2026-12-02T00:00:00+00:00",
+                                              last_seen_at="2026-12-02T00:00:00+00:00")])
+    rows = {r.content_hash: r for r in storage.list_analyst_events("TST")}
+    assert rows["h1"].superseded_at == "2026-12-02T00:00:00+00:00" and rows["h2"].revision_of == "h1"
+    assert rows["h1"].target_price == "150" and rows["h1"].split_adjusted_through is None   # 原始值原樣
+
+
+def test_analyst_events_are_per_symbol_and_stats_report_capacity_numbers(storage):
+    storage.upsert_analyst_events([_event_row(), _event_row(symbol="OTH", content_hash="x", event_date="2019-01-02"),
+                                   _event_row(content_hash="h2", superseded_at="2026-12-02T00:00:00+00:00")])
+    assert [r.symbol for r in storage.list_analyst_events("OTH")] == ["OTH"]
+    assert storage.list_analyst_events("NONE") == []
+    st = storage.analyst_event_stats()
+    assert st["rows"] == 3 and st["symbols"] == 2 and st["superseded"] == 1 and st["earliest"] == "2019-01-02"
+    assert st["bytes"] is None or st["bytes"] > 0
+
+
+def test_analyst_events_write_rolls_back_with_the_surrounding_transaction(storage):
+    with pytest.raises(RuntimeError):
+        with storage.transaction():
+            storage.upsert_analyst_events([_event_row()])
+            raise RuntimeError("boom")
+    assert storage.list_analyst_events("TST") == []

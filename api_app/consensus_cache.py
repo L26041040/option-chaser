@@ -49,7 +49,7 @@ from zoneinfo import ZoneInfo
 from option_chaser import consensus
 from option_chaser.consensus import ConsensusCrossCheck, ConsensusRules, ConsensusSnapshot
 
-from . import metrics, search_universe
+from . import analyst_events, metrics, search_universe
 from .price_quote import quote_record, upside_fields
 from .opportunity_settings import DEFAULT_DISPERSION_MAX, DEFAULT_PERCENTILE_MAX
 from .analyst_source import AnalystSource
@@ -216,6 +216,9 @@ class RefreshPolicy:
     lease_seconds: int = 330                 # 處理中標記逾時（> 函式上限 300，V3-01／#410）
     call_spacing_seconds: float = 1.0        # 同一次呼叫裡兩次上游呼叫的間隔
     batch_size: int = 10                     # SU 端點每次呼叫最多處理幾檔
+    # V3.1-T15（#436）：保存分析師原始事件並用「已保存 ∪ 本次窗口」計算。**預設關閉**——長期保存 Yahoo 事件須先
+    # 確認資料供應商授權；關閉時行為與施工前逐位元相同。環境變數 ANALYST_EVENT_ARCHIVE（1／true／on／yes）。
+    archive_events: bool = False
 
     @classmethod
     def from_env(cls, env=None) -> "RefreshPolicy":
@@ -231,6 +234,7 @@ class RefreshPolicy:
                 continue
             if value >= minimum:
                 values[field_name] = value
+        values["archive_events"] = analyst_events.archive_enabled(env)
         return cls(**values)
 
     def view(self) -> dict:
@@ -437,12 +441,24 @@ def _refresh_one(storage: Storage, source: AnalystSource, symbol: str,
                 if previous is not None and _same_trading_day(previous.attempted_day, today)
                 else 1)
     if error is None:
+        records, archive_rows, archive = result.records, (), None
+        if policy.archive_events:
+            # V3.1-T15（#436）：不新增任何上游請求——只把這次窗口併進已保存的事件，再用「已保存 ∪ 窗口」計算。
+            merged = analyst_events.merge_window(storage.list_analyst_events(symbol), result.records,
+                                                 seen_at=at.isoformat(), aliases=rules.aliases)
+            records = analyst_events.union_records(result.records, merged.after)
+            archive_rows = merged.rows_to_write
+            archive = analyst_events.archive_summary(merged.after, today, merged.stats)
         snap = consensus.compute_snapshot(
-            result.records, result.splits, today, rules, symbol=symbol,
+            records, result.splits, today, rules, symbol=symbol,
             coverage=result.coverage, source=source.name,
             cross_check=result.cross_check, computed_at=at,
             weekly_closes=result.weekly_closes)
         stored = snapshot_to_dict(snap)
+        if archive is not None:
+            stored["archive"] = archive
+        if result.no_coverage:                         # #462：無分析師覆蓋（成功取得、沒有資料）
+            stored["no_coverage"] = True
         # V2-05（#407）：同一次抓取的目前股價跟快照一起存（JSON 欄位，additive；
         # 舊快照沒有這個鍵 → 畫面「尚未取得股價」）。
         stored["quote"] = quote_record(result.quote, result.splits, today)
@@ -450,6 +466,8 @@ def _refresh_one(storage: Storage, source: AnalystSource, symbol: str,
         # id、同一個交易寫入——不會出現「有快照沒明細」的半狀態。
         snapshot_id = version_id(source.name, symbol, day, at.isoformat(), stored)
         with storage.transaction():
+            if archive_rows:
+                storage.upsert_analyst_events(archive_rows)
             storage.save_consensus_snapshot(ConsensusSnapshotRecord(
                 symbol=symbol, as_of=day, source=source.name,
                 is_fixture=bool(source.is_fixture), snapshot=stored,
@@ -817,6 +835,10 @@ def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
         item = _snapshot_item(snapshot_from_dict(rec.snapshot), today, p_max, d_max,
                               target_month_rule, quote=rec.snapshot.get("quote"))
         item["snapshot_id"] = rec.snapshot_id          # #435：這一項來自哪一個共識版本
+        if rec.snapshot.get("no_coverage"):            # #462：畫面顯示「無分析師覆蓋」，不是失敗
+            item["no_coverage"] = True
+        if rec.snapshot.get("archive"):                # #436：保存開啟時才有（歷史涵蓋月數、最早事件）
+            item["archive"] = rec.snapshot["archive"]
         if failure is not None and failure.attempted_day > rec.as_of:
             # 最新一次嘗試失敗：沿用上一份成功資料，as_of 照實是那一天。
             item["refresh_error"] = {"day": failure.attempted_day,

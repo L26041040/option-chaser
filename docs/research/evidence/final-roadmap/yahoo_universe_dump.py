@@ -21,7 +21,9 @@ NY = ZoneInfo("America/New_York")
 
 def raw_num(d, k):
     v = (d or {}).get(k)
-    return v.get("raw") if isinstance(v, dict) else None
+    if isinstance(v, dict):
+        v = v.get("raw")
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
 
 def classify(body: str):
     try:

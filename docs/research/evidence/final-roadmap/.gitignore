@@ -4,3 +4,4 @@ alpaca_events.json
 alpaca_run.log
 *.jsonl
 __pycache__/
+yahoo_universe*.json

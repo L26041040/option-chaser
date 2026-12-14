@@ -321,6 +321,33 @@ class ConsensusDetailRecord:
 
 
 @dataclass(frozen=True)
+class AnalystEventRow:
+    """分析師**原始事件**的一個版本（V3.1-T15／#436，FINAL-B1）。
+
+    身分＝(symbol, firm_norm, event_date, content_hash)：`firm_norm` 只做大小寫／空白正規化（**不套別名表**，
+    所以別名表改版不會改變事件身分）；`content_hash` 涵蓋會影響計算的欄位。值都存**原始未換算**的字串
+    （目標價是 `Decimal` 的字串），分割換算只在計算時做。`firm_key`／`alias_version` 是衍生值（隨別名表重算）。
+    同一個 (symbol, firm_norm, event_date) 內容改變＝上游修訂：舊版本標 `superseded_at`、不刪除；新版本 `revision_of` 指向被取代的版本。
+    事件從上游窗口消失時**保留**（只有 `last_seen_at` 停止更新）。"""
+    symbol: str
+    firm_norm: str
+    event_date: str                     # 美東日 ISO
+    content_hash: str
+    firm_raw: str
+    firm_key: str
+    alias_version: str
+    action: str | None
+    target_price: str | None
+    prior_target: str | None
+    split_adjusted_through: str | None
+    source: str
+    first_seen_at: str
+    last_seen_at: str
+    superseded_at: str | None = None
+    revision_of: str | None = None
+
+
+@dataclass(frozen=True)
 class ConsensusRefreshState:
     """每個 symbol 最後一次向分析師資料來源嘗試的狀態（OS-03／#392）。
 
@@ -1209,6 +1236,16 @@ class Storage(Protocol):
 
     def get_consensus_detail(self, symbol: str) -> ConsensusDetailRecord | None:
         """該 symbol 最新一筆明細；從沒成功更新過回 `None`。"""
+
+    def list_analyst_events(self, symbol: str) -> list[AnalystEventRow]:
+        """該 symbol 已保存的全部事件版本（含已被修訂取代的）；沒有資料回空 list（#436）。"""
+
+    def upsert_analyst_events(self, rows: Sequence[AnalystEventRow]) -> None:
+        """以 (symbol, firm_norm, event_date, content_hash) 為鍵整列覆寫；呼叫端（`analyst_events.merge_window`）
+        負責決定每一列的內容。保存只在既有抓取之後發生，**不產生任何上游請求**（#436）。"""
+
+    def analyst_event_stats(self) -> dict:
+        """容量與覆蓋的稽核數字：`rows`、`symbols`、`superseded`、`earliest`（最早事件日）、`bytes`（記憶體實作為 `None`）。"""
 
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         """覆蓋該 symbol 的嘗試狀態——per-symbol 單一狀態。"""

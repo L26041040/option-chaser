@@ -135,6 +135,9 @@ class QuoteSummary:
     consensus_mean: Decimal | None
     analyst_count: int | None
     history_rows: int           # 原始列數（含只有評級、沒有目標價的列；供覆蓋統計）
+    # V3.1-FINAL-B4（#462）：Yahoo 成功回應、但這檔**沒有任何分析師覆蓋**（沒有 `upgradeDowngradeHistory.history`，
+    # 且 `financialData` 的平均目標價與分析師人數皆空）。是「成功取得、沒有資料」，不是失敗，不進重試與冷卻。
+    no_coverage: bool = False
 
 
 @dataclass(frozen=True)
@@ -205,13 +208,23 @@ def parse_quote_summary(body: str) -> QuoteSummary:
         raise YahooError(_NOT_FOUND_ANALYST)
     entry = result[0]
     history = (entry.get("upgradeDowngradeHistory") or {}).get("history")
-    if not isinstance(history, list):
-        raise YahooError("回應缺少 upgradeDowngradeHistory（格式可能已改變）")
-    targets = tuple(t for t in map(_parse_row, history) if t is not None)
     fin = entry.get("financialData") or {}
     mean = _positive_decimal((fin.get("targetMeanPrice") or {}).get("raw"))
     count = _positive_decimal((fin.get("numberOfAnalystOpinions") or {}).get("raw"))
+    if not isinstance(history, list):
+        if _is_no_coverage(entry, mean, count):
+            return QuoteSummary((), None, None, 0, no_coverage=True)
+        raise YahooError("回應缺少 upgradeDowngradeHistory（格式可能已改變）")
+    targets = tuple(t for t in map(_parse_row, history) if t is not None)
     return QuoteSummary(targets, mean, int(count) if count else None, len(history))
+
+
+def _is_no_coverage(entry: dict, mean, count) -> bool:
+    """無覆蓋的判定要**同時**滿足：Yahoo 確實回了這檔的 `financialData`（代表它認得這個 symbol、不是回應壞掉）、
+    `upgradeDowngradeHistory` 沒有 `history`、平均目標價與分析師人數都沒有。任何一項不符（例如共識欄位還在、
+    或整個 `financialData` 都沒回）都維持「格式可能已改變」的失敗——寧可誤報失敗，也不把真正的格式改變吞掉。"""
+    return (isinstance(entry.get("financialData"), dict) and bool(entry["financialData"])
+            and mean is None and count is None)
 
 
 def parse_chart(body: str) -> tuple[tuple[RawSplit, ...], tuple[tuple[date, Decimal], ...]]:

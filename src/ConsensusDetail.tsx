@@ -154,7 +154,9 @@ function Why({
     return (
       <div className="opp-detail-why">
         <p className="caption">
-          {STATUS_LABELS[item.status] ?? item.status}：資料不足，無法判斷是否符合條件。
+          {item.no_coverage
+            ? `${STATUS_LABELS.no_coverage}：這檔股票沒有任何分析師資料，無法判斷是否符合條件（不是更新失敗，不會重試）。`
+            : `${STATUS_LABELS[item.status] ?? item.status}：資料不足，無法判斷是否符合條件。`}
         </p>
         <ul className="opp-reasons" aria-label="資料不足的原因">
           {item.reasons.map((r, i) => <li key={i}>{reasonText(r)}</li>)}

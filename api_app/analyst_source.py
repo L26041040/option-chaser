@@ -60,6 +60,8 @@ class ProviderResult:
     # V2-05（#407）：股票掃描階段取得的目前股價與它的時間——Yahoo 沿用同一次
     # chart 呼叫的 meta，不多打上游。`None`＝來源沒有股價（畫面「尚未取得股價」）。
     quote: PriceQuote | None = None
+    # V3.1-FINAL-B4（#462）：上游成功回應、這檔沒有任何分析師覆蓋（≠ 失敗、≠ 資料不足）。`records` 為空、`error` 為 `None`。
+    no_coverage: bool = False
 
     def __post_init__(self) -> None:
         if self.coverage not in COVERAGES:
@@ -192,7 +194,8 @@ class YahooAnalystSource:
             weekly_closes=closes_by_close_date(data.weekly_closes,
                                                available_on=fetched_on),
             quote=(PriceQuote(data.quote.price, data.quote.at)
-                   if data.quote is not None else None))
+                   if data.quote is not None else None),
+            no_coverage=summary.no_coverage)
 
 
 ANALYST_SOURCE_ENV = "OC_ANALYST_SOURCE"

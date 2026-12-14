@@ -15,6 +15,7 @@ export const STATUS_LABELS: Record<string, string> = {
   stale: "資料過舊",
   split_unresolved: "股票分割無法判定",
   no_data: "無資料",
+  no_coverage: "無分析師覆蓋",
   source_error: "來源失敗",
 };
 

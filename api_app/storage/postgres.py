@@ -24,7 +24,7 @@ from contextlib import contextmanager
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import (RevokedCredential, identity_token_hash, require_tombstone_reason, LEGACY_SINGLETON_TABLES, RETIRED_TABLES, SCENARIO_CHILD_TABLES,
+from . import (AnalystEventRow, RevokedCredential, identity_token_hash, require_tombstone_reason, LEGACY_SINGLETON_TABLES, RETIRED_TABLES, SCENARIO_CHILD_TABLES,
                BrowserIdentity, ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
                ConsensusSnapshotRecord, ContractHistory,
                ResolvedCredential,
@@ -623,6 +623,27 @@ CREATE TABLE IF NOT EXISTS scan_items (
     error         TEXT,
     updated_at    TEXT,
     PRIMARY KEY (scan_id, symbol, step)
+);
+-- V3.1-T15（#436）：分析師原始事件（保存機制預設關閉：ANALYST_EVENT_ARCHIVE）。純加性新表；
+-- 沒有外鍵、沒有 owner（全站共用的市場事實）；回復＝關閉旗標，表保留不刪。
+CREATE TABLE IF NOT EXISTS analyst_events (
+    symbol                 TEXT NOT NULL,
+    firm_norm              TEXT NOT NULL,
+    event_date             TEXT NOT NULL,
+    content_hash           TEXT NOT NULL,
+    firm_raw               TEXT NOT NULL,
+    firm_key               TEXT NOT NULL,
+    alias_version          TEXT NOT NULL,
+    action                 TEXT,
+    target_price           TEXT,
+    prior_target           TEXT,
+    split_adjusted_through TEXT,
+    source                 TEXT NOT NULL,
+    first_seen_at          TEXT NOT NULL,
+    last_seen_at           TEXT NOT NULL,
+    superseded_at          TEXT,
+    revision_of            TEXT,
+    PRIMARY KEY (symbol, firm_norm, event_date, content_hash)
 );
 -- V3.1-T1（#421）：全站層級設定（例如 `enabled_strategy_families`）。單鍵
 -- 單值 JSONB，不屬於任何 owner；沒有資料列時由程式給預設值，所以升級不需
@@ -1599,6 +1620,46 @@ class PostgresStorage:
             _transaction_state.reset(token)
             conn.close()
 
+    _EVENT_COLUMNS = ("symbol, firm_norm, event_date, content_hash, firm_raw, firm_key, alias_version, "
+                      "action, target_price, prior_target, split_adjusted_through, source, "
+                      "first_seen_at, last_seen_at, superseded_at, revision_of")
+
+    def list_analyst_events(self, symbol: str) -> list[AnalystEventRow]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._EVENT_COLUMNS} FROM analyst_events WHERE symbol = %s "
+                "ORDER BY event_date, firm_norm, content_hash", (symbol,)).fetchall()
+        return [AnalystEventRow(*r) for r in rows]
+
+    def upsert_analyst_events(self, rows) -> None:
+        if not rows:
+            return
+        with self._connect() as conn:
+            for r in rows:
+                conn.execute(
+                    f"INSERT INTO analyst_events ({self._EVENT_COLUMNS}) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                    "ON CONFLICT (symbol, firm_norm, event_date, content_hash) DO UPDATE SET "
+                    "firm_raw = EXCLUDED.firm_raw, firm_key = EXCLUDED.firm_key, "
+                    "alias_version = EXCLUDED.alias_version, action = EXCLUDED.action, "
+                    "target_price = EXCLUDED.target_price, prior_target = EXCLUDED.prior_target, "
+                    "split_adjusted_through = EXCLUDED.split_adjusted_through, source = EXCLUDED.source, "
+                    "first_seen_at = EXCLUDED.first_seen_at, last_seen_at = EXCLUDED.last_seen_at, "
+                    "superseded_at = EXCLUDED.superseded_at, revision_of = EXCLUDED.revision_of",
+                    (r.symbol, r.firm_norm, r.event_date, r.content_hash, r.firm_raw, r.firm_key,
+                     r.alias_version, r.action, r.target_price, r.prior_target,
+                     r.split_adjusted_through, r.source, r.first_seen_at, r.last_seen_at,
+                     r.superseded_at, r.revision_of))
+
+    def analyst_event_stats(self) -> dict:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*), COUNT(DISTINCT symbol), "
+                "COUNT(*) FILTER (WHERE superseded_at IS NOT NULL), MIN(event_date), "
+                "pg_total_relation_size('analyst_events') FROM analyst_events").fetchone()
+        return {"rows": row[0], "symbols": row[1], "superseded": row[2],
+                "earliest": row[3], "bytes": row[4]}
+
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         with self._connect() as conn:
             conn.execute(
@@ -1934,7 +1995,7 @@ class PostgresStorage:
         "consensus_snapshots", "consensus_refresh_state",
         "consensus_refresh_leases", "consensus_details", "consensus_published",
         "consensus_versions", "consensus_detail_versions", "opportunity_analysis",
-        "system_settings", "job_runs", "scan_runs", "scan_items")
+        "system_settings", "job_runs", "scan_runs", "scan_items", "analyst_events")
 
     def table_row_counts(self) -> dict[str, dict]:
         out: dict[str, dict] = {}

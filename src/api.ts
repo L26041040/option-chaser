@@ -1463,6 +1463,10 @@ export interface QuoteFields {
 export interface ConsensusItem extends QuoteFields {
   symbol: string;
   status: ConsensusStatus;
+  /** V3.1-FINAL-B4（#462）：上游成功回應、這檔沒有任何分析師覆蓋（≠ 失敗、≠ 資料不足）。舊後端沒有這個欄位。 */
+  no_coverage?: boolean;
+  /** V3.1-T15（#436）：原始事件保存開啟時才有（歷史涵蓋月數、最早事件日）；預設關閉＝沒有這個欄位。 */
+  archive?: { events: number; current: number; superseded: number; earliest: string | null; history_months: number | null };
   as_of: string | null;
   n_analysts: number;
   mean: number | null;

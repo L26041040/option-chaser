@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 
 from ..clock import now_utc_iso
-from . import (RevokedCredential, identity_token_hash, require_tombstone_reason, RETIRED_TABLES, SCENARIO_CHILD_TABLES, BrowserIdentity,
+from . import (AnalystEventRow, RevokedCredential, identity_token_hash, require_tombstone_reason, RETIRED_TABLES, SCENARIO_CHILD_TABLES, BrowserIdentity,
                ResolvedCredential,
                ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
                ConsensusSnapshotRecord, ContractHistory,
@@ -68,6 +68,8 @@ class MemoryStorage:
         self._consensus_snapshots: dict[str, ConsensusSnapshotRecord] = {}
         self._consensus_published: dict[str, tuple[str, str]] = {}
         self._consensus_refresh_state: dict[str, ConsensusRefreshState] = {}
+        # V3.1-T15（#436）：分析師原始事件（鍵：symbol, firm_norm, event_date, content_hash）。
+        self._analyst_events: dict[tuple[str, str, str, str], AnalystEventRow] = {}
         self._opportunity_analysis: dict[str, OpportunityAnalysisRecord] = {}
         # LIVE-T3（#398）：處理中標記 symbol → (holder, expires_at epoch)。
         self._consensus_refresh_leases: dict[str, tuple[str, float]] = {}
@@ -460,6 +462,20 @@ class MemoryStorage:
     @contextmanager
     def snapshot_read(self):
         yield
+
+    def list_analyst_events(self, symbol: str) -> list[AnalystEventRow]:
+        return sorted((r for k, r in self._analyst_events.items() if k[0] == symbol),
+                      key=lambda r: (r.event_date, r.firm_norm, r.content_hash))
+
+    def upsert_analyst_events(self, rows) -> None:
+        for r in rows:
+            self._analyst_events[(r.symbol, r.firm_norm, r.event_date, r.content_hash)] = r
+
+    def analyst_event_stats(self) -> dict:
+        rows = list(self._analyst_events.values())
+        return {"rows": len(rows), "symbols": len({r.symbol for r in rows}),
+                "superseded": sum(1 for r in rows if r.superseded_at),
+                "earliest": min((r.event_date for r in rows), default=None), "bytes": None}
 
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         self._consensus_refresh_state[state.symbol] = state
