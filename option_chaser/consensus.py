@@ -197,7 +197,7 @@ def dispersion_percentile(history: Iterable, today) -> Decimal:
 
 
 def percentile_threshold(history: Iterable, percentile_max) -> dict | None:
-    """V3.1-T16（#437）：第一道門檻（分歧度歷史排序 ≤ `percentile_max`）換算成分歧率的界線，
+    """V3.1-T16（#437）：第一道門檻（歷史共識排名 ≤ `percentile_max`）換算成分歧率的界線，
     給 Trend Chart 畫「PR 門檻線」。**直接用 `dispersion_percentile()` 判斷**（同一個 midrank、同一個
     容差），不另寫第二套排序：midrank 對今天分歧率是階梯、單調不減，所以通過的範圍是
     「≤ 某值」或「< 某值」。探測點＝每個歷史值本身與相鄰兩值之間；最高的通過點決定界線。

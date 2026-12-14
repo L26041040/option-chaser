@@ -44,16 +44,17 @@ describe("ConsensusDetail：第一層直接顯示", () => {
 });
 
 describe("ConsensusDetail：共識怎麼算出來的", () => {
-  it("平均、標準差、分析師分歧率、分歧度歷史排序（PR）、合格歷史點數、有效券商數", async () => {
+  it("平均、標準差、分析師分歧率、歷史共識排名（PR）、合格歷史點數、有效券商數", async () => {
     const { panel } = await open();
     const facts = await within(panel).findByRole("list", { name: "共識數值" });
     expect(facts).toHaveTextContent("平均目標價$252.86");
     expect(facts).toHaveTextContent("標準差$71.84");
     expect(facts).toHaveTextContent("分析師分歧率（標準差 ÷ 平均）28.4%");
-    // 原百分位 96.7% → PR 3.3 → 向下取整 PR3；白話寫出比較對象（#437 E2），不再寫「前 97%」。
-    expect(facts).toHaveTextContent("分歧度歷史排序PR3");
+    // 原百分位 96.7% → PR 3.3 → 向下取整 PR3；白話寫出比較對象（#437 E2）。
+    expect(facts).toHaveTextContent("歷史共識排名PR3");
     expect(panel).toHaveTextContent("目前共識比自身歷史約3%的有效月份更集中。");
-    expect(panel.textContent).not.toMatch(/前 \d+%/);
+    // PR3 只講「比約 3% 更集中」；繞口的「前 97%」不補（PR ≥ 50 才補「約位於前 N%」，#465）。
+    expect(panel.textContent).not.toContain("前 97%");
     expect(facts).toHaveTextContent("合格歷史點60 / 60 個月");
     expect(facts).toHaveTextContent("有效券商數35");
     expect(facts).toHaveTextContent("資料日期2026-11-21");
@@ -81,7 +82,7 @@ describe("ConsensusDetail：共識怎麼算出來的", () => {
     const { panel } = await open();
     const why = await within(panel).findByRole("list", { name: "不符合條件的原因" });
     expect(within(why).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "分歧度歷史排序 PR3，未達門檻 PR ≥ 80",
+      "歷史共識排名 PR3，未達門檻 PR ≥ 80",
       "分析師分歧率 28.4%，高於上限 10%",
     ]);
   });

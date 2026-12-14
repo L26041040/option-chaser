@@ -13,7 +13,7 @@ const allText = (key: MetricHelpKey) => {
 
 describe("指標說明（V2-04／#406）：集中管理、名稱照 #405 定稿", () => {
   it("名稱與 #405 定稿一致", () => {
-    expect(METRIC_HELP.dispersionRank.name).toBe("分歧度歷史排序（PR）");
+    expect(METRIC_HELP.dispersionRank.name).toBe("歷史共識排名（PR）");
     expect(METRIC_HELP.dispersionRate.name).toBe("分析師分歧率");
     expect(METRIC_HELP.validBrokerCount.name).toBe("有效券商數");
     expect(METRIC_HELP.meanTarget.name).toBe("平均目標價");
@@ -53,8 +53,10 @@ describe("說明裡的範例數字與程式口徑一致", () => {
   it("PR：原百分位 10% → PR90（白話）；20.4% → PR79（向下取整）", () => {
     const text = allText("dispersionRank");
     expect(prLabel(0.1)).toBe("PR90");
-    expect(text).toContain("PR90＝目前共識比自身歷史約90%的有效月份更集中");
-    expect(text).not.toMatch(/前 \d+%/);
+    expect(text).toContain("PR90＝目前共識集中程度約位於自身有效歷史月份的前 10%（比約 90% 的有效月份更集中）");
+    // 三件事分開講：只和自己過去比 ≠ 跨股票排名 ≠ 預測準確度（#465）。
+    expect(text).toContain("不是各股票之間的排行榜名次");
+    expect(text).toContain("不代表目標價會不會達成");
     expect(text).toContain("分析師分歧率是目前各家券商目標價的分散程度");
     expect(prDisplay(0.204)).toBe(79);
     expect(text).toContain("原百分位 20.4% → PR79");

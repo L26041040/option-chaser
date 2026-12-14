@@ -1644,7 +1644,7 @@ test("手機版：Super Admin 的「機會搜尋」區塊——恢復預設真�
   await expect(block.getByRole("radio", { name: "S&P 500 成分股（503 檔，版本 2026-11-08）" }))
     .toBeChecked();
   // V2-03（#405）：第一道門檻以 PR 輸入；預設 PR ≥ 80 存的仍是原百分位 20。
-  const percentile = block.getByLabel("分歧度歷史排序門檻：PR ≥");
+  const percentile = block.getByLabel("歷史共識排名門檻：PR ≥");
   await percentile.fill("65");
   await block.getByRole("button", { name: "恢復預設" }).first().click();
 

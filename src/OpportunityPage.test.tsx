@@ -177,7 +177,7 @@ describe("機會頁：打開就是排行榜", () => {
     await userEvent.click(screen.getByRole("button", { name: "名詞說明" }));
     const note = screen.getByRole("note", { name: "名詞說明" });
     expect(note).toHaveTextContent("12 個月錨點");
-    expect(note.textContent).not.toMatch(/前 \d+%/);
+    expect(note).toHaveTextContent("PR90＝目前共識集中程度約位於自身有效歷史月份的前 10%（比約 90% 的有效月份更集中）");
   });
 
   it("失敗的股票照實顯示狀態與原因，不給名次，排在有結果的後面", async () => {
@@ -249,8 +249,7 @@ describe("展開：只讀資料庫的明細，順序與預設收合見 Leaderboa
     expect(within(body).queryByRole("region", { name: "共識趨勢" })).not.toBeInTheDocument();
     await userEvent.click(within(body).getByRole("button", { name: /資料品質與詳細時間/ }));
     const quality = body.querySelector(".lb-quality") as HTMLElement;
-    expect(quality.textContent).toMatch(/目前共識比自身歷史約\d+%的有效月份更集中。|有效月份不足/);
-    expect(quality.textContent).not.toMatch(/前 \d+%/);
+    expect(quality.textContent).toMatch(/目前共識比自身歷史約\d+%的有效月份更集中(（約位於自身有效歷史月份的前 \d+%）)?。|有效月份不足/);
   });
 
   describe("資料時間與新舊標示（V3.1-T2／#423）：在「資料品質與詳細時間」", () => {

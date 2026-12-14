@@ -58,16 +58,17 @@
 .lb-row.is-open { background: var(--card-hover); }
 .lb-head {
   position: relative; display: grid; width: 100%; box-sizing: border-box; padding: 12px 14px; text-align: left;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
+  /* FINAL-C1（#464）：第 4 欄（28px）只給第一列右側的展開箭頭——不增加列高、不佔用其他列的寬度（其他列跨過它）。 */
+  grid-template-columns: 26px minmax(0, 1fr) auto 28px;
   grid-template-areas:
-    "rank  stock  return"
-    "labp  price  price"
-    "labc  cons   cons"
-    "trend trend  trend"
-    "labs  strat  strat"
-    ".     expiry cost"
-    "act   act    act"
-    "note  note   note";
+    "rank  stock  return chev"
+    "labp  price  price  price"
+    "labc  cons   cons   cons"
+    "trend trend  trend  trend"
+    "labs  strat  strat  strat"
+    ".     expiry cost   cost"
+    "act   act    act    act"
+    "note  note   note   note";
   align-items: center; row-gap: 6px; column-gap: 6px;
 }
 /* 整列可點展開：透明的展開按鈕蓋在整列底下；文字格不接收點擊（穿透到按鈕），圖與操作按鈕在它上面、自己接收操作。 */
@@ -105,7 +106,8 @@
 .lb-note-down { color: var(--down); }
 .lb-note-info { color: var(--info); }
 .lb-chev { fill: none; stroke: var(--mute); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.lb-toggle .lb-chev { position: absolute; top: 14px; right: 14px; display: none; }
+.lb-toggle .lb-chev { position: absolute; top: 15px; right: 20px; display: block; stroke: var(--ink-2); }
+.lb-row.is-open .lb-toggle .lb-chev { stroke: var(--acc-text); }
 .lb-toggle[aria-expanded="true"] .lb-chev, .lb-fold-head[aria-expanded="true"] .lb-chev { transform: rotate(180deg); }
 .lb-state-stale_strategy .lb-c-return, .lb-state-not_analyzed .lb-c-return { color: var(--mute); }
 

@@ -195,7 +195,7 @@ def test_thresholds_reject_out_of_range_and_non_numbers(client, field, bad):
 
 def test_rejected_threshold_carries_a_readable_message(client):
     detail = _put(client, {"percentile_max": 101}).json()["detail"]
-    assert detail[0]["msg"] == "Value error, 分歧度歷史排序門檻必須介於 0 到 100"
+    assert detail[0]["msg"] == "Value error, 歷史共識排名門檻必須介於 0 到 100"
 
 
 def test_empty_strategies_are_rejected(client):

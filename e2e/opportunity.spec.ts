@@ -389,7 +389,7 @@ test("名詞說明：按 ⓘ 展開、在視窗內、再按收起", async ({ pag
   await btn.click();
   const note = page.getByRole("note", { name: "名詞說明" });
   await expect(note).toBeVisible();
-  await expect(note).toContainText("PR90＝目前共識比自身歷史約90%的有效月份更集中");
+  await expect(note).toContainText("PR90＝目前共識集中程度約位於自身有效歷史月份的前 10%（比約 90% 的有效月份更集中）");
   await expect(note).toContainText("12 個月錨點");
   const nb = (await note.boundingBox())!;
   expect(nb.x).toBeGreaterThanOrEqual(0);
@@ -599,4 +599,46 @@ test("休市：「刷新全部」先提醒；先不要＝0 次 POST，仍要開�
     .getByRole("button", { name: "仍要開始" }).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts).toEqual([{ scope: "all" }]);
+});
+
+// V3.5／FINAL-C1（#464）：手機排行榜列有明確可辨識的展開／收合箭頭——可見、點得到、不干擾列上操作、不撐高列。
+test("手機：每一列都有展開／收合箭頭；箭頭位置點得到展開按鈕、不被圖與操作蓋住；展開後箭頭轉向；不撐高列", async ({ page }) => {
+  test.skip(isDesktop(), "手機專屬（桌面箭頭在最左欄，另有桌面測試）");
+  await routeBase(page, "superuser");
+  await openFromNav(page);
+  const row = picksOf(page).locator(".lb-row").first();
+  const head = row.locator(".lb-head");
+  const toggle = row.locator(".lb-toggle");
+  const chev = toggle.locator(".lb-chev");
+  await row.scrollIntoViewIfNeeded();
+  console.log(`FINAL-C1 mobile row head height = ${(await head.boundingBox())!.height}px`);
+  await expect(chev).toBeVisible();
+  const [tb, cb, hb] = [await toggle.boundingBox(), await chev.boundingBox(), await head.boundingBox()];
+  // 展開按鈕（箭頭所在的實際點擊區域）≥ 44×44，且箭頭完整落在其中。
+  expect(tb!.width).toBeGreaterThanOrEqual(44); expect(tb!.height).toBeGreaterThanOrEqual(44);
+  expect(cb!.x).toBeGreaterThanOrEqual(tb!.x); expect(cb!.y).toBeGreaterThanOrEqual(tb!.y);
+  expect(cb!.x + cb!.width).toBeLessThanOrEqual(tb!.x + tb!.width);
+  expect(cb!.y + cb!.height).toBeLessThanOrEqual(tb!.y + tb!.height);
+  // 箭頭中心點最上層的元素就是展開按鈕（沒有被 Trend Chart、操作按鈕或文字蓋住）。
+  const top = await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x, y);
+    return el?.closest(".lb-toggle") ? "toggle" : (el?.className?.toString?.() ?? String(el));
+  }, [cb!.x + cb!.width / 2, cb!.y + cb!.height / 2]);
+  expect(top).toBe("toggle");
+  // 箭頭不與 Trend Chart、操作按鈕重疊。
+  for (const sel of [".lb-c-trend", ".lb-c-actions", ".lb-c-return"]) {
+    const b = await head.locator(sel).first().boundingBox();
+    if (b) expect(overlap(cb!, b), sel).toBe(false);
+  }
+  // 點箭頭：展開、aria-expanded 與箭頭方向改變；再點收合。
+  const before = hb!.height;
+  await page.mouse.click(cb!.x + cb!.width / 2, cb!.y + cb!.height / 2);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(row).toHaveClass(/is-open/);
+  const rotated = await chev.evaluate((el) => getComputedStyle(el).transform);
+  expect(rotated).not.toBe("none");
+  expect((await head.boundingBox())!.height).toBeCloseTo(before, 0);            // 展開不改變列頭高度
+  await page.mouse.click(cb!.x + cb!.width / 2, cb!.y + cb!.height / 2);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  console.log(`FINAL-C1 mobile head height = ${before}px; toggle = ${tb!.width}x${tb!.height}; chevron = ${cb!.width}x${cb!.height}`);
 });

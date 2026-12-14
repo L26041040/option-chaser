@@ -1,5 +1,5 @@
 /**
- * V2-03（#405）：「分歧度歷史排序」的 PR 顯示與輸入換算——**純前端**。
+ * V2-03（#405）：「歷史共識排名」的 PR 顯示與輸入換算——**純前端**。
  *
  * 後端的 midrank 百分位（0–1 比例，`ConsensusItem.percentile`）、第一道門檻
  * 的判斷、Settings 存的 `percentile_max`（原百分位 %，預設 20）與 API 欄位
@@ -48,7 +48,17 @@ export function prSentence(percentile: number | null | undefined,
   if (percentile === null || percentile === undefined || status === "insufficient_history") {
     return PR_NOT_RANKED;
   }
-  return `目前共識比自身歷史約${prDisplay(percentile)}%的有效月份更集中。`;
+  const pr = prDisplay(percentile);
+  // 「前 N%」只在 PR ≥ 50（前半段）時補上：PR3 寫「前 97%」是對的但繞口，不補。
+  const top = pr >= 50 ? `（${prTopPhrase(pr)}）` : "";
+  return `目前共識比自身歷史約${pr}%的有效月份更集中${top}。`;
+}
+
+/** FINAL-C2（#465）：PR90＝「約位於自身有效歷史月份的前 10%」。同值（midrank 半計）與向下取整都用「約」；
+ *  PR 100 時前 0% 沒有意義，改說最前端。比較對象（自身有效歷史月份）一定寫出來。 */
+export function prTopPhrase(pr: number): string {
+  const top = 100 - pr;
+  return top < 1 ? "位於自身有效歷史月份的最前端" : `約位於自身有效歷史月份的前 ${top}%`;
 }
 
 /** 已存的門檻（原百分位 %）→ PR 門檻值（設定頁輸入框的值）。 */
@@ -76,10 +86,10 @@ export function percentileMaxFromPrInput(text: string): number | string {
 export function prInputError(text: string): string | null {
   const n = Number(text);
   if (text.trim() === "" || !Number.isFinite(n) || Number.isInteger(n)) return null;
-  return "分歧度歷史排序門檻：PR 門檻必須是整數（例如 80）";
+  return "歷史共識排名門檻：PR 門檻必須是整數（例如 80）";
 }
 
 /** 歷史比較的口徑（`lookback_points=60`、`h_min=24`、月底取樣；演算法不在
  *  這裡，只是說明文字）。 */
 export const PR_HISTORY_EXPLAINER =
-  "分歧度歷史排序（PR）：分析師分歧率是目前各家券商目標價的分散程度；PR 是目前分歧率在這檔股票自己過去 60 個月紀錄裡的位置（取每月最後一個平日，不含資料日期當天），至少要有 24 個有效月份才排序。PR 越高代表共識越集中；PR90＝目前共識比自身歷史約90%的有效月份更集中。";
+  "歷史共識排名（PR）：分析師分歧率是目前各家券商目標價的分散程度；PR 是目前分歧率在這檔股票自己過去 60 個月紀錄裡的位置（取每月最後一個平日，不含資料日期當天），至少要有 24 個有效月份才排序。PR 越高代表共識越集中；PR90＝目前共識集中程度約位於自身有效歷史月份的前 10%（比約 90% 的有效月份更集中）。這只和這檔股票自己的過去比：不是各股票之間的排行榜名次，也不代表目標價會不會達成。";

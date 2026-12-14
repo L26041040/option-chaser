@@ -5,7 +5,7 @@
  * 兩道 Consensus Gate 門檻各自一個輸入框＋「恢復預設」、掃描股票範圍
  * （Search Universe）、策略家族、排序方式。幾條刻意的決定：
  *
- * - V2-03（#405）：第一道門檻以 PR 輸入（「分歧度歷史排序門檻：PR ≥ 80」），
+ * - V2-03（#405）：第一道門檻以 PR 輸入（「歷史共識排名門檻：PR ≥ 80」），
  *   存回的仍是原百分位 `percentile_max = 100 − PR`（`dispersionRank.ts`）。
  *   欄位、單位與後端驗證都不變，新舊前端讀寫同一個值：舊值 20 ↔ PR ≥ 80。
  *
@@ -61,7 +61,7 @@ const THRESHOLDS: Array<{
 }> = [
   {
     key: "percentile_max",
-    label: "分歧度歷史排序門檻：PR ≥",
+    label: "歷史共識排名門檻：PR ≥",
     hint: PR_HISTORY_EXPLAINER,
     help: "dispersionRank",
     toInput: prInputFromPercentileMax,

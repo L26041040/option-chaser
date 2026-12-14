@@ -41,7 +41,7 @@ DEFAULT_SORT = "return"
 # 歷史中的百分位），不是「共識百分位」。畫面用語照 #405（V2-03）：前端以
 # PR（＝100 − 百分位）輸入第一道門檻，兩者的合法範圍都是 0–100，所以同一句
 # 驗證訊息對 PR 也成立；存的值與單位不變。
-_THRESHOLD_LABELS = {"percentile_max": "分歧度歷史排序門檻",
+_THRESHOLD_LABELS = {"percentile_max": "歷史共識排名門檻",
                      "dispersion_max": "分析師分歧率上限"}
 
 

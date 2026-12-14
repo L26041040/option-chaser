@@ -87,7 +87,7 @@ describe("渲染", () => {
                                       onSaved={() => {}} />);
     const b = block();
     // 已存的原百分位 35 → PR ≥ 65。
-    expect(b.getByLabelText("分歧度歷史排序門檻：PR ≥")).toHaveValue(65);
+    expect(b.getByLabelText("歷史共識排名門檻：PR ≥")).toHaveValue(65);
     expect(b.getByLabelText("分析師分歧率上限（%）")).toHaveValue(10);
     expect(b.getByRole("radio", { name: SP500_RADIO })).toBeChecked();
     expect(b.getByRole("checkbox", { name: "Call / Put" })).toBeChecked();
@@ -141,7 +141,7 @@ describe("恢復預設", () => {
       historical_iv: { mode: "default", provider: null },
       opportunity_search: { percentile_max: 20 },
     }]);
-    expect(b.getByLabelText("分歧度歷史排序門檻：PR ≥")).toHaveValue(80);
+    expect(b.getByLabelText("歷史共識排名門檻：PR ≥")).toHaveValue(80);
     expect(b.getByLabelText("分析師分歧率上限（%）")).toHaveValue(4);
     expect(b.getByRole("status")).toHaveTextContent("已恢復預設（PR ≥ 80）");
   });
@@ -150,7 +150,7 @@ describe("恢復預設", () => {
     mockPut([{ status: 200, body: view({ dispersion_max: 10 }) }]);
     render(<OpportunitySearchSettings view={view({ dispersion_max: 4 })} onSaved={() => {}} />);
     const b = block();
-    const percentile = b.getByLabelText("分歧度歷史排序門檻：PR ≥");
+    const percentile = b.getByLabelText("歷史共識排名門檻：PR ≥");
     await userEvent.clear(percentile);
     await userEvent.type(percentile, "85");
     await userEvent.click(b.getAllByRole("button", { name: "恢復預設" })[1]);
@@ -167,7 +167,7 @@ describe("儲存", () => {
     render(<OpportunitySearchSettings view={view()} onSaved={onSaved} />);
     const b = block();
 
-    const percentile = b.getByLabelText("分歧度歷史排序門檻：PR ≥");
+    const percentile = b.getByLabelText("歷史共識排名門檻：PR ≥");
     await userEvent.clear(percentile);
     await userEvent.type(percentile, "87");
     await userEvent.click(b.getByRole("radio", { name: "自訂清單" }));
@@ -195,18 +195,18 @@ describe("儲存", () => {
   it("後端驗證失敗時顯示後端訊息，不顯示已儲存", async () => {
     const spy = mockPut([{ status: 422, body: { detail: [{
       type: "value_error", loc: ["body", "opportunity_search", "percentile_max"],
-      msg: "Value error, 分歧度歷史排序門檻必須介於 0 到 100", input: -1 }] } }]);
+      msg: "Value error, 歷史共識排名門檻必須介於 0 到 100", input: -1 }] } }]);
     const onSaved = vi.fn();
     render(<OpportunitySearchSettings view={view()} onSaved={onSaved} />);
     const b = block();
-    const percentile = b.getByLabelText("分歧度歷史排序門檻：PR ≥");
+    const percentile = b.getByLabelText("歷史共識排名門檻：PR ≥");
     await userEvent.clear(percentile);
     await userEvent.type(percentile, "101");
     await userEvent.click(b.getByRole("button", { name: "儲存" }));
     // PR 101 → 原百分位 −1：超出範圍照樣送出，由後端擋。
     expect(putBodies(spy)[0].opportunity_search.percentile_max).toBe(-1);
 
-    expect(await b.findByRole("alert")).toHaveTextContent("分歧度歷史排序門檻必須介於 0 到 100");
+    expect(await b.findByRole("alert")).toHaveTextContent("歷史共識排名門檻必須介於 0 到 100");
     expect(b.queryByRole("status")).not.toBeInTheDocument();
     expect(onSaved).not.toHaveBeenCalled();
   });
@@ -225,12 +225,12 @@ describe("儲存", () => {
   });
 });
 
-describe("分歧度歷史排序門檻：PR 輸入 ↔ 已存的原百分位（V2-03／#405）", () => {
+describe("歷史共識排名門檻：PR 輸入 ↔ 已存的原百分位（V2-03／#405）", () => {
   it("舊值 20 顯示為 PR ≥ 80；沒改就存，送回的仍是 20", async () => {
     const spy = mockPut([{ status: 200, body: view() }]);
     render(<OpportunitySearchSettings view={view({ percentile_max: 20 })} onSaved={() => {}} />);
     const b = block();
-    expect(b.getByLabelText("分歧度歷史排序門檻：PR ≥")).toHaveValue(80);
+    expect(b.getByLabelText("歷史共識排名門檻：PR ≥")).toHaveValue(80);
     expect(b.getByText(/預設 PR ≥ 80/)).toBeInTheDocument();
     await userEvent.click(b.getByRole("button", { name: "儲存" }));
 
@@ -244,7 +244,7 @@ describe("分歧度歷史排序門檻：PR 輸入 ↔ 已存的原百分位（V2
     const onSaved = vi.fn();
     render(<OpportunitySearchSettings view={view()} onSaved={onSaved} />);
     const b = block();
-    const pr = b.getByLabelText("分歧度歷史排序門檻：PR ≥");
+    const pr = b.getByLabelText("歷史共識排名門檻：PR ≥");
     expect(pr).toHaveAttribute("step", "1");
     await userEvent.clear(pr);
     await userEvent.type(pr, "79.9");
@@ -259,7 +259,7 @@ describe("分歧度歷史排序門檻：PR 輸入 ↔ 已存的原百分位（V2
     const spy = mockPut([{ status: 200, body: view({ percentile_max: 25 }) }]);
     render(<OpportunitySearchSettings view={view()} onSaved={() => {}} />);
     const b = block();
-    const pr = b.getByLabelText("分歧度歷史排序門檻：PR ≥");
+    const pr = b.getByLabelText("歷史共識排名門檻：PR ≥");
     await userEvent.clear(pr);
     await userEvent.type(pr, "75");
     await userEvent.click(b.getByRole("button", { name: "儲存" }));

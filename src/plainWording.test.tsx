@@ -105,7 +105,7 @@ describe("機會頁（V3-05／#414）：只用定稿名稱", () => {
     //（「原百分位」是在解釋 PR 怎麼算，不屬於畫面標籤，所以不套舊名稱掃描）。
     await user.click(screen.getByRole("button", { name: "名詞說明" }));
     const glossary = screen.getByRole("note", { name: "名詞說明" });
-    for (const name of ["分歧度歷史排序（PR）", "分析師分歧率", "有效券商數", "目標漲跌幅",
+    for (const name of ["歷史共識排名（PR）", "分析師分歧率", "有效券商數", "目標漲跌幅",
                         "股價達標時的策略報酬"]) {
       expect(glossary).toHaveTextContent(name);
     }
@@ -143,7 +143,7 @@ describe("設定頁：只用 #405 定稿名稱", () => {
       <OpportunitySearchSettings view={SETTINGS} onSaved={() => {}} />);
     const text = visibleText(container);
     expectNoOldNames(text);
-    for (const name of ["掃描股票範圍", "分歧度歷史排序門檻", "PR ≥", "分析師分歧率上限（%）"]) {
+    for (const name of ["掃描股票範圍", "歷史共識排名門檻", "PR ≥", "分析師分歧率上限（%）"]) {
       expect(text, name).toContain(name);
     }
   });
