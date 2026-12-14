@@ -1,0 +1,6 @@
+# 第三方原始回應不入庫（Yahoo 條款禁止散布；Alpaca／Benzinga 內容著作權）。重現方式見 README.md。
+yahoo_universe.json
+alpaca_events.json
+alpaca_run.log
+*.jsonl
+__pycache__/

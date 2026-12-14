@@ -1,0 +1,29 @@
+name: Research Alpaca News Probe (#458)
+
+# #458（FINAL-A1）研究專用：用 repository secrets 呼叫 Alpaca 免費 News API，只印彙總與事件列到 job log。
+# 只在研究分支、且只在這兩個檔案變動時觸發；不部署、不寫資料庫、不上傳任何憑證。研究結束後移除本檔。
+on:
+  push:
+    branches: [claude/context-mhpwv6]
+    paths:
+      - ".github/workflows/research-alpaca-probe.yml"
+      - "docs/research/evidence/final-roadmap/alpaca_news_probe.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run Alpaca news probe
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+        run: python docs/research/evidence/final-roadmap/alpaca_news_probe.py
