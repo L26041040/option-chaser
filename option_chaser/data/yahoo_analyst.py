@@ -61,6 +61,12 @@ FIRM_ALIASES: Mapping[str, str] = {
     "Pacific Crest": "KeyBanc",                      # 併入 KeyBanc Capital Markets
     "Exane BNP Paribas": "BNP Paribas",              # Exane 併入 BNP Paribas
     "Atlantic Equities": "Redburn Atlantic",         # 2023 與 Redburn 合併
+    # --- FINAL-B2（#460，2026-12-15）：S&P 500 倒檔（502 檔、17.2 萬筆事件）的**確定性證據**才納入 ---
+    # 證據＝同一檔股票上，舊名最後一筆目標價 == 新名第一筆事件的 priorPriceTarget（精確相等），且兩名稱從沒有同時各自更新。
+    # 完整分析：docs/research/evidence/final-roadmap/firm_normalization.py ／ firm_normalization_evidence.json。
+    "Benchmark": "StoneX",                           # 23 檔同時出現、18 檔 prior＝舊名最後目標價、0 檔同時各自更新
+    "JMP Securities": "Citizens",                    # 34 檔同時出現、21 檔 prior＝舊名最後目標價、0 檔同時各自更新（JMP 併入 Citizens）
+    "Freedom Capital Markets": "Freedom Broker",     # 3 檔同日、同新目標價、同前次目標價的重複登錄；0 檔反證
 }
 
 # 兩個分割基準至少差一倍才判斷；3:2 這類小比例分割，券商之間的目標價差異

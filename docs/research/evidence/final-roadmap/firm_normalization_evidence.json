@@ -1,0 +1,2582 @@
+{
+ "distinct_firm_names": 306,
+ "pairs_considered": 813,
+ "confirmed": [
+  {
+   "old": "benchmark",
+   "new": "stonex",
+   "handoff_symbols": 11,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": false,
+   "verdict": "confirmed",
+   "old_raw": [
+    "Benchmark"
+   ],
+   "new_raw": [
+    "StoneX"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-08-27"
+   ],
+   "new_span": [
+    "2026-09-03",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "jmp securities",
+   "new": "citizens",
+   "handoff_symbols": 10,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": false,
+   "verdict": "confirmed",
+   "old_raw": [
+    "JMP Securities"
+   ],
+   "new_raw": [
+    "Citizens"
+   ],
+   "old_span": [
+    "2012-05-21",
+    "2025-10-27"
+   ],
+   "new_span": [
+    "2025-10-31",
+    "2026-11-10"
+   ]
+  },
+  {
+   "old": "freedom broker",
+   "new": "freedom capital markets",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 3,
+   "conflict_symbols": 0,
+   "textual": false,
+   "verdict": "confirmed",
+   "old_raw": [
+    "Freedom Broker"
+   ],
+   "new_raw": [
+    "Freedom Capital Markets"
+   ],
+   "old_span": [
+    "2025-09-30",
+    "2026-11-11"
+   ],
+   "new_span": [
+    "2025-12-11",
+    "2026-11-12"
+   ]
+  }
+ ],
+ "uncertain": [
+  {
+   "old": "cowen & co.",
+   "new": "td cowen",
+   "handoff_symbols": 23,
+   "same_day_dup_symbols": 8,
+   "conflict_symbols": 22,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Cowen & Co."
+   ],
+   "new_raw": [
+    "TD Cowen"
+   ],
+   "old_span": [
+    "2012-04-10",
+    "2023-02-28"
+   ],
+   "new_span": [
+    "2019-07-31",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "suntrust robinson humphrey",
+   "new": "truist securities",
+   "handoff_symbols": 14,
+   "same_day_dup_symbols": 2,
+   "conflict_symbols": 2,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "SunTrust Robinson Humphrey"
+   ],
+   "new_raw": [
+    "Truist Securities"
+   ],
+   "old_span": [
+    "2012-05-18",
+    "2020-10-21"
+   ],
+   "new_span": [
+    "2020-03-11",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "citigroup",
+   "new": "ubs",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 9,
+   "conflict_symbols": 429,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Citigroup"
+   ],
+   "new_raw": [
+    "UBS"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "jp morgan",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 7,
+   "conflict_symbols": 409,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "JP Morgan"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "jp morgan",
+   "new": "morgan stanley",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 7,
+   "conflict_symbols": 423,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "JP Morgan"
+   ],
+   "new_raw": [
+    "Morgan Stanley"
+   ],
+   "old_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 7,
+   "conflict_symbols": 406,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "deutsche bank",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 7,
+   "conflict_symbols": 372,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "Deutsche Bank",
+    "Deutsche bank"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-01-27",
+    "2026-11-02"
+   ]
+  },
+  {
+   "old": "morgan stanley",
+   "new": "ubs",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 7,
+   "conflict_symbols": 425,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Morgan Stanley"
+   ],
+   "new_raw": [
+    "UBS"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "citigroup",
+   "new": "jp morgan",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 422,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Citigroup"
+   ],
+   "new_raw": [
+    "JP Morgan"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "mizuho",
+   "new": "rbc capital",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 202,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Mizuho"
+   ],
+   "new_raw": [
+    "RBC Capital"
+   ],
+   "old_span": [
+    "2012-05-15",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-06-29",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "ubs",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 412,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "UBS"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "mizuho",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 257,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "Mizuho"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-05-15",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "morgan stanley",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 424,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "Morgan Stanley"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "stifel",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 254,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "Stifel"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "baird",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 229,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Baird"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-05-14",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "btig",
+   "new": "rbc capital",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 78,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "BTIG"
+   ],
+   "new_raw": [
+    "RBC Capital"
+   ],
+   "old_span": [
+    "2012-06-27",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-06-29",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "evercore isi group",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 320,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Evercore ISI Group"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "evercore isi group",
+   "new": "stifel",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 168,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Evercore ISI Group"
+   ],
+   "new_raw": [
+    "Stifel"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "mizuho",
+   "new": "stifel",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 6,
+   "conflict_symbols": 125,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Mizuho"
+   ],
+   "new_raw": [
+    "Stifel"
+   ],
+   "old_span": [
+    "2012-05-15",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "keybanc",
+   "new": "pacific crest",
+   "handoff_symbols": 1,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 5,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "KeyBanc",
+    "Keybanc"
+   ],
+   "new_raw": [
+    "Pacific Crest"
+   ],
+   "old_span": [
+    "2012-02-13",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-07-06",
+    "2017-06-21"
+   ]
+  },
+  {
+   "old": "jp morgan",
+   "new": "mizuho",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 254,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "JP Morgan"
+   ],
+   "new_raw": [
+    "Mizuho"
+   ],
+   "old_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ],
+   "new_span": [
+    "2012-05-15",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "citigroup",
+   "new": "credit suisse",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 352,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Citigroup"
+   ],
+   "new_raw": [
+    "Credit Suisse"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-07",
+    "2023-09-15"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "jp morgan",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 429,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "JP Morgan"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "ubs",
+   "handoff_symbols": 1,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 434,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "UBS"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "deutsche bank",
+   "new": "ubs",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 370,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Deutsche Bank",
+    "Deutsche bank"
+   ],
+   "new_raw": [
+    "UBS"
+   ],
+   "old_span": [
+    "2012-01-27",
+    "2026-11-02"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "deutsche bank",
+   "new": "morgan stanley",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 368,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Deutsche Bank",
+    "Deutsche bank"
+   ],
+   "new_raw": [
+    "Morgan Stanley"
+   ],
+   "old_span": [
+    "2012-01-27",
+    "2026-11-02"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "b of a securities",
+   "new": "barclays",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 422,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "B of A Securities"
+   ],
+   "new_raw": [
+    "Barclays"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "jefferies",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 374,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Jefferies"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-02-07",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "evercore isi group",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 333,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "Evercore ISI Group"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "raymond james",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 248,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "Raymond James"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-21",
+    "2026-11-03"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "bmo capital",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 322,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "BMO Capital"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-05",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "raymond james",
+   "new": "stifel",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 136,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Raymond James"
+   ],
+   "new_raw": [
+    "Stifel"
+   ],
+   "old_span": [
+    "2012-03-21",
+    "2026-11-03"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "morgan stanley",
+   "new": "raymond james",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 247,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Morgan Stanley"
+   ],
+   "new_raw": [
+    "Raymond James"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-21",
+    "2026-11-03"
+   ]
+  },
+  {
+   "old": "credit suisse",
+   "new": "td cowen",
+   "handoff_symbols": 4,
+   "same_day_dup_symbols": 1,
+   "conflict_symbols": 34,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Credit Suisse"
+   ],
+   "new_raw": [
+    "TD Cowen"
+   ],
+   "old_span": [
+    "2012-02-07",
+    "2023-09-15"
+   ],
+   "new_span": [
+    "2019-07-31",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "bmo capital",
+   "new": "rbc capital",
+   "handoff_symbols": 1,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 261,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "BMO Capital"
+   ],
+   "new_raw": [
+    "RBC Capital"
+   ],
+   "old_span": [
+    "2012-03-05",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-06-29",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "truist securities",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 5,
+   "conflict_symbols": 240,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Truist Securities"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2020-03-11",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "jp morgan",
+   "new": "stifel",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 264,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "JP Morgan"
+   ],
+   "new_raw": [
+    "Stifel"
+   ],
+   "old_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "citigroup",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 398,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Citigroup"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "citigroup",
+   "new": "deutsche bank",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 377,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Citigroup"
+   ],
+   "new_raw": [
+    "Deutsche Bank",
+    "Deutsche bank"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-01-27",
+    "2026-11-02"
+   ]
+  },
+  {
+   "old": "rbc capital",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 336,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "RBC Capital"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-06-29",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "mizuho",
+   "new": "morgan stanley",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 252,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Mizuho"
+   ],
+   "new_raw": [
+    "Morgan Stanley"
+   ],
+   "old_span": [
+    "2012-05-15",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "citigroup",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 421,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "Citigroup"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "rbc capital",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 373,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "RBC Capital"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-06-29",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "deutsche bank",
+   "new": "jp morgan",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 375,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Deutsche Bank",
+    "Deutsche bank"
+   ],
+   "new_raw": [
+    "JP Morgan"
+   ],
+   "old_span": [
+    "2012-01-27",
+    "2026-11-02"
+   ],
+   "new_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "deutsche bank",
+   "new": "stifel",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 232,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Deutsche Bank",
+    "Deutsche bank"
+   ],
+   "new_raw": [
+    "Stifel"
+   ],
+   "old_span": [
+    "2012-01-27",
+    "2026-11-02"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "morgan stanley",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 408,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Morgan Stanley"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "b of a securities",
+   "new": "jp morgan",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 426,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "B of A Securities"
+   ],
+   "new_raw": [
+    "JP Morgan"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "b of a securities",
+   "new": "credit suisse",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 363,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "B of A Securities"
+   ],
+   "new_raw": [
+    "Credit Suisse"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-07",
+    "2023-09-15"
+   ]
+  },
+  {
+   "old": "credit suisse",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 326,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Credit Suisse"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-02-07",
+    "2023-09-15"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "jefferies",
+   "new": "jp morgan",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 409,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Jefferies"
+   ],
+   "new_raw": [
+    "JP Morgan"
+   ],
+   "old_span": [
+    "2012-02-07",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "citigroup",
+   "new": "piper sandler",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 262,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Citigroup"
+   ],
+   "new_raw": [
+    "Piper Sandler"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "rbc capital",
+   "new": "td cowen",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 217,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "RBC Capital"
+   ],
+   "new_raw": [
+    "TD Cowen"
+   ],
+   "old_span": [
+    "2012-06-29",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2019-07-31",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "td cowen",
+   "new": "ubs",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 298,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "TD Cowen"
+   ],
+   "new_raw": [
+    "UBS"
+   ],
+   "old_span": [
+    "2019-07-31",
+    "2026-11-11"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "td cowen",
+   "handoff_symbols": 1,
+   "same_day_dup_symbols": 3,
+   "conflict_symbols": 293,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "TD Cowen"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2019-07-31",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "barclays",
+   "new": "oppenheimer",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 181,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Barclays"
+   ],
+   "new_raw": [
+    "Oppenheimer"
+   ],
+   "old_span": [
+    "2012-05-04",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "piper sandler",
+   "new": "wells fargo",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 231,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Piper Sandler"
+   ],
+   "new_raw": [
+    "Wells Fargo"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-03-01",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "piper sandler",
+   "new": "td cowen",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 163,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Piper Sandler"
+   ],
+   "new_raw": [
+    "TD Cowen"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2019-07-31",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "piper sandler",
+   "new": "stifel",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 154,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Piper Sandler"
+   ],
+   "new_raw": [
+    "Stifel"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "evercore isi group",
+   "new": "jp morgan",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 336,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Evercore ISI Group"
+   ],
+   "new_raw": [
+    "JP Morgan"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2011-12-08",
+    "2026-11-11"
+   ]
+  },
+  {
+   "old": "evercore isi group",
+   "new": "td cowen",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 4,
+   "conflict_symbols": 233,
+   "textual": false,
+   "verdict": "uncertain",
+   "old_raw": [
+    "Evercore ISI Group"
+   ],
+   "new_raw": [
+    "TD Cowen"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2019-07-31",
+    "2026-11-11"
+   ]
+  }
+ ],
+ "similar_only_count": 27,
+ "similar_only_sample": [
+  {
+   "old": "argus research",
+   "new": "argus",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Argus Research"
+   ],
+   "new_raw": [
+    "Argus"
+   ],
+   "old_span": [
+    "2012-05-07",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2017-08-21",
+    "2019-01-24"
+   ]
+  },
+  {
+   "old": "argus",
+   "new": "argus research",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Argus"
+   ],
+   "new_raw": [
+    "Argus Research"
+   ],
+   "old_span": [
+    "2017-08-21",
+    "2019-01-24"
+   ],
+   "new_span": [
+    "2012-05-07",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "vertical research",
+   "new": "vertical group",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Vertical Research"
+   ],
+   "new_raw": [
+    "Vertical Group"
+   ],
+   "old_span": [
+    "2014-08-01",
+    "2026-05-26"
+   ],
+   "new_span": [
+    "2021-01-15",
+    "2021-01-15"
+   ]
+  },
+  {
+   "old": "vertical group",
+   "new": "vertical research",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Vertical Group"
+   ],
+   "new_raw": [
+    "Vertical Research"
+   ],
+   "old_span": [
+    "2021-01-15",
+    "2021-01-15"
+   ],
+   "new_span": [
+    "2014-08-01",
+    "2026-05-26"
+   ]
+  },
+  {
+   "old": "btig",
+   "new": "btig research",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "BTIG"
+   ],
+   "new_raw": [
+    "BTIG Research"
+   ],
+   "old_span": [
+    "2012-06-27",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2016-08-25",
+    "2016-08-25"
+   ]
+  },
+  {
+   "old": "btig research",
+   "new": "btig",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "BTIG Research"
+   ],
+   "new_raw": [
+    "BTIG"
+   ],
+   "old_span": [
+    "2016-08-25",
+    "2016-08-25"
+   ],
+   "new_span": [
+    "2012-06-27",
+    "2026-11-12"
+   ]
+  },
+  {
+   "old": "standpoint research",
+   "new": "standpoint",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Standpoint Research"
+   ],
+   "new_raw": [
+    "Standpoint"
+   ],
+   "old_span": [
+    "2012-02-16",
+    "2020-01-16"
+   ],
+   "new_span": [
+    "2013-03-04",
+    "2013-03-04"
+   ]
+  },
+  {
+   "old": "standpoint",
+   "new": "standpoint research",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Standpoint"
+   ],
+   "new_raw": [
+    "Standpoint Research"
+   ],
+   "old_span": [
+    "2013-03-04",
+    "2013-03-04"
+   ],
+   "new_span": [
+    "2012-02-16",
+    "2020-01-16"
+   ]
+  },
+  {
+   "old": "citizens",
+   "new": "citizens capital markets",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Citizens"
+   ],
+   "new_raw": [
+    "Citizens Capital Markets"
+   ],
+   "old_span": [
+    "2025-10-31",
+    "2026-11-10"
+   ],
+   "new_span": [
+    "2025-02-21",
+    "2025-07-21"
+   ]
+  },
+  {
+   "old": "citizens capital markets",
+   "new": "citizens",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Citizens Capital Markets"
+   ],
+   "new_raw": [
+    "Citizens"
+   ],
+   "old_span": [
+    "2025-02-21",
+    "2025-07-21"
+   ],
+   "new_span": [
+    "2025-10-31",
+    "2026-11-10"
+   ]
+  },
+  {
+   "old": "wunderlich securities",
+   "new": "wunderlich",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 1,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Wunderlich Securities"
+   ],
+   "new_raw": [
+    "Wunderlich"
+   ],
+   "old_span": [
+    "2012-02-09",
+    "2017-03-17"
+   ],
+   "new_span": [
+    "2012-11-02",
+    "2014-05-19"
+   ]
+  },
+  {
+   "old": "wunderlich",
+   "new": "wunderlich securities",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 1,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Wunderlich"
+   ],
+   "new_raw": [
+    "Wunderlich Securities"
+   ],
+   "old_span": [
+    "2012-11-02",
+    "2014-05-19"
+   ],
+   "new_span": [
+    "2012-02-09",
+    "2017-03-17"
+   ]
+  },
+  {
+   "old": "northland capital markets",
+   "new": "northland securities",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Northland Capital Markets"
+   ],
+   "new_raw": [
+    "Northland Securities"
+   ],
+   "old_span": [
+    "2012-09-27",
+    "2026-09-08"
+   ],
+   "new_span": [
+    "2013-12-04",
+    "2013-12-04"
+   ]
+  },
+  {
+   "old": "northland securities",
+   "new": "northland capital markets",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Northland Securities"
+   ],
+   "new_raw": [
+    "Northland Capital Markets"
+   ],
+   "old_span": [
+    "2013-12-04",
+    "2013-12-04"
+   ],
+   "new_span": [
+    "2012-09-27",
+    "2026-09-08"
+   ]
+  },
+  {
+   "old": "keefe, bruyette & woods",
+   "new": "keefe bruyette & woods",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Keefe, Bruyette & Woods"
+   ],
+   "new_raw": [
+    "Keefe Bruyette & Woods"
+   ],
+   "old_span": [
+    "2012-08-17",
+    "2026-11-10"
+   ],
+   "new_span": [
+    "2016-05-16",
+    "2016-05-16"
+   ]
+  },
+  {
+   "old": "keefe bruyette & woods",
+   "new": "keefe, bruyette & woods",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Keefe Bruyette & Woods"
+   ],
+   "new_raw": [
+    "Keefe, Bruyette & Woods"
+   ],
+   "old_span": [
+    "2016-05-16",
+    "2016-05-16"
+   ],
+   "new_span": [
+    "2012-08-17",
+    "2026-11-10"
+   ]
+  },
+  {
+   "old": "zelman & assoc",
+   "new": "zelman& assoc",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Zelman & Assoc"
+   ],
+   "new_raw": [
+    "Zelman& Assoc"
+   ],
+   "old_span": [
+    "2023-08-18",
+    "2026-07-17"
+   ],
+   "new_span": [
+    "2026-01-29",
+    "2026-01-29"
+   ]
+  },
+  {
+   "old": "zelman& assoc",
+   "new": "zelman & assoc",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Zelman& Assoc"
+   ],
+   "new_raw": [
+    "Zelman & Assoc"
+   ],
+   "old_span": [
+    "2026-01-29",
+    "2026-01-29"
+   ],
+   "new_span": [
+    "2023-08-18",
+    "2026-07-17"
+   ]
+  },
+  {
+   "old": "stifel",
+   "new": "stifel nicolaus",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Stifel"
+   ],
+   "new_raw": [
+    "Stifel Nicolaus"
+   ],
+   "old_span": [
+    "2012-02-08",
+    "2026-11-12"
+   ],
+   "new_span": [
+    "2012-08-08",
+    "2018-09-11"
+   ]
+  },
+  {
+   "old": "redburn partners",
+   "new": "redburn atlantic",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Redburn Partners"
+   ],
+   "new_raw": [
+    "Redburn Atlantic"
+   ],
+   "old_span": [
+    "2017-07-26",
+    "2023-09-14"
+   ],
+   "new_span": [
+    "2023-09-15",
+    "2025-08-20"
+   ]
+  },
+  {
+   "old": "leerink partners",
+   "new": "leerink swann",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Leerink Partners"
+   ],
+   "new_raw": [
+    "Leerink Swann"
+   ],
+   "old_span": [
+    "2023-10-11",
+    "2026-11-05"
+   ],
+   "new_span": [
+    "2012-08-02",
+    "2018-12-04"
+   ]
+  },
+  {
+   "old": "sterne agee",
+   "new": "sterne agee crt",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Sterne Agee"
+   ],
+   "new_raw": [
+    "Sterne Agee CRT"
+   ],
+   "old_span": [
+    "2012-02-15",
+    "2016-06-08"
+   ],
+   "new_span": [
+    "2015-07-27",
+    "2016-05-24"
+   ]
+  },
+  {
+   "old": "williams capital",
+   "new": "williams trading",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Williams Capital"
+   ],
+   "new_raw": [
+    "Williams Trading"
+   ],
+   "old_span": [
+    "2012-03-12",
+    "2018-08-20"
+   ],
+   "new_span": [
+    "2023-05-22",
+    "2025-04-21"
+   ]
+  },
+  {
+   "old": "zelman",
+   "new": "zelman & assoc",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Zelman"
+   ],
+   "new_raw": [
+    "Zelman & Assoc"
+   ],
+   "old_span": [
+    "2013-10-09",
+    "2021-06-24"
+   ],
+   "new_span": [
+    "2023-08-18",
+    "2026-07-17"
+   ]
+  },
+  {
+   "old": "zelman",
+   "new": "zelman& assoc",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Zelman"
+   ],
+   "new_raw": [
+    "Zelman& Assoc"
+   ],
+   "old_span": [
+    "2013-10-09",
+    "2021-06-24"
+   ],
+   "new_span": [
+    "2026-01-29",
+    "2026-01-29"
+   ]
+  },
+  {
+   "old": "janney capital",
+   "new": "janney montgomery scott",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Janney Capital"
+   ],
+   "new_raw": [
+    "Janney Montgomery Scott"
+   ],
+   "old_span": [
+    "2021-01-22",
+    "2021-01-22"
+   ],
+   "new_span": [
+    "2012-06-21",
+    "2025-11-24"
+   ]
+  },
+  {
+   "old": "northern securities",
+   "new": "northern trust corp",
+   "handoff_symbols": 0,
+   "same_day_dup_symbols": 0,
+   "conflict_symbols": 0,
+   "textual": true,
+   "verdict": "similar_only",
+   "old_raw": [
+    "Northern Securities"
+   ],
+   "new_raw": [
+    "Northern Trust Corp"
+   ],
+   "old_span": [
+    "2012-09-12",
+    "2012-09-12"
+   ],
+   "new_span": [
+    "2013-12-13",
+    "2013-12-13"
+   ]
+  }
+ ],
+ "existing_aliases_evidence": [
+  {
+   "old": "Cowen & Co.",
+   "new": "TD Cowen",
+   "in_dump": true,
+   "new_in_dump": true,
+   "handoff": 23,
+   "same_day_dup": 8,
+   "conflict": 22
+  },
+  {
+   "old": "SunTrust Robinson Humphrey",
+   "new": "Truist Securities",
+   "in_dump": true,
+   "new_in_dump": true,
+   "handoff": 14,
+   "same_day_dup": 2,
+   "conflict": 2
+  },
+  {
+   "old": "Nomura Instinet",
+   "new": "Nomura",
+   "in_dump": true,
+   "new_in_dump": true,
+   "handoff": 0,
+   "same_day_dup": 0,
+   "conflict": 0
+  },
+  {
+   "old": "Pacific Crest",
+   "new": "KeyBanc",
+   "in_dump": true,
+   "new_in_dump": true,
+   "handoff": 4,
+   "same_day_dup": 0,
+   "conflict": 5
+  },
+  {
+   "old": "Exane BNP Paribas",
+   "new": "BNP Paribas",
+   "in_dump": true,
+   "new_in_dump": true,
+   "handoff": 0,
+   "same_day_dup": 0,
+   "conflict": 0
+  },
+  {
+   "old": "Atlantic Equities",
+   "new": "Redburn Atlantic",
+   "in_dump": true,
+   "new_in_dump": true,
+   "handoff": 0,
+   "same_day_dup": 0,
+   "conflict": 0
+  }
+ ],
+ "top_names": [
+  {
+   "name": "ubs",
+   "symbols": 475,
+   "events": 8080,
+   "first": "2012-02-08",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "goldman sachs",
+   "symbols": 466,
+   "events": 4546,
+   "first": "2012-02-08",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "jp morgan",
+   "symbols": 466,
+   "events": 8217,
+   "first": "2011-12-08",
+   "last": "2026-11-11"
+  },
+  {
+   "name": "b of a securities",
+   "symbols": 466,
+   "events": 5720,
+   "first": "2012-02-09",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "barclays",
+   "symbols": 465,
+   "events": 11469,
+   "first": "2012-05-04",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "citigroup",
+   "symbols": 460,
+   "events": 9658,
+   "first": "2012-02-08",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "morgan stanley",
+   "symbols": 457,
+   "events": 14859,
+   "first": "2012-02-08",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "jefferies",
+   "symbols": 450,
+   "events": 4763,
+   "first": "2012-02-07",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "wells fargo",
+   "symbols": 448,
+   "events": 8940,
+   "first": "2012-03-01",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "deutsche bank",
+   "symbols": 421,
+   "events": 6521,
+   "first": "2012-01-27",
+   "last": "2026-11-02"
+  },
+  {
+   "name": "rbc capital",
+   "symbols": 414,
+   "events": 5928,
+   "first": "2012-06-29",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "credit suisse",
+   "symbols": 413,
+   "events": 4829,
+   "first": "2012-02-07",
+   "last": "2023-09-15"
+  },
+  {
+   "name": "evercore isi group",
+   "symbols": 373,
+   "events": 3726,
+   "first": "2012-02-09",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "bmo capital",
+   "symbols": 366,
+   "events": 4187,
+   "first": "2012-03-05",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "wolfe research",
+   "symbols": 365,
+   "events": 987,
+   "first": "2013-06-26",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "argus research",
+   "symbols": 358,
+   "events": 1698,
+   "first": "2012-05-07",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "td cowen",
+   "symbols": 334,
+   "events": 2074,
+   "first": "2019-07-31",
+   "last": "2026-11-11"
+  },
+  {
+   "name": "stifel",
+   "symbols": 309,
+   "events": 4008,
+   "first": "2012-02-08",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "raymond james",
+   "symbols": 303,
+   "events": 3590,
+   "first": "2012-03-21",
+   "last": "2026-11-03"
+  },
+  {
+   "name": "piper sandler",
+   "symbols": 295,
+   "events": 4100,
+   "first": "2012-02-09",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "bernstein",
+   "symbols": 290,
+   "events": 1395,
+   "first": "2012-07-11",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "baird",
+   "symbols": 282,
+   "events": 3168,
+   "first": "2012-05-14",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "truist securities",
+   "symbols": 280,
+   "events": 3448,
+   "first": "2020-03-11",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "mizuho",
+   "symbols": 277,
+   "events": 3747,
+   "first": "2012-05-15",
+   "last": "2026-11-12"
+  },
+  {
+   "name": "keybanc",
+   "symbols": 256,
+   "events": 3146,
+   "first": "2012-02-13",
+   "last": "2026-11-12"
+  }
+ ],
+ "confirmed_detail": [
+  {
+   "old": "benchmark",
+   "new": "stonex",
+   "examples": [
+    {
+     "symbol": "AMD",
+     "old_last": [
+      "2026-07-23",
+      685.0
+     ],
+     "new_first": [
+      "2026-09-29",
+      685.0,
+      685.0
+     ],
+     "old_n": 20,
+     "new_n": 2
+    },
+    {
+     "symbol": "ABNB",
+     "old_last": [
+      "2026-08-07",
+      180.0
+     ],
+     "new_first": [
+      "2026-11-06",
+      215.0,
+      180.0
+     ],
+     "old_n": 10,
+     "new_n": 1
+    },
+    {
+     "symbol": "AMZN",
+     "old_last": [
+      "2026-07-31",
+      400.0
+     ],
+     "new_first": [
+      "2026-10-30",
+      380.0,
+      400.0
+     ],
+     "old_n": 25,
+     "new_n": 1
+    },
+    {
+     "symbol": "APTV",
+     "old_last": [
+      "2020-03-25",
+      90.0
+     ],
+     "new_first": [
+      "2026-09-09",
+      75.0,
+      null
+     ],
+     "old_n": 1,
+     "new_n": 1
+    },
+    {
+     "symbol": "XYZ",
+     "old_last": [
+      "2024-08-02",
+      99.0
+     ],
+     "new_first": [
+      "2026-09-10",
+      105.0,
+      null
+     ],
+     "old_n": 1,
+     "new_n": 1
+    },
+    {
+     "symbol": "AVGO",
+     "old_last": [
+      "2026-06-04",
+      545.0
+     ],
+     "new_first": [
+      "2026-09-03",
+      545.0,
+      545.0
+     ],
+     "old_n": 12,
+     "new_n": 1
+    }
+   ],
+   "both_names_symbols": 23
+  },
+  {
+   "old": "jmp securities",
+   "new": "citizens",
+   "examples": [
+    {
+     "symbol": "ABNB",
+     "old_last": [
+      "2025-08-11",
+      190.0
+     ],
+     "new_first": [
+      "2026-02-04",
+      160.0,
+      null
+     ],
+     "old_n": 6,
+     "new_n": 4
+    },
+    {
+     "symbol": "GOOGL",
+     "old_last": [
+      "2025-10-22",
+      290.0
+     ],
+     "new_first": [
+      "2025-12-31",
+      385.0,
+      340.0
+     ],
+     "old_n": 37,
+     "new_n": 7
+    },
+    {
+     "symbol": "AMZN",
+     "old_last": [
+      "2025-08-01",
+      285.0
+     ],
+     "new_first": [
+      "2025-10-31",
+      300.0,
+      285.0
+     ],
+     "old_n": 36,
+     "new_n": 9
+    },
+    {
+     "symbol": "AMT",
+     "old_last": [
+      "2025-04-30",
+      260.0
+     ],
+     "new_first": [
+      "2026-04-29",
+      260.0,
+      260.0
+     ],
+     "old_n": 2,
+     "new_n": 1
+    },
+    {
+     "symbol": "ARES",
+     "old_last": [
+      "2025-08-06",
+      205.0
+     ],
+     "new_first": [
+      "2026-04-22",
+      190.0,
+      205.0
+     ],
+     "old_n": 4,
+     "new_n": 2
+    },
+    {
+     "symbol": "AXON",
+     "old_last": [
+      "2025-09-29",
+      825.0
+     ],
+     "new_first": [
+      "2026-04-13",
+      825.0,
+      825.0
+     ],
+     "old_n": 14,
+     "new_n": 3
+    }
+   ],
+   "both_names_symbols": 34
+  },
+  {
+   "old": "freedom broker",
+   "new": "freedom capital markets",
+   "examples": [
+    {
+     "symbol": "CVX",
+     "old_last": [
+      "2026-11-05",
+      218.0
+     ],
+     "new_first": [
+      "2026-01-06",
+      165.0,
+      null
+     ],
+     "old_n": 2,
+     "new_n": 1
+    },
+    {
+     "symbol": "CRWD",
+     "old_last": [
+      "2026-10-14",
+      320.0
+     ],
+     "new_first": [
+      "2025-12-11",
+      550.0,
+      430.0
+     ],
+     "old_n": 2,
+     "new_n": 1
+    },
+    {
+     "symbol": "ISRG",
+     "old_last": [
+      "2026-01-26",
+      610.0
+     ],
+     "new_first": [
+      "2026-01-27",
+      610.0,
+      560.0
+     ],
+     "old_n": 2,
+     "new_n": 1
+    },
+    {
+     "symbol": "JNJ",
+     "old_last": [
+      "2026-01-27",
+      220.0
+     ],
+     "new_first": [
+      "2026-01-27",
+      220.0,
+      190.0
+     ],
+     "old_n": 2,
+     "new_n": 1
+    },
+    {
+     "symbol": "PLD",
+     "old_last": [
+      "2026-01-23",
+      138.0
+     ],
+     "new_first": [
+      "2026-01-23",
+      138.0,
+      134.0
+     ],
+     "old_n": 2,
+     "new_n": 1
+    }
+   ],
+   "both_names_symbols": 5
+  }
+ ]
+}

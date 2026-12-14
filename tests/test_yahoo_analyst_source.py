@@ -175,6 +175,47 @@ def test_renamed_firms_count_as_one_analyst_through_the_engine_alias_table():
     assert merged.n_analysts == plain.n_analysts - 1
 
 
+def _recs(symbol, rows):
+    from option_chaser.consensus import AnalystTargetRecord
+    return [AnalystTargetRecord(symbol=symbol, analyst_key=f, firm=f, target_price=Decimal(str(p)),
+                                published_on=date.fromisoformat(d), source="yahoo")
+            for f, p, d in rows]
+
+
+_OTHERS = [("UBS", 100, "2026-10-01"), ("Barclays", 110, "2026-10-02"), ("Jefferies", 120, "2026-10-03"),
+           ("Mizuho", 130, "2026-10-04")]
+
+
+def test_final_b2_new_aliases_merge_a_handoff_into_one_analyst_and_the_newest_target_wins():
+    """#460：Benchmark→StoneX、JMP Securities→Citizens、Freedom Capital Markets→Freedom Broker（倒檔的確定性證據）。
+    舊名的目標價不再和新名各算一人；同一家取最新一筆。"""
+    from option_chaser.consensus import ConsensusRules, compute_snapshot
+    from option_chaser.data.yahoo_analyst import FIRM_ALIASES
+    as_of = date(2026, 12, 14)
+    for old, new in (("Benchmark", "StoneX"), ("JMP Securities", "Citizens"),
+                     ("Freedom Capital Markets", "Freedom Broker")):
+        recs = _recs("TEST", _OTHERS + [(old, 685, "2026-07-23"), (new, 700, "2026-09-29")])
+        plain = compute_snapshot(recs, [], as_of, ConsensusRules(h_min=1))
+        merged = compute_snapshot(recs, [], as_of, ConsensusRules(h_min=1, aliases=FIRM_ALIASES))
+        assert plain.n_analysts == 6, old
+        assert merged.n_analysts == 5, old                       # 同一研究團隊只算一人
+        assert merged.high == Decimal("700"), old                # 新名較新的 700 取代舊名的 685
+
+
+def test_final_b2_aliases_do_not_touch_stocks_without_those_firms_and_form_no_chains():
+    from option_chaser.consensus import ConsensusRules, compute_snapshot
+    from option_chaser.data.yahoo_analyst import FIRM_ALIASES
+    recs = _recs("TEST", _OTHERS + [("Wells Fargo", 140, "2026-10-05")])
+    as_of = date(2026, 12, 14)
+    plain = compute_snapshot(recs, [], as_of, ConsensusRules(h_min=1))
+    merged = compute_snapshot(recs, [], as_of, ConsensusRules(h_min=1, aliases=FIRM_ALIASES))
+    assert (merged.n_analysts, merged.mean, merged.stdev) == (plain.n_analysts, plain.mean, plain.stdev)
+    keys = {" ".join(k.split()).casefold() for k in FIRM_ALIASES}
+    targets = {" ".join(v.split()).casefold() for v in FIRM_ALIASES.values()}
+    assert len(keys) == len(FIRM_ALIASES)                         # 沒有大小寫／空白重複的鍵
+    assert not (keys & targets)                                   # 不串鏈（A→B、B→C）也沒有迴圈
+
+
 # --- 新鮮度與覆蓋缺口（真實樣本） ---------------------------------------------
 
 def test_coverage_gap_is_visible_against_yahoos_own_analyst_count():
