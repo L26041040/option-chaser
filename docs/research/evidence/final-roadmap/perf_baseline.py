@@ -41,7 +41,7 @@ def body_from(info: dict) -> str:
         if e.get("pta"):
             row["priceTargetAction"] = e["pta"]
         hist.append(row)
-    fd = {k: v for k, v in (("targetMeanPrice", info.get("fd_mean")), ("numberOfAnalystOpinions", info.get("fd_n"))) if v}
+    fd = {k: {"raw": v} for k, v in (("targetMeanPrice", info.get("fd_mean")), ("numberOfAnalystOpinions", info.get("fd_n"))) if v}
     return json.dumps({"quoteSummary": {"result": [{"upgradeDowngradeHistory": {"history": hist}, "financialData": fd}]}})
 
 
