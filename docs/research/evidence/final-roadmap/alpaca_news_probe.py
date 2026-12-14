@@ -18,7 +18,7 @@ KEY = os.environ.get("APCA_API_KEY_ID", ""); SEC = os.environ.get("APCA_API_SECR
 NY = ZoneInfo("America/New_York")
 SYMS = sys.argv[1].split(",") if len(sys.argv) > 1 else \
     "AAPL,MSFT,NVDA,AMZN,GOOGL,GOOG,COF,WMT,AVGO,JPM,BABA,TSM,NVO,ASML,WDFC,ERIE,EXPD,NWSA,FDS,LKQ".split(",")
-calls = 0; rl = {}
+calls = 0; rl = {}; SAMPLES = {}
 
 def get(params, tries=6):
     global calls
@@ -94,6 +94,16 @@ def main():
         depth[s] = (d.get("news") or [{}])[0].get("created_at") if "_error" not in d else d
         time.sleep(0.35)
     summary["depth_earliest"] = depth
+    # 不指定股票：整個資料庫最早一篇與來源分佈（前 200 篇）
+    d0 = get({"start": "2010-01-01T00:00:00Z", "limit": 50, "sort": "asc"})
+    summary["global_earliest"] = [(a.get("created_at"), a.get("source")) for a in (d0.get("news") or [])[:5]] if "_error" not in d0 else d0
+    d1 = get({"limit": 50, "sort": "desc"})
+    summary["global_latest_sources"] = sorted({a.get("source") for a in (d1.get("news") or [])}) if "_error" not in d1 else d1
+    # 其他來源是否存在：用過去一年區間、不指定股票抽 3 頁
+    summary["other_year_probe"] = {}
+    for yr in ("2024-03-01", "2025-03-01"):
+        d2 = get({"start": yr + "T00:00:00Z", "end": yr[:7] + "-31T23:59:59Z" if False else yr + "T23:59:59Z", "limit": 5, "sort": "asc"})
+        summary["other_year_probe"][yr] = len(d2.get("news") or []) if "_error" not in d2 else d2
     # 2) 近 12 個月
     start12 = iso(now - timedelta(days=366)); per = {}
     for s in SYMS:
@@ -107,7 +117,9 @@ def main():
             if p is None: continue
             stat["pt_headlines"] += 1
             if p[0] != "ok":
-                stat["skipped"][p[0]] = stat["skipped"].get(p[0], 0) + 1; continue
+                stat["skipped"][p[0]] = stat["skipped"].get(p[0], 0) + 1
+                if len(SAMPLES.setdefault(p[0], [])) < 8: SAMPLES[p[0]].append(f"{s} {to_ndate(a['created_at'])} | {h[:150]}")
+                continue
             stat["parsed"] += 1
             print("ALPACA_EVENT", json.dumps({"sym": s, "win": "12m", "date": to_ndate(a["created_at"]), "created_at": a["created_at"],
                   "firm": p[1], "verb": p[2], "target": p[3], "prior": p[4], "src": a.get("source"), "nsyms": len(a.get("symbols") or []),
@@ -133,6 +145,7 @@ def main():
                           "headline": (a.get("headline") or "")[:140]}, ensure_ascii=False), flush=True)
             hist[f"{s}-{y}"] = {"articles": len(arts), "pages": pages, "error": err, "pt_headlines": n_pt, "parsed": n_ok}
     summary["history_samples"] = hist
+    summary["unparsed_samples"] = SAMPLES
     summary["api_calls"] = calls; summary["rate_limit_headers_last"] = rl
     summary["finished"] = iso(datetime.now(timezone.utc))
     print("ALPACA_SUMMARY", json.dumps(summary, ensure_ascii=False))
