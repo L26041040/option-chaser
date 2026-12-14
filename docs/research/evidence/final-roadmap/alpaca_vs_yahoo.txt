@@ -1,0 +1,99 @@
+window 2026-04-29 → 2026-12-14（Alpaca 資料庫最早 2026-04-29）
+sym | Yahoo事件 | Alpaca事件 | 吻合 | 目標價不同 | 僅Alpaca | 僅Yahoo | Alpaca券商數 | Yahoo券商數
+AAPL | 67 | 10 | 4 | 1 | 5 | 62 | 10 | 26
+AMZN | 79 | 0 | 0 | 0 | 0 | 79 | 0 | 31
+ASML | 9 | 9 | 6 | 0 | 3 | 3 | 5 | 5
+AVGO | 43 | 15 | 5 | 0 | 10 | 38 | 13 | 26
+BABA | 10 | 5 | 0 | 0 | 5 | 10 | 3 | 6
+COF | 27 | 5 | 1 | 0 | 4 | 26 | 5 | 13
+EXPD | 21 | 9 | 6 | 0 | 3 | 15 | 8 | 10
+FDS | 25 | 4 | 1 | 0 | 3 | 24 | 4 | 12
+GOOG | 95 | 26 | 12 | 0 | 14 | 83 | 20 | 32
+GOOGL | 81 | 0 | 0 | 0 | 0 | 81 | 0 | 29
+JPM | 26 | 5 | 1 | 0 | 4 | 25 | 4 | 12
+LKQ | 9 | 0 | 0 | 0 | 0 | 9 | 0 | 5
+MSFT | 90 | 0 | 0 | 0 | 0 | 90 | 0 | 29
+NVDA | 84 | 12 | 3 | 0 | 9 | 81 | 11 | 32
+NVO | 2 | 0 | 0 | 0 | 0 | 2 | 0 | 2
+NWSA | 4 | 0 | 0 | 0 | 0 | 4 | 0 | 4
+TSM | 14 | 0 | 0 | 0 | 0 | 14 | 0 | 8
+WDFC | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 1
+WMT | 41 | 4 | 3 | 0 | 1 | 38 | 4 | 22
+合計 {'yahoo': 728, 'alpaca': 104, 'match': 42, 'conf': 1, 'a_only': 61, 'y_only': 685}
+Alpaca 事件 104：Yahoo 有同券商±3天 43 (41.3%)；目標價相同 42 (40.4%)；不同 1；Yahoo 沒有 61 (58.7%)
+Yahoo 事件(同窗) 728：Alpaca 找得到 43 (5.9%)；Yahoo 有 Alpaca 沒有 685
+Alpaca 事件動作分佈 {'Raises': 38, 'Adjusts': 43, 'Maintains': 15, 'Upgrades': 2, 'Lowers': 3, 'Sets': 1, 'Increases': 2}
+僅Alpaca 動作分佈 {'Raises': 19, 'Adjusts': 26, 'Maintains': 13, 'Lowers': 2, 'Increases': 1}
+  僅Alpaca: ('AAPL', '2026-12-14', 'Citigroup', 'Raises', '400.0', 'Citigroup Raises Apple Price Target to $400')
+  僅Alpaca: ('AAPL', '2026-12-07', 'Morgan Stanley', 'Adjusts', '373.0', 'Morgan Stanley Adjusts Apple Price Target to $373')
+  僅Alpaca: ('AAPL', '2026-11-24', 'J.P. Morgan', 'Maintains', '355.0', 'J.P. Morgan Maintains Buy Rating and $355 Price Target for Apple')
+  僅Alpaca: ('AAPL', '2026-09-08', 'MoffettNathanson', 'Adjusts', '304.0', 'MoffettNathanson Adjusts Apple Price Target to $304')
+  僅Alpaca: ('AAPL', '2026-07-23', 'Baird', 'Raises', '330.0', 'Baird Raises Apple Price Target to $330 From $310')
+  僅Alpaca: ('ASML', '2026-07-16', 'BofA Global Research', 'Raises', '2845.0', 'BofA Global Research Raises ASML Price Target to $2,845')
+  僅Alpaca: ('ASML', '2026-07-16', 'Bernstein', 'Raises', '2859.0', 'Bernstein Raises ASML Holding N.V. Price Target to $2,859')
+  僅Alpaca: ('ASML', '2026-06-11', 'BofA Securities', 'Raises', '2219.37', 'BofA Securities Raises ASML Holding Price Target to $2,219.37')
+  僅Alpaca: ('AVGO', '2026-12-07', 'StoneX', 'Lowers', '425.0', 'StoneX Lowers Broadcom Price Target to $425')
+  僅Alpaca: ('AVGO', '2026-12-02', 'Mizuho', 'Lowers', '475.0', 'Mizuho Lowers Broadcom Price Target to $475')
+  僅Alpaca: ('AVGO', '2026-11-16', 'TD Cowen', 'Adjusts', '425.0', 'TD Cowen Adjusts Broadcom Price Target to $425 From $475')
+  僅Alpaca: ('AVGO', '2026-09-03', 'BofA Securities', 'Adjusts', '460.0', 'BofA Securities Adjusts Broadcom Price Target to $460')
+  僅Alpaca: ('AVGO', '2026-08-28', 'Benchmark Co.', 'Maintains', '545.0', 'Benchmark Co. Maintains Broadcom With Buy Rating and Raises Price Target to $545')
+  僅Alpaca: ('AVGO', '2026-08-27', 'Oppenheimer', 'Maintains', '535.0', 'Oppenheimer Maintains Broadcom With Buy Rating and $535 Price Target')
+  僅Alpaca: ('AVGO', '2026-07-24', 'Barclays', 'Maintains', '500.0', 'Barclays Maintains Broadcom With Buy Rating and $500 Price Target')
+  僅Alpaca: ('AVGO', '2026-06-02', 'Susquehanna', 'Raises', '490.0', 'Susquehanna Raises Broadcom Price Target to $490')
+  僅Alpaca: ('AVGO', '2026-06-01', 'HSBC', 'Adjusts', '600.0', 'HSBC Adjusts Broadcom Price Target to $600')
+  僅Alpaca: ('AVGO', '2026-05-21', 'Goldman Sachs', 'Raises', '500.0', 'Goldman Sachs Raises Broadcom Price Target to $500')
+  僅Alpaca: ('BABA', '2026-10-09', 'BofA Securities', 'Raises', '178.0', 'BofA Securities Raises Alibaba Price Target to $178')
+  僅Alpaca: ('BABA', '2026-07-09', 'BofA Securities', 'Maintains', '172.0', 'BofA Securities Maintains Buy Rating on Alibaba, Adjusts Price Target to $172')
+  僅Alpaca: ('BABA', '2026-06-25', 'Nomura', 'Adjusts', '178.0', 'Nomura Adjusts Alibaba Price Target to $178 From $207')
+  僅Alpaca: ('BABA', '2026-05-19', 'Mizuho', 'Raises', '195.0', 'Mizuho Raises Alibaba Price Target to $195')
+  僅Alpaca: ('BABA', '2026-05-15', 'Nomura', 'Adjusts', '207.0', 'Nomura Adjusts Alibaba Group Price Target to $207 From $200')
+  僅Alpaca: ('COF', '2026-10-23', 'KBW', 'Maintains', '290.0', 'KBW Maintains Buy Rating and $290 Price Target on Capital One Financial')
+  僅Alpaca: ('COF', '2026-07-29', 'Rothschild & Co Redburn', 'Adjusts', '275.0', 'Rothschild & Co Redburn Adjusts Capital One Financial Price Target to $275')
+
+== 僅Alpaca 事件的增益分類（對照 Yahoo 同券商最新一筆；Yahoo 抓取日 2026-12-13）==
+  26 Yahoo 同券商最新目標價不同且較舊（Yahoo 漏掉這次調整？）
+  17 Yahoo 較新或同日有別筆（Alpaca 為舊事件）
+  10 目標價相同、只有日期不同（再確認／重複發布）
+  7 新券商（Yahoo 事件史完全沒有這家）
+新券商（逐檔）： {'AVGO': ['hsbc'], 'COF': ['kbw', 'redburn'], 'GOOG': ['dbs'], 'NVDA': ['itau', 'president']}
+Yahoo 可能漏掉的調整（Alpaca 日期晚於 Yahoo 同券商最新、目標價不同）：
+   ('AAPL', 'Citigroup', '2026-12-14', '400.0', '2026-07-13', '365.0')
+   ('AAPL', 'Morgan Stanley', '2026-12-07', '373.0', '2026-11-03', '350.0')
+   ('ASML', 'BofA Global Research', '2026-07-16', '2845.0', '2026-06-22', '2345.0')
+   ('ASML', 'Bernstein', '2026-07-16', '2859.0', '2026-07-06', '2623.0')
+   ('AVGO', 'StoneX', '2026-12-07', '425.0', '2026-09-03', '545.0')
+   ('AVGO', 'Mizuho', '2026-12-02', '475.0', '2026-06-04', '530.0')
+   ('AVGO', 'TD Cowen', '2026-11-16', '425.0', '2026-09-03', '475.0')
+   ('AVGO', 'BofA Securities', '2026-09-03', '460.0', '2026-06-04', '530.0')
+   ('AVGO', 'Goldman Sachs', '2026-05-21', '500.0', '2025-11-26', '435.0')
+   ('BABA', 'BofA Securities', '2026-10-09', '178.0', '2025-09-24', '195.0')
+   ('BABA', 'BofA Securities', '2026-07-09', '172.0', '2025-09-24', '195.0')
+   ('BABA', 'Nomura', '2026-06-25', '178.0', '2023-01-10', '138.0')
+   ('BABA', 'Nomura', '2026-05-15', '207.0', '2023-01-10', '138.0')
+   ('EXPD', 'Goldman Sachs', '2026-08-05', '171.0', '2019-07-10', '70.0')
+   ('FDS', 'BofA Securities', '2026-12-10', '250.0', '2026-07-02', '210.0')
+   ('FDS', 'Rothschild & Co Redburn', '2026-07-15', '225.0', '2025-09-12', '370.0')
+   ('GOOG', 'Baird', '2026-12-02', '383.0', '2025-09-22', '275.0')
+   ('GOOG', 'UBS', '2026-11-17', '320.0', '2026-10-29', '332.0')
+   ('GOOG', 'BofA Securities', '2026-07-13', '430.0', '2026-01-13', '370.0')
+   ('GOOG', 'New Street', '2026-06-05', '455.0', '2023-02-07', '130.0')
+   ('JPM', 'Seaport Global Securities', '2026-07-07', '362.0', '2022-01-05', '191.0')
+   ('NVDA', 'BNP Paribas', '2026-10-05', '345.0', '2023-08-24', '745.0')
+   ('NVDA', 'China Renaissance', '2026-08-31', '330.0', '2026-06-05', '319.0')
+   ('NVDA', 'Phillip Securities', '2026-08-31', '300.0', '2024-11-22', '160.0')
+   ('NVDA', 'HSBC', '2026-08-20', '360.0', '2026-05-19', '325.0')
+   ('WMT', 'BofA Securities', '2026-11-11', '139.0', '2025-09-17', '125.0')
+
+== 合併效果（12 個月有效集合；截止日 2026-12-14；每家券商取最新一筆）==
+sym | Yahoo n | 合併 n | Yahoo mean | 合併 mean | mean 變化 | Yahoo σ/mean | 合併 σ/mean | 目標價被更新的券商數 | 新增券商數
+AAPL | 27 | 27 | 344.32 | 346.47 | +0.62% | 0.136 | 0.139 | 2 | 0
+ASML | 6 | 6 | 2222.17 | 2344.83 | +5.52% | 0.195 | 0.231 | 2 | 0
+AVGO | 27 | 30 | 523.81 | 514.93 | -1.70% | 0.102 | 0.115 | 4 | 3
+BABA | 8 | 10 | 191.25 | 188.60 | -1.39% | 0.082 | 0.079 | 0 | 2
+COF | 17 | 19 | 254.59 | 257.53 | +1.15% | 0.083 | 0.085 | 0 | 2
+EXPD | 11 | 12 | 185.73 | 184.50 | -0.66% | 0.159 | 0.155 | 0 | 1
+FDS | 13 | 14 | 288.69 | 287.00 | -0.59% | 0.162 | 0.154 | 1 | 1
+GOOG(∪GOOGL) | 37 | 40 | 402.81 | 404.75 | +0.48% | 0.112 | 0.110 | 2 | 3
+JPM | 16 | 17 | 367.12 | 366.82 | -0.08% | 0.091 | 0.088 | 0 | 1
+NVDA | 32 | 36 | 283.00 | 283.00 | +0.00% | 0.271 | 0.268 | 2 | 4
+WMT | 27 | 28 | 133.96 | 134.14 | +0.13% | 0.073 | 0.072 | 0 | 1

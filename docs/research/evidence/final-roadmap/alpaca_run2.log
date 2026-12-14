@@ -1,0 +1,278 @@
+﻿2026-12-14T22:59:47.8823777Z Current runner version: '2.338.2'
+2026-12-14T22:59:47.8846640Z ##[group]Runner Image Provisioner
+2026-12-14T22:59:47.8847725Z Hosted Compute Agent
+2026-12-14T22:59:47.8848252Z Version: 20261111.635
+2026-12-14T22:59:47.8848783Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-14T22:59:47.8849499Z Build Date: 2026-11-11T01:49:01Z
+2026-12-14T22:59:47.8850123Z Worker ID: {b9ad925c-4905-49d2-8f0f-0b8fc0a9e8aa}
+2026-12-14T22:59:47.8850765Z Region: westus2
+2026-12-14T22:59:47.8851238Z Cloud: Azure
+2026-12-14T22:59:47.8851762Z ##[endgroup]
+2026-12-14T22:59:47.8853238Z ##[group]Operating System
+2026-12-14T22:59:47.8853812Z Ubuntu
+2026-12-14T22:59:47.8854321Z 26.04.1
+2026-12-14T22:59:47.8854766Z LTS
+2026-12-14T22:59:47.8855270Z ##[endgroup]
+2026-12-14T22:59:47.8855798Z ##[group]Runner Image
+2026-12-14T22:59:47.8856327Z Image: ubuntu-26.04
+2026-12-14T22:59:47.8857095Z Version: 20261129.15.1
+2026-12-14T22:59:47.8858251Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-14T22:59:47.8859931Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-14T22:59:47.8860702Z ##[endgroup]
+2026-12-14T22:59:47.8861712Z ##[group]GITHUB_TOKEN Permissions
+2026-12-14T22:59:47.8863620Z Contents: read
+2026-12-14T22:59:47.8864184Z Metadata: read
+2026-12-14T22:59:47.8864661Z ##[endgroup]
+2026-12-14T22:59:47.8866590Z Secret source: Actions
+2026-12-14T22:59:47.8867648Z Cache mode: write
+2026-12-14T22:59:47.8868363Z Prepare workflow directory
+2026-12-14T22:59:47.9144724Z Prepare all required actions
+2026-12-14T22:59:47.9188453Z Getting action download info
+2026-12-14T22:59:48.3205044Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-14T22:59:48.3924397Z Download action repository 'actions/setup-python@v5' (SHA:a26af69be951a213d495a4c3e4e4022e16d87065)
+2026-12-14T22:59:48.6018568Z Complete job name: probe
+2026-12-14T22:59:48.6907938Z ##[group]Run actions/checkout@v4
+2026-12-14T22:59:48.6908733Z with:
+2026-12-14T22:59:48.6909132Z   repository: L26041040/option-chaser
+2026-12-14T22:59:48.6912206Z   token: ***
+2026-12-14T22:59:48.6912578Z   ssh-strict: true
+2026-12-14T22:59:48.6912953Z   ssh-user: git
+2026-12-14T22:59:48.6913331Z   persist-credentials: true
+2026-12-14T22:59:48.6913742Z   clean: true
+2026-12-14T22:59:48.6914128Z   sparse-checkout-cone-mode: true
+2026-12-14T22:59:48.6914560Z   fetch-depth: 1
+2026-12-14T22:59:48.6914923Z   fetch-tags: false
+2026-12-14T22:59:48.6915301Z   show-progress: true
+2026-12-14T22:59:48.6915690Z   lfs: false
+2026-12-14T22:59:48.6916042Z   submodules: false
+2026-12-14T22:59:48.6916426Z   set-safe-directory: true
+2026-12-14T22:59:48.6916848Z   allow-unsafe-pr-checkout: false
+2026-12-14T22:59:48.6917578Z ##[endgroup]
+2026-12-14T22:59:48.9000953Z Syncing repository: L26041040/option-chaser
+2026-12-14T22:59:48.9003281Z ##[group]Getting Git version info
+2026-12-14T22:59:48.9004357Z Working directory is '/home/runner/work/option-chaser/option-chaser'
+2026-12-14T22:59:48.9005672Z [command]/usr/bin/git version
+2026-12-14T22:59:48.9010718Z git version 2.56.1
+2026-12-14T22:59:48.9026713Z ##[endgroup]
+2026-12-14T22:59:48.9039265Z Temporarily overriding HOME='/home/runner/work/_temp/ecab9e80-9cc4-4e43-8ce9-7ad393eac4fe' before making global git config changes
+2026-12-14T22:59:48.9041214Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T22:59:48.9044018Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/option-chaser/option-chaser
+2026-12-14T22:59:48.9096612Z Deleting the contents of '/home/runner/work/option-chaser/option-chaser'
+2026-12-14T22:59:48.9098866Z ##[group]Initializing the repository
+2026-12-14T22:59:48.9103043Z [command]/usr/bin/git init /home/runner/work/option-chaser/option-chaser
+2026-12-14T22:59:48.9307413Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-14T22:59:48.9308421Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-14T22:59:48.9309462Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-14T22:59:48.9310107Z hint: call:
+2026-12-14T22:59:48.9310546Z hint:
+2026-12-14T22:59:48.9311128Z hint: 	git config --global init.defaultBranch <name>
+2026-12-14T22:59:48.9311671Z hint:
+2026-12-14T22:59:48.9312148Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-14T22:59:48.9312888Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-14T22:59:48.9313469Z hint:
+2026-12-14T22:59:48.9313821Z hint: 	git branch -m <name>
+2026-12-14T22:59:48.9314209Z hint:
+2026-12-14T22:59:48.9314740Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-14T22:59:48.9325527Z Initialized empty Git repository in /home/runner/work/option-chaser/option-chaser/.git/
+2026-12-14T22:59:48.9359420Z [command]/usr/bin/git remote add origin https://github.com/L26041040/option-chaser
+2026-12-14T22:59:48.9423288Z ##[endgroup]
+2026-12-14T22:59:48.9424360Z ##[group]Disabling automatic garbage collection
+2026-12-14T22:59:48.9430707Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-14T22:59:48.9475025Z ##[endgroup]
+2026-12-14T22:59:48.9476145Z ##[group]Setting up auth
+2026-12-14T22:59:48.9481910Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T22:59:48.9524507Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T22:59:49.0119746Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T22:59:49.0151311Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T22:59:49.0395186Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T22:59:49.0429353Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T22:59:49.0686070Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-14T22:59:49.0723848Z ##[endgroup]
+2026-12-14T22:59:49.0731345Z ##[group]Fetching the repository
+2026-12-14T22:59:49.0733433Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +39d6f3ad0a824e1931205703451c308894847520:refs/remotes/origin/claude/context-mhpwv6
+2026-12-14T22:59:50.8394590Z From https://github.com/L26041040/option-chaser
+2026-12-14T22:59:50.8395918Z  * [new ref]         39d6f3ad0a824e1931205703451c308894847520 -> origin/claude/context-mhpwv6
+2026-12-14T22:59:50.8399311Z ##[endgroup]
+2026-12-14T22:59:50.8400762Z ##[group]Determining the checkout info
+2026-12-14T22:59:50.8402362Z ##[endgroup]
+2026-12-14T22:59:50.8405283Z [command]/usr/bin/git sparse-checkout disable
+2026-12-14T22:59:50.8452996Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-14T22:59:50.8483983Z ##[group]Checking out the ref
+2026-12-14T22:59:50.8485497Z [command]/usr/bin/git checkout --progress --force -B claude/context-mhpwv6 refs/remotes/origin/claude/context-mhpwv6
+2026-12-14T22:59:51.0251841Z Switched to a new branch 'claude/context-mhpwv6'
+2026-12-14T22:59:51.0254124Z branch 'claude/context-mhpwv6' set up to track 'origin/claude/context-mhpwv6'.
+2026-12-14T22:59:51.0267478Z ##[endgroup]
+2026-12-14T22:59:51.0328022Z [command]/usr/bin/git log -1 --format=%H
+2026-12-14T22:59:51.0350882Z 39d6f3ad0a824e1931205703451c308894847520
+2026-12-14T22:59:51.0689826Z ##[group]Run actions/setup-python@v5
+2026-12-14T22:59:51.0690903Z with:
+2026-12-14T22:59:51.0691674Z   python-version: 3.11
+2026-12-14T22:59:51.0692540Z   check-latest: false
+2026-12-14T22:59:51.0700101Z   token: ***
+2026-12-14T22:59:51.0701082Z   update-environment: true
+2026-12-14T22:59:51.0701994Z   allow-prereleases: false
+2026-12-14T22:59:51.0702887Z   freethreaded: false
+2026-12-14T22:59:51.0703703Z ##[endgroup]
+2026-12-14T22:59:51.1862262Z ##[group]Installed versions
+2026-12-14T22:59:51.3170482Z (node:2205) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-14T22:59:51.3173511Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-14T22:59:51.3175549Z Successfully set up CPython (3.11.18)
+2026-12-14T22:59:51.3177821Z ##[endgroup]
+2026-12-14T22:59:51.3423276Z ##[group]Run python docs/research/evidence/final-roadmap/alpaca_news_probe.py
+2026-12-14T22:59:51.3425507Z [36;1mpython docs/research/evidence/final-roadmap/alpaca_news_probe.py[0m
+2026-12-14T22:59:51.3550554Z shell: /usr/bin/bash -e {0}
+2026-12-14T22:59:51.3551548Z env:
+2026-12-14T22:59:51.3552472Z   pythonLocation: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-14T22:59:51.3553976Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib/pkgconfig
+2026-12-14T22:59:51.3555480Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-14T22:59:51.3556837Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-14T22:59:51.3558437Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.18/x64
+2026-12-14T22:59:51.3559816Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.18/x64/lib
+2026-12-14T22:59:51.3561323Z   APCA_API_KEY_ID: ***
+2026-12-14T22:59:51.3562460Z   APCA_API_SECRET_KEY: ***
+2026-12-14T22:59:51.3563317Z ##[endgroup]
+2026-12-14T23:00:02.7887116Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-12-14", "created_at": "2026-12-14T12:31:50Z", "firm": "Citigroup", "verb": "Raises", "target": 400.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Citigroup Raises Apple Price Target to $400"}
+2026-12-14T23:00:02.7889320Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-12-07", "created_at": "2026-12-07T21:32:33Z", "firm": "Morgan Stanley", "verb": "Adjusts", "target": 373.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Morgan Stanley Adjusts Apple Price Target to $373"}
+2026-12-14T23:00:02.7891444Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-11-24", "created_at": "2026-11-24T14:31:54Z", "firm": "J.P. Morgan", "verb": "Maintains", "target": 355.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "J.P. Morgan Maintains Buy Rating and $355 Price Target for Apple"}
+2026-12-14T23:00:02.7893858Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-11-05", "created_at": "2026-11-05T11:31:30Z", "firm": "Bernstein", "verb": "Raises", "target": 380.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Bernstein Raises Apple Price Target to $380"}
+2026-12-14T23:00:02.7896053Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-09-08", "created_at": "2026-09-08T11:31:26Z", "firm": "MoffettNathanson", "verb": "Adjusts", "target": 304.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "MoffettNathanson Adjusts Apple Price Target to $304"}
+2026-12-14T23:00:02.7898386Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-09-01", "created_at": "2026-09-01T12:01:03Z", "firm": "Rosenblatt Securities", "verb": "Adjusts", "target": 303.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Rosenblatt Securities Adjusts Apple Price Target to $303"}
+2026-12-14T23:00:02.7899931Z progress AAPL 509 10
+2026-12-14T23:00:02.7901005Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-07-31", "created_at": "2026-07-31T10:31:17Z", "firm": "TD Cowen", "verb": "Raises", "target": 400.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "TD Cowen Raises Apple Price Target to $400"}
+2026-12-14T23:00:02.7902839Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-07-23", "created_at": "2026-07-24T02:01:09Z", "firm": "Baird", "verb": "Raises", "target": 330.0, "prior": 310.0, "src": "fiscal.ai", "nsyms": 1, "headline": "Baird Raises Apple Price Target to $330 From $310"}
+2026-12-14T23:00:02.7905386Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-07-17", "created_at": "2026-07-17T10:30:54Z", "firm": "HSBC", "verb": "Upgrades", "target": 366.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "HSBC Upgrades Apple to Buy, Raises Price Target to $366"}
+2026-12-14T23:00:02.7907782Z ALPACA_EVENT {"sym": "AAPL", "win": "12m", "date": "2026-04-29", "created_at": "2026-04-29T14:01:19Z", "firm": "UBS", "verb": "Raises", "target": 287.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "UBS Raises Apple Price Target to $287 Ahead of Earnings"}
+2026-12-14T23:00:10.6141415Z progress MSFT 607 0
+2026-12-14T23:00:19.8480232Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-12-11", "created_at": "2026-12-11T13:02:33Z", "firm": "President Capital", "verb": "Adjusts", "target": 185.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "President Capital Adjusts NVIDIA Price Target to $185"}
+2026-12-14T23:00:19.8481792Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-11-19", "created_at": "2026-11-19T12:32:36Z", "firm": "Cantor Fitzgerald", "verb": "Maintains", "target": 250.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Cantor Fitzgerald Maintains $250 Price Target on NVIDIA"}
+2026-12-14T23:00:19.8483821Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-10-05", "created_at": "2026-10-05T12:01:33Z", "firm": "BNP Paribas", "verb": "Raises", "target": 345.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "BNP Paribas Raises NVIDIA Price Target to $345"}
+2026-12-14T23:00:19.8485684Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-08-31", "created_at": "2026-08-31T10:31:20Z", "firm": "China Renaissance", "verb": "Raises", "target": 330.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "China Renaissance Raises NVIDIA Price Target to $330"}
+2026-12-14T23:00:19.8487478Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-08-31", "created_at": "2026-08-31T10:31:20Z", "firm": "Phillip Securities", "verb": "Raises", "target": 300.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Phillip Securities Raises NVIDIA Price Target to $300"}
+2026-12-14T23:00:19.8489370Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-08-25", "created_at": "2026-08-25T10:31:15Z", "firm": "Raymond James", "verb": "Raises", "target": 352.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Raymond James Raises NVIDIA Price Target to $352"}
+2026-12-14T23:00:19.8490528Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-08-20", "created_at": "2026-08-20T11:31:00Z", "firm": "HSBC", "verb": "Raises", "target": 360.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "HSBC Raises NVIDIA Price Target to $360"}
+2026-12-14T23:00:19.8491701Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-07-31", "created_at": "2026-07-31T15:01:02Z", "firm": "Wells Fargo", "verb": "Maintains", "target": 315.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Wells Fargo Maintains NVIDIA Buy Rating and $315 Price Target"}
+2026-12-14T23:00:19.8507728Z progress NVDA 727 12
+2026-12-14T23:00:19.8508993Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-07-22", "created_at": "2026-07-22T10:31:11Z", "firm": "Itau BBA", "verb": "Adjusts", "target": 256.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Itau BBA Adjusts NVIDIA Price Target to $256"}
+2026-12-14T23:00:19.8524044Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-07-14", "created_at": "2026-07-15T00:01:13Z", "firm": "KeyBanc", "verb": "Increases", "target": 330.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "KeyBanc Increases NVIDIA Price Target to $330 Amid Rubin Rollout Outlook"}
+2026-12-14T23:00:19.8568430Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-07-14", "created_at": "2026-07-14T11:31:13Z", "firm": "KeyBanc", "verb": "Adjusts", "target": 330.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "KeyBanc Adjusts NVIDIA Price Target to $330"}
+2026-12-14T23:00:19.8570485Z ALPACA_EVENT {"sym": "NVDA", "win": "12m", "date": "2026-05-19", "created_at": "2026-05-19T10:30:32Z", "firm": "Morgan Stanley", "verb": "Raises", "target": 285.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Morgan Stanley Raises NVIDIA Price Target to $285"}
+2026-12-14T23:00:27.7716699Z progress AMZN 626 0
+2026-12-14T23:00:27.9904307Z progress GOOGL 0 0
+2026-12-14T23:00:34.4593116Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-12-11", "created_at": "2026-12-11T21:32:11Z", "firm": "J.P. Morgan", "verb": "Maintains", "target": 375.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "J.P. Morgan Maintains Buy Rating and $375 Price Target on Alphabet"}
+2026-12-14T23:00:34.4595323Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-12-02", "created_at": "2026-12-02T11:31:52Z", "firm": "Baird", "verb": "Adjusts", "target": 383.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Baird Adjusts Alphabet Price Target to $383"}
+2026-12-14T23:00:34.4597444Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-11-17", "created_at": "2026-11-17T16:01:25Z", "firm": "UBS", "verb": "Adjusts", "target": 320.0, "prior": 380.0, "src": "fiscal.ai", "nsyms": 1, "headline": "UBS Adjusts Alphabet Price Target to $320 from $380"}
+2026-12-14T23:00:34.4599414Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-11-11", "created_at": "2026-11-11T19:02:36Z", "firm": "DBS Bank", "verb": "Adjusts", "target": 400.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "DBS Bank Adjusts Alphabet Price Target to $400"}
+2026-12-14T23:00:34.4601320Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-11-02", "created_at": "2026-11-02T16:02:16Z", "firm": "Jefferies", "verb": "Adjusts", "target": 400.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Jefferies Adjusts Alphabet Price Target to $400"}
+2026-12-14T23:00:34.4603186Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-10-19", "created_at": "2026-10-19T13:31:50Z", "firm": "KeyBanc", "verb": "Adjusts", "target": 410.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "KeyBanc Adjusts Alphabet Price Target to $410"}
+2026-12-14T23:00:34.4604996Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-10-14", "created_at": "2026-10-14T19:01:32Z", "firm": "UBS", "verb": "Adjusts", "target": 380.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "UBS Adjusts Alphabet Price Target to $380"}
+2026-12-14T23:00:34.4606051Z progress GOOG 504 26
+2026-12-14T23:00:34.4607274Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-09-18", "created_at": "2026-09-18T11:31:28Z", "firm": "Tigress Financial", "verb": "Raises", "target": 485.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Tigress Financial Raises Alphabet Price Target to $485"}
+2026-12-14T23:00:34.4609037Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-09-17", "created_at": "2026-09-17T10:31:34Z", "firm": "Evercore ISI", "verb": "Raises", "target": 450.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Evercore ISI Raises Alphabet Price Target to $450"}
+2026-12-14T23:00:34.4616233Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-08-25", "created_at": "2026-08-26T00:01:21Z", "firm": "Morgan Stanley", "verb": "Maintains", "target": 400.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Morgan Stanley Maintains Alphabet Inc. Buy Rating and $400 Price Target"}
+2026-12-14T23:00:34.4628803Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-07-13", "created_at": "2026-07-13T15:01:10Z", "firm": "BofA Securities", "verb": "Maintains", "target": 430.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "BofA Securities Maintains Alphabet-A Buy Rating and Sets $430 Price Target"}
+2026-12-14T23:00:34.4630953Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-07-13", "created_at": "2026-07-13T13:31:11Z", "firm": "UBS", "verb": "Adjusts", "target": 400.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "UBS Adjusts Alphabet Price Target to $400"}
+2026-12-14T23:00:34.4633183Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-07-10", "created_at": "2026-07-10T18:01:14Z", "firm": "Citi", "verb": "Maintains", "target": 447.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Citi Maintains Alphabet-A Buy Rating and $447 Price Target"}
+2026-12-14T23:00:34.4635043Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-07-02", "created_at": "2026-07-02T10:31:09Z", "firm": "Wells Fargo", "verb": "Adjusts", "target": 416.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Wells Fargo Adjusts Alphabet Price Target to $416"}
+2026-12-14T23:00:34.4637327Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-06-09", "created_at": "2026-06-09T10:31:08Z", "firm": "TD Cowen", "verb": "Raises", "target": 475.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "TD Cowen Raises Alphabet Price Target to $475"}
+2026-12-14T23:00:34.4639224Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-06-05", "created_at": "2026-06-05T15:01:07Z", "firm": "New Street", "verb": "Adjusts", "target": 455.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "New Street Adjusts Alphabet Price Target to $455"}
+2026-12-14T23:00:34.4641075Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-06-02", "created_at": "2026-06-02T13:30:59Z", "firm": "HSBC", "verb": "Lowers", "target": 420.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "HSBC Lowers Alphabet Price Target to $420"}
+2026-12-14T23:00:34.4642991Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-06-01", "created_at": "2026-06-01T10:30:58Z", "firm": "Piper Sandler", "verb": "Raises", "target": 445.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Piper Sandler Raises Alphabet Price Target to $445"}
+2026-12-14T23:00:34.4644938Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-05-25", "created_at": "2026-05-25T13:30:45Z", "firm": "Wells Fargo", "verb": "Raises", "target": 435.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Wells Fargo Raises Alphabet Price Target to $435"}
+2026-12-14T23:00:34.4646814Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-05-13", "created_at": "2026-05-13T19:04:49Z", "firm": "Mizuho", "verb": "Raises", "target": 460.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Mizuho Raises Alphabet Price Target to $460"}
+2026-12-14T23:00:34.4648859Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-05-07", "created_at": "2026-05-08T00:00:50Z", "firm": "DBS Bank", "verb": "Raises", "target": 460.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "DBS Bank Raises Alphabet Price Target to $460"}
+2026-12-14T23:00:34.4650853Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-05-06", "created_at": "2026-05-06T12:00:50Z", "firm": "Citizens Research", "verb": "Sets", "target": 515.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Citizens Research Sets Street-High Price Target of $515 for Alphabet"}
+2026-12-14T23:00:34.4653041Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-05-05", "created_at": "2026-05-05T23:00:50Z", "firm": "Freedom Broker", "verb": "Adjusts", "target": 400.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Freedom Broker Adjusts Alphabet Rating to Hold and Raises Price Target to $400"}
+2026-12-14T23:00:34.4655142Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-05-04", "created_at": "2026-05-04T18:00:52Z", "firm": "Citi", "verb": "Raises", "target": 447.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Citi Raises Alphabet Price Target to $447 Following Strong Q1 Results"}
+2026-12-14T23:00:34.4657439Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-05-04", "created_at": "2026-05-04T18:00:52Z", "firm": "Pivotal Research", "verb": "Increases", "target": 470.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Pivotal Research Increases Alphabet Price Target to $470"}
+2026-12-14T23:00:34.4659623Z ALPACA_EVENT {"sym": "GOOG", "win": "12m", "date": "2026-04-30", "created_at": "2026-05-01T00:01:25Z", "firm": "JPMorgan", "verb": "Raises", "target": 460.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "JPMorgan Raises Alphabet Price Target to $460 Following Strong Q1 Results"}
+2026-12-14T23:00:36.5822187Z ALPACA_EVENT {"sym": "COF", "win": "12m", "date": "2026-10-23", "created_at": "2026-10-23T18:02:00Z", "firm": "KBW", "verb": "Maintains", "target": 290.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "KBW Maintains Buy Rating and $290 Price Target on Capital One Financial"}
+2026-12-14T23:00:36.5825125Z ALPACA_EVENT {"sym": "COF", "win": "12m", "date": "2026-07-29", "created_at": "2026-07-29T19:01:48Z", "firm": "Rothschild & Co Redburn", "verb": "Adjusts", "target": 275.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Rothschild & Co Redburn Adjusts Capital One Financial Price Target to $275"}
+2026-12-14T23:00:36.5826547Z progress COF 160 5
+2026-12-14T23:00:36.5827738Z ALPACA_EVENT {"sym": "COF", "win": "12m", "date": "2026-07-22", "created_at": "2026-07-22T18:01:51Z", "firm": "Barclays", "verb": "Adjusts", "target": 240.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Barclays Adjusts Capital One Financial Price Target to $240"}
+2026-12-14T23:00:36.5830009Z ALPACA_EVENT {"sym": "COF", "win": "12m", "date": "2026-07-22", "created_at": "2026-07-22T15:01:55Z", "firm": "JPMorgan", "verb": "Adjusts", "target": 246.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "JPMorgan Adjusts Capital One Financial Price Target to $246"}
+2026-12-14T23:00:36.5831926Z ALPACA_EVENT {"sym": "COF", "win": "12m", "date": "2026-05-06", "created_at": "2026-05-06T15:01:12Z", "firm": "UBS", "verb": "Adjusts", "target": 270.0, "prior": 283.0, "src": "fiscal.ai", "nsyms": 1, "headline": "UBS Adjusts Capital One Financial Price Target to $270 From $283"}
+2026-12-14T23:00:42.5481977Z ALPACA_EVENT {"sym": "WMT", "win": "12m", "date": "2026-11-11", "created_at": "2026-11-11T20:01:44Z", "firm": "BofA Securities", "verb": "Raises", "target": 139.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "BofA Securities Raises Walmart Price Target to $139"}
+2026-12-14T23:00:42.5483740Z ALPACA_EVENT {"sym": "WMT", "win": "12m", "date": "2026-11-09", "created_at": "2026-11-09T16:04:03Z", "firm": "UBS", "verb": "Adjusts", "target": 149.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "UBS Adjusts Walmart Price Target to $149"}
+2026-12-14T23:00:42.5485609Z ALPACA_EVENT {"sym": "WMT", "win": "12m", "date": "2026-05-29", "created_at": "2026-05-29T15:00:46Z", "firm": "Tigress Financial", "verb": "Adjusts", "target": 155.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Tigress Financial Adjusts Walmart Price Target to $155"}
+2026-12-14T23:00:42.5486753Z progress WMT 466 4
+2026-12-14T23:00:42.5487767Z ALPACA_EVENT {"sym": "WMT", "win": "12m", "date": "2026-05-07", "created_at": "2026-05-07T20:30:56Z", "firm": "TD Cowen", "verb": "Upgrades", "target": 150.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "TD Cowen Upgrades Walmart Price Target to $150"}
+2026-12-14T23:00:45.3288831Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-12-07", "created_at": "2026-12-07T19:02:09Z", "firm": "StoneX", "verb": "Lowers", "target": 425.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "StoneX Lowers Broadcom Price Target to $425"}
+2026-12-14T23:00:45.3290680Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-12-02", "created_at": "2026-12-02T21:31:38Z", "firm": "Mizuho", "verb": "Lowers", "target": 475.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Mizuho Lowers Broadcom Price Target to $475"}
+2026-12-14T23:00:45.3292520Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-11-16", "created_at": "2026-11-16T14:31:40Z", "firm": "TD Cowen", "verb": "Adjusts", "target": 425.0, "prior": 475.0, "src": "fiscal.ai", "nsyms": 1, "headline": "TD Cowen Adjusts Broadcom Price Target to $425 From $475"}
+2026-12-14T23:00:45.3294352Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-09-03", "created_at": "2026-09-03T15:01:25Z", "firm": "BofA Securities", "verb": "Adjusts", "target": 460.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "BofA Securities Adjusts Broadcom Price Target to $460"}
+2026-12-14T23:00:45.3296631Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-08-28", "created_at": "2026-08-28T18:01:20Z", "firm": "Benchmark Co.", "verb": "Maintains", "target": 545.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Benchmark Co. Maintains Broadcom With Buy Rating and Raises Price Target to $545"}
+2026-12-14T23:00:45.3298268Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-08-27", "created_at": "2026-08-27T12:01:26Z", "firm": "Oppenheimer", "verb": "Maintains", "target": 535.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Oppenheimer Maintains Broadcom With Buy Rating and $535 Price Target"}
+2026-12-14T23:00:45.3299486Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-07-24", "created_at": "2026-07-24T12:01:22Z", "firm": "Barclays", "verb": "Maintains", "target": 500.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Barclays Maintains Broadcom With Buy Rating and $500 Price Target"}
+2026-12-14T23:00:45.3300667Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-06-04", "created_at": "2026-06-04T11:31:17Z", "firm": "Benchmark Company", "verb": "Adjusts", "target": 545.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Benchmark Company Adjusts Broadcom Price Target to $545"}
+2026-12-14T23:00:45.3301776Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-06-02", "created_at": "2026-06-02T15:00:59Z", "firm": "Susquehanna", "verb": "Raises", "target": 490.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Susquehanna Raises Broadcom Price Target to $490"}
+2026-12-14T23:00:45.3302817Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-06-01", "created_at": "2026-06-01T12:01:04Z", "firm": "HSBC", "verb": "Adjusts", "target": 600.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "HSBC Adjusts Broadcom Price Target to $600"}
+2026-12-14T23:00:45.3303487Z progress AVGO 238 15
+2026-12-14T23:00:45.3304154Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-06-01", "created_at": "2026-06-01T11:30:43Z", "firm": "Morgan Stanley", "verb": "Adjusts", "target": 485.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Morgan Stanley Adjusts Broadcom Price Target to $485"}
+2026-12-14T23:00:45.3305258Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-05-21", "created_at": "2026-05-21T11:30:36Z", "firm": "Goldman Sachs", "verb": "Raises", "target": 500.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Goldman Sachs Raises Broadcom Price Target to $500"}
+2026-12-14T23:00:45.3306301Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-05-15", "created_at": "2026-05-15T11:30:37Z", "firm": "TD Cowen", "verb": "Raises", "target": 500.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "TD Cowen Raises Broadcom Price Target to $500"}
+2026-12-14T23:00:45.3307563Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-05-14", "created_at": "2026-05-14T15:00:39Z", "firm": "Wells Fargo", "verb": "Raises", "target": 545.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Wells Fargo Raises Broadcom Price Target to $545"}
+2026-12-14T23:00:45.3308593Z ALPACA_EVENT {"sym": "AVGO", "win": "12m", "date": "2026-05-13", "created_at": "2026-05-13T18:18:47Z", "firm": "Citi", "verb": "Raises", "target": 500.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Citi Raises Broadcom Price Target to $500"}
+2026-12-14T23:00:54.3744176Z ALPACA_EVENT {"sym": "JPM", "win": "12m", "date": "2026-11-02", "created_at": "2026-11-02T16:02:39Z", "firm": "UBS", "verb": "Adjusts", "target": 400.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "UBS Adjusts JPMorgan Chase Price Target to $400"}
+2026-12-14T23:00:54.3751465Z ALPACA_EVENT {"sym": "JPM", "win": "12m", "date": "2026-07-07", "created_at": "2026-07-07T13:31:11Z", "firm": "Seaport Global Securities", "verb": "Adjusts", "target": 362.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Seaport Global Securities Adjusts JPMorgan Chase Price Target to $362"}
+2026-12-14T23:00:54.3753983Z ALPACA_EVENT {"sym": "JPM", "win": "12m", "date": "2026-06-25", "created_at": "2026-06-25T11:31:14Z", "firm": "JPMorgan Chase", "verb": "Raises", "target": 1525.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "JPMorgan Chase Raises Micron Technology Price Target to $1,525"}
+2026-12-14T23:00:54.3756129Z ALPACA_EVENT {"sym": "JPM", "win": "12m", "date": "2026-05-26", "created_at": "2026-05-26T11:30:49Z", "firm": "Evercore ISI", "verb": "Raises", "target": 340.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Evercore ISI Raises JPMorgan Chase Price Target to $340"}
+2026-12-14T23:00:54.3757465Z ALPACA_EVENT {"sym": "JPM", "win": "12m", "date": "2026-05-06", "created_at": "2026-05-06T20:30:55Z", "firm": "UBS", "verb": "Adjusts", "target": 375.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "UBS Adjusts JPMorgan Chase Price Target to $375"}
+2026-12-14T23:00:54.3758601Z ALPACA_EVENT {"sym": "JPM", "win": "12m", "date": "2026-05-06", "created_at": "2026-05-06T12:00:53Z", "firm": "Barclays", "verb": "Maintains", "target": 391.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Barclays Maintains Buy Rating on JPMorgan Chase & Co. with $391 Price Target"}
+2026-12-14T23:00:54.3777613Z progress JPM 708 6
+2026-12-14T23:00:57.8294132Z ALPACA_EVENT {"sym": "BABA", "win": "12m", "date": "2026-10-09", "created_at": "2026-10-09T11:01:29Z", "firm": "BofA Securities", "verb": "Raises", "target": 178.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "BofA Securities Raises Alibaba Price Target to $178"}
+2026-12-14T23:00:57.8296398Z ALPACA_EVENT {"sym": "BABA", "win": "12m", "date": "2026-07-09", "created_at": "2026-07-09T11:01:15Z", "firm": "BofA Securities", "verb": "Maintains", "target": 172.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "BofA Securities Maintains Buy Rating on Alibaba, Adjusts Price Target to $172"}
+2026-12-14T23:00:57.8298470Z ALPACA_EVENT {"sym": "BABA", "win": "12m", "date": "2026-06-25", "created_at": "2026-06-25T14:01:14Z", "firm": "Nomura", "verb": "Adjusts", "target": 178.0, "prior": 207.0, "src": "fiscal.ai", "nsyms": 1, "headline": "Nomura Adjusts Alibaba Price Target to $178 From $207"}
+2026-12-14T23:00:57.8299535Z progress BABA 276 5
+2026-12-14T23:00:57.8300494Z ALPACA_EVENT {"sym": "BABA", "win": "12m", "date": "2026-05-19", "created_at": "2026-05-19T14:00:37Z", "firm": "Mizuho", "verb": "Raises", "target": 195.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Mizuho Raises Alibaba Price Target to $195"}
+2026-12-14T23:00:57.8302207Z ALPACA_EVENT {"sym": "BABA", "win": "12m", "date": "2026-05-15", "created_at": "2026-05-15T12:00:48Z", "firm": "Nomura", "verb": "Adjusts", "target": 207.0, "prior": 200.0, "src": "fiscal.ai", "nsyms": 1, "headline": "Nomura Adjusts Alibaba Group Price Target to $207 From $200"}
+2026-12-14T23:00:59.4178760Z progress TSM 125 0
+2026-12-14T23:01:03.5833668Z progress NVO 313 0
+2026-12-14T23:01:05.1208955Z ALPACA_EVENT {"sym": "ASML", "win": "12m", "date": "2026-07-16", "created_at": "2026-07-16T17:01:16Z", "firm": "J.P. Morgan", "verb": "Raises", "target": 2400.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "J.P. Morgan Raises ASML Holding N.V. Price Target to $2,400"}
+2026-12-14T23:01:05.1211115Z ALPACA_EVENT {"sym": "ASML", "win": "12m", "date": "2026-07-16", "created_at": "2026-07-16T13:01:14Z", "firm": "BofA Global Research", "verb": "Raises", "target": 2845.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "BofA Global Research Raises ASML Price Target to $2,845"}
+2026-12-14T23:01:05.1212281Z ALPACA_EVENT {"sym": "ASML", "win": "12m", "date": "2026-07-16", "created_at": "2026-07-16T13:01:14Z", "firm": "RBC", "verb": "Raises", "target": 2100.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "RBC Raises ASML Holding N.V. Price Target to $2,100"}
+2026-12-14T23:01:05.1212940Z progress ASML 137 9
+2026-12-14T23:01:05.1213983Z ALPACA_EVENT {"sym": "ASML", "win": "12m", "date": "2026-07-16", "created_at": "2026-07-16T13:01:14Z", "firm": "Wells Fargo", "verb": "Raises", "target": 2500.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Wells Fargo Raises ASML Price Target to $2,500"}
+2026-12-14T23:01:05.1215269Z ALPACA_EVENT {"sym": "ASML", "win": "12m", "date": "2026-07-16", "created_at": "2026-07-16T12:01:06Z", "firm": "Bernstein", "verb": "Raises", "target": 2859.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Bernstein Raises ASML Holding N.V. Price Target to $2,859"}
+2026-12-14T23:01:05.1216372Z ALPACA_EVENT {"sym": "ASML", "win": "12m", "date": "2026-07-14", "created_at": "2026-07-14T13:01:13Z", "firm": "RBC", "verb": "Raises", "target": 2000.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "RBC Raises ASML Holding N.V. Price Target to $2,000"}
+2026-12-14T23:01:05.1217652Z ALPACA_EVENT {"sym": "ASML", "win": "12m", "date": "2026-07-06", "created_at": "2026-07-06T09:01:08Z", "firm": "Bernstein", "verb": "Raises", "target": 2623.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Bernstein Raises ASML Holding N.V. Price Target to $2,623"}
+2026-12-14T23:01:05.1218741Z ALPACA_EVENT {"sym": "ASML", "win": "12m", "date": "2026-06-22", "created_at": "2026-06-22T12:01:15Z", "firm": "Wells Fargo", "verb": "Raises", "target": 2200.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Wells Fargo Raises ASML Price Target to $2,200"}
+2026-12-14T23:01:05.1219857Z ALPACA_EVENT {"sym": "ASML", "win": "12m", "date": "2026-06-11", "created_at": "2026-06-11T14:31:08Z", "firm": "BofA Securities", "verb": "Raises", "target": 2219.37, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "BofA Securities Raises ASML Holding Price Target to $2,219.37"}
+2026-12-14T23:01:05.3916829Z progress WDFC 17 0
+2026-12-14T23:01:05.6566326Z progress ERIE 16 0
+2026-12-14T23:01:05.9471214Z ALPACA_EVENT {"sym": "EXPD", "win": "12m", "date": "2026-11-04", "created_at": "2026-11-04T23:01:38Z", "firm": "Barclays", "verb": "Maintains", "target": 175.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Barclays Maintains Underweight Rating on Expeditors International, Raises Price Target to $175"}
+2026-12-14T23:01:05.9472640Z progress EXPD 41 9
+2026-12-14T23:01:05.9473924Z ALPACA_EVENT {"sym": "EXPD", "win": "12m", "date": "2026-10-02", "created_at": "2026-10-02T18:02:21Z", "firm": "UBS", "verb": "Adjusts", "target": 220.0, "prior": 210.0, "src": "fiscal.ai", "nsyms": 1, "headline": "UBS Adjusts Expeditors International of Washington Price Target to $220 From $210, Maintains Buy Rating"}
+2026-12-14T23:01:05.9475499Z ALPACA_EVENT {"sym": "EXPD", "win": "12m", "date": "2026-09-28", "created_at": "2026-09-28T13:32:02Z", "firm": "Barclays", "verb": "Adjusts", "target": 165.0, "prior": 160.0, "src": "fiscal.ai", "nsyms": 1, "headline": "Barclays Adjusts Expeditors International of Washington Price Target to $165 From $160"}
+2026-12-14T23:01:05.9476780Z ALPACA_EVENT {"sym": "EXPD", "win": "12m", "date": "2026-08-05", "created_at": "2026-08-05T18:02:09Z", "firm": "Goldman Sachs", "verb": "Adjusts", "target": 171.0, "prior": 154.0, "src": "fiscal.ai", "nsyms": 1, "headline": "Goldman Sachs Adjusts Expeditors International of Washington Price Target to $171 From $154"}
+2026-12-14T23:01:05.9478374Z ALPACA_EVENT {"sym": "EXPD", "win": "12m", "date": "2026-08-04", "created_at": "2026-08-04T18:02:19Z", "firm": "Baird", "verb": "Adjusts", "target": 190.0, "prior": 157.0, "src": "fiscal.ai", "nsyms": 1, "headline": "Baird Adjusts Expeditors International of Washington Price Target to $190 From $157"}
+2026-12-14T23:01:05.9479639Z ALPACA_EVENT {"sym": "EXPD", "win": "12m", "date": "2026-07-21", "created_at": "2026-07-21T13:31:54Z", "firm": "BofA Securities", "verb": "Adjusts", "target": 189.0, "prior": 181.0, "src": "fiscal.ai", "nsyms": 1, "headline": "BofA Securities Adjusts Expeditors International of Washington Price Target to $189 From $181"}
+2026-12-14T23:01:05.9480917Z ALPACA_EVENT {"sym": "EXPD", "win": "12m", "date": "2026-07-15", "created_at": "2026-07-15T18:02:00Z", "firm": "Stifel", "verb": "Adjusts", "target": 158.0, "prior": 154.0, "src": "fiscal.ai", "nsyms": 1, "headline": "Stifel Adjusts Expeditors International of Washington's Price Target to $158 From $154"}
+2026-12-14T23:01:05.9482703Z ALPACA_EVENT {"sym": "EXPD", "win": "12m", "date": "2026-05-07", "created_at": "2026-05-07T21:31:40Z", "firm": "J.P. Morgan", "verb": "Maintains", "target": 139.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "J.P. Morgan Maintains Expeditors International Sell Rating, Raises Price Target to $139"}
+2026-12-14T23:01:05.9483996Z ALPACA_EVENT {"sym": "EXPD", "win": "12m", "date": "2026-05-07", "created_at": "2026-05-07T12:01:47Z", "firm": "TD Cowen", "verb": "Adjusts", "target": 148.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "TD Cowen Adjusts Expeditors International of Washington Price Target to $148"}
+2026-12-14T23:01:06.1623655Z progress NWSA 0 0
+2026-12-14T23:01:07.0496553Z ALPACA_EVENT {"sym": "FDS", "win": "12m", "date": "2026-12-10", "created_at": "2026-12-10T14:33:14Z", "firm": "BofA Securities", "verb": "Adjusts", "target": 250.0, "prior": 212.0, "src": "fiscal.ai", "nsyms": 1, "headline": "BofA Securities Adjusts FactSet Research Systems Price Target to $250 From $212"}
+2026-12-14T23:01:07.0498047Z progress FDS 70 4
+2026-12-14T23:01:07.0499221Z ALPACA_EVENT {"sym": "FDS", "win": "12m", "date": "2026-09-11", "created_at": "2026-09-11T18:02:59Z", "firm": "Deutsche Bank", "verb": "Adjusts", "target": 299.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Deutsche Bank Adjusts FactSet Research Systems Price Target to $299"}
+2026-12-14T23:01:07.0500712Z ALPACA_EVENT {"sym": "FDS", "win": "12m", "date": "2026-07-17", "created_at": "2026-07-17T13:32:21Z", "firm": "BMO Capital", "verb": "Adjusts", "target": 282.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "BMO Capital Adjusts FactSet Research Systems Price Target to $282"}
+2026-12-14T23:01:07.0501924Z ALPACA_EVENT {"sym": "FDS", "win": "12m", "date": "2026-07-15", "created_at": "2026-07-15T18:02:30Z", "firm": "Rothschild & Co Redburn", "verb": "Adjusts", "target": 225.0, "prior": null, "src": "fiscal.ai", "nsyms": 1, "headline": "Rothschild & Co Redburn Adjusts FactSet Research Systems Price Target to $225"}
+2026-12-14T23:01:07.3196992Z progress LKQ 28 0
+2026-12-14T23:01:09.2062948Z ALPACA_SUMMARY {"started": "2026-12-14T22:59:52Z", "symbols": ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "GOOG", "COF", "WMT", "AVGO", "JPM", "BABA", "TSM", "NVO", "ASML", "WDFC", "ERIE", "EXPD", "NWSA", "FDS", "LKQ"], "depth_earliest": {"AAPL": "2026-04-29T10:31:17Z", "NVDA": "2026-04-29T10:31:15Z", "COF": "2026-04-29T16:01:49Z", "WDFC": "2026-04-29T21:32:27Z"}, "global_earliest": [["2026-04-29T02:31:18Z", "fiscal.ai"], ["2026-04-29T02:31:22Z", "fiscal.ai"], ["2026-04-29T02:31:25Z", "fiscal.ai"], ["2026-04-29T02:31:26Z", "fiscal.ai"], ["2026-04-29T03:01:16Z", "fiscal.ai"]], "global_latest_sources": ["fiscal.ai"], "other_year_probe": {"2024-03-01": 0, "2025-03-01": 0}, "per_symbol_12m": {"AAPL": {"articles": 509, "pages": 11, "error": null, "secs": 6.7, "sources": {"fiscal.ai": 509}, "pt_headlines": 31, "parsed": 10, "skipped": {"notarget": 20, "nofirm": 1}}, "MSFT": {"articles": 607, "pages": 13, "error": null, "secs": 7.8, "sources": {"fiscal.ai": 607}, "pt_headlines": 1, "parsed": 0, "skipped": {"notarget": 1}}, "NVDA": {"articles": 727, "pages": 15, "error": null, "secs": 9.2, "sources": {"fiscal.ai": 727}, "pt_headlines": 16, "parsed": 12, "skipped": {"notarget": 4}}, "AMZN": {"articles": 626, "pages": 13, "error": null, "secs": 7.9, "sources": {"fiscal.ai": 626}, "pt_headlines": 0, "parsed": 0, "skipped": {}}, "GOOGL": {"articles": 0, "pages": 1, "error": null, "secs": 0.2, "sources": {}, "pt_headlines": 0, "parsed": 0, "skipped": {}}, "GOOG": {"articles": 504, "pages": 11, "error": null, "secs": 6.5, "sources": {"fiscal.ai": 504}, "pt_headlines": 62, "parsed": 26, "skipped": {"notarget": 34, "nofirm": 2}}, "COF": {"articles": 160, "pages": 4, "error": null, "secs": 2.1, "sources": {"fiscal.ai": 160}, "pt_headlines": 52, "parsed": 5, "skipped": {"notarget": 46, "nofirm": 1}}, "WMT": {"articles": 466, "pages": 10, "error": null, "secs": 6.0, "sources": {"fiscal.ai": 466}, "pt_headlines": 17, "parsed": 4, "skipped": {"notarget": 7, "nofirm": 6}}, "AVGO": {"articles": 238, "pages": 5, "error": null, "secs": 2.8, "sources": {"fiscal.ai": 238}, "pt_headlines": 29, "parsed": 15, "skipped": {"notarget": 11, "nofirm": 3}}, "JPM": {"articles": 708, "pages": 15, "error": null, "secs": 9.0, "sources": {"fiscal.ai": 708}, "pt_headlines": 54, "parsed": 6, "skipped": {"notarget": 45, "nofirm": 3}}, "BABA": {"articles": 276, "pages": 6, "error": null, "secs": 3.5, "sources": {"fiscal.ai": 276}, "pt_headlines": 9, "parsed": 5, "skipped": {"notarget": 4}}, "TSM": {"articles": 125, "pages": 3, "error": null, "secs": 1.6, "sources": {"fiscal.ai": 125}, "pt_headlines": 0, "parsed": 0, "skipped": {}}, "NVO": {"articles": 313, "pages": 7, "error": null, "secs": 4.2, "sources": {"fiscal.ai": 313}, "pt_headlines": 14, "parsed": 0, "skipped": {"notarget": 11, "nofirm": 2, "crossticker": 1}}, "ASML": {"articles": 137, "pages": 3, "error": null, "secs": 1.5, "sources": {"fiscal.ai": 137}, "pt_headlines": 27, "parsed": 9, "skipped": {"notarget": 17, "nofirm": 1}}, "WDFC": {"articles": 17, "pages": 1, "error": null, "secs": 0.3, "sources": {"fiscal.ai": 17}, "pt_headlines": 0, "parsed": 0, "skipped": {}}, "ERIE": {"articles": 16, "pages": 1, "error": null, "secs": 0.3, "sources": {"fiscal.ai": 16}, "pt_headlines": 0, "parsed": 0, "skipped": {}}, "EXPD": {"articles": 41, "pages": 1, "error": null, "secs": 0.3, "sources": {"fiscal.ai": 41}, "pt_headlines": 26, "parsed": 9, "skipped": {"notarget": 17}}, "NWSA": {"articles": 0, "pages": 1, "error": null, "secs": 0.2, "sources": {}, "pt_headlines": 0, "parsed": 0, "skipped": {}}, "FDS": {"articles": 70, "pages": 2, "error": null, "secs": 0.9, "sources": {"fiscal.ai": 70}, "pt_headlines": 21, "parsed": 4, "skipped": {"notarget": 14, "nofirm": 3}}, "LKQ": {"articles": 28, "pages": 1, "error": null, "secs": 0.3, "sources": {"fiscal.ai": 28}, "pt_headlines": 0, "parsed": 0, "skipped": {}}}, "history_samples": {"AAPL-2021": {"articles": 0, "pages": 1, "error": null, "pt_headlines": 0, "parsed": 0}, "AAPL-2022": {"articles": 0, "pages": 1, "error": null, "pt_headlines": 0, "parsed": 0}, "AAPL-2023": {"articles": 0, "pages": 1, "error": null, "pt_headlines": 0, "parsed": 0}, "NVDA-2021": {"articles": 0, "pages": 1, "error": null, "pt_headlines": 0, "parsed": 0}, "NVDA-2022": {"articles": 0, "pages": 1, "error": null, "pt_headlines": 0, "parsed": 0}, "NVDA-2023": {"articles": 0, "pages": 1, "error": null, "pt_headlines": 0, "parsed": 0}, "COF-2021": {"articles": 0, "pages": 1, "error": null, "pt_headlines": 0, "parsed": 0}, "COF-2022": {"articles": 0, "pages": 1, "error": null, "pt_headlines": 0, "parsed": 0}, "COF-2023": {"articles": 0, "pages": 1, "error": null, "pt_headlines": 0, "parsed": 0}}, "unparsed_samples": {"notarget": ["AAPL 2026-11-10 | Citic Securities Adjusts Apple Price Target", "AAPL 2026-11-06 | Phillip Securities Adjusts Price Target on Apple to $310 From $300", "AAPL 2026-10-27 | Goldman Sachs Adjusts Price Target on Apple", "AAPL 2026-10-26 | Jefferies Raises Apple Price Target", "AAPL 2026-10-12 | JPMorgan Adjusts Price Target on Apple to $360", "AAPL 2026-10-12 | Loop Capital Adjusts Price Target on Apple to $370 From $340", "AAPL 2026-10-01 | Morgan Stanley Adjusts Apple Price Target", "AAPL 2026-09-21 | Evercore ISI Raises Apple Price Target Following Strong iPhone 18 Demand"], "nofirm": ["AAPL 2026-08-11 | Loop Capital and Daiwa Securities Adjust Apple Price Targets", "GOOG 2026-11-02 | Analyst Price Target Adjustments for Alphabet", "GOOG 2026-05-04 | Analysts Raise Alphabet Price Targets Following Strong Q1 2026 Results", "COF 2026-10-21 | Analysts Adjust Price Targets for Capital One Following Q3 2026 Earnings", "WMT 2026-11-20 | Analysts Adjust Price Targets for Walmart Inc.", "WMT 2026-11-12 | Analysts Adjust Price Targets on Walmart", "WMT 2026-11-10 | BMO Capital and Mizuho Adjust Price Targets on Walmart", "WMT 2026-08-21 | Financial Institutions Adjust Walmart Price Targets Following Q2 Earnings"], "crossticker": ["NVO 2026-07-14 | SB1 Markets Raises Price Target for Novo Nordisk"]}, "api_calls": 141, "rate_limit_headers_last": {"x-ratelimit-limit": "200", "x-ratelimit-remaining": "196", "x-ratelimit-reset": "1797289270"}, "finished": "2026-12-14T23:01:09Z"}
+2026-12-14T23:01:09.2236523Z Post job cleanup.
+2026-12-14T23:01:09.3278255Z (node:2231) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-14T23:01:09.3278861Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-14T23:01:09.3476788Z Post job cleanup.
+2026-12-14T23:01:09.4257636Z [command]/usr/bin/git version
+2026-12-14T23:01:09.4285979Z git version 2.56.1
+2026-12-14T23:01:09.4318391Z Temporarily overriding HOME='/home/runner/work/_temp/02b185e8-40f4-4ef3-8d8b-7527787f2795' before making global git config changes
+2026-12-14T23:01:09.4319635Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T23:01:09.4324149Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/option-chaser/option-chaser
+2026-12-14T23:01:09.4366676Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T23:01:09.4404446Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T23:01:09.4701840Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T23:01:09.4731041Z http.https://github.com/.extraheader
+2026-12-14T23:01:09.4745414Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-14T23:01:09.4794237Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T23:01:09.5083546Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T23:01:09.5117724Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T23:01:09.5570182Z Cleaning up orphan processes
+2026-12-14T23:01:09.5918273Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
