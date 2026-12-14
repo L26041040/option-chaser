@@ -238,7 +238,8 @@ class RefreshPolicy:
         return cls(**values)
 
     def view(self) -> dict:
-        return asdict(self)
+        # API 回報的是節流數值；`archive_events` 是部署旗標（#436，預設關閉），不進既有回應契約（additive 也不加）。
+        return {k: v for k, v in asdict(self).items() if k != "archive_events"}
 
 
 _POLICY_ENV = {
