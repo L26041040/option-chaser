@@ -25,6 +25,7 @@ Epic #420。後端 `api_app/status_catalogue.py` 是代碼、分組、「是否�
 | 資料 | `no_data` | 尚無資料 | — | `WatchlistPanel.test.tsx`（watchStatus） |
 | 資料 | `filling` | 補齊中 | — | `OpportunityPage.test.tsx`（加入關注時） |
 | 資料 | `fill_failed` | 補齊失敗 | — | `statusCatalogue.test.ts`（含冷卻中） |
+| 資料 | `no_data` ＋ 快照旗標 `no_coverage`（**FINAL-B4／#462**） | 無分析師覆蓋 | 是（分母不縮小） | `tests/test_no_coverage.py`；Yahoo 成功回應、`financialData` 存在、沒有 history 模組、平均目標價與人數皆空；**不重試**，與「資料不足」「失敗」分開 |
 | 資料 | `needs_reanalysis` | 待重新分析 | 否 | `tests/test_status_reachable.py`（**V3.2**：觸發條件改為「結果的共識版本 ≠ 已發布版本，或版本未知」，取代「平均目標價改變」） |
 | 計算 | `done` | 已完成 | 是 | 同上 |
 | 計算 | `queued` | 計算中 | 否 | 同上 |

@@ -10,6 +10,8 @@
 | 2 | [`free-analyst-price-target-sources.md`](free-analyst-price-target-sources.md) | 2026-11-19（§0 實測 2026-11-22） | 免費且有逐券商目標價的只有 Yahoo `upgradeDowngradeHistory`；四個硬傷（分割基準、約 1,000 列上限、覆蓋不完整、券商名稱字串） |
 | 3 | [`opportunity-data-correctness-and-source-evaluation.md`](opportunity-data-correctness-and-source-evaluation.md) | 2026-12 | 殖利率公式正確；報價不同步與 Yahoo 共識覆蓋率的問題 |
 | 4 | **[`analyst-source-expansion-research.md`](analyst-source-expansion-research.md)** | **2026-12-13** | **維持 Yahoo**：與獨立上游逐事件吻合 96.2%；缺口在「共識人數對不上」而非少收事件；最有價值的新來源是 #436 自存事件（AMZN 約剩 7 個月） |
+| 5 | [`alpaca-news-source-evaluation.md`](alpaca-news-source-evaluation.md) | 2026-12-15 | Alpaca 免費 News API 實測（#458）：來源 fiscal.ai、歷史約 7.5 個月、29% 可解析 → **不採用** |
+| 6 | [`final-roadmap-data-quality.md`](final-roadmap-data-quality.md) | 2026-12-15 | #459／#460／#461／#462／#436／#463 的量測：人數差異、別名證據、雙股別、無覆蓋、容量、效能基準 |
 
 證據目錄：[`evidence/analyst-source-expansion/`](evidence/analyst-source-expansion/README.md)（本輪）；其餘見各文件。
 

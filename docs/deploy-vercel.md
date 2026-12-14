@@ -376,3 +376,13 @@ PYTHONPATH=. .venv/bin/python scripts/gen_contract_sample.py
 
 後端 `tests/test_api_analyze.py` 會斷言 API 實際回應等於這份樣本——
 忘記重產就會紅燈，前後端因此不會各說各話。
+
+## 分析師原始事件保存（V3.1-T15／#436，FINAL-B1；**預設關閉**）
+
+- 環境變數 `ANALYST_EVENT_ARCHIVE`：`1／true／yes／on` 才啟用；**沒設定＝關閉**，結果與沒有這個功能時逐位元相同。
+- 啟用後每次分析師更新會把這一檔的事件窗口併進資料表 `analyst_events`（自動建立、純新增；不新增任何上游請求），計算改用「已保存 ∪ 目前窗口」，
+  讓掉出 Yahoo 約 1,000 列窗口的事件仍留在 60 個月序列裡。窗口沒有額外事件時，結果與關閉時相同。
+- **不要在 Production 開啟，直到 Owner 確認資料供應商授權**（Yahoo 條款是否允許保存原始事件）。容量：首次補存 S&P 500 約 53 MB、之後約 7 MB／年
+  （`docs/research/final-roadmap-data-quality.md` §5）。
+- 回滾：關掉旗標即可；`analyst_events` 留著不影響任何讀取路徑，需要時可整張表刪除。
+
