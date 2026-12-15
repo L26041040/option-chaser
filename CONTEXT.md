@@ -624,3 +624,12 @@ serverless bundle），故雲端環境實際上不可用。
   metric。**不得新增任何 friction 指標。** 既有的 `friction`／
   `friction_amount` 欄位屬 legacy 清理／隔離對象（T04／#220）；在它
   真正退場之前，T01 的數值基準仍然凍結它們的現況值。
+
+**雙股別（Dual-class group，FINAL-B3／#461）** — 同一家公司兩個股別（GOOGL／GOOG、FOXA／FOX、NWSA／NWS）在白名單內**共用分析師事件與共識統計**：
+各股別抓取時併入另一股別的事件，同一家券商只算一次；現價、分割、Yahoo 共識人數、選擇權鏈與策略仍是各股別自己的，排行榜仍是兩列。白名單逐組有官方文件依據
+（經濟權益相同、只差投票權＋目標價適用性），`api_app/dual_class.py`。白名單以外的股票行為不變。
+_Avoid_: 把不同經濟權益的股票合併；「GOOG 沿用 GOOGL 的共識」（是兩邊事件聯集，不是一邊抄另一邊）
+
+**共識版本修剪（Consensus version pruning，FINAL-B5／#463）** — 取代 V3.1「共識版本永久不修剪」：只刪「沒有任何引用（已發布、每個 (symbol, 來源) 最新 3 個、劇本原始推薦、策略結果依據、未完成掃描凍結）、
+且早於保留期（30 天）」的版本；預設每日 dry-run、`CONSENSUS_VERSION_PRUNE=delete` 才刪；每次執行記在 `maintenance_runs`。規格 `docs/spec/consensus-version-pruning.md`。
+

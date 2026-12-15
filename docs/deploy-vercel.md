@@ -386,3 +386,11 @@ PYTHONPATH=. .venv/bin/python scripts/gen_contract_sample.py
   （`docs/research/final-roadmap-data-quality.md` §5）。
 - 回滾：關掉旗標即可；`analyst_events` 留著不影響任何讀取路徑，需要時可整張表刪除。
 
+## 共識版本修剪（V3.5 #463；**預設 dry-run，不刪任何東西**）
+
+- 沿用既有每日維護排程 `/api/cron/cleanup-abandoned-owners`（沒有新增排程或服務）。環境變數 `CONSENSUS_VERSION_PRUNE`：`off`／`dry_run`（**預設**）／`delete`；
+  `CONSENSUS_VERSION_RETENTION_DAYS`（預設 30、下限 7）、`CONSENSUS_VERSION_KEEP_LATEST`（預設 3、下限 2）。
+- 部署後每天會在 `maintenance_runs` 留一列 dry-run 報告（預計刪幾筆、省多少）。**Owner 看過報告之後**才把 `CONSENSUS_VERSION_PRUNE` 設成 `delete`（Production 環境變數，重新部署生效）。
+- 離線檢視／手動執行：`DATABASE_URL=… python scripts/prune_consensus_versions.py`（零刪除）；`--confirm` 才刪。有掃描進行中時整次不刪。
+- 回滾：改回 `dry_run` 或 `off` 即可停止；已刪除的版本不可還原（只刪無引用且過保留期的）。規格：`docs/spec/consensus-version-pruning.md`。
+
