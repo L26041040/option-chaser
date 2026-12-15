@@ -1,0 +1,23 @@
+{
+  "locks_while_waiting": [
+    {
+      "mode": "AccessShareLock",
+      "granted": true
+    },
+    {
+      "mode": "AccessExclusiveLock",
+      "granted": false
+    },
+    {
+      "mode": "AccessShareLock",
+      "granted": false
+    }
+  ],
+  "cold_start_ddl": {
+    "outcome": "lock_timeout (waited for ACCESS EXCLUSIVE)",
+    "waited_ms": 3001
+  },
+  "select_queued_behind_ddl": {
+    "waited_ms": 2500
+  }
+}

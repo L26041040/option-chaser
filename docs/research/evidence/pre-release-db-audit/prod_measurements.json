@@ -1,0 +1,59 @@
+{
+  "_note": "Production（Neon project dry-cherry-39982190，default branch，neondb）唯讀查詢結果摘錄。只含系統目錄統計、列數、位元組與參照完整性計數；不含任何使用者資料、owner id、憑證或 email。量測時間 2026-12-16 04:20–04:58（台灣）。",
+  "neon_project": {
+    "plan": "free_v3", "pg_version": 17, "region": "aws-us-east-1",
+    "autoscaling_cu": [0.25, 0.25], "branch_logical_size_limit_bytes": 1073741824,
+    "history_retention_seconds": 21600,
+    "consumption_period": ["2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z"],
+    "data_transfer_bytes_period_to_date": 738191357,
+    "active_time_seconds_period_to_date": 57440,
+    "compute_time_seconds_period_to_date": 14547,
+    "measured_at_utc": "2026-12-15T20:34Z (project updated_at)"
+  },
+  "database_sizes_bytes": {"neondb": 99418112, "postgres": 7897088, "rice_bootcamp": 7888896,
+                           "template1": 7495680, "template0": 7495680, "all": 130195456},
+  "neondb_schema_bytes": {"public (38 tables)": 89694208, "pg_catalog": 9027584,
+                          "oc_backup_test_owners_20261027": 458752, "neon_auth": 270336,
+                          "oc_backup_owner_consolidation_001": 245760},
+  "tables_top": [
+    {"table": "snapshots", "live_rows": 162, "heap": 49152, "toast": 38305792, "index": 98304, "total": 38486016},
+    {"table": "current_results", "live_rows": 25, "toast": 12673024, "total": 12861440},
+    {"table": "consensus_versions", "live_rows": 3568, "heap": 1277952, "toast": 8593408, "index": 647168, "total": 10551296},
+    {"table": "consensus_snapshots", "live_rows": 3180, "distinct_as_of_days": 9, "total": 9232384},
+    {"table": "consensus_detail_versions", "live_rows": 1006, "total": 5619712},
+    {"table": "results", "live_rows": 257, "rows_with_view": 0, "total": 4890624},
+    {"table": "consensus_details", "live_rows": 503, "total": 3629056},
+    {"table": "contract_iv_history", "live_rows": 76, "total": 598016},
+    {"table": "iv_observations", "live_rows": 496, "total": 442368},
+    {"table": "opportunity_analysis", "live_rows": 49, "total": 417792},
+    {"table": "events", "live_rows": 519, "total": 401408},
+    {"table": "scan_items", "live_rows": 503, "scans": 1, "total": 360448},
+    {"table": "operational_metrics", "live_rows": 969, "total": 294912},
+    {"table": "all other 25 tables", "total_each": "<=221184"}
+  ],
+  "consensus_versions_breakdown": {"legacy_backfilled_ids": 3065, "v31_plus_ids": 503,
+                                   "detail_versions": 1006, "symbols": 503},
+  "payload_text_bytes": {
+    "published_snapshots_503": 1786476, "latest_snapshots_503": 1786476,
+    "opportunity_analysis_all_rows": 1388918, "opportunity_analysis_result_avg": 25320,
+    "consensus_refresh_state_all_rows": 41642, "consensus_published_all_rows": 29778,
+    "consensus_detail_avg": 14495, "current_results_view_avg": 443257,
+    "chain_snapshot_avg": 956214, "compressed_chain_snapshot_avg": 158580,
+    "compressed_view_avg": 277388, "watch_symbols": 7
+  },
+  "indexes_notes": {
+    "results_scenario_idx": "identical to results_pkey (scenario_id, analyzed_at); 73728 B; idx_scan 910",
+    "scan_runs_started_idx": "idx_scan 0",
+    "scan_runs_one_open_v2_idx": "partial unique; idx_scan 0 (constraint use only)",
+    "consensus_versions_symbol_idx": "used by DISTINCT ON latest (bitmap) + 283 scans"
+  },
+  "integrity_checks_all_zero": [
+    "orphan results/current_results/snapshots/events", "scenarios without owner",
+    "current_results owner mismatch", "orphan browser_identities", "orphan scan_items",
+    "dangling consensus_published pointers", "pointers without detail version",
+    "dangling scenarios.origin snapshot ids (0 scenarios carry origin)",
+    "dangling opportunity_analysis.consensus_snapshot_id", "current_results without matching snapshot"
+  ],
+  "explain_latest_consensus_snapshots": "Unique <- Sort(symbol, as_of DESC, computed_at DESC, snapshot_id DESC) <- Bitmap Heap Scan consensus_versions <- Bitmap Index Scan consensus_versions_symbol_idx (plain EXPLAIN, not executed)",
+  "extensions": ["plpgsql"]
+}

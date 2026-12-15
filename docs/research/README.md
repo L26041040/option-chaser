@@ -15,4 +15,10 @@
 
 證據目錄：[`evidence/analyst-source-expansion/`](evidence/analyst-source-expansion/README.md)（本輪）；其餘見各文件。
 
+## 資料庫與免費額度
+
+| 文件 | 日期 | 一句話結論 |
+|---|---|---|
+| **[`pre-release-db-audit.md`](pre-release-db-audit.md)** | **2026-12-16** | 發布前資料庫總體審查：P0＝0；P1＝3（#463 修剪的版本冷啟動復活、V3 相容鏡像無上限、排行榜每次 7.15 MB＋掃描時每 10 秒重讀＝看 1 小時 2.58 GB）；#467 可交付但修剪維持 dry-run；證據 [`evidence/pre-release-db-audit/`](evidence/pre-release-db-audit/README.md) |
+
 相關規格與票：`docs/spec/options-scanner/`（Consensus Gate）、#389（Opportunity Scanner 規格，§12 條款風險）、#397（Yahoo 逐券商抓取）、#436（原始事件保存，外部前置阻塞）。

@@ -391,6 +391,7 @@ PYTHONPATH=. .venv/bin/python scripts/gen_contract_sample.py
 - 沿用既有每日維護排程 `/api/cron/cleanup-abandoned-owners`（沒有新增排程或服務；回應頂層多一個 `consensus_versions` 欄位回報修剪結果）。環境變數 `CONSENSUS_VERSION_PRUNE`：`off`／`dry_run`（**預設**）／`delete`；
   `CONSENSUS_VERSION_RETENTION_DAYS`（預設 30、下限 7）、`CONSENSUS_VERSION_KEEP_LATEST`（預設 3、下限 2）。
 - 部署後每天會在 `maintenance_runs` 留一列 dry-run 報告（預計刪幾筆、省多少）。**Owner 看過報告之後**才把 `CONSENSUS_VERSION_PRUNE` 設成 `delete`（Production 環境變數，重新部署生效）。
+- ⚠ **目前不得切 `delete`**：PRE-RELEASE-DB-AUDIT-001 P1-1 重現了「刪掉的版本在下一次冷啟動被 legacy 回填復活」，相容鏡像也還沒納入修剪（`docs/research/pre-release-db-audit.md` §9）；修好之前 dry-run 報告的預計回收量也會偏高。
 - 離線檢視／手動執行：`DATABASE_URL=… python scripts/prune_consensus_versions.py`（零刪除）；`--confirm` 才刪。有掃描進行中時整次不刪。
 - 回滾：改回 `dry_run` 或 `off` 即可停止；已刪除的版本不可還原（只刪無引用且過保留期的）。規格：`docs/spec/consensus-version-pruning.md`。
 
