@@ -20,8 +20,10 @@ ticker 為不存在的 AAA…GGG），**只在測試與本機驗證腳本裡注�
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
+import time as _time
 from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
@@ -35,6 +37,7 @@ from option_chaser.data.yahoo_analyst import (YahooClient, YahooError,
                                               split_basis_through)
 from option_chaser.symbols import canonical_symbol
 
+from . import dual_class
 from .price_quote import PriceQuote, positive_price
 
 COVERAGES = ("complete", "partial", "unknown")
@@ -62,6 +65,9 @@ class ProviderResult:
     quote: PriceQuote | None = None
     # V3.1-FINAL-B4（#462）：上游成功回應、這檔沒有任何分析師覆蓋（≠ 失敗、≠ 資料不足）。`records` 為空、`error` 為 `None`。
     no_coverage: bool = False
+    # V3.5 FINAL-B3（#461）：這份共識合併了同公司另一股別的分析師事件（白名單 `api_app/dual_class.py`）。
+    # 記的是「事件來源的代號」（含自己）；空＝沒有合併（絕大多數股票）。
+    pooled_from: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.coverage not in COVERAGES:
@@ -131,6 +137,12 @@ class FixtureAnalystSource:
                    else None))
 
 
+def _failure(e: YahooError) -> ProviderResult:
+    hint = f"（Retry-After {e.retry_after} 秒）" if e.retry_after else ""
+    return ProviderResult(coverage="partial", error=f"{e}{hint}", rate_limited=e.rate_limited,
+                          retry_after=e.retry_after)
+
+
 class YahooAnalystSource:
     """真實來源：Yahoo `upgradeDowngradeHistory`（LIVE-T1／#397）。不需要金鑰。
 
@@ -151,8 +163,10 @@ class YahooAnalystSource:
     name = "yahoo-udh"
     is_fixture = False
 
-    def __init__(self, transport=None):
+    def __init__(self, transport=None, *, sibling_spacing_seconds: float = 1.0, sleep=_time.sleep):
         self.client = YahooClient(transport)
+        self.sibling_spacing_seconds = sibling_spacing_seconds   # 同公司另一股別的請求與本檔請求的間隔
+        self._sleep = sleep
 
     def fetch(self, symbol: str, today: date) -> ProviderResult:
         # 紀錄一律掛 canonical 代號（`BRK.B`）；上游寫法由 client 換（#404）。
@@ -160,11 +174,43 @@ class YahooAnalystSource:
         try:
             data = self.client.fetch(symbol)
         except YahooError as e:
-            hint = f"（Retry-After {e.retry_after} 秒）" if e.retry_after else ""
-            return ProviderResult(coverage="partial", error=f"{e}{hint}",
-                                  rate_limited=e.rate_limited,
-                                  retry_after=e.retry_after)
-        return self.to_provider_result(symbol, data, fetched_on=today)
+            return _failure(e)
+        result = self.to_provider_result(symbol, data, fetched_on=today)
+        mates = dual_class.siblings(symbol)
+        if not mates:
+            return result                      # 白名單以外：行為與雙股別施工前逐位元相同
+        return self._pool_siblings(symbol, result, mates, today)
+
+    def _pool_siblings(self, symbol: str, own: ProviderResult, mates: tuple[str, ...],
+                       today: date) -> ProviderResult:
+        """#461 R2：把同公司、同經濟權益的另一股別的**分析師事件**併進來（白名單內才會走到這裡）。
+
+        - 事件改掛自己的代號（引擎一次只算一檔）、`retrieved_at` 對齊本檔（同日同券商的決勝規則才確定）；
+          同一家券商（含別名）在兩個股別各有事件時，引擎本來就只取最新一筆，所以**同一家券商只算一次**。
+        - 現價、分割、週線收盤、`cross_check`（Yahoo 自家共識人數）一律是**本檔自己**的；選擇權鏈與策略不在這裡，
+          各股別各算各的。
+        - 另一股別抓取失敗＝整檔失敗（含限流與 Retry-After）：寧可重試，也不讓共識悄悄退回只有一半的資料。"""
+        records = list(own.records)
+        stamp = records[0].retrieved_at if records else None
+        pooled = [symbol]
+        for mate in mates:
+            self._sleep(self.sibling_spacing_seconds)
+            try:
+                data = self.client.fetch(mate)
+            except YahooError as e:
+                failed = _failure(e)
+                return dataclasses.replace(failed, error=f"同公司另一股別 {mate} 抓取失敗：{failed.error}")
+            other = self.to_provider_result(mate, data, fetched_on=today)
+            if not other.records:
+                continue                       # 另一股別沒有任何事件：沒有合併任何東西，就不標示「合併自」
+            records.extend(dataclasses.replace(r, symbol=symbol, retrieved_at=stamp or r.retrieved_at)
+                           for r in other.records)
+            pooled.append(mate)
+        if len(pooled) == 1:
+            return own
+        history_from = min((r.published_on for r in records), default=None)
+        return dataclasses.replace(own, records=tuple(records), history_from=history_from,
+                                   pooled_from=tuple(pooled), no_coverage=False)
 
     def to_provider_result(self, symbol: str, data: YahooSymbolData, *,
                            fetched_on: date | None = None) -> ProviderResult:

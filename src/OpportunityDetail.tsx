@@ -249,6 +249,7 @@ function FirmsSection({ d }: { d: LeaderboardDetail }) {
               {spot !== null && <p className="lb-range-legend caption">黑線＝現價 {m(spot)}</p>}
             </div>
           )}
+          {pooledText(cd.item) && <p className="lb-pooled caption">{pooledText(cd.item)}</p>}
           {cd.detail_available ? (
             <div className="lb-firms" role="table" aria-label="個別券商目標價明細">
               <div className="lb-firm lb-firm-head" role="row">
@@ -332,6 +333,13 @@ function OthersTable({ rows, actions, version, busy, onStale }: {
   );
 }
 
+/** FINAL-B3（#461）：白名單內雙股別——共識的券商事件合併自同公司兩個股別；現價、選擇權鏈與策略仍是這一檔自己的。 */
+export function pooledText(item: { dual_class?: { pooled_from: string[] } } | null | undefined): string | null {
+  const from = item?.dual_class?.pooled_from;
+  if (!from || from.length < 2) return null;
+  return `共識依據 ${from.join("＋")} 的券商事件（同一家公司、相同經濟權益；同一家券商只算一次）。現價、選擇權鏈與策略是這一檔自己的。`;
+}
+
 // ---------- 資料品質與詳細時間 ----------
 
 /** 收合列右側的一句重要異常提示（沒有就不顯示）。 */
@@ -349,6 +357,7 @@ function QualityList({ entry, d, best }: {
   const rows: { k: string; v: string; warn?: boolean }[] = [
     { k: "分析師資料來源",
       v: `${d.analyst_source?.name ?? "—"}${d.analyst_source?.is_fixture ? "（測試資料）" : ""}` },
+    ...(pooledText(d.consensus_detail?.item) ? [{ k: "共識依據", v: pooledText(d.consensus_detail?.item) as string }] : []),
     { k: "資料品質", v: c ? (c.status === "ok" ? "合格" : (c.reasons[0] ?? c.status)) : "—" },
     { k: "共識版本",
       v: `${c?.as_of ?? "—"}${entry.published_snapshot_id ? "（已發布）" : "（尚未發布）"}` },

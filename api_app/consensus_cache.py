@@ -460,6 +460,8 @@ def _refresh_one(storage: Storage, source: AnalystSource, symbol: str,
             stored["archive"] = archive
         if result.no_coverage:                         # #462：無分析師覆蓋（成功取得、沒有資料）
             stored["no_coverage"] = True
+        if result.pooled_from:                         # #461：白名單內雙股別——共識合併了同公司另一股別的券商事件
+            stored["dual_class"] = {"pooled_from": list(result.pooled_from)}
         # V2-05（#407）：同一次抓取的目前股價跟快照一起存（JSON 欄位，additive；
         # 舊快照沒有這個鍵 → 畫面「尚未取得股價」）。
         stored["quote"] = quote_record(result.quote, result.splits, today)
@@ -838,6 +840,8 @@ def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
         item["snapshot_id"] = rec.snapshot_id          # #435：這一項來自哪一個共識版本
         if rec.snapshot.get("no_coverage"):            # #462：畫面顯示「無分析師覆蓋」，不是失敗
             item["no_coverage"] = True
+        if rec.snapshot.get("dual_class"):             # #461：畫面標示「共識合併自 GOOGL＋GOOG」
+            item["dual_class"] = rec.snapshot["dual_class"]
         if rec.snapshot.get("archive"):                # #436：保存開啟時才有（歷史涵蓋月數、最早事件）
             item["archive"] = rec.snapshot["archive"]
         if failure is not None and failure.attempted_day > rec.as_of:

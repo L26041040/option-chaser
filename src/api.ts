@@ -1465,6 +1465,8 @@ export interface ConsensusItem extends QuoteFields {
   status: ConsensusStatus;
   /** V3.1-FINAL-B4（#462）：上游成功回應、這檔沒有任何分析師覆蓋（≠ 失敗、≠ 資料不足）。舊後端沒有這個欄位。 */
   no_coverage?: boolean;
+  /** FINAL-B3（#461）：白名單內雙股別——共識合併了同公司另一股別的分析師事件（`pooled_from` 含自己）。 */
+  dual_class?: { pooled_from: string[] };
   /** V3.1-T15（#436）：原始事件保存開啟時才有（歷史涵蓋月數、最早事件日）；預設關閉＝沒有這個欄位。 */
   archive?: { events: number; current: number; superseded: number; earliest: string | null; history_months: number | null };
   as_of: string | null;
