@@ -81,15 +81,16 @@ def run_retention(db: Storage, *, now: datetime, dry_run: bool = False) -> dict:
         "identity_tombstones": db.purge_identity_tombstones(
             before=_iso(now - timedelta(days=IDENTITY_TOMBSTONE_RETENTION_DAYS)),
             dry_run=dry_run),
-        "consensus_versions": _consensus_versions_step(db, now=now, dry_run=dry_run),
     }
 
 
-def _consensus_versions_step(db: Storage, *, now: datetime, dry_run: bool) -> dict:
-    """V3.5（#463）：共識版本修剪，沿用這個既有的每日維護排程。預設只盤點（dry-run）並寫維護紀錄；
-    `CONSENSUS_VERSION_PRUNE=delete` 才真的刪。失敗只記在這一項，不影響其他保留期清理。"""
+def run_consensus_version_maintenance(db: Storage, *, now: datetime, dry_run: bool = False) -> dict:
+    """V3.5（#463）：共識版本修剪，由既有的每日維護排程（`/api/cron/cleanup-abandoned-owners`）在 `run_retention` 之後呼叫；
+    **不併進 `run_retention` 的回傳**（那個回應契約維持原樣）。預設只盤點（dry-run）並寫一列 `maintenance_runs`；
+    `CONSENSUS_VERSION_PRUNE=delete` 才真的刪。`dry_run=True`＝呼叫端要求「什麼都不寫」：只算報告、不刪、也不寫紀錄。
+    失敗只回報在這一項，不影響同一個 cron 裡的其他清理。"""
     try:
-        return consensus_prune.run(db, now=now, dry_run=True if dry_run else None)
+        return consensus_prune.run(db, now=now, dry_run=True if dry_run else None, record=not dry_run)
     except Exception as e:  # noqa: BLE001 — 維護失敗不得拖垮同一個 cron 裡的其他清理
         return {"error": f"{type(e).__name__}: {e}"}
 

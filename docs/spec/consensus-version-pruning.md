@@ -37,7 +37,7 @@
 ## 4. 安全與可控
 
 - **冪等**：刪除原語依 id 刪、不存在略過；第二次執行刪 0 筆。
-- **dry-run 預設**：沿用既有每日維護排程（`/api/cron/cleanup-abandoned-owners` → `data_lifecycle.run_retention`），不新增排程、服務或費用；
+- **dry-run 預設**：沿用既有每日維護排程（`/api/cron/cleanup-abandoned-owners`：`run_retention` 之後呼叫 `data_lifecycle.run_consensus_version_maintenance`，結果以回應頂層 `consensus_versions` 回報；`run_retention` 本身的回傳契約不變），不新增排程、服務或費用；
   預設每天只盤點並記錄「預計刪幾筆、省多少」，Owner 看過之後才把 `CONSENSUS_VERSION_PRUNE` 設成 `delete`。
 - **執行紀錄**：每次（含 dry-run）寫一列 `maintenance_runs`（`run_id`、模式、時間、完整報告 JSON；保留 400 天）。
   報告：總版本數與容量、各保護原因筆數、預計／實際刪除筆數與容量、刪除後剩餘。

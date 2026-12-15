@@ -155,9 +155,9 @@ def _iso(dt: datetime) -> str:
 
 
 def run(storage: Storage, *, now: datetime, policy: PrunePolicy | None = None,
-        dry_run: bool | None = None, trigger: str = "cron") -> dict:
+        dry_run: bool | None = None, trigger: str = "cron", record: bool = True) -> dict:
     """盤點、（視模式）刪除、記錄。`dry_run=True` 強制只盤點；`None`＝依 `policy.mode`。
-    回傳報告（也寫進 `maintenance_runs`）；`mode == "off"` 什麼都不做、不寫紀錄。"""
+    回傳報告（`record=True` 時也寫進 `maintenance_runs`）；`mode == "off"` 什麼都不做、不寫紀錄。"""
     policy = policy or PrunePolicy.from_env()
     if policy.mode == "off":
         return {"mode": "off"}
@@ -194,9 +194,10 @@ def run(storage: Storage, *, now: datetime, policy: PrunePolicy | None = None,
         "versions_after": first.total - deleted_versions,
         "bytes_after": first.total_bytes - deleted_bytes,
     }
-    finished = datetime.now(timezone.utc)
-    storage.record_maintenance_run(run_id=uuid.uuid4().hex, job=JOB, mode=report["mode"],
-                                   started_at=_iso(started), finished_at=_iso(max(finished, started)),
-                                   report=report)
-    storage.purge_maintenance_runs(before=_iso(now - timedelta(days=RUN_RECORD_RETENTION_DAYS)))
+    if record:
+        finished = datetime.now(timezone.utc)
+        storage.record_maintenance_run(run_id=uuid.uuid4().hex, job=JOB, mode=report["mode"],
+                                       started_at=_iso(started), finished_at=_iso(max(finished, started)),
+                                       report=report)
+        storage.purge_maintenance_runs(before=_iso(now - timedelta(days=RUN_RECORD_RETENTION_DAYS)))
     return report

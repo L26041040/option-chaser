@@ -215,12 +215,15 @@ def test_mode_off_does_nothing_and_leaves_no_run_record(storage):
 def test_the_existing_daily_maintenance_step_is_dry_run_by_default_and_deletes_only_when_switched_on(storage, monkeypatch):
     _seed(storage)
     monkeypatch.delenv("CONSENSUS_VERSION_PRUNE", raising=False)
-    out = data_lifecycle.run_retention(storage, now=NOW)["consensus_versions"]
+    assert "consensus_versions" not in data_lifecycle.run_retention(storage, now=NOW)   # run_retention 的回應契約不變
+    out = data_lifecycle.run_consensus_version_maintenance(storage, now=NOW)
     assert out["mode"] == "dry_run" and out["deletable_versions"] == 2 and len(_ids(storage)) == 9
+    assert len(storage.list_maintenance_runs(job=consensus_prune.JOB)) == 1                # 預設每天留一列 dry-run 報告
     monkeypatch.setenv("CONSENSUS_VERSION_PRUNE", "delete")
-    out = data_lifecycle.run_retention(storage, now=NOW, dry_run=True)["consensus_versions"]
-    assert out["mode"] == "dry_run" and len(_ids(storage)) == 9                # 呼叫端要求 dry-run 一律優先
-    out = data_lifecycle.run_retention(storage, now=NOW)["consensus_versions"]
+    out = data_lifecycle.run_consensus_version_maintenance(storage, now=NOW, dry_run=True)
+    assert out["mode"] == "dry_run" and len(_ids(storage)) == 9                # 呼叫端要求「什麼都不寫」一律優先：不刪
+    assert len(storage.list_maintenance_runs(job=consensus_prune.JOB)) == 1                # …也不留紀錄
+    out = data_lifecycle.run_consensus_version_maintenance(storage, now=NOW)
     assert out["mode"] == "delete" and out["deleted_versions"] == 2 and len(_ids(storage)) == 7
 
 

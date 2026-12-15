@@ -2935,9 +2935,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # owner 清理碰到，它們的 snapshots／events 以及全站的 role
         # sessions／audit log 靠這裡保持有界（政策見 `data_lifecycle`）。
         retention = data_lifecycle.run_retention(_db(), now=now)
+        # V3.5（#463）：共識版本修剪（預設 dry-run，只盤點並記錄；失敗只回報在這一項）。
+        consensus_versions = data_lifecycle.run_consensus_version_maintenance(_db(), now=now)
         return {"owners_checked": len(facts), "eligible": len(eligible),
                "rate_limit_rows_purged": purged,
                "retention_rows_purged": retention,
+               "consensus_versions": consensus_versions,
                "batch_size": len(batch), "abandoned": abandoned,
                "hard_deleted": data_deleted + empty_deleted,
                "empty_owners_deleted": empty_deleted,
