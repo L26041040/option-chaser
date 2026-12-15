@@ -14,7 +14,7 @@ import {
   type OpportunityConsensusDetail,
 } from "./api";
 import DispersionTrend from "./DispersionTrend";
-import { PR_HISTORY_EXPLAINER, prInputFromPercentileMax, prLabel, prSentence } from "./dispersionRank";
+import { PR_HISTORY_EXPLAINER, prLabel, prSentence } from "./dispersionRank";
 import MetricInfo from "./MetricInfo";
 import type { MetricHelpKey } from "./metricHelp";
 import { gateFailureReasons, ratioPct, reasonText, STATUS_LABELS } from "./opportunity";
@@ -46,10 +46,7 @@ export function ConsensusFirstLevel({ data }: { data: OpportunityConsensusDetail
             <h3 className="opp-detail-title">60 個月分析師分歧率</h3>
             <DispersionTrend
               series={data.series}
-              current={{ dispersion: item.dispersion, as_of: item.as_of }}
-              dispersionMaxPct={data.thresholds.dispersion_max}
-              prThreshold={data.pr_threshold ?? null}
-              prMin={prInputFromPercentileMax(data.thresholds.percentile_max)} />
+              current={{ dispersion: item.dispersion, as_of: item.as_of }} />
           </div>
         </>
       ) : (

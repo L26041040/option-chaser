@@ -260,7 +260,8 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   await expect(aaa).not.toContainText(/前 \d+%/);
   const chart = aaa.getByRole("img", { name: /60 個月分析師分歧率走勢/ });
   await expect(chart).toBeVisible();
-  await expect(aaa.getByRole("group", { name: "走勢圖圖例" })).toContainText("門檻");
+  await expect(aaa.getByRole("group", { name: "走勢圖圖例" })).not.toContainText("門檻");   // FINAL-C3（#466）：沒有任何入選門檻線
+  await expect(chart.locator(".dt-threshold, .dt-threshold-abs, .dt-threshold-pr")).toHaveCount(0);
   await expect(aaa.getByRole("button", { name: /^把 AAA .* 存成劇本$/ })).toBeVisible();
   await expect(aaa.getByRole("button", { name: /把 AAA (加入|移出)我的關注/ })).toBeVisible();
   await expect(picks.locator('li[data-symbol="EEE"]')).toContainText("失敗");
@@ -323,7 +324,13 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   const [o, q] = [(await othersBar.boundingBox())!, (await qualityBar.boundingBox())!];
   expect(firmsBox.y + firmsBox.height).toBeLessThanOrEqual(o.y + 1);   // 順序：券商資料 → 其他策略 → 資料品質
   if (isDesktop()) expect(o.x).toBeLessThan(q.x); else expect(o.y + o.height).toBeLessThanOrEqual(q.y + 1);
-  await expect(detail.getByRole("region", { name: "共識趨勢" })).toHaveCount(0);           // 圖已移到列上
+  // 手機：圖在列上、展開區沒有圖（維持原本資訊量）；桌面（FINAL-C3／#466）：券商資料之後有完整 Trend Chart 面板。
+  await expect(detail.getByRole("region", { name: "共識趨勢" })).toHaveCount(isDesktop() ? 1 : 0);
+  if (isDesktop()) {
+    const trendBox = (await detail.getByRole("region", { name: "共識趨勢" }).boundingBox())!;
+    expect(firmsBox.y + firmsBox.height).toBeLessThanOrEqual(trendBox.y + 1);              // 券商資料仍在最前面
+    expect(trendBox.y + trendBox.height).toBeLessThanOrEqual(o.y + 1);                      // 面板在其他策略之前
+  }
   await expect(detail.getByRole("table", { name: "各腿報價" })).toHaveCount(0);            // C4：沒有各腿驗算表
   await expect(detail.getByRole("list", { name: "收益率驗算步驟" })).toHaveCount(0);       // 沒有五步算式
   // 券商資料：完整個別券商表（每一家都在）、最低／平均／最高。
@@ -641,4 +648,161 @@ test("手機：每一列都有展開／收合箭頭；箭頭位置點得到展�
   await page.mouse.click(cb!.x + cb!.width / 2, cb!.y + cb!.height / 2);
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   console.log(`FINAL-C1 mobile head height = ${before}px; toggle = ${tb!.width}x${tb!.height}; chevron = ${cb!.width}x${cb!.height}`);
+});
+
+// ---- FINAL-C3（#466）：Trend Chart 改版驗收 ----
+const BASE = { // 改版前量到的尺寸（FINAL-C1 實測）：卡片高度與走勢格不得改變
+  iPhone: { row: 382.6875, head: 381.6875, trend: [296, 152.6875], svg: 98.6875, mini: 34 },
+  Desktop: { row: 121.4375, head: 120.4375, trend: [208, 84.4375], svg: 55.4375, mini: 13 },
+} as const;
+
+test("Trend Chart 改版後，列高度與走勢格尺寸與改版前相同（手機卡片高度不變、桌面表格列不變）", async ({ page }) => {
+  await routeBase(page, "superuser");
+  await openFromNav(page);
+  const row = picksOf(page).locator(".lb-row").first();
+  await row.scrollIntoViewIfNeeded();
+  const base = isDesktop() ? BASE.Desktop : BASE.iPhone;
+  const box = async (sel: string) => (await row.locator(sel).first().boundingBox())!;
+  expect((await row.boundingBox())!.height).toBeCloseTo(base.row, 0);
+  expect((await box(".lb-head")).height).toBeCloseTo(base.head, 0);
+  const trend = await box(".lb-c-trend");
+  expect([trend.width, trend.height]).toEqual([expect.closeTo(base.trend[0], 0), expect.closeTo(base.trend[1], 0)]);
+  expect((await box(".dispersion-trend-chart")).height).toBeCloseTo(base.svg, 0);
+  expect((await box(".dt-mini")).height).toBeCloseTo(base.mini, 0);
+  await noHorizontalScroll(page);
+});
+
+test("手機：按住並拖曳列上的走勢圖，讀數泡泡顯示當月實際數值；放開後仍可用方向鍵；沒有任何門檻線", async ({ page }) => {
+  test.skip(isDesktop(), "手機專屬");
+  await routeBase(page, "superuser");
+  await openFromNav(page);
+  const svg = picksOf(page).locator(".lb-row").first().locator(".dispersion-trend-chart");
+  await svg.scrollIntoViewIfNeeded();
+  const b = (await svg.boundingBox())!;
+  const fire = (type: string, fx: number) => svg.evaluate((el, [t, x, y]) => {
+    el.dispatchEvent(new PointerEvent(t as string, { clientX: x as number, clientY: y as number, pointerId: 1,
+                                                       pointerType: "touch", bubbles: true }));
+  }, [type, b.x + b.width * fx, b.y + b.height / 2]);
+  await fire("pointerdown", 0.5);
+  await expect(svg.locator(".chart-tooltip")).toHaveCount(1);
+  const first = await svg.locator(".chart-tooltip").textContent();
+  await fire("pointermove", 0.8);
+  const second = await svg.locator(".chart-tooltip").textContent();
+  expect(second).not.toBe(first);
+  expect(first).toMatch(/\d{4}-\d{2}|無有效資料|目前/);
+  expect(first).toMatch(/\d+\.\d%|無有效資料/);
+  await fire("pointerout", 0.8);                                   // 手指離開圖面（React 的 onPointerLeave 由 pointerout 換算）
+  await expect(svg.locator(".chart-tooltip")).toHaveCount(0);
+  await expect(svg.locator(".dt-threshold, .dt-threshold-abs, .dt-threshold-pr")).toHaveCount(0);
+  await expect(svg.locator(".dt-current")).toHaveCount(1);                  // 目前點（帶光暈）；數字在圖例
+});
+
+test("桌面：展開後有完整 Trend Chart 面板——預設五年、1／3／5 年切換、最高／最低／平均隨區間、PR 固定、滑過看每月數值", async ({ page }) => {
+  test.skip(!isDesktop(), "桌面專屬（手機不顯示面板，維持原本資訊量）");
+  await routeBase(page, "superuser");
+  await openFromNav(page);
+  const row = picksOf(page).locator(".lb-row").first();
+  await row.locator(".lb-toggle").click();
+  const panel = row.getByRole("region", { name: "共識趨勢" });
+  await expect(panel).toBeVisible();
+  const group = panel.getByRole("group", { name: "圖表區間" });
+  await expect(group.getByRole("button", { name: "5 年" })).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["1 年", "3 年", "5 年"]) {                            // 觸控／點擊目標 ≥ 44 px 高
+    expect((await group.getByRole("button", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  const svg = panel.locator(".dispersion-trend-chart");
+  await expect(svg.locator(".dt-threshold, .dt-threshold-abs, .dt-threshold-pr")).toHaveCount(0);
+  const pr = panel.getByText("歷史共識排名（PR）").locator("..");
+  const prBefore = await pr.textContent();
+  const statsBefore = await panel.getByLabel(/的歷史$/).textContent();
+  const linesBefore = await svg.locator("polyline.dt-line").evaluateAll((els) => els.map((e) => e.getAttribute("points")));
+  await group.getByRole("button", { name: "1 年" }).click();
+  await expect(group.getByRole("button", { name: "1 年" })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByLabel(/的歷史$/)).not.toHaveText(statsBefore!);          // 最高／最低／平均隨區間改變
+  await expect(panel.getByLabel(/的歷史$/)).toContainText("近 1 年的歷史");
+  const linesAfter = await svg.locator("polyline.dt-line").evaluateAll((els) => els.map((e) => e.getAttribute("points")));
+  expect(linesAfter).not.toEqual(linesBefore);
+  expect(await pr.textContent()).toBe(prBefore);                                    // PR 固定，不隨區間改變
+  const b = (await svg.boundingBox())!;                                             // 滑過圖面看每月數值
+  await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5);
+  await expect(svg.locator(".chart-tooltip")).toHaveCount(1);
+  expect(await svg.locator(".chart-tooltip").textContent()).toMatch(/\d+\.\d%|無有效資料/);
+  await noHorizontalScroll(page);
+});
+
+/** 驗收截圖用的示意資料：固定種子的 60 個月隨機漫步（缺 3 個月＝斷點），尾端接近各檔的目前分歧率。非真實股票。 */
+function demoSeries(seed: number, endPct: number) {
+  let st = seed;
+  const rnd = () => (st = (st * 16807) % 2147483647) / 2147483647;
+  const walk: number[] = [];
+  let v = endPct + 5;
+  for (let i = 0; i < 60; i += 1) {
+    v += (rnd() - 0.5) * 2.6 + (endPct + 3 - v) * 0.05;
+    walk.push(Math.max(3, Math.min(24, v)));
+  }
+  const lift = endPct + 0.5 - walk[59];
+  return walk.map((x, i) => {
+    const idx = 2021 * 12 + 8 + i;                                   // 2021-09 … 2026-08
+    const on = `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}-28`;
+    const gap = [14, 15, 41].includes(i);
+    const d = Math.max(2.5, x + lift * (i / 59) ** 2) / 100;
+    return { on, n_analysts: 8, mean: 100, stdev: gap ? null : d * 100, dispersion: gap ? null : d,
+             qualified: !gap, reason: gap ? "insufficient_analysts" : null };
+  });
+}
+
+async function routeDemoData(page: Page) {
+  const b = structuredClone(board) as any;
+  let seed = 11;
+  for (const sym of Object.keys(b.trends)) {
+    b.trends[sym].series = demoSeries((seed += 7), b.trends[sym].current.dispersion * 100);
+  }
+  const d = structuredClone(boardDetail) as any;
+  d.consensus_detail.series = b.trends.AAA.series;
+  await page.route("**/api/opportunity/leaderboard?*", (route) =>
+    route.fulfill({ json: boardFor(route.request().url(), b) }));
+  await page.route("**/api/opportunity/leaderboard/*", (route) => route.fulfill({ json: d }));
+}
+
+// ---- FINAL-C3（#466）：Owner 視覺驗收用截圖（只在設定 TREND_SHOTS_DIR 時才跑；平常 CI 不產生任何截圖）----
+test("截圖：Trend Chart 手機與桌面實際渲染（Owner 視覺驗收）", async ({ page, browser }) => {
+  const dir = process.env.TREND_SHOTS_DIR;
+  test.skip(!dir, "只在要產生驗收截圖時設定 TREND_SHOTS_DIR");
+  if (!isDesktop()) {
+    await routeBase(page, "superuser");
+    await routeDemoData(page);
+    await openFromNav(page);
+    const row = picksOf(page).locator(".lb-row").first();
+    await row.scrollIntoViewIfNeeded();
+    await row.screenshot({ path: `${dir}/mobile-row.png` });
+    const svg = row.locator(".dispersion-trend-chart");
+    const b = (await svg.boundingBox())!;
+    await svg.evaluate((el, [x, y]) => el.dispatchEvent(new PointerEvent("pointerdown", {
+      clientX: x as number, clientY: y as number, pointerId: 1, pointerType: "touch", bubbles: true })),
+      [b.x + b.width * 0.62, b.y + b.height / 2]);
+    await expect(svg.locator(".chart-tooltip")).toHaveCount(1);
+    await row.screenshot({ path: `${dir}/mobile-row-scrub.png` });
+    return;
+  }
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
+  const p2 = await ctx.newPage();
+  await routeBase(p2, "superuser");
+  await routeDemoData(p2);
+  await openFromNav(p2);
+  const picks = picksOf(p2);
+  await picks.scrollIntoViewIfNeeded();
+  await picks.screenshot({ path: `${dir}/desktop-table.png` });
+  const row = picks.locator(".lb-row").first();
+  await row.locator(".lb-toggle").click();
+  const panel = row.getByRole("region", { name: "共識趨勢" });
+  await expect(panel).toBeVisible();
+  await panel.screenshot({ path: `${dir}/desktop-panel-5y.png` });
+  await panel.getByRole("button", { name: "1 年" }).click();
+  const svg = panel.locator(".dispersion-trend-chart");
+  const b = (await svg.boundingBox())!;
+  await p2.mouse.move(b.x + b.width * 0.55, b.y + b.height * 0.5);
+  await expect(svg.locator(".chart-tooltip")).toHaveCount(1);
+  await panel.screenshot({ path: `${dir}/desktop-panel-1y-hover.png` });
+  await row.screenshot({ path: `${dir}/desktop-row-expanded.png` });
+  await ctx.close();
 });

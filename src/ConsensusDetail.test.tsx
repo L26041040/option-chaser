@@ -109,7 +109,7 @@ describe("ConsensusDetail：共識怎麼算出來的", () => {
     expect(other).not.toHaveTextContent("分割換算後");
   });
 
-  it("60 個月 Trend Chart 取代逐月清單：不合格月份斷線、顯示有效月份數與兩條門檻（#437 E4）", async () => {
+  it("60 個月 Trend Chart 取代逐月清單：不合格月份斷線、顯示有效月份數、圖上沒有任何門檻線（#437 E4；#466）", async () => {
     const series = DETAIL.series.map((p, i) => i === DETAIL.series.length - 1
       ? { ...p, qualified: false, reason: "split_unresolved" } : p);
     const { panel } = await open({ ...DETAIL, series, qualified_points: 59 } as OpportunityConsensusDetail);
@@ -118,9 +118,9 @@ describe("ConsensusDetail：共識怎麼算出來的", () => {
     expect(within(panel).queryByRole("list", { name: "每月分析師分歧率" })).not.toBeInTheDocument();
     expect(panel).toHaveTextContent("有效月份 59 / 60 個月；缺資料或不合格的月份留白、不連線。");
     const legend = within(panel).getByRole("list", { name: "走勢圖圖例" });
-    expect(legend).toHaveTextContent("絕對門檻：分歧率 ≤ 10.0%");
-    // PR 門檻線＝後端換算好的值（16.9%，不含等號），前端只畫。
-    expect(legend).toHaveTextContent("PR ≥ 80 門檻：分歧率 < 16.9%");
+    // FINAL-C3（#466）：入選門檻只用來篩選，不畫在圖上，圖例也不再提它們。
+    expect(legend).not.toHaveTextContent("門檻");
+    expect(within(panel).getByRole("img", { name: /60 個月分析師分歧率走勢/ }).querySelector(".dt-threshold")).toBeNull();
     expect(legend).toHaveTextContent("目前 28.4%（2026-11-21）");
   });
 

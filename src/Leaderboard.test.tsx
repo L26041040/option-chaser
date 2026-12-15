@@ -280,23 +280,21 @@ describe("列上的 60 個月 Trend Chart（V3.3-C1／C2，精簡版）", () => 
   const withTrend = (trends: Record<string, RowTrend> = { AAA: TREND }) =>
     renderBoard([FULL], { trends, thresholds: THRESHOLDS });
 
-  it("不展開就直接看到走勢圖：折線、目前點、絕對門檻線、PR 門檻線、小型圖例；沒有大段說明文字", () => {
+  it("不展開就直接看到走勢圖：折線、目前點、小型圖例；沒有任何門檻線；沒有大段說明文字（#466）", () => {
     const { region } = withTrend();
     const cell = within(region).getByRole("listitem").querySelector(".lb-c-trend") as HTMLElement;
     const svg = cell.querySelector("svg.dispersion-trend-chart") as SVGElement;
     expect(svg).not.toBeNull();
     expect(svg.querySelector(".dt-line")).not.toBeNull();                    // 歷史分歧率曲線
     expect(svg.querySelector(".dt-current")).not.toBeNull();                 // 目前分歧率
-    expect(svg.querySelector(".dt-threshold-abs")).not.toBeNull();           // 絕對分歧率門檻線
-    expect(svg.querySelector(".dt-threshold-pr")).not.toBeNull();            // PR 對應門檻線
+    expect(svg.querySelector(".dt-threshold, .dt-threshold-abs, .dt-threshold-pr")).toBeNull();   // 沒有任何入選門檻線
     const legend = cell.querySelector(".dt-mini") as HTMLElement;            // 小型圖例
-    expect(legend).toHaveTextContent("分歧率");
+    expect(legend).toHaveTextContent("每月分歧率");
     expect(legend).toHaveTextContent("目前 9.0%");
-    expect(legend).toHaveTextContent("門檻≤10.0%");
-    expect(legend).toHaveTextContent("PR≥80");
+    expect(cell.textContent).not.toContain("門檻");
     expect(cell.querySelector(".dt-legend")).toBeNull();                     // 沒有展開版的圖例清單
     expect(cell.querySelector("p.caption")).toBeNull();                      // 沒有圖表周圍的說明段落
-    expect(cell.textContent!.length).toBeLessThan(120);
+    expect(cell.textContent!.length).toBeLessThan(180);
   });
 
   it("缺月斷線：不合格或缺資料的月份不連線、不插值（與展開版同一套數學）", () => {
@@ -499,7 +497,8 @@ describe("第一層展開（V3.3-C3／C4／C5）：以券商資料為主；其�
     const dl = body.querySelector(".lb-quality") as HTMLElement;
     expect(dl).toHaveTextContent("共識趨勢口徑");
     expect(dl).toHaveTextContent(/有效月份 \d+ \/ \d+ 個月/);
-    expect(dl).toHaveTextContent("絕對門檻：分歧率 ≤ 10%");
+    expect(dl).toHaveTextContent("篩選條件（分歧率 ≤ 10%");
+    expect(dl).toHaveTextContent("只用來篩選，不畫在圖上");
     expect(dl).toHaveTextContent("目前共識比自身歷史約86%的有效月份更集中");
   });
 

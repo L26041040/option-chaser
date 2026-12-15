@@ -25,7 +25,9 @@ import {
 import { costAndMaxLoss } from "./contractUnits";
 import { formatInstant, lastAttemptText, recencyLabel, timeRows } from "./dataTimes";
 import { strategyLabel } from "./detail";
-import { monthlyAxis, prLineText } from "./DispersionTrend";
+import { monthlyAxis } from "./DispersionTrend";
+import TrendPanel from "./TrendPanel";
+import { useWide } from "./RowTrend";
 import { prInputFromPercentileMax, prSentence } from "./dispersionRank";
 import {
   anchorGapShort, directionLine, originalTargetText, statusSentence,
@@ -105,6 +107,7 @@ export default function OpportunityDetail({ entry, family, actions }: {
   entry: LeaderboardEntry; family: string; actions: RowActions;
 }) {
   const [detail, setDetail] = useState<Load>({ s: "loading" });
+  const wide = useWide();                                 // 桌面（≥1240px）才有完整 Trend Chart 面板
   const [othersOpen, setOthersOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [reloads, setReloads] = useState(0);                 // 存成劇本被 409 擋下時重讀
@@ -157,6 +160,10 @@ export default function OpportunityDetail({ entry, family, actions }: {
         <p className="caption lb-updating" role="status">資料更新中，重新讀取後這裡會換成最新一份。</p>
       )}
       <FirmsSection d={d} />
+      {/* 桌面（≥1240px）：券商資料之後接完整 Trend Chart 面板（1／3／5 年）；手機不出現，維持原本的資訊量。 */}
+      {wide && !updating && d.consensus_detail?.item && d.consensus_detail.detail_available && (
+        <TrendPanel series={d.consensus_detail.series} item={d.consensus_detail.item} />
+      )}
       <div className="lb-detail-foot">
         <Collapsible id={`o-${entry.symbol}`} label="其他合格策略"
                      meta={`${others.length} 組`} open={othersOpen}
@@ -379,11 +386,10 @@ function QualityList({ entry, d, best }: {
   const cd = d.consensus_detail;
   if (cd?.item && cd.detail_available) {
     const axis = monthlyAxis(cd.series);
-    const prMin = prInputFromPercentileMax(cd.thresholds.percentile_max);
     rows.push({
       k: "共識趨勢口徑",
       v: `每月分歧率＝券商目標價標準差 ÷ 平均；有效月份 ${axis.qualified} / ${axis.months.length} 個月，缺資料或不合格的月份留白、不連線。`
-        + `絕對門檻：分歧率 ≤ ${cd.thresholds.dispersion_max}%；${prLineText(cd.pr_threshold ?? null, prMin)}。`
+        + `篩選條件（分歧率 ≤ ${cd.thresholds.dispersion_max}%、歷史共識排名 PR ≥ ${prInputFromPercentileMax(cd.thresholds.percentile_max)}）只用來篩選，不畫在圖上。`
         + `${prSentence(cd.item.percentile, cd.item.status)}`,
     });
   }
