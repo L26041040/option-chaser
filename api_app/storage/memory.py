@@ -67,6 +67,7 @@ class MemoryStorage:
         # V3.1-T14（#435）：共識快照與明細都以 `snapshot_id` 為鍵（版本不可覆寫）；已發布指標另存。
         self._consensus_snapshots: dict[str, ConsensusSnapshotRecord] = {}
         self._consensus_published: dict[str, tuple[str, str]] = {}
+        self._maintenance_runs: dict[str, dict] = {}
         self._consensus_refresh_state: dict[str, ConsensusRefreshState] = {}
         # V3.1-T15（#436）：分析師原始事件（鍵：symbol, firm_norm, event_date, content_hash）。
         self._analyst_events: dict[tuple[str, str, str, str], AnalystEventRow] = {}
@@ -437,6 +438,41 @@ class MemoryStorage:
                                         ) -> dict[str, OpportunityAnalysisRecord]:
         return {s: self._opportunity_analysis[s] for s in symbols
                 if s in self._opportunity_analysis}
+
+    def list_consensus_versions(self):
+        import json as _json
+        from . import ConsensusVersionInfo
+        ids = set(self._consensus_snapshots) | set(self._consensus_details)
+        out = []
+        for sid in ids:
+            s, d = self._consensus_snapshots.get(sid), self._consensus_details.get(sid)
+            base = s or d
+            out.append(ConsensusVersionInfo(
+                snapshot_id=sid, symbol=base.symbol, as_of=base.as_of, source=base.source,
+                computed_at=base.computed_at,
+                snapshot_bytes=len(_json.dumps(s.snapshot, default=str)) if s else 0,
+                detail_bytes=len(_json.dumps(d.detail, default=str)) if d else 0,
+                has_snapshot=s is not None, has_detail=d is not None))
+        return out
+
+    def delete_consensus_versions(self, snapshot_ids):
+        snaps = sum(1 for i in set(snapshot_ids) if self._consensus_snapshots.pop(i, None) is not None)
+        details = sum(1 for i in set(snapshot_ids) if self._consensus_details.pop(i, None) is not None)
+        return {"snapshots": snaps, "details": details}
+
+    def record_maintenance_run(self, *, run_id, job, mode, started_at, finished_at, report):
+        self._maintenance_runs[run_id] = {"run_id": run_id, "job": job, "mode": mode, "started_at": started_at,
+                                          "finished_at": finished_at, "report": dict(report)}
+
+    def list_maintenance_runs(self, *, job=None, limit=20):
+        rows = [r for r in self._maintenance_runs.values() if job is None or r["job"] == job]
+        return sorted(rows, key=lambda r: (r["started_at"], r["run_id"]), reverse=True)[:limit]
+
+    def purge_maintenance_runs(self, *, before):
+        old = [k for k, r in self._maintenance_runs.items() if r["started_at"] < before]
+        for k in old:
+            del self._maintenance_runs[k]
+        return len(old)
 
     def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
         latest_detail: dict[str, str] = {}

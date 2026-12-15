@@ -321,6 +321,21 @@ class ConsensusDetailRecord:
 
 
 @dataclass(frozen=True)
+class ConsensusVersionInfo:
+    """一個共識版本（`snapshot_id`）在版本表裡的清冊（V3.5 FINAL-B5／#463 版本修剪用）：快照與明細共用同一個 id，
+    兩邊各自可能缺一（`has_snapshot`／`has_detail`）；位元組是資料庫實際儲存大小（壓縮後的 JSON 欄位）。"""
+    snapshot_id: str
+    symbol: str
+    as_of: str
+    source: str
+    computed_at: str
+    snapshot_bytes: int
+    detail_bytes: int
+    has_snapshot: bool = True
+    has_detail: bool = True
+
+
+@dataclass(frozen=True)
 class AnalystEventRow:
     """分析師**原始事件**的一個版本（V3.1-T15／#436，FINAL-B1）。
 
@@ -1217,9 +1232,28 @@ class Storage(Protocol):
         不是該 (symbol, as_of) 當天最新一筆的快照（每日的 point-in-time 稽核紀錄照舊保留）。
         回傳刪除筆數。
 
-        **正常流程不得自動呼叫**（V3.1 收尾）：呼叫端收集 `keep` 與這裡的刪除之間沒有鎖，收集之後才
+        **這個舊原語正常流程不得自動呼叫**（V3.1 收尾；V3.5 起的修剪走 `api_app/consensus_prune.py` 的
+        `list_consensus_versions`／`delete_consensus_versions`，有保留期限、引用盤點與重新確認）：呼叫端收集 `keep` 與這裡的刪除之間沒有鎖，收集之後才
         新增的引用（單筆刷新發布、從機會存成劇本、新掃描凍結、分析進行中的單筆）會被刪掉。只能在
         沒有任何人操作、沒有未完成掃描時離線使用；`tests/test_consensus_publish_boundary.py` 釘住這個危險。"""
+
+    def list_consensus_versions(self) -> "list[ConsensusVersionInfo]":
+        """全部共識版本的清冊（快照表與明細表合併；修剪規劃用，不讀 JSON 內容）。"""
+
+    def delete_consensus_versions(self, snapshot_ids: Sequence[str]) -> dict[str, int]:
+        """依 id 刪除版本（快照與明細兩張表各自刪），回傳 `{"snapshots": n, "details": m}`。**只是刪除原語**：
+        哪些 id 能刪由 `api_app/consensus_prune.py` 依引用關係決定，並在同一個交易裡重新確認；V3 形狀的相容鏡像
+        （`consensus_snapshots`／`consensus_details`）永遠只有最新值，不受影響。冪等：不存在的 id 略過。"""
+
+    def record_maintenance_run(self, *, run_id: str, job: str, mode: str, started_at: str,
+                               finished_at: str, report: dict) -> None:
+        """維護工作的執行紀錄（V3.5 #463：版本修剪每次——含 dry-run——各一列，Owner 可回頭查）。"""
+
+    def list_maintenance_runs(self, *, job: str | None = None, limit: int = 20) -> list[dict]:
+        """最近的維護執行紀錄，新到舊；每列 `{run_id, job, mode, started_at, finished_at, report}`。"""
+
+    def purge_maintenance_runs(self, *, before: str) -> int:
+        """刪掉 `started_at < before` 的維護紀錄，回傳筆數。"""
 
     def snapshot_read(self) -> AbstractContextManager[None]:
         """一致性讀取（#435）：區塊內的多次查詢看到同一個時間點的資料（Postgres REPEATABLE READ

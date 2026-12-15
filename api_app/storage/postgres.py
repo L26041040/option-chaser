@@ -216,6 +216,16 @@ CREATE TABLE IF NOT EXISTS consensus_published (
     snapshot_id       TEXT NOT NULL,
     published_at      TEXT NOT NULL
 );
+-- V3.5（#463）：維護工作的執行紀錄（版本修剪每次——含 dry-run——各一列）。純新增、小表，保留 400 天。
+CREATE TABLE IF NOT EXISTS maintenance_runs (
+    run_id            TEXT PRIMARY KEY,
+    job               TEXT NOT NULL,
+    mode              TEXT NOT NULL,
+    started_at        TEXT NOT NULL,
+    finished_at       TEXT NOT NULL,
+    report            JSONB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS maintenance_runs_job_idx ON maintenance_runs (job, started_at);
 -- 每個 symbol 最後一次向資料來源嘗試的狀態（同日最多抓一次＋cron 游標）。
 CREATE TABLE IF NOT EXISTS consensus_refresh_state (
     symbol            TEXT PRIMARY KEY,
@@ -1583,6 +1593,50 @@ class PostgresStorage:
                 "WHERE symbol = ANY(%s) ORDER BY symbol FOR UPDATE", (symbols,)).fetchall()
         return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
 
+    def list_consensus_versions(self):
+        from . import ConsensusVersionInfo
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT COALESCE(s.snapshot_id, d.snapshot_id), COALESCE(s.symbol, d.symbol), "
+                "COALESCE(s.as_of, d.as_of), COALESCE(s.source, d.source), "
+                "COALESCE(s.computed_at, d.computed_at), "
+                "COALESCE(pg_column_size(s.snapshot), 0), COALESCE(pg_column_size(d.detail), 0), "
+                "s.snapshot_id IS NOT NULL, d.snapshot_id IS NOT NULL "
+                "FROM consensus_versions s FULL OUTER JOIN consensus_detail_versions d "
+                "ON d.snapshot_id = s.snapshot_id").fetchall()
+        return [ConsensusVersionInfo(*r) for r in rows]
+
+    def delete_consensus_versions(self, snapshot_ids):
+        ids = sorted(set(snapshot_ids))
+        if not ids:
+            return {"snapshots": 0, "details": 0}
+        with self._connect() as conn:
+            details = conn.execute("DELETE FROM consensus_detail_versions WHERE snapshot_id = ANY(%s)",
+                                   (ids,)).rowcount
+            snaps = conn.execute("DELETE FROM consensus_versions WHERE snapshot_id = ANY(%s)",
+                                 (ids,)).rowcount
+        return {"snapshots": snaps, "details": details}
+
+    def record_maintenance_run(self, *, run_id, job, mode, started_at, finished_at, report):
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO maintenance_runs (run_id, job, mode, started_at, finished_at, report) "
+                "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (run_id) DO NOTHING",
+                (run_id, job, mode, started_at, finished_at, Jsonb(report)))
+
+    def list_maintenance_runs(self, *, job=None, limit=20):
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT run_id, job, mode, started_at, finished_at, report FROM maintenance_runs "
+                "WHERE (%s::text IS NULL OR job = %s) ORDER BY started_at DESC, run_id DESC LIMIT %s",
+                (job, job, limit)).fetchall()
+        return [{"run_id": r[0], "job": r[1], "mode": r[2], "started_at": r[3], "finished_at": r[4],
+                 "report": r[5]} for r in rows]
+
+    def purge_maintenance_runs(self, *, before):
+        with self._connect() as conn:
+            return conn.execute("DELETE FROM maintenance_runs WHERE started_at < %s", (before,)).rowcount
+
     def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
         """清掉沒有被 `keep` 引用、也不是「最新」的版本（只動版本表；V3 形狀的相容鏡像永遠只有最新值）。
         **不要在有人正在操作時自動呼叫**——收集 `keep` 與這裡的刪除之間沒有鎖（見 #435 收尾說明）。"""
@@ -1995,7 +2049,8 @@ class PostgresStorage:
         "consensus_snapshots", "consensus_refresh_state",
         "consensus_refresh_leases", "consensus_details", "consensus_published",
         "consensus_versions", "consensus_detail_versions", "opportunity_analysis",
-        "system_settings", "job_runs", "scan_runs", "scan_items", "analyst_events")
+        "system_settings", "job_runs", "scan_runs", "scan_items", "analyst_events",
+        "maintenance_runs")
 
     def table_row_counts(self) -> dict[str, dict]:
         out: dict[str, dict] = {}

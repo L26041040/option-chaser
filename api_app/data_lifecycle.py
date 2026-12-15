@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 from option_chaser import store
 
-from . import abuse_control, superuser
+from . import abuse_control, consensus_prune, superuser
 from .identity import SOLO_OWNER
 from .storage import (LEGACY_SINGLETON_TABLES, RETIRED_TABLES,
                       OwnerMigrationConflict, OwnerSettingsBundle, ResultRecord,
@@ -81,7 +81,17 @@ def run_retention(db: Storage, *, now: datetime, dry_run: bool = False) -> dict:
         "identity_tombstones": db.purge_identity_tombstones(
             before=_iso(now - timedelta(days=IDENTITY_TOMBSTONE_RETENTION_DAYS)),
             dry_run=dry_run),
+        "consensus_versions": _consensus_versions_step(db, now=now, dry_run=dry_run),
     }
+
+
+def _consensus_versions_step(db: Storage, *, now: datetime, dry_run: bool) -> dict:
+    """V3.5（#463）：共識版本修剪，沿用這個既有的每日維護排程。預設只盤點（dry-run）並寫維護紀錄；
+    `CONSENSUS_VERSION_PRUNE=delete` 才真的刪。失敗只記在這一項，不影響其他保留期清理。"""
+    try:
+        return consensus_prune.run(db, now=now, dry_run=True if dry_run else None)
+    except Exception as e:  # noqa: BLE001 — 維護失敗不得拖垮同一個 cron 裡的其他清理
+        return {"error": f"{type(e).__name__}: {e}"}
 
 
 # ---------- 舊劇本的 current_results 重建（SCALE-16 之前的劇本） ----------
