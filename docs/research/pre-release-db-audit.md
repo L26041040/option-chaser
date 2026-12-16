@@ -3,6 +3,7 @@
 > 日期：2026-12-16（台灣）｜基準：`claude/context-mhpwv6` @ `e156824`（回報#187，V3.4＋最終施工）｜性質：**只研究、量測、設計**，
 > 沒有修改程式、Schema 或 Production DB；`ANALYST_EVENT_ARCHIVE` 維持關閉、`CONSENSUS_VERSION_PRUNE` 維持預設 `dry_run`。
 > 證據：[`evidence/pre-release-db-audit/`](evidence/pre-release-db-audit/)（Production 唯讀量測摘要、3 支本機重現腳本、2 支本機量測腳本、成長模型）。
+> **後續（回報#189）**：Owner 採認 §11 的 1～4 項，開成 Epic **#468**：DB-01（#469）、DB-02（#470）、DB-03（#471）、DB-04（#472）；#467 被四張全部阻擋。路線見 `docs/spec/final-roadmap.md` §8。
 > 標記：**【實測】** Production 唯讀查詢或本機 Postgres 實際執行；**【模型】** 由實測單位大小推算；**【假設】** 頻率、倍數等輸入值。
 
 ---

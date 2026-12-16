@@ -1,6 +1,6 @@
 # 共識版本修剪（V3.5 FINAL-B5／#463，P4）
 
-> ⚠ **PRE-RELEASE-DB-AUDIT-001（2026-12-16）**：切 `delete` 前必須先修兩個缺口——①冷啟動 legacy 回填會讓刪掉的版本復活（已重現）；②V3 相容鏡像 `consensus_snapshots` 不在修剪範圍、無上限成長。另外本文 §1、§5 的容量模擬用的是本機合成大小，Production 實測每版本（快照＋明細）8.54 KB＋鏡像 2.90 KB，原數字低估約 2.2 倍。詳見 `docs/research/pre-release-db-audit.md` §4、§9。
+> ⚠ **PRE-RELEASE-DB-AUDIT-001（2026-12-16）**：切 `delete` 前必須先修兩個缺口——①冷啟動 legacy 回填會讓刪掉的版本復活（已重現）；②V3 相容鏡像 `consensus_snapshots` 不在修剪範圍、無上限成長。另外本文 §1、§5 的容量模擬用的是本機合成大小，Production 實測每版本（快照＋明細）8.54 KB＋鏡像 2.90 KB，原數字低估約 2.2 倍。詳見 `docs/research/pre-release-db-audit.md` §4、§9。**修正工單：DB-03（#471，Epic #468）**——回填只補比最新版本更新的鏡像列、鏡像納入修剪並保留每檔最新一列，完成後以實測大小重算本文 §1、§5 的模擬。
 >
 > **狀態：已施工（`claude/context-mhpwv6`），尚未部署；Production 一律不在本輪清理。** Owner 裁決（FINAL-CLOSURE-IMPLEMENTATION-001）：
 > 只採 P4，**正式取代 V3.1「共識版本永久不修剪」的舊規則**；P1／P2／P3 不施工。實作：`api_app/consensus_prune.py`；
