@@ -469,6 +469,10 @@ class MemoryStorage:
         details = sum(1 for i in set(snapshot_ids) if self._consensus_details.pop(i, None) is not None)
         return {"snapshots": snaps, "details": details}
 
+    def trim_consensus_mirror(self, *, dry_run=False):
+        """記憶體 adapter 沒有 V3 相容鏡像（只有版本表）。"""
+        return {"rows_total": 0, "bytes_total": 0, "trimmable_rows": 0, "trimmable_bytes": 0, "deleted_rows": 0}
+
     def record_maintenance_run(self, *, run_id, job, mode, started_at, finished_at, report):
         self._maintenance_runs[run_id] = {"run_id": run_id, "job": job, "mode": mode, "started_at": started_at,
                                           "finished_at": finished_at, "report": dict(report)}

@@ -169,9 +169,10 @@ def run(storage: Storage, *, now: datetime, policy: PrunePolicy | None = None,
     versions = storage.list_consensus_versions()
     first = plan(versions, collect_references(storage), now=now, retention_days=policy.retention_days,
                  keep_latest=policy.keep_latest)
+    mirror = storage.trim_consensus_mirror(dry_run=True)        # DB-03：V3 相容鏡像（先只盤點）
     deleted = {"snapshots": 0, "details": 0}
-    deleted_versions = deleted_bytes = 0
-    if will_delete and first.deletable:
+    deleted_versions = deleted_bytes = deleted_mirror = 0
+    if will_delete and (first.deletable or mirror["trimmable_rows"]):
         with storage.transaction():
             # 同一個交易裡重新盤點，只刪「重新確認後仍然可刪」的候選（收集引用與刪除之間新增的引用不會被誤刪）。
             again = plan(storage.list_consensus_versions(), collect_references(storage), now=now,
@@ -181,6 +182,9 @@ def run(storage: Storage, *, now: datetime, policy: PrunePolicy | None = None,
             deleted = storage.delete_consensus_versions([v.snapshot_id for v in victims])
             deleted_versions = len(victims)
             deleted_bytes = sum(v.snapshot_bytes + v.detail_bytes for v in victims)
+            # 鏡像最後修：判斷條件看的是版本表裡「同一時間點或更新的版本」——最新版本永遠受保護，所以上面刪版本不影響結果；
+            # 而且鏡像只刪回填本來就不會再補的列，不會遺失 V3 回滾期間尚未進版本表的資料。
+            deleted_mirror = storage.trim_consensus_mirror(dry_run=False)["deleted_rows"]
     report = {
         "mode": "delete" if will_delete else "dry_run",
         "configured_mode": policy.mode, "trigger": trigger,
@@ -193,6 +197,10 @@ def run(storage: Storage, *, now: datetime, policy: PrunePolicy | None = None,
         "deleted_rows": deleted,
         "versions_after": first.total - deleted_versions,
         "bytes_after": first.total_bytes - deleted_bytes,
+        # DB-03（#471）：V3 相容鏡像（每檔每來源只留最新一列；V3 回滾只讀那一列）
+        "mirror_rows_total": mirror["rows_total"], "mirror_bytes_total": mirror["bytes_total"],
+        "mirror_deletable_rows": mirror["trimmable_rows"], "mirror_deletable_bytes": mirror["trimmable_bytes"],
+        "mirror_deleted_rows": deleted_mirror, "mirror_rows_after": mirror["rows_total"] - deleted_mirror,
     }
     if record:
         finished = datetime.now(timezone.utc)

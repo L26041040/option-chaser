@@ -719,8 +719,10 @@ CREATE TABLE IF NOT EXISTS consensus_refresh_leases (
 );
 -- V3.1-T14（#435）：共識版本表的索引，以及把 V3 留下的（或 V3 回滾期間又寫進去的）共識列補進版本表。
 -- **只加不改、冪等**：沒有任何 ALTER／DROP 作用在 V3 的表上，V3 程式（回滾）照舊能讀寫。
--- 回填的 id 是 `legacy:<symbol>:<as_of>:<computed_at>`（同一次計算的快照與明細 id 相同）；
--- 已經有同 (symbol, as_of, computed_at) 的版本（V3.1 自己寫的）就不重複補。
+-- 回填的 id 是 `legacy:<symbol>:<as_of>:<computed_at>`（同一次計算的快照與明細 id 相同）。
+-- DB-03（#471）：**只補比版本表裡該檔最新版本（as_of, computed_at）更新的鏡像列**——第一次從 V3 遷移（版本表沒有這檔）
+-- 全補；回滾到 V3 期間 V3 只寫鏡像，新的列（含同一天被 V3 覆寫、computed_at 較新的那列）回來時補進去；但**版本表已經有
+-- 同一時間點或更新的版本**，就不補——否則 #463 修剪刪掉的舊版本，會在下一次冷啟動被鏡像裡還留著的舊列「復活」。
 CREATE INDEX IF NOT EXISTS consensus_versions_symbol_idx
     ON consensus_versions (symbol, as_of, computed_at);
 CREATE INDEX IF NOT EXISTS consensus_detail_versions_symbol_idx
@@ -731,8 +733,8 @@ SELECT 'legacy:' || s.symbol || ':' || s.as_of || ':' || s.computed_at,
        s.symbol, s.as_of, s.source, s.is_fixture, s.snapshot, s.computed_at
 FROM consensus_snapshots s
 WHERE NOT EXISTS (SELECT 1 FROM consensus_versions v
-                  WHERE v.symbol = s.symbol AND v.as_of = s.as_of
-                    AND v.computed_at = s.computed_at)
+                  WHERE v.symbol = s.symbol
+                    AND (v.as_of, v.computed_at) >= (s.as_of, s.computed_at))
 ON CONFLICT (snapshot_id) DO NOTHING;
 INSERT INTO consensus_detail_versions
     (snapshot_id, symbol, as_of, source, detail, computed_at)
@@ -740,8 +742,8 @@ SELECT 'legacy:' || d.symbol || ':' || d.as_of || ':' || d.computed_at,
        d.symbol, d.as_of, d.source, d.detail, d.computed_at
 FROM consensus_details d
 WHERE NOT EXISTS (SELECT 1 FROM consensus_detail_versions v
-                  WHERE v.symbol = d.symbol AND v.as_of = d.as_of
-                    AND v.computed_at = d.computed_at)
+                  WHERE v.symbol = d.symbol
+                    AND (v.as_of, v.computed_at) >= (d.as_of, d.computed_at))
 ON CONFLICT (snapshot_id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS consensus_published (
     symbol            TEXT PRIMARY KEY,
@@ -1631,6 +1633,29 @@ class PostgresStorage:
             snaps = conn.execute("DELETE FROM consensus_versions WHERE snapshot_id = ANY(%s)",
                                  (ids,)).rowcount
         return {"snapshots": snaps, "details": details}
+
+    # DB-03（#471）：V3 相容鏡像 `consensus_snapshots` 的修剪。V3 程式（回滾用）只讀「每檔、每個來源 as_of 最大的那一列」，
+    # 其餘歷史列沒有任何讀者；V3.1 起它們只在冷啟動的回填裡被比對。可刪的列必須**同時**滿足：
+    #   (a) 同一檔、同一來源有 as_of 更大的鏡像列（它不是 V3 會讀的那一列）；
+    #   (b) 版本表已經有該檔在同一時間點或更新的版本（＝回填本來就不會再補它，刪掉不會遺失任何尚未進版本表的 V3 資料）。
+    _MIRROR_TRIMMABLE = (
+        "FROM consensus_snapshots s "
+        "WHERE EXISTS (SELECT 1 FROM consensus_snapshots t "
+        "              WHERE t.symbol = s.symbol AND t.source = s.source AND t.as_of > s.as_of) "
+        "  AND EXISTS (SELECT 1 FROM consensus_versions v "
+        "              WHERE v.symbol = s.symbol AND (v.as_of, v.computed_at) >= (s.as_of, s.computed_at))")
+
+    def trim_consensus_mirror(self, *, dry_run: bool = False) -> dict[str, int]:
+        with self._connect() as conn:
+            total = conn.execute(
+                "SELECT count(*), COALESCE(sum(pg_column_size(snapshot)), 0) FROM consensus_snapshots").fetchone()
+            trim = conn.execute(
+                f"SELECT count(*), COALESCE(sum(pg_column_size(s.snapshot)), 0) {self._MIRROR_TRIMMABLE}").fetchone()
+            deleted = 0
+            if not dry_run and trim[0]:
+                deleted = conn.execute(f"DELETE {self._MIRROR_TRIMMABLE}").rowcount
+        return {"rows_total": int(total[0]), "bytes_total": int(total[1]),
+                "trimmable_rows": int(trim[0]), "trimmable_bytes": int(trim[1]), "deleted_rows": int(deleted)}
 
     def record_maintenance_run(self, *, run_id, job, mode, started_at, finished_at, report):
         with self._connect() as conn:

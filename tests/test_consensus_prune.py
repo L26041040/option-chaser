@@ -227,12 +227,178 @@ def test_the_existing_daily_maintenance_step_is_dry_run_by_default_and_deletes_o
     assert out["mode"] == "delete" and out["deleted_versions"] == 2 and len(_ids(storage)) == 7
 
 
-def test_the_v3_shaped_compat_mirror_tables_are_never_touched():
-    st = _postgres()
+def _count(sql, params=()):
     import psycopg
+    with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:
+        return conn.execute(sql, params).fetchone()[0]
+
+
+def test_the_compat_mirror_keeps_exactly_the_newest_row_per_symbol_and_source_and_details_are_untouched():
+    """DB-03（#471，Owner 採方案 B）：`consensus_snapshots`（V3 程式回滾時唯一會讀的表）只剩每檔每個來源最新的一列；
+    `consensus_details`（本來就每檔一列）完全不動；dry-run 只計數、不刪。"""
+    st = _postgres()
     _seed(st)
-    count = lambda: [psycopg.connect(TEST_DB_URL, autocommit=True).execute(f"SELECT count(*) FROM {t}").fetchone()[0]
-                     for t in ("consensus_snapshots", "consensus_details")]
-    before = count()
+    assert _count("SELECT count(*) FROM consensus_snapshots") == 9             # AAA 8 列＋BBB 1 列
+    details = _count("SELECT count(*) FROM consensus_details")
+    dry = consensus_prune.run(st, now=NOW, policy=dataclasses.replace(POLICY, mode="dry_run"))
+    assert dry["mirror_rows_total"] == 9 and dry["mirror_deletable_rows"] == 7 and dry["mirror_deleted_rows"] == 0
+    assert dry["mirror_deletable_bytes"] > 0 and dry["mirror_rows_after"] == 9
+    assert _count("SELECT count(*) FROM consensus_snapshots") == 9             # dry-run：一列都沒刪
+    done = consensus_prune.run(st, now=NOW, policy=POLICY)
+    assert done["mirror_deleted_rows"] == 7 and done["mirror_rows_after"] == 2
+    assert _count("SELECT count(*) FROM consensus_snapshots") == 2
+    assert _count("SELECT count(*) FROM consensus_snapshots WHERE symbol = 'AAA' AND computed_at = %s", (_at(3),)) == 1
+    assert _count("SELECT count(*) FROM consensus_details") == details
+    again = consensus_prune.run(st, now=NOW, policy=POLICY)
+    assert again["mirror_deleted_rows"] == 0 and again["mirror_deletable_rows"] == 0   # 冪等
+
+
+def _v3_read(conn):
+    """V3 程式（45a4eb1）讀鏡像的方式：每檔、指定來源 as_of 最大的一列。"""
+    return conn.execute(
+        "SELECT DISTINCT ON (symbol) symbol, as_of, source, snapshot, computed_at FROM consensus_snapshots "
+        "WHERE source = %s ORDER BY symbol, as_of DESC", ("yahoo-udh",)).fetchall()
+
+
+def test_the_v3_read_of_the_mirror_is_identical_before_and_after_trimming():
+    import psycopg
+    st = _postgres()
+    _seed(st)
+    with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:
+        before = _v3_read(conn)
+        consensus_prune.run(st, now=NOW, policy=POLICY)
+        assert _v3_read(conn) == before and len(before) == 2
+
+
+def test_mirror_rows_of_different_sources_are_each_kept_as_the_newest_of_their_own_source():
+    st = _postgres()
+    _version(st, "AAA", "f1", 50, source="fixture")
+    _version(st, "AAA", "y1", 40, source="yahoo-udh")
+    _version(st, "AAA", "y2", 30, source="yahoo-udh")
+    _version(st, "AAA", "f2", 20, source="fixture")
     consensus_prune.run(st, now=NOW, policy=POLICY)
-    assert count() == before
+    rows = {(r[0], r[1]) for r in _all_mirror()}
+    assert rows == {("AAA", "yahoo-udh"), ("AAA", "fixture")} and len(_all_mirror()) == 2
+
+
+def _all_mirror():
+    import psycopg
+    with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:
+        return conn.execute("SELECT symbol, source, as_of, computed_at FROM consensus_snapshots").fetchall()
+
+
+def test_the_trim_never_deletes_mirror_rows_the_backfill_still_needs():
+    """V3 回滾期間只寫鏡像、版本表還沒有的列（比版本表最新版本更新）一列都不能刪——它們還等著被回填。"""
+    import psycopg
+    st = _postgres()
+    for i, days in enumerate((50, 40, 30), start=1):
+        _version(st, "AAA", f"a{i}", days)
+    with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:        # 模擬 V3 程式寫的兩天（只進鏡像）
+        for days in (2, 1):
+            conn.execute(
+                "INSERT INTO consensus_snapshots (symbol, as_of, source, is_fixture, snapshot, computed_at) "
+                "VALUES ('AAA', %s, 'yahoo-udh', false, %s, %s)",
+                ((NOW - timedelta(days=days)).date().isoformat(), psycopg.types.json.Jsonb({"mean": "1"}), _at(days)))
+    report = consensus_prune.run(st, now=NOW, policy=POLICY)
+    assert {r[3] for r in _all_mirror()} == {_at(2), _at(1)}                  # V3 寫的兩列都還在；50／40／30 天前的列（版本表都有）刪掉
+    assert report["mirror_deleted_rows"] == 3 and report["deleted_versions"] == 0
+    _cold_start()
+    assert {i for i in _ids(st) if i.startswith("legacy:")} == {
+        f"legacy:AAA:{(NOW - timedelta(days=d)).date().isoformat()}:{_at(d)}" for d in (2, 1)}
+
+
+def _cold_start():
+    """模擬 Vercel 冷啟動：新 process 的 `_schema_ready` 是空的，會重跑建表與遷移（含 legacy 回填）。"""
+    from api_app.storage import postgres as pg
+    pg._schema_ready.clear()
+    pg.PostgresStorage(TEST_DB_URL)._ensure_schema()
+
+
+def test_pruned_versions_do_not_come_back_after_cold_starts_11_to_3_to_3():
+    """P1-1 的重現（回報#188）：11 個版本 → 修剪剩 3 → 冷啟動後**不再**變回 11；多次冷啟動、修剪交錯都冪等。"""
+    st = _postgres()
+    for i, days in enumerate(range(69, 59, -1)):
+        _version(st, "AAA", f"v{i:02d}", days)
+    _version(st, "AAA", "v10", 0)
+    st.publish_consensus({"AAA": "v10"}, published_at=_at(0))
+    assert len(_ids(st)) == 11
+    first = consensus_prune.run(st, now=NOW, policy=POLICY)
+    assert first["deleted_versions"] == 8 and _ids(st) == {"v08", "v09", "v10"}
+    survivors = _ids(st)
+    for _ in range(3):
+        _cold_start()
+        assert _ids(st) == survivors                                          # 11 → 3 → 3（改善前是 11）
+        again = consensus_prune.run(st, now=NOW, policy=POLICY)
+        assert again["deleted_versions"] == 0 and again["mirror_deleted_rows"] == 0
+        assert _ids(st) == survivors
+    assert not any(i.startswith("legacy:") for i in _ids(st))
+
+
+def test_deleting_versions_while_the_mirror_still_has_their_rows_never_resurrects_them():
+    """回填條件本身要正確（不靠鏡像也被修剪）：版本被刪、鏡像列還在（例如 dry-run 時期、或修剪之前的舊資料），
+    冷啟動不得把它們補回來。"""
+    st = _postgres()
+    for i, days in enumerate((60, 50, 40, 30, 20)):
+        _version(st, "AAA", f"v{i}", days)
+    st.delete_consensus_versions(["v0", "v1", "v2"])                          # 只動版本表，鏡像 5 列原封不動
+    assert _count("SELECT count(*) FROM consensus_snapshots") == 5
+    _cold_start()
+    _cold_start()
+    assert _ids(st) == {"v3", "v4"}
+    assert _count("SELECT count(*) FROM consensus_snapshots") == 5
+
+
+def test_the_first_migration_from_v3_backfills_every_mirror_row_exactly_once():
+    """版本表沒有的股票（第一次從 V3 遷移）：鏡像每一列都補成 `legacy:` 版本；再冷啟動一次不重複、不遺漏。"""
+    import psycopg
+    st = _postgres()
+    with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:
+        for sym in ("AAA", "BBB"):
+            for days in (30, 20, 10):
+                day = (NOW - timedelta(days=days)).date().isoformat()
+                conn.execute(
+                    "INSERT INTO consensus_snapshots (symbol, as_of, source, is_fixture, snapshot, computed_at) "
+                    "VALUES (%s, %s, 'yahoo-udh', false, %s, %s)",
+                    (sym, day, psycopg.types.json.Jsonb({"mean": "1"}), _at(days)))
+            conn.execute(
+                "INSERT INTO consensus_details (symbol, as_of, source, detail, computed_at) "
+                "VALUES (%s, %s, 'yahoo-udh', %s, %s)",
+                (sym, (NOW - timedelta(days=10)).date().isoformat(), psycopg.types.json.Jsonb({"series": []}), _at(10)))
+    assert _ids(st) == set()
+    _cold_start()
+    first = _ids(st)
+    assert len(first) == 6 and all(i.startswith("legacy:") for i in first)
+    assert _count("SELECT count(*) FROM consensus_detail_versions") == 2        # 明細鏡像每檔一列 → 每檔一個明細版本
+    _cold_start()
+    assert _ids(st) == first
+
+
+def test_a_same_day_overwrite_by_v3_during_a_rollback_is_picked_up():
+    """回滾到 V3 期間，V3 對「今天」那一列做 `ON CONFLICT (symbol, as_of) DO UPDATE`（computed_at 變新）→ 回來時補成新的版本。"""
+    import psycopg
+    st = _postgres()
+    _version(st, "AAA", "a1", 0)
+    day = NOW.date().isoformat()
+    later = (NOW + timedelta(hours=3)).isoformat()
+    with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO consensus_snapshots (symbol, as_of, source, is_fixture, snapshot, computed_at) "
+            "VALUES ('AAA', %s, 'yahoo-udh', false, %s, %s) ON CONFLICT (symbol, as_of) DO UPDATE "
+            "SET snapshot = EXCLUDED.snapshot, computed_at = EXCLUDED.computed_at "
+            "WHERE consensus_snapshots.computed_at <= EXCLUDED.computed_at",
+            (day, psycopg.types.json.Jsonb({"mean": "2"}), later))
+    _cold_start()
+    assert _ids(st) == {"a1", f"legacy:AAA:{day}:{later}"}
+    _cold_start()
+    assert len(_ids(st)) == 2
+
+
+def test_the_mirror_trim_waits_while_a_scan_is_running_like_the_version_deletion():
+    st = _postgres()
+    _seed(st)
+    st.create_scan_run(ScanRun(scan_id="r1", scope="all", owner_id=None, owner_role="superuser", started_at=_at(1),
+                               updated_at=_at(1), step="analyst", status="running", analyst_since=_at(1),
+                               budget_day="2026-12-15"))
+    report = consensus_prune.run(st, now=NOW, policy=POLICY)
+    assert report["skipped_reason"] == "scan_running" and report["mirror_deleted_rows"] == 0
+    assert report["mirror_deletable_rows"] == 7 and _count("SELECT count(*) FROM consensus_snapshots") == 9

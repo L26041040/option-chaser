@@ -1255,6 +1255,11 @@ class Storage(Protocol):
         哪些 id 能刪由 `api_app/consensus_prune.py` 依引用關係決定，並在同一個交易裡重新確認；V3 形狀的相容鏡像
         （`consensus_snapshots`／`consensus_details`）永遠只有最新值，不受影響。冪等：不存在的 id 略過。"""
 
+    def trim_consensus_mirror(self, *, dry_run: bool = False) -> dict[str, int]:
+        """DB-03（#471）：修剪 V3 相容鏡像 `consensus_snapshots`——只刪「V3 程式不會讀、回填也不會再補」的歷史列（同檔同來源有更新的
+        鏡像列，而且版本表已有同一時間點或更新的版本）；每檔每個來源最新的一列永遠保留。`dry_run=True` 只計數。
+        回傳 `{rows_total, bytes_total, trimmable_rows, trimmable_bytes, deleted_rows}`；沒有鏡像的 adapter（記憶體）全回 0。"""
+
     def record_maintenance_run(self, *, run_id: str, job: str, mode: str, started_at: str,
                                finished_at: str, report: dict) -> None:
         """維護工作的執行紀錄（V3.5 #463：版本修剪每次——含 dry-run——各一列，Owner 可回頭查）。"""
