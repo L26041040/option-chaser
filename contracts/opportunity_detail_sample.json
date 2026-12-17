@@ -52,7 +52,7 @@
     "price_kind": "close",
     "target_upside_pct": 101.4,
     "target_upside_reason": null,
-    "snapshot_id": "ec54dff8c6bfd1e6e90fb3e8ce479f67"
+    "snapshot_id": "5e9f510a01e42fd128ce78fd1f9dace5"
   },
   "effective": [
     {
@@ -90,15 +90,6 @@
       "published_on": "2026-11-13",
       "action": "Lowers",
       "prior_target": 275.0
-    },
-    {
-      "analyst_key": "benchmark",
-      "firm": "Benchmark",
-      "target_price": 335.0,
-      "adjusted_price": 335.0,
-      "published_on": "2026-08-27",
-      "action": "Maintains",
-      "prior_target": 335.0
     },
     {
       "analyst_key": "bernstein",
@@ -315,6 +306,15 @@
       "published_on": "2026-11-12",
       "action": "Lowers",
       "prior_target": 315.0
+    },
+    {
+      "analyst_key": "stonex",
+      "firm": "Benchmark",
+      "target_price": 335.0,
+      "adjusted_price": 335.0,
+      "published_on": "2026-08-27",
+      "action": "Maintains",
+      "prior_target": 335.0
     },
     {
       "analyst_key": "td cowen",
