@@ -1173,14 +1173,25 @@ class MemoryStorage:
             items = [i for (sid, _sym, _step), i in self._scan_items.items() if sid == scan_id]
         return sorted(items, key=lambda i: (i.position, i.symbol))
 
-    def purge_scan_runs(self, before):
+    def purge_scan_runs(self, before, *, dry_run=False):
+        open_states = ("running", "interrupted", "running_v2", "interrupted_v2")
         with self._scan_lock:
-            old = [k for k, r in self._scan_runs.items() if r.started_at < before]
-            for k in old:
-                del self._scan_runs[k]
-            for key in [k for k in self._scan_items if k[0] in old]:
-                del self._scan_items[key]
-            return len(old)
+            done = [r for r in self._scan_runs.values() if r.published_at is not None]
+            latest = max(done, key=lambda r: (r.published_at, r.started_at)).scan_id if done else None
+            aged = [r for r in self._scan_runs.values()
+                    if (r.finished_at or r.updated_at or r.started_at) < before]
+            protected_open = sum(1 for r in aged if r.status in open_states)
+            protected_latest = sum(1 for r in aged if r.status not in open_states and r.scan_id == latest)
+            old = [r.scan_id for r in aged if r.status not in open_states and r.scan_id != latest]
+            items = [k for k in self._scan_items if k[0] in old]
+            size = sum(len(repr(self._scan_items[k])) for k in items)
+            if not dry_run:
+                for k in old:
+                    del self._scan_runs[k]
+                for key in items:
+                    del self._scan_items[key]
+            return {"scans": len(old), "items": len(items), "bytes": size,
+                    "protected_open": protected_open, "protected_latest": protected_latest}
 
     def get_system_setting(self, key: str) -> dict | None:
         entry = self._system_settings.get(key)

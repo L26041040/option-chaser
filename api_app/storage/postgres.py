@@ -2593,15 +2593,37 @@ class PostgresStorage:
                          entry=r[13])
                 for r in rows]
 
-    def purge_scan_runs(self, before):
+    def purge_scan_runs(self, before, *, dry_run=False):
+        open_states = ["running", "interrupted", "running_v2", "interrupted_v2"]
+        aged = "COALESCE(finished_at, updated_at, started_at) < %s"
         with self._connect() as conn:
-            old = [r[0] for r in conn.execute(
-                "SELECT scan_id FROM scan_runs WHERE started_at < %s", (before,)).fetchall()]
-            if not old:
-                return 0
-            conn.execute("DELETE FROM scan_items WHERE scan_id = ANY(%s)", (old,))
-            conn.execute("DELETE FROM scan_runs WHERE scan_id = ANY(%s)", (old,))
-        return len(old)
+            with conn.transaction():
+                latest = conn.execute(
+                    "SELECT scan_id FROM scan_runs WHERE published_at IS NOT NULL "
+                    "ORDER BY published_at DESC, started_at DESC LIMIT 1").fetchone()
+                latest_id = latest[0] if latest else None
+                protected_open = conn.execute(
+                    f"SELECT count(*) FROM scan_runs WHERE status = ANY(%s) AND {aged}",
+                    (open_states, before)).fetchone()[0]
+                protected_latest = conn.execute(
+                    f"SELECT count(*) FROM scan_runs WHERE scan_id = %s AND NOT (status = ANY(%s)) AND {aged}",
+                    (latest_id, open_states, before)).fetchone()[0] if latest_id else 0
+                ids = [r[0] for r in conn.execute(
+                    f"SELECT scan_id FROM scan_runs WHERE NOT (status = ANY(%s)) AND {aged} "
+                    "AND scan_id IS DISTINCT FROM %s", (open_states, before, latest_id)).fetchall()]
+                items, size = conn.execute(
+                    "SELECT count(*), COALESCE(sum(pg_column_size(i.*)), 0) FROM scan_items i "
+                    "WHERE scan_id = ANY(%s)", (ids,)).fetchone() if ids else (0, 0)
+                scans = len(ids)
+                if ids and not dry_run:
+                    # 刪除時再確認一次「還是已結束」——判斷與刪除在同一個交易裡，與續跑沒有競態。
+                    gone = [r[0] for r in conn.execute(
+                        "DELETE FROM scan_runs WHERE scan_id = ANY(%s) AND NOT (status = ANY(%s)) "
+                        "RETURNING scan_id", (ids, open_states)).fetchall()]
+                    conn.execute("DELETE FROM scan_items WHERE scan_id = ANY(%s)", (gone,))
+                    scans = len(gone)
+        return {"scans": scans, "items": int(items), "bytes": int(size),
+                "protected_open": int(protected_open), "protected_latest": int(protected_latest)}
 
     def get_system_setting(self, key: str) -> dict | None:
         with self._connect() as conn:

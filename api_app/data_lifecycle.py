@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 from option_chaser import store
 
-from . import abuse_control, consensus_prune, superuser
+from . import abuse_control, consensus_prune, scan_prune, superuser
 from .identity import SOLO_OWNER
 from .storage import (LEGACY_SINGLETON_TABLES, RETIRED_TABLES,
                       OwnerMigrationConflict, OwnerSettingsBundle, ResultRecord,
@@ -91,6 +91,16 @@ def run_consensus_version_maintenance(db: Storage, *, now: datetime, dry_run: bo
     失敗只回報在這一項，不影響同一個 cron 裡的其他清理。"""
     try:
         return consensus_prune.run(db, now=now, dry_run=True if dry_run else None, record=not dry_run)
+    except Exception as e:  # noqa: BLE001 — 維護失敗不得拖垮同一個 cron 裡的其他清理
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
+def run_scan_record_maintenance(db: Storage, *, now: datetime, dry_run: bool = False) -> dict:
+    """DB-04（#472）：掃描紀錄（`scan_runs`／`scan_items`）的保留清理，由同一個每日 cron 在共識版本修剪之後呼叫；
+    不併進 `run_retention` 的回傳。已結束滿 180 天才清；未完成與最近一次已發布的掃描永遠保留；預設只盤點（dry-run）並寫一列
+    `maintenance_runs`，`SCAN_RECORD_PRUNE=delete` 才真的清。`dry_run=True`＝呼叫端要求「什麼都不寫」。失敗只回報在這一項。"""
+    try:
+        return scan_prune.run(db, now=now, dry_run=True if dry_run else None, record=not dry_run)
     except Exception as e:  # noqa: BLE001 — 維護失敗不得拖垮同一個 cron 裡的其他清理
         return {"error": f"{type(e).__name__}: {e}"}
 

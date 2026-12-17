@@ -1864,8 +1864,13 @@ class Storage(Protocol):
     def list_scan_items(self, scan_id: str) -> "list[ScanItem]":
         """依 `position` 排序的全部項目。"""
 
-    def purge_scan_runs(self, before: str) -> int:
-        """刪掉 `started_at < before` 的掃描與它的項目，回傳刪掉幾個掃描（保留 180 天）。"""
+    def purge_scan_runs(self, before: str, *, dry_run: bool = False) -> dict:
+        """DB-04（#472）：清掉**已結束**且結束時間（`finished_at`，沒有就 `updated_at`／`started_at`）早於 `before` 的掃描與它的
+        項目（同一個交易）。**永遠保留**：①未完成的掃描（`running`／`interrupted`／`running_v2`／`interrupted_v2`，含等待額度、
+        限流、手動暫停、異常中斷與背景任務停滯——它們隨時可以續跑）；②最近一次已發布的掃描（排行榜頂端的「完整結果／部分結果」
+        標示讀它）。判斷與刪除在同一個敘述裡完成（刪除時再確認一次狀態），與背景任務的續跑沒有競態。冪等。
+        `dry_run=True` 只計數。回傳 `{scans, items, bytes, protected_open, protected_latest}`（`scans`／`items`／`bytes` 是
+        刪掉的——dry-run 時是「會刪」的；兩個 `protected_*` 是「已超過期限、卻因保護而留下」的掃描數）。"""
 
     def owners_with_id_prefix(self, prefix: str) -> list[Owner]:
         """owner_id 以 `prefix` 開頭的 owner（字面比對，`_`／`%` 不是萬用

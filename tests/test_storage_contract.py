@@ -4582,9 +4582,51 @@ def test_purge_scan_runs_removes_old_scans_and_their_items(storage):
     storage.create_scan_run(_scan("new", status="complete", started="2026-12-01T00:00:00+00:00"))
     storage.put_scan_items("new", [ScanItem(scan_id="new", symbol="A", status="done",
                                             origin="watched")])
-    assert storage.purge_scan_runs("2026-06-01T00:00:00+00:00") == 1
+    got = storage.purge_scan_runs("2026-06-01T00:00:00+00:00")
+    assert got["scans"] == 1 and got["items"] == 1 and got["bytes"] > 0
     assert storage.get_scan_run("old") is None and storage.list_scan_items("old") == []
     assert storage.get_scan_run("new") is not None and len(storage.list_scan_items("new")) == 1
+    assert storage.purge_scan_runs("2026-06-01T00:00:00+00:00")["scans"] == 0          # 冪等
+
+
+def test_purge_scan_runs_never_touches_unfinished_scans_however_old(storage):
+    """DB-04（#472）：未完成的掃描（兩代狀態值）隨時可以續跑——多舊都不清；只算數、不刪。"""
+    storage.create_scan_run(_scan("v1", status="interrupted", started="2026-01-01T00:00:00+00:00"))
+    storage.create_scan_run(_scan("v2", status="interrupted_v2", started="2026-01-02T00:00:00+00:00"))
+    storage.put_scan_items("v2", [ScanItem(scan_id="v2", symbol="A", status="pending", origin="watched")])
+    got = storage.purge_scan_runs("2026-06-01T00:00:00+00:00")
+    assert got["scans"] == 0 and got["protected_open"] == 2
+    assert storage.get_scan_run("v1") is not None and storage.get_scan_run("v2") is not None
+    assert len(storage.list_scan_items("v2")) == 1
+    storage.update_scan_run("v2", {"status": "running_v2"})
+    assert storage.purge_scan_runs("2026-06-01T00:00:00+00:00")["protected_open"] == 2
+
+
+def test_purge_scan_runs_keeps_the_latest_published_scan_even_when_it_is_old(storage):
+    storage.create_scan_run(_scan("p1", status="complete", published_at="2026-02-01T00:00:00Z",
+                                  started="2026-02-01T00:00:00+00:00", finished_at="2026-02-01T00:10:00Z"))
+    storage.create_scan_run(_scan("p2", status="partial", published_at="2026-03-01T00:00:00Z",
+                                  started="2026-03-01T00:00:00+00:00", finished_at="2026-03-01T00:10:00Z"))
+    storage.create_scan_run(_scan("x", status="abandoned", started="2026-03-05T00:00:00+00:00",
+                                  finished_at="2026-03-05T00:10:00Z"))
+    got = storage.purge_scan_runs("2026-06-01T00:00:00+00:00")
+    assert got["scans"] == 2 and got["protected_latest"] == 1                       # p1、x 刪；最近一次發布的 p2 留
+    assert storage.get_scan_run("p2") is not None and storage.latest_published_scan().scan_id == "p2"
+    assert storage.get_scan_run("p1") is None and storage.get_scan_run("x") is None
+
+
+def test_purge_scan_runs_dry_run_counts_without_deleting_and_the_age_is_measured_from_the_end(storage):
+    storage.create_scan_run(_scan("long", status="complete", started="2026-01-01T00:00:00+00:00",
+                                  finished_at="2026-11-30T00:00:00Z"))               # 很早開始、最近才結束
+    storage.create_scan_run(_scan("gone", status="complete", started="2026-01-02T00:00:00+00:00",
+                                  finished_at="2026-01-02T00:30:00Z"))
+    storage.put_scan_items("gone", [ScanItem(scan_id="gone", symbol=s, status="done", origin="watched")
+                                    for s in ("A", "B", "C")])
+    dry = storage.purge_scan_runs("2026-06-01T00:00:00+00:00", dry_run=True)
+    assert dry["scans"] == 1 and dry["items"] == 3 and storage.get_scan_run("gone") is not None
+    real = storage.purge_scan_runs("2026-06-01T00:00:00+00:00")
+    assert (real["scans"], real["items"]) == (1, 3)
+    assert storage.get_scan_run("long") is not None and storage.get_scan_run("gone") is None
 
 
 # ---------- V3.1-T15／#436：分析師原始事件（memory 與 Postgres 同一份契約） ----------
