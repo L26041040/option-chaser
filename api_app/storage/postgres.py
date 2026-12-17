@@ -26,7 +26,7 @@ from psycopg.types.json import Jsonb
 
 from . import (AnalystEventRow, RevokedCredential, identity_token_hash, require_tombstone_reason, LEGACY_SINGLETON_TABLES, RETIRED_TABLES, SCENARIO_CHILD_TABLES,
                BrowserIdentity, ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
-               ConsensusSnapshotRecord, ContractHistory,
+               ConsensusSnapshotRecord, ConsensusVersionRef, ContractHistory,
                ResolvedCredential,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
                IvObservation, JobRun, LineageReport, MetricEntry, Owner,
@@ -1456,6 +1456,21 @@ class PostgresStorage:
                 (symbols, source)).fetchall()
         return {r[0]: self._snap(r) for r in rows}
 
+    def latest_consensus_versions(self, symbols: Sequence[str], *,
+                                  source: str) -> dict[str, ConsensusVersionRef]:
+        """DB-01（#469）：與 `latest_consensus_snapshots` 同一個排序與來源過濾，只選識別欄位——不碰 TOAST 裡的快照 JSON。"""
+        symbols = list(symbols)
+        if not symbols:
+            return {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT ON (symbol) symbol, snapshot_id, as_of, computed_at FROM consensus_versions "
+                "WHERE symbol = ANY(%s) AND source = %s "
+                "ORDER BY symbol, as_of DESC, computed_at DESC, snapshot_id DESC",
+                (symbols, source)).fetchall()
+        return {r[0]: ConsensusVersionRef(symbol=r[0], snapshot_id=r[1], as_of=r[2], computed_at=r[3])
+                for r in rows}
+
     def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
                                   ) -> dict[str, ConsensusSnapshotRecord]:
         ids = list(dict.fromkeys(snapshot_ids))
@@ -1809,6 +1824,16 @@ class PostgresStorage:
         with self._connect() as conn:
             rows = conn.execute(
                 f"SELECT {self._ANALYSIS_COLUMNS} FROM opportunity_analysis").fetchall()
+        return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
+
+    def opportunity_analyses_for(self, symbols: Sequence[str]) -> dict[str, OpportunityAnalysisRecord]:
+        symbols = list(dict.fromkeys(symbols))
+        if not symbols:
+            return {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._ANALYSIS_COLUMNS} FROM opportunity_analysis WHERE symbol = ANY(%s)",
+                (symbols,)).fetchall()
         return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
 
     def privileged_opportunity_settings(self) -> list[dict]:

@@ -19,7 +19,7 @@ from ..clock import now_utc_iso
 from . import (AnalystEventRow, RevokedCredential, identity_token_hash, require_tombstone_reason, RETIRED_TABLES, SCENARIO_CHILD_TABLES, BrowserIdentity,
                ResolvedCredential,
                ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
-               ConsensusSnapshotRecord, ContractHistory,
+               ConsensusSnapshotRecord, ConsensusVersionRef, ContractHistory,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
                IvObservation, JobRun, LineageReport, MetricEntry, Owner, ScanItem, ScanRun,
                OwnerLifecycleFacts, OwnerMigrationConflict, OwnerSettingsBundle,
@@ -368,8 +368,7 @@ class MemoryStorage:
             record = dataclasses.replace(record, snapshot_id=uuid.uuid4().hex)
         self._consensus_snapshots.setdefault(record.snapshot_id, record)   # 不可覆寫
 
-    def latest_consensus_snapshots(self, symbols: Sequence[str], *,
-                                   source: str) -> dict[str, ConsensusSnapshotRecord]:
+    def _latest_records(self, symbols: Sequence[str], source: str) -> dict[str, ConsensusSnapshotRecord]:
         wanted = set(symbols)
         out: dict[str, ConsensusSnapshotRecord] = {}
         for rec in self._consensus_snapshots.values():
@@ -378,6 +377,16 @@ class MemoryStorage:
             if rec.symbol not in out or self._version_key(rec) > self._version_key(out[rec.symbol]):
                 out[rec.symbol] = rec
         return out
+
+    def latest_consensus_snapshots(self, symbols: Sequence[str], *,
+                                   source: str) -> dict[str, ConsensusSnapshotRecord]:
+        return self._latest_records(symbols, source)
+
+    def latest_consensus_versions(self, symbols: Sequence[str], *,
+                                  source: str) -> dict[str, ConsensusVersionRef]:
+        return {s: ConsensusVersionRef(symbol=s, snapshot_id=rec.snapshot_id, as_of=rec.as_of,
+                                       computed_at=rec.computed_at)
+                for s, rec in self._latest_records(symbols, source).items()}
 
     def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
                                   ) -> dict[str, ConsensusSnapshotRecord]:
@@ -553,6 +562,10 @@ class MemoryStorage:
 
     def opportunity_analyses(self) -> dict[str, OpportunityAnalysisRecord]:
         return dict(self._opportunity_analysis)
+
+    def opportunity_analyses_for(self, symbols: Sequence[str]) -> dict[str, OpportunityAnalysisRecord]:
+        return {s: self._opportunity_analysis[s] for s in dict.fromkeys(symbols)
+                if s in self._opportunity_analysis}
 
     def privileged_opportunity_settings(self) -> list[dict]:
         allowed = self._privileged_owner_ids()

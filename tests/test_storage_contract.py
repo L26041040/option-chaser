@@ -587,6 +587,45 @@ def test_consensus_cache_starts_empty(storage):
     assert storage.consensus_refresh_states() == {}
 
 
+def test_latest_consensus_versions_is_the_narrow_twin_of_latest_snapshots(storage):
+    """DB-01（#469）：只回版本識別、不讀快照 JSON，但「最新」的排序（as_of、computed_at、snapshot_id）與來源過濾
+    跟 `latest_consensus_snapshots` 完全一致；沒有紀錄的 symbol 不出現。"""
+    assert storage.latest_consensus_versions(["AAA"], source="fixture") == {}
+    assert storage.latest_consensus_versions([], source="fixture") == {}
+    old = replace(_consensus_record(as_of="2026-09-27"), snapshot_id="v-old")
+    day_early = replace(_consensus_record(as_of="2026-09-28"), snapshot_id="v-day-early",
+                        computed_at="2026-09-28T10:00:00+00:00")
+    day_late = replace(_consensus_record(as_of="2026-09-28"), snapshot_id="v-day-late",
+                       computed_at="2026-09-28T18:00:00+00:00")
+    other_source = replace(_consensus_record(as_of="2026-09-30", source="other"), snapshot_id="v-other")
+    bbb = replace(_consensus_record("BBB", as_of="2026-09-26"), snapshot_id="v-bbb")
+    for rec in (old, day_late, other_source, day_early, bbb):
+        storage.save_consensus_snapshot(rec)
+    refs = storage.latest_consensus_versions(["AAA", "BBB", "CCC"], source="fixture")
+    assert set(refs) == {"AAA", "BBB"}
+    assert (refs["AAA"].snapshot_id, refs["AAA"].as_of, refs["AAA"].computed_at) == (
+        "v-day-late", "2026-09-28", "2026-09-28T18:00:00+00:00")
+    full = storage.latest_consensus_snapshots(["AAA", "BBB", "CCC"], source="fixture")
+    assert {s: r.snapshot_id for s, r in full.items()} == {s: r.snapshot_id for s, r in refs.items()}
+    assert storage.latest_consensus_versions(["AAA"], source="other")["AAA"].snapshot_id == "v-other"
+
+
+def test_opportunity_analyses_for_reads_only_the_asked_symbols(storage):
+    """DB-01（#469）：內容與 `opportunity_analyses()` 對同一批 symbol 逐項相同；沒有紀錄的不出現；空輸入不查。"""
+    from api_app.storage import OpportunityAnalysisRecord
+    def rec(symbol):
+        return OpportunityAnalysisRecord(
+            symbol=symbol, status="done", attempted_day="2026-11-27", attempted_at="2026-11-27T16:00:00Z",
+            attempts=1, computed_at="2026-11-27T16:00:00Z", trading_day="2026-11-27",
+            target_price=1.5, target_month="2027-11", result={"families": {}})
+    for symbol in ("AAA", "BBB", "CCC"):
+        storage.save_opportunity_analysis(rec(symbol))
+    assert storage.opportunity_analyses_for([]) == {}
+    assert storage.opportunity_analyses_for(["BBB", "ZZZ", "BBB"]) == {"BBB": rec("BBB")}
+    everything = storage.opportunity_analyses()
+    assert storage.opportunity_analyses_for(["AAA", "CCC"]) == {s: everything[s] for s in ("AAA", "CCC")}
+
+
 def test_consensus_snapshot_roundtrips(storage):
     rec = _consensus_record()
     storage.save_consensus_snapshot(rec)

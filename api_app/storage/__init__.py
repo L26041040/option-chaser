@@ -302,6 +302,16 @@ class ConsensusSnapshotRecord:
 
 
 @dataclass(frozen=True)
+class ConsensusVersionRef:
+    """一個共識版本的**識別資訊**（不含快照 JSON）：`latest_consensus_versions()` 的回傳，給「只需要知道最新版本是哪一個」的
+    呼叫端用（DB-01／#469）——排行榜判斷「有沒有比已發布版本更新的版本」，不必把每檔約 3.5 KB 的快照整份讀回來。"""
+    symbol: str
+    snapshot_id: str
+    as_of: str
+    computed_at: str
+
+
+@dataclass(frozen=True)
 class ConsensusDetailRecord:
     """個股共識明細（LIVE-T2／#399）：某 symbol 最新一次成功更新時的有效集合
     （券商、原始／分割換算後目標價、發布日）與每月歷史序列（每個取樣點的人數、
@@ -1264,6 +1274,11 @@ class Storage(Protocol):
         """每個 symbol 由 `source` 產生的最新一筆（as_of 最大）。沒有任何
         紀錄的 symbol 不出現在回傳的 dict 裡。一次查完，不逐檔連線。"""
 
+    def latest_consensus_versions(self, symbols: Sequence[str], *,
+                                  source: str) -> dict[str, ConsensusVersionRef]:
+        """與 `latest_consensus_snapshots` **同一個「最新」排序與來源過濾**，但只回版本識別、不讀快照 JSON
+        （DB-01／#469）。沒有任何紀錄的 symbol 不出現在回傳的 dict 裡。"""
+
     def save_consensus_detail(self, record: ConsensusDetailRecord) -> None:
         """新增一筆明細版本（#435：與 Snapshot 同一個 `snapshot_id`；舊版本由
         `prune_consensus_versions` 清除未被引用的）。"""
@@ -1309,6 +1324,10 @@ class Storage(Protocol):
 
     def opportunity_analyses(self) -> dict[str, OpportunityAnalysisRecord]:
         """全部背景分析紀錄：symbol → 紀錄（筆數＝分析過的股票數，最多數百）。"""
+
+    def opportunity_analyses_for(self, symbols: Sequence[str]) -> dict[str, OpportunityAnalysisRecord]:
+        """只讀指定股票的背景分析紀錄（DB-01／#469：展開一檔不必把全部分析結果——每列約 25 KB——讀回來）。
+        內容與 `opportunity_analyses()` 對同一批 symbol 逐項相同；沒有紀錄的不出現。"""
 
     def privileged_opportunity_settings(self) -> list[dict]:
         """目前權限為 SU／SA 的 owner 各自存的 `opportunity_search` 設定（沒

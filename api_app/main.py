@@ -22,6 +22,7 @@ import time
 from contextvars import ContextVar
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from collections.abc import Mapping
 from typing import Callable, Literal, Sequence
 from urllib.parse import urlsplit
 
@@ -65,7 +66,7 @@ from .identity import (IdentityResolver, cookie_identity_resolver,
                        resolved_owner_scope, set_resolved_owner,
                        set_resolved_role)
 from .rate_cache import cached_loader
-from .storage import (ScanItem, ScanRun, RevokedCredential, BrowserIdentity, ContractHistory, DataSourceSettings,
+from .storage import (ConsensusRefreshState, ConsensusSnapshotRecord, ScanItem, ScanRun, RevokedCredential, BrowserIdentity, ContractHistory, DataSourceSettings,
                       Feedback, IvBackfillRun, IvObservation, OWNER_RATE_LIMIT_SCOPE,
                       Owner, ProviderCredential, ProviderVerification,
                       RateCacheEntry, RateLimitBucket, ResultRecord,
@@ -2610,6 +2611,21 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return [i["symbol"] for i in consensus_cache.selected_items(
             db, analyst_source, _opp_effective(None), today,
             target_month_rule=_effective_target_month_rule)]
+
+    def _default_recommended_among(db, symbols: Sequence[str], latest: Mapping[str, ConsensusSnapshotRecord],
+                                   states: Mapping[str, ConsensusRefreshState], today: date) -> set[str]:
+        """`_default_recommended` 裡**屬於 `symbols` 的那幾檔**（DB-01／#469）。
+
+        排行榜與展開明細只用「這一檔是不是系統預設推薦」（`symbol in scheduled`）——只會問畫面上那幾檔。逐檔的篩選結果只看那一檔
+        自己的快照與門檻，所以只算那幾檔、用呼叫端已讀好的最新版本與更新狀態，結果與「算整個 S&P 500 再取交集」相同，
+        卻不必把 503 檔最新快照（約 1.8 MB）再讀一遍。語意不變：依**最新**版本、預設門檻、預設母體。"""
+        default = _opp_effective(None)
+        in_default_universe = set(search_universe.resolve_universe(default).symbols)
+        wanted = [s for s in dict.fromkeys(symbols) if s in in_default_universe]
+        return {i["symbol"] for i in consensus_cache.watch_items(
+            db, analyst_source, wanted, default, today,
+            target_month_rule=_effective_target_month_rule, snapshots=latest, states=states)
+            if i["gate"]["selected"]}
 
     def _analysis_targets(db, today: date) -> dict:
         """要算的三組股票與每檔的共識項目（只讀快取）。"""
@@ -5251,18 +5267,23 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         with db.snapshot_read():
             universe = search_universe.resolve_universe(opportunity).symbols
             all_symbols = list(dict.fromkeys([*universe, *watch_symbols]))
+            # DB-01（#469）：每一種資料**一次請求只讀一次**——更新狀態讀一次、已發布版本的完整快照讀一次；
+            # 「有沒有更新版」只比版本識別，只有「最新版本不同於已發布」的那幾檔才補讀完整快照（`latest_snapshots`）。
             published = consensus_cache.published_snapshots(db, analyst_source, all_symbols)
-            latest = db.latest_consensus_snapshots(all_symbols, source=analyst_source.name)
+            states = db.consensus_refresh_states()
             pick_symbols = [i["symbol"] for i in consensus_cache.selected_items(
                 db, analyst_source, opportunity, today,
-                target_month_rule=_effective_target_month_rule, snapshots=published)]
+                target_month_rule=_effective_target_month_rule, snapshots=published, states=states)]
             items = {i["symbol"]: i for i in consensus_cache.watch_items(
                 db, analyst_source, list(dict.fromkeys([*watch_symbols, *pick_symbols])),
                 opportunity, today, target_month_rule=_effective_target_month_rule,
-                snapshots=published)}
-            records = db.opportunity_analyses()
-        _mark_newer_consensus(items, latest, opportunity, today)
-        scheduled = {*_default_recommended(db, today), *db.opportunity_watch_symbols()}
+                snapshots=published, states=states)}
+            latest = consensus_cache.latest_snapshots(db, analyst_source, list(items), published=published)
+            # 只讀畫面上這幾檔（我的關注＋系統推薦）的分析結果：排行榜只會 `records.get(這幾檔)`，其餘列讀回來也用不到。
+            records = db.opportunity_analyses_for(list(items))
+            _mark_newer_consensus(items, latest, opportunity, today, states=states)
+            scheduled = {*_default_recommended_among(db, list(items), latest, states, today),
+                         *db.opportunity_watch_symbols()}
         common = dict(records=records, items=items, trading_day=td, now_iso=_iso(_now_dt()),
                       sort=sort_key, names=watchlist.NAMES,
                       policy=opportunity_analysis_policy, scheduled=scheduled,
@@ -5316,20 +5337,22 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         today = ny_today()
         db = _db()
         with db.snapshot_read():                       # #435：同一個已發布版本、一次讀完
+            published = consensus_cache.published_snapshots(db, analyst_source, [canonical])
+            states = db.consensus_refresh_states()
             items = consensus_cache.watch_items(
                 db, analyst_source, [canonical], opportunity, today,
-                target_month_rule=_effective_target_month_rule,
-                snapshots=consensus_cache.published_snapshots(db, analyst_source, [canonical]))
-            latest = db.latest_consensus_snapshots([canonical], source=analyst_source.name)
-            rec = db.opportunity_analyses().get(canonical)
+                target_month_rule=_effective_target_month_rule, snapshots=published, states=states)
+            latest = consensus_cache.latest_snapshots(db, analyst_source, [canonical], published=published)
+            rec = db.opportunity_analyses_for([canonical]).get(canonical)      # DB-01：只讀這一檔，不讀全部分析結果
             # V3.1-T16（#437）：第一層直接顯示個別券商、Yahoo 對照與 60 個月序列——同一個已發布
             # 版本、同一次一致性讀取（巢狀 snapshot_read 併入這一個），展開時不必再打第二個端點。
             consensus_detail = consensus_cache.detail_view(
                 db, analyst_source, canonical, opportunity, today,
                 rules=_effective_consensus_rules,
-                target_month_rule=_effective_target_month_rule)
-        _mark_newer_consensus({i["symbol"]: i for i in items}, latest, opportunity, today)
-        scheduled = {*_default_recommended(db, today), *db.opportunity_watch_symbols()}
+                target_month_rule=_effective_target_month_rule, states=states)
+            _mark_newer_consensus({i["symbol"]: i for i in items}, latest, opportunity, today, states=states)
+            scheduled = {*_default_recommended_among(db, [canonical], latest, states, today),
+                         *db.opportunity_watch_symbols()}
         return {**leaderboard.detail(
             canonical, family, rec=rec,
             item=items[0] if items else None,
@@ -5369,7 +5392,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         origin = opportunity_search.scenario_origin(rec, row, saved_at=now_utc_iso())
         return _create_scenario(CreateScenarioRequest(**row["scenario"]), origin=origin)
 
-    def _mark_newer_consensus(items: dict, latest: dict, opportunity: dict, today) -> None:
+    def _mark_newer_consensus(items: dict, latest: dict, opportunity: dict, today, *,
+                              states: Mapping[str, ConsensusRefreshState] | None = None) -> None:
         """V3.1-T14（#435）：顯示用已發布版本，但「待重新分析」照舊依**最新**的平均目標價與目標月份
         判斷——分析師資料已更新、策略還沒重算的股票照實標示，而不是拿新共識配舊策略。"""
         newer = {s: r for s, r in latest.items()
@@ -5382,7 +5406,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             return
         fresh = {i["symbol"]: i for i in consensus_cache.watch_items(
             _db(), analyst_source, list(newer), opportunity, today,
-            target_month_rule=_effective_target_month_rule, snapshots=newer)}
+            target_month_rule=_effective_target_month_rule, snapshots=newer, states=states)}
         for symbol, it in fresh.items():
             items[symbol]["latest_mean"] = it.get("mean")
             items[symbol]["latest_target_month"] = it.get("target_month")

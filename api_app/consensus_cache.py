@@ -814,15 +814,38 @@ def published_snapshots(storage: Storage, source: AnalystSource, symbols: Sequen
             if sid in by_id and by_id[sid].source == source.name}
 
 
+def latest_snapshots(storage: Storage, source: AnalystSource, symbols: Sequence[str], *,
+                     published: Mapping[str, ConsensusSnapshotRecord]) -> dict[str, ConsensusSnapshotRecord]:
+    """DB-01（#469）：每檔**最新**版本的完整快照，結果與 `storage.latest_consensus_snapshots(symbols, source=…)` 逐項相同，
+    但只把「最新版本不同於已發布版本」的那幾檔從資料庫讀回完整 JSON——其餘直接重用呼叫端已經讀好的已發布版本
+    （掃描之間絕大多數股票最新＝已發布）。先用只含識別欄位的窄查詢比對，不為了「有沒有更新版」把整份最新版本再讀一遍。"""
+    refs = storage.latest_consensus_versions(list(symbols), source=source.name)
+    out: dict[str, ConsensusSnapshotRecord] = {}
+    missing: dict[str, str] = {}
+    for symbol, ref in refs.items():
+        known = published.get(symbol)
+        if known is not None and known.snapshot_id == ref.snapshot_id:
+            out[symbol] = known
+        else:
+            missing[symbol] = ref.snapshot_id
+    if missing:
+        by_id = storage.consensus_snapshots_by_id(list(missing.values()))
+        out.update({s: by_id[sid] for s, sid in missing.items() if sid in by_id})
+    return out
+
+
 def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
            today: date, p_max: Decimal, d_max: Decimal,
            target_month_rule: str,
-           snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None) -> list[dict]:
+           snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None,
+           states: Mapping[str, ConsensusRefreshState] | None = None) -> list[dict]:
     """`snapshots`（#435）：呼叫端已經在同一個一致性讀取裡讀好的版本（通常是已發布版本）；
-    不給＝最新版本（分析師資料頁與更新流程）。"""
+    不給＝最新版本（分析師資料頁與更新流程）。`states`（DB-01／#469）：呼叫端同一個請求內已經讀好的更新狀態；
+    不給＝這裡讀一次。排行榜一次請求會算好幾組項目，各讀一次就是重複讀同一張表。"""
     if snapshots is None:
         snapshots = storage.latest_consensus_snapshots(symbols, source=source.name)
-    states = storage.consensus_refresh_states()
+    if states is None:
+        states = storage.consensus_refresh_states()
     items = []
     for symbol in symbols:
         rec = snapshots.get(symbol)
@@ -855,37 +878,40 @@ def _items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
 def _universe_items(storage: Storage, source: AnalystSource,
                     opportunity: dict, today: date,
                     target_month_rule: str,
-                    snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None) -> list[dict]:
+                    snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None,
+                    states: Mapping[str, ConsensusRefreshState] | None = None) -> list[dict]:
     """這位使用者母體裡每一檔的清單項目（含依其門檻算出的 `gate`）——
     共識清單與搜尋（`selected_items()`）共用同一份，入選集合不會分家。"""
     universe = search_universe.resolve_universe(opportunity)
     return _items(storage, source, universe.symbols, today,
                   _pct_to_ratio(opportunity["percentile_max"]),
                   _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule,
-                  snapshots=snapshots)
+                  snapshots=snapshots, states=states)
 
 
 def watch_items(storage: Storage, source: AnalystSource, symbols: Sequence[str],
                 opportunity: dict, today: date, *,
                 target_month_rule: str = DEFAULT_TARGET_MONTH_RULE,
-                snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None) -> list[dict]:
+                snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None,
+                states: Mapping[str, ConsensusRefreshState] | None = None) -> list[dict]:
     """「我的關注」（V3-02／#411）每一檔的清單項目，與共識清單同一個形狀；
     `gate` 依這位使用者的門檻計算，但呼叫端**不**用它過濾——關注不受門檻限制。"""
     return _items(storage, source, list(symbols), today,
                   _pct_to_ratio(opportunity["percentile_max"]),
                   _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule,
-                  snapshots=snapshots)
+                  snapshots=snapshots, states=states)
 
 
 def selected_items(storage: Storage, source: AnalystSource,
                    opportunity: dict, today: date, *,
                    target_month_rule: str = DEFAULT_TARGET_MONTH_RULE,
-                   snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None) -> list[dict]:
+                   snapshots: Mapping[str, ConsensusSnapshotRecord] | None = None,
+                   states: Mapping[str, ConsensusRefreshState] | None = None) -> list[dict]:
     """共識清單裡 `gate.selected` 的項目（母體順序）——機會搜尋（OS-04／
     #393）省略 `symbols` 時的預設集合，與 `consensus_view()` 逐項相同。
     `snapshots`（#435）：排行榜傳入已發布版本，推薦名單因此在掃描期間維持上一版。"""
     return [i for i in _universe_items(storage, source, opportunity, today,
-                                       target_month_rule, snapshots=snapshots)
+                                       target_month_rule, snapshots=snapshots, states=states)
             if i["gate"]["selected"]]
 
 
@@ -1013,7 +1039,8 @@ def _float_or_none(x) -> float | None:
 def detail_view(storage: Storage, source: AnalystSource | None, symbol: str,
                 opportunity: dict, today: date, *,
                 rules: ConsensusRules = DEFAULT_RULES,
-                target_month_rule: str = DEFAULT_TARGET_MONTH_RULE) -> dict:
+                target_month_rule: str = DEFAULT_TARGET_MONTH_RULE,
+                states: Mapping[str, ConsensusRefreshState] | None = None) -> dict:
     """`GET /api/opportunity/consensus-detail/{symbol}` 的完整回應——只讀快取。
 
     `item` 與共識清單的項目同一個形狀、同一份計算（含依這位使用者門檻的
@@ -1039,7 +1066,7 @@ def detail_view(storage: Storage, source: AnalystSource | None, symbol: str,
         [item] = _items(storage, source, [symbol], today,
                         _pct_to_ratio(opportunity["percentile_max"]),
                         _pct_to_ratio(opportunity["dispersion_max"]), target_month_rule,
-                        snapshots=snaps)
+                        snapshots=snaps, states=states)
         sid = item.get("snapshot_id")
         rec = storage.get_consensus_detail_by_id(sid) if sid else None
         if symbol not in snaps:
