@@ -4,6 +4,7 @@
 > 沒有修改程式、Schema 或 Production DB；`ANALYST_EVENT_ARCHIVE` 維持關閉、`CONSENSUS_VERSION_PRUNE` 維持預設 `dry_run`。
 > 證據：[`evidence/pre-release-db-audit/`](evidence/pre-release-db-audit/)（Production 唯讀量測摘要、3 支本機重現腳本、2 支本機量測腳本、成長模型）。
 > **後續（回報#189）**：Owner 採認 §11 的 1～4 項，開成 Epic **#468**：DB-01（#469）、DB-02（#470）、DB-03（#471）、DB-04（#472）；#467 被四張全部阻擋。路線見 `docs/spec/final-roadmap.md` §8。
+> **施工結果（回報#190，2026-12-17）**：DB-01～DB-04 已施工並量測——排行榜 7.29 → 3.54 MB、掃描中重讀 ≤ 每 60 秒、修剪後冷啟動 11→3→3、鏡像每檔 1 列、掃描紀錄 180 天（皆 `dry_run` 預設）；前後對照與剩餘風險見 [`pre-release-db-fix.md`](pre-release-db-fix.md)。本文其餘內容保持審查當時的原貌。
 > 標記：**【實測】** Production 唯讀查詢或本機 Postgres 實際執行；**【模型】** 由實測單位大小推算；**【假設】** 頻率、倍數等輸入值。
 
 ---

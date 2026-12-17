@@ -1,0 +1,22 @@
+{
+  "before_prune": {
+    "consensus_versions": 11,
+    "legacy_ids": 0,
+    "consensus_detail_versions": 11,
+    "consensus_snapshots_mirror": 11
+  },
+  "prune_report_deleted": null,
+  "after_prune": {
+    "consensus_versions": 3,
+    "legacy_ids": 0,
+    "consensus_detail_versions": 3,
+    "consensus_snapshots_mirror": 1
+  },
+  "after_cold_start": {
+    "consensus_versions": 3,
+    "legacy_ids": 0,
+    "consensus_detail_versions": 3,
+    "consensus_snapshots_mirror": 1
+  },
+  "resurrected_ids": []
+}

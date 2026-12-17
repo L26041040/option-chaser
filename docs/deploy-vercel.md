@@ -386,13 +386,23 @@ PYTHONPATH=. .venv/bin/python scripts/gen_contract_sample.py
   （`docs/research/final-roadmap-data-quality.md` §5）。
 - 回滾：關掉旗標即可；`analyst_events` 留著不影響任何讀取路徑，需要時可整張表刪除。
 
-## 共識版本修剪（V3.5 #463；**預設 dry-run，不刪任何東西**）
+## 共識版本修剪（V3.5 #463＋DB-03 #471；**預設 dry-run，不刪任何東西**）
 
-- 沿用既有每日維護排程 `/api/cron/cleanup-abandoned-owners`（沒有新增排程或服務；回應頂層多一個 `consensus_versions` 欄位回報修剪結果）。環境變數 `CONSENSUS_VERSION_PRUNE`：`off`／`dry_run`（**預設**）／`delete`；
+- 沿用既有每日維護排程 `/api/cron/cleanup-abandoned-owners`（沒有新增排程或服務；回應頂層 `consensus_versions` 欄位回報修剪結果）。環境變數 `CONSENSUS_VERSION_PRUNE`：`off`／`dry_run`（**預設**）／`delete`；
   `CONSENSUS_VERSION_RETENTION_DAYS`（預設 30、下限 7）、`CONSENSUS_VERSION_KEEP_LATEST`（預設 3、下限 2）。
-- 部署後每天會在 `maintenance_runs` 留一列 dry-run 報告（預計刪幾筆、省多少）。**Owner 看過報告之後**才把 `CONSENSUS_VERSION_PRUNE` 設成 `delete`（Production 環境變數，重新部署生效）。
-- ⚠ **目前不得切 `delete`**：PRE-RELEASE-DB-AUDIT-001 P1-1 重現了「刪掉的版本在下一次冷啟動被 legacy 回填復活」，相容鏡像也還沒納入修剪（`docs/research/pre-release-db-audit.md` §9）；修好之前 dry-run 報告的預計回收量也會偏高。修正工單：DB-03（#471）。
-- 掃描紀錄（`scan_runs`／`scan_items`）目前沒有清理；DB-04（#472）施工後會接到同一個每日 cron（預設模式待 Owner 裁決）。
+- 部署後每天會在 `maintenance_runs` 留一列 dry-run 報告（預計刪幾筆、省多少；DB-03 起報告多了 `mirror_*` 欄位＝V3 相容鏡像 `consensus_snapshots` 的總筆數／預計刪除筆數）。
+  **Owner 看過第一份 dry-run 報告、確認預計回收量合理之後**，就可以把 `CONSENSUS_VERSION_PRUNE` 設成 `delete`（Production 環境變數，重新部署生效）——不必等三天（Owner 2026-12-17 裁決）。
+- DB-03（#471）已修好兩個切 `delete` 的前置缺口：①冷啟動回填不再讓已刪版本復活（只補比該檔最新版本更新的鏡像列；11→3→3 有測試）；
+  ②V3 相容鏡像納入同一次修剪，每檔每個來源只留最新一列（V3 回滾讀的就是這一列；尚未被回填的 V3 時代列、有掃描進行中時都不刪）。
 - 離線檢視／手動執行：`DATABASE_URL=… python scripts/prune_consensus_versions.py`（零刪除）；`--confirm` 才刪。有掃描進行中時整次不刪。
-- 回滾：改回 `dry_run` 或 `off` 即可停止；已刪除的版本不可還原（只刪無引用且過保留期的）。規格：`docs/spec/consensus-version-pruning.md`。
+- 回滾：改回 `dry_run` 或 `off` 即可停止；已刪除的版本與鏡像列不可還原（只刪無引用且過保留期的；V3 回滾所需的最新鏡像列永遠保留）。規格：`docs/spec/consensus-version-pruning.md`。
+
+## 掃描紀錄清理（DB-04 #472；**預設 dry-run，不刪任何東西**）
+
+- 同一支每日 cron（`/api/cron/cleanup-abandoned-owners`），回應頂層 `scan_records` 欄位；沒有新增排程、服務或費用。
+- 環境變數：`SCAN_RECORD_PRUNE`＝`off`／`dry_run`（**預設**）／`delete`；`SCAN_RECORD_RETENTION_DAYS`（預設 **180**、下限 30，低於下限＝用預設）。
+- 規則：從掃描**結束**起算滿保留天數才可清；**未完成**的掃描（`running`／`interrupted`／`running_v2`／`interrupted_v2`，含背景續跑中）與**最近一次已發布**的掃描（排行榜頂端橫幅讀它）永遠保留。
+  清掉的是整個掃描（`scan_runs`）與它的項目（`scan_items`）；已發布的共識版本、劇本、背景分析結果都不受影響。
+- 每次執行（含 dry-run）在 `maintenance_runs` 留一列（job `scan_record_purge`：預計／實際刪幾個掃描、幾筆項目、約多少位元組、被保護的筆數）。
+- 切 `delete`：Owner 看過第一份 dry-run 報告之後，把 `SCAN_RECORD_PRUNE` 設成 `delete`（重新部署生效）。回滾：改回 `dry_run`／`off`；已刪的掃描紀錄不可還原（它們不是任何讀取路徑的來源）。
 

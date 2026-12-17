@@ -1,6 +1,8 @@
 # 共識版本修剪（V3.5 FINAL-B5／#463，P4）
 
-> ⚠ **PRE-RELEASE-DB-AUDIT-001（2026-12-16）**：切 `delete` 前必須先修兩個缺口——①冷啟動 legacy 回填會讓刪掉的版本復活（已重現）；②V3 相容鏡像 `consensus_snapshots` 不在修剪範圍、無上限成長。另外本文 §1、§5 的容量模擬用的是本機合成大小，Production 實測每版本（快照＋明細）8.54 KB＋鏡像 2.90 KB，原數字低估約 2.2 倍。詳見 `docs/research/pre-release-db-audit.md` §4、§9。**修正工單：DB-03（#471，Epic #468）**——回填只補比最新版本更新的鏡像列、鏡像納入修剪並保留每檔最新一列，完成後以實測大小重算本文 §1、§5 的模擬。
+> ✅ **DB-03（#471，Epic #468；回報#190）已修好審查發現的兩個切 `delete` 前置缺口**（PRE-RELEASE-DB-AUDIT-001，`docs/research/pre-release-db-audit.md` §4、§9）：
+> ①冷啟動 legacy 回填不再讓刪掉的版本復活（只補比該檔最新版本更新的鏡像列）；②V3 相容鏡像 `consensus_snapshots` 納入同一次修剪，**每檔每個來源只留最新一列**（Owner 裁決：方案 B）。
+> 修好後的實測與容量模擬見 §5、§6 與 `docs/research/pre-release-db-fix.md`。`CONSENSUS_VERSION_PRUNE` 仍預設 `dry_run`；Owner 看過部署後第一份 dry-run 報告即可決定是否切 `delete`（不必等三天）。
 >
 > **狀態：已施工（`claude/context-mhpwv6`），尚未部署；Production 一律不在本輪清理。** Owner 裁決（FINAL-CLOSURE-IMPLEMENTATION-001）：
 > 只採 P4，**正式取代 V3.1「共識版本永久不修剪」的舊規則**；P1／P2／P3 不施工。實作：`api_app/consensus_prune.py`；
@@ -23,7 +25,13 @@
 | 計算時間在保留期內 | 近期稽核與回溯 | `retention`（預設 30 天） |
 | 計算時間讀不懂 | 不冒險 | `unparseable` |
 
-**V3 形狀的相容鏡像**（`consensus_snapshots`／`consensus_details`）永遠只有最新值、不隨版本成長，**不碰**——V3 回滾不受影響。
+**V3 形狀的相容鏡像**（DB-03 起納入修剪，Owner 裁決＝方案 B：每檔只留最新必要的一列）：
+- `consensus_details` 本來就每檔一列（主鍵 `symbol`），**不碰**。
+- `consensus_snapshots`（主鍵 `(symbol, as_of)`）每次共識更新都會多一列；V3 回滾程式只讀「每檔、每個來源 `as_of` 最大的那一列」
+  （`DISTINCT ON (symbol) … ORDER BY symbol, as_of DESC`），並以 `ON CONFLICT (symbol, as_of)` 寫入。
+  可刪的鏡像列必須**同時**滿足：(a) 同檔同來源有 `as_of` 更大的列（它不是 V3 會讀的那一列）；(b) 版本表有一個 `(as_of, computed_at)` 不早於它的版本（冷啟動回填永遠不會再需要它）。
+  **必要例外**：尚未被回填的 V3 時代鏡像列（(b) 不成立）一律保留——它們是回滾資料來源；有掃描進行中時整次不刪。每檔每個來源最新的一列永遠保留。
+- 冷啟動回填的規則同步收緊：只補「比該檔最新版本 `(as_of, computed_at)` 更新」的鏡像列／明細（第一次從 V3 遷移＝還沒有版本＝全補；回滾期間 V3 寫的新列＝更新＝補回，含同一天被 V3 覆寫、`computed_at` 較新的那一列；已被修剪刪掉的舊版本不會被補回）。
 `consensus_published`、`scenarios`、`opportunity_analysis` 的任何一列都**不會被修改**，修剪只刪版本表的列。
 
 ## 3. 規則（優先序＝每個版本計入第一個成立的原因）
@@ -43,6 +51,7 @@
   預設每天只盤點並記錄「預計刪幾筆、省多少」，Owner 看過之後才把 `CONSENSUS_VERSION_PRUNE` 設成 `delete`。
 - **執行紀錄**：每次（含 dry-run）寫一列 `maintenance_runs`（`run_id`、模式、時間、完整報告 JSON；保留 400 天）。
   報告：總版本數與容量、各保護原因筆數、預計／實際刪除筆數與容量、刪除後剩餘。
+  DB-03 起報告多了鏡像欄位：`mirror_rows_total`／`mirror_bytes_total`／`mirror_deletable_rows`／`mirror_deletable_bytes`／`mirror_deleted_rows`／`mirror_rows_after`；鏡像修剪與版本刪除在**同一個交易**裡（同一個 scan-running 守門、同一列執行紀錄）。
 - **有掃描正在進行（`running`／`running_v2`）時整次不刪**（`skipped_reason=scan_running`，仍盤點與記錄）。
 - **同一個交易內重新確認**：刪除前在交易內重新盤點引用，只刪「重新確認後仍然無人引用」的候選——盤點之後才新增的引用不會被誤刪（有測試）。
 - **舊原語**：`Storage.prune_consensus_versions(keep)`（V3.1 收尾留下、沒有保留期限與重新確認）仍只准離線使用，`test_consensus_publish_boundary.py` 照舊釘住它的危險。
@@ -51,7 +60,7 @@
 ## 5. 一致性驗證與容量模擬（本機 Postgres，不碰 Production）
 
 - 一致性（`tests/test_consensus_prune.py`）：清理前後，已發布版本的快照與明細、各檔最新版本、劇本原始推薦引用、策略結果依據的讀取結果**逐項相同**；
-  未完成掃描凍結的版本在掃描結束前一律保留、結束後才可刪；V3 相容鏡像表筆數不變。
+  未完成掃描凍結的版本在掃描結束前一律保留、結束後才可刪；V3 相容鏡像：修剪前後 V3 讀取結果相同、每檔最新一列永遠在（DB-03，見 §6）。
 - 容量模擬（`docs/research/evidence/final-closure/prune_simulation.py`，每週一次 503 檔全掃、持續 52 週，30 天／保留 3 個，VACUUM FULL 後量）：
 
 | 週 | 不修剪（版本數） | 修剪後版本數 | 修剪後大小 | 不修剪大小（推算） |
@@ -62,3 +71,15 @@
 | 52 | 26,156 | 2,515 | 12.7 MB | **135.2 MB** |
 
 修剪後在第 13 週進入穩態（每檔約 5 個版本：最新 3 個＋30 天內的 2 個），**不再隨時間成長**。
+
+> ⚠ 上表是回報#187 的本機合成大小（每版本 5.17 KB）。DB-03 之後改用 Production 實測單位大小（每版本快照＋明細 8.54 KB、鏡像 2.90 KB）、不可壓縮填充重跑，見下節。
+
+## 6. DB-03（#471）之後：鏡像納入、冷啟動不復活（2026-12-17；回報#190）
+
+規則見 §2 末段（鏡像：每檔每來源只留最新一列；必要例外＝尚未回填的 V3 時代列）。證據：`docs/research/pre-release-db-fix.md`、`docs/research/evidence/pre-release-db-fix/`。
+
+- **11 → 3 → 3**：審查時重現的「修剪後冷啟動 11 → 3 → 11」（8 個 `legacy:` 版本復活）修好後，同一支重現腳本得 11 → 3 → 3、復活 0 個、鏡像 11 → 1（`repro_prune_resurrection.after.out.json`；單元測試 `test_pruned_versions_do_not_come_back_after_cold_starts_11_to_3_to_3`）。
+- **V3 回滾相容**：V3 程式對鏡像的讀取（每檔每來源 `as_of` 最大一列）修剪前後逐位元組相同；V3→V3.1 遷移演練 8 步全通過、V3.1↔V3.2 回滾演練 14 項通過（`migration-rehearsal-db03.json`、`rollback-rehearsal-v32-db03.json`）；回滾期間 V3 寫的新列（含同日覆寫）回來時被補回。
+- **容量（本機模擬，503 檔，修剪全開）**：每週一次 52 週：不修剪 26,659 版本／334 MB → 修剪 2,515 版本、鏡像 503 列、這幾張表合計 35.7 MB（第 26 週起持平）；每天一次 150 天：不修剪 75,953 版本／946 MB（約第 160 天越過 Neon 1 GB）→ 修剪 15,593 版本、193 MB（180 天窗口滿約 204 MB 後持平）。
+- **查詢與冷啟動**：修剪後每檔版本數封頂，最新版本查詢 5.7–26 ms（不修剪 36–94 ms）；冷啟動 `_ensure_schema` 11–19 ms（不修剪 31–52 ms）。
+- **仍是 `dry_run` 預設**；Owner 看過部署後第一份 dry-run 報告（含 `mirror_*` 欄位）即可決定切 `delete`，不必等三天。尚未在 Production 驗證。
