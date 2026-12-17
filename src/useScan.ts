@@ -12,6 +12,9 @@
  * - V3.2（#443／#444）：成果逐檔發布，所以每一批回應之後、只要「已發布成果」變了就通知頁面重讀排行榜
  *   （`onUpdate`；只讀資料庫，不觸發任何行情請求），不必等整輪走完。別的分頁／裝置在跑時，輪詢到
  *   已發布成果變了也一樣由頁面重讀。
+ * - DB-02（#470）：排行榜每重讀一次要從資料庫讀回數 MB，所以「成果有變」的通知**最多每 60 秒一次**
+ *   （`useThrottledNotify`：前緣＋後緣，不遺漏最後一批）；掃描進度仍每 10 秒更新；掃描走完／停止時
+ *   立即通知；沒有新成果不通知。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -29,6 +32,7 @@ import {
   NO_PROGRESS_LIMIT, isAutonomous, progressSignature, scanPhase, shownSignature,
 } from "./scanUi";
 import { statusLabel } from "./statusCatalogue";
+import { useThrottledNotify } from "./useThrottledNotify";
 
 /** 輪詢背景任務的間隔（只讀資料庫）：進行中 10 秒；等待額度／限流時不會有變化，放慢到 60 秒。 */
 const POLL_MS = 10_000;
@@ -79,6 +83,7 @@ export function useScan({ enabled, onPublished, onUpdate }: {
   updated.current = onUpdate;
   const lastPublished = useRef("");
   const lastView = useRef<ScanView | null>(null);          // 上次發布完成的那份（簽章的後備）
+  const throttle = useThrottledNotify(() => updated.current?.());   // 排行榜重讀的節流（DB-02）
 
   useEffect(() => {
     alive.current = true;
@@ -131,9 +136,15 @@ export function useScan({ enabled, onPublished, onUpdate }: {
     if (polledSignature !== lastPublished.current) {
       const first = lastPublished.current === "";
       lastPublished.current = polledSignature;
-      if (!first) updated.current?.();
+      if (!first) throttle.notify();
     }
-  }, [enabled, driving, load.state, polledSignature]);
+  }, [enabled, driving, load.state, polledSignature, throttle]);
+
+  // 沒有人在推進了（掃描走完、暫停、放棄、前端驅動結束）：待處理的重讀立即送出，使用者馬上看到最新結果。
+  const live = driving || watching;
+  useEffect(() => {
+    if (!live) throttle.flush();
+  }, [live, throttle]);
 
   /** 套用一批的回應；回傳這一批是否已通知頁面重讀排行榜（已發布成果有變）。 */
   const apply = useCallback((resp: ScanBatchResponse): boolean => {
@@ -143,7 +154,9 @@ export function useScan({ enabled, onPublished, onUpdate }: {
     const changed = sig !== lastPublished.current;
     if (changed) {
       lastPublished.current = sig;
-      updated.current?.();
+      throttle.notify();
+      // 這一批讓掃描走完或停下來：不等節流視窗，立刻讓頁面重讀。
+      if (resp.done || resp.stopped_reason || resp.scan === null || resp.scan.status !== "running") throttle.flush();
     }
     setLoad((prev) => {
       const base: ScanStateResponse = prev.state === "ok" ? prev.data : {
@@ -160,7 +173,7 @@ export function useScan({ enabled, onPublished, onUpdate }: {
       } };
     });
     return changed;
-  }, []);
+  }, [throttle]);
 
   const drive = useCallback(async (first: (signal: AbortSignal) => Promise<ScanBatchResponse>) => {
     if (drivingRef.current) return;
@@ -193,6 +206,7 @@ export function useScan({ enabled, onPublished, onUpdate }: {
       if (resp.message && resp.scan?.status !== "interrupted") setNotice(resp.message);
       // 完成那一批若已經因為簽章變化通知過頁面，就不再重複通知（避免多讀一次排行榜）。
       if (resp.done && resp.scan !== null && resp.scan.published_at !== null && !notified) {
+        throttle.cancel();                  // 這裡自己立即重讀，不再讓先前排隊的通知重複一次
         published.current();
       }
     } catch (e) {
@@ -204,7 +218,7 @@ export function useScan({ enabled, onPublished, onUpdate }: {
       drivingRef.current = false;
       if (alive.current) setDriving(false);
     }
-  }, [apply, reload]);
+  }, [apply, reload, throttle]);
 
   const start = useCallback((scope: "all" | "watch") => {
     void drive((signal) => startScan(scope, undefined, signal));

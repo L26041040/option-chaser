@@ -165,11 +165,12 @@ describe("刷新全部：逐批續跑到發布", () => {
     await waitFor(() => expect(log.scanPosts).toHaveLength(4));
     expect(log.scanPosts).toEqual([{ scope: "all" }, { scan_id: "s1" }, { scan_id: "s1" },
                                    { scan_id: "s1" }]);
-    // 進頁 1 次；第一批有了第一個已發布成果、第三批又多發布、完成各重讀 1 次；第二批沒有變化＝不重讀；
-    // 完成那一批只重讀一次（不因「發布完成」再重複一次）。
-    await waitFor(() => expect(log.leaderboard).toBe(4));
+    // DB-02（#470）：進頁 1 次；第一批有了第一個已發布成果 → 立即重讀 1 次（前緣）；第二批沒有變化＝不重讀；
+    // 第三批又多發布，但在 60 秒節流視窗內 → 不另外重讀，合併進後面；完成那一批立即重讀 1 次（把合併的一起帶上，
+    // 也不因「發布完成」再重複一次）。改善前是 4 次（第三批多一次）。
+    await waitFor(() => expect(log.leaderboard).toBe(3));
     await tick();
-    expect(log.leaderboard).toBe(4);
+    expect(log.leaderboard).toBe(3);
     expect(await screen.findByText("掃描完成")).toBeInTheDocument();
   });
 

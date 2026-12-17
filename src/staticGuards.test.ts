@@ -27,6 +27,17 @@ describe("沒有輪詢排行榜", () => {
     expect(src).toMatch(/if \(!enabled \|\| !watching\) return;/);
     expect(src).not.toMatch(/setTimeout\(/);                 // 沒有自動續跑／重試計時器（續跑由後端 Queue 負責）
   });
+
+  it("排行榜重讀的節流（DB-02／#470）：計時器只存在於 useThrottledNotify.ts，而且它不呼叫任何 API、不碰掃描狀態", () => {
+    const src = read("useThrottledNotify.ts");
+    expect(src).not.toMatch(/from "\.\/api"|fetch\(|request\(/);
+    expect(src).not.toMatch(/startScan|continueScan|pauseScan|abandonScan|getScanState/);
+    expect(src).toMatch(/LEADERBOARD_REFRESH_WINDOW_MS = 60_000/);
+    const withTimeout = sources.filter((f) => /setTimeout\(/.test(read(f)) && !/\.test\./.test(f));
+    expect(withTimeout).toContain("useThrottledNotify.ts");
+    // 掃描輪詢（進度）仍是 10 秒，不被節流改動
+    expect(read("useScan.ts")).toMatch(/const POLL_MS = 10_000;/);
+  });
 });
 
 describe("程式 CPU 不被說成 Vercel 用量", () => {

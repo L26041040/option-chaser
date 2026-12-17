@@ -530,13 +530,16 @@ test("刷新全部：進頁 0 次掃描 POST；已發布成果有變才重讀排
   await expect(panel.getByRole("progressbar", { name: "分析師資料進度" })).toBeVisible();
   await expect(panel.getByRole("progressbar", { name: "選擇權分析進度" })).toBeVisible();
   await expect(panel.getByLabel("掃描成果")).toContainText("已發布成果");
-  // 第 1、3 批有新成果各重讀一次；第 2 批沒有新成果＝不重讀。
-  await expect.poll(() => hits.leaderboard.length).toBe(3);
+  // DB-02（#470）：第 1 批有第一個成果 → 立即重讀（前緣）；第 2 批沒有新成果＝不重讀；第 3 批的新成果落在 60 秒節流視窗內
+  // → 先不重讀（合併，等視窗結束或掃描走完）。改善前這裡是 3 次。
+  await expect.poll(() => hits.leaderboard.length).toBe(2);
+  await page.waitForTimeout(500);
+  expect(hits.leaderboard).toHaveLength(2);                          // 視窗內沒有第二次自動重讀
   await expect(picksOf(page).locator('li[data-symbol="AAA"]')).toHaveClass(/is-open/);
   await noHorizontalScroll(page);
 
   releaseLast();
-  await expect.poll(() => hits.leaderboard.length).toBe(4);          // 完成那一批再重讀一次
+  await expect.poll(() => hits.leaderboard.length).toBe(3);          // 掃描走完：立即重讀一次，把合併的成果一起帶上
   await expect(panel).toContainText("掃描完成");
   await expect(picksOf(page).locator('li[data-symbol="AAA"]')).toHaveClass(/is-open/);
   expect(posts).toEqual([{ scope: "all" }, { scan_id: "s1" }, { scan_id: "s1" }, { scan_id: "s1" }]);
