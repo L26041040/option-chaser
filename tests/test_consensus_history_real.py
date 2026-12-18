@@ -16,11 +16,20 @@ from decimal import Decimal
 
 import pytest
 
+from api_app import dual_class
 from option_chaser.consensus import ConsensusRules, compute_snapshot
 from option_chaser.data.yahoo_analyst import FIRM_ALIASES
 from tests.test_yahoo_analyst_source import _fetch
 
 RULES = ConsensusRules(aliases=FIRM_ALIASES)
+
+
+@pytest.fixture(autouse=True)
+def _single_symbol_recordings(monkeypatch):
+    """這些是**單一代號**的真實錄製（GOOGL 沒有配對的 GOOG 錄製）。#461 之後來源會把白名單內的另一股別一起抓進來，
+    錄製裡沒有 GOOG 就會整檔失敗（這是正確的「寧可失敗也不悄悄退回一半資料」行為）。這支測試要證明的是
+    單一代號的歷史序列與分割換算，不是合併——合併由 `tests/test_dual_class.py` 負責，所以這裡關掉配對。"""
+    monkeypatch.setattr(dual_class, "siblings", lambda symbol: ())
 NVDA_DAY = date(2026, 11, 21)          # #397 實測時被誤判 split_unresolved 的那天
 
 

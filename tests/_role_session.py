@@ -67,3 +67,15 @@ def superuser_cookies(storage, *, owner_id: str | None = None) -> dict[str, str]
 
 def superadmin_cookies(storage, *, owner_id: str | None = None) -> dict[str, str]:
     return role_cookies(storage, "superadmin", owner_id=owner_id)
+
+
+def drop_client_cookies(client):
+    """回傳先清空 cookie jar 的 `client`——給「每次請求都用 `cookies=` 指定身分」的測試用。
+
+    V3.4 加了 `vercel-queue`，它依賴 `httpx2`；Starlette 的 `TestClient` 只要裝了 `httpx2` 就改用它。
+    `httpx2` 在 client 的 jar 裡已有同名 cookie 時（前一個回應的 `Set-Cookie` 留下的擁有者 cookie），
+    會先送 jar 裡那顆，伺服器讀到第一顆就把請求當成那個匿名擁有者——單次請求的 `cookies=` 不再能換身分。
+    要用 `cookies=` 換身分的請求，先從空的 jar 開始，行為在 `httpx` 與 `httpx2` 下一致。"""
+    client.cookies.clear()
+    return client
+

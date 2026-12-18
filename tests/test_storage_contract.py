@@ -96,7 +96,7 @@ def storage(request):
                      "consensus_snapshots, consensus_refresh_state, consensus_refresh_leases, "
                      "consensus_details, consensus_published, consensus_versions, consensus_detail_versions, "
                      "opportunity_analysis, system_settings, job_runs, "
-                     "scan_runs, scan_items "
+                     "scan_runs, scan_items, analyst_events, maintenance_runs "
                      "RESTART IDENTITY")
     yield st
 
@@ -585,6 +585,45 @@ def _consensus_record(symbol="AAA", as_of="2026-09-28", *, source="fixture",
 def test_consensus_cache_starts_empty(storage):
     assert storage.latest_consensus_snapshots(["AAA"], source="fixture") == {}
     assert storage.consensus_refresh_states() == {}
+
+
+def test_latest_consensus_versions_is_the_narrow_twin_of_latest_snapshots(storage):
+    """DB-01（#469）：只回版本識別、不讀快照 JSON，但「最新」的排序（as_of、computed_at、snapshot_id）與來源過濾
+    跟 `latest_consensus_snapshots` 完全一致；沒有紀錄的 symbol 不出現。"""
+    assert storage.latest_consensus_versions(["AAA"], source="fixture") == {}
+    assert storage.latest_consensus_versions([], source="fixture") == {}
+    old = replace(_consensus_record(as_of="2026-09-27"), snapshot_id="v-old")
+    day_early = replace(_consensus_record(as_of="2026-09-28"), snapshot_id="v-day-early",
+                        computed_at="2026-09-28T10:00:00+00:00")
+    day_late = replace(_consensus_record(as_of="2026-09-28"), snapshot_id="v-day-late",
+                       computed_at="2026-09-28T18:00:00+00:00")
+    other_source = replace(_consensus_record(as_of="2026-09-30", source="other"), snapshot_id="v-other")
+    bbb = replace(_consensus_record("BBB", as_of="2026-09-26"), snapshot_id="v-bbb")
+    for rec in (old, day_late, other_source, day_early, bbb):
+        storage.save_consensus_snapshot(rec)
+    refs = storage.latest_consensus_versions(["AAA", "BBB", "CCC"], source="fixture")
+    assert set(refs) == {"AAA", "BBB"}
+    assert (refs["AAA"].snapshot_id, refs["AAA"].as_of, refs["AAA"].computed_at) == (
+        "v-day-late", "2026-09-28", "2026-09-28T18:00:00+00:00")
+    full = storage.latest_consensus_snapshots(["AAA", "BBB", "CCC"], source="fixture")
+    assert {s: r.snapshot_id for s, r in full.items()} == {s: r.snapshot_id for s, r in refs.items()}
+    assert storage.latest_consensus_versions(["AAA"], source="other")["AAA"].snapshot_id == "v-other"
+
+
+def test_opportunity_analyses_for_reads_only_the_asked_symbols(storage):
+    """DB-01（#469）：內容與 `opportunity_analyses()` 對同一批 symbol 逐項相同；沒有紀錄的不出現；空輸入不查。"""
+    from api_app.storage import OpportunityAnalysisRecord
+    def rec(symbol):
+        return OpportunityAnalysisRecord(
+            symbol=symbol, status="done", attempted_day="2026-11-27", attempted_at="2026-11-27T16:00:00Z",
+            attempts=1, computed_at="2026-11-27T16:00:00Z", trading_day="2026-11-27",
+            target_price=1.5, target_month="2027-11", result={"families": {}})
+    for symbol in ("AAA", "BBB", "CCC"):
+        storage.save_opportunity_analysis(rec(symbol))
+    assert storage.opportunity_analyses_for([]) == {}
+    assert storage.opportunity_analyses_for(["BBB", "ZZZ", "BBB"]) == {"BBB": rec("BBB")}
+    everything = storage.opportunity_analyses()
+    assert storage.opportunity_analyses_for(["AAA", "CCC"]) == {s: everything[s] for s in ("AAA", "CCC")}
 
 
 def test_consensus_snapshot_roundtrips(storage):
@@ -4543,6 +4582,91 @@ def test_purge_scan_runs_removes_old_scans_and_their_items(storage):
     storage.create_scan_run(_scan("new", status="complete", started="2026-12-01T00:00:00+00:00"))
     storage.put_scan_items("new", [ScanItem(scan_id="new", symbol="A", status="done",
                                             origin="watched")])
-    assert storage.purge_scan_runs("2026-06-01T00:00:00+00:00") == 1
+    got = storage.purge_scan_runs("2026-06-01T00:00:00+00:00")
+    assert got["scans"] == 1 and got["items"] == 1 and got["bytes"] > 0
     assert storage.get_scan_run("old") is None and storage.list_scan_items("old") == []
     assert storage.get_scan_run("new") is not None and len(storage.list_scan_items("new")) == 1
+    assert storage.purge_scan_runs("2026-06-01T00:00:00+00:00")["scans"] == 0          # 冪等
+
+
+def test_purge_scan_runs_never_touches_unfinished_scans_however_old(storage):
+    """DB-04（#472）：未完成的掃描（兩代狀態值）隨時可以續跑——多舊都不清；只算數、不刪。"""
+    storage.create_scan_run(_scan("v1", status="interrupted", started="2026-01-01T00:00:00+00:00"))
+    storage.create_scan_run(_scan("v2", status="interrupted_v2", started="2026-01-02T00:00:00+00:00"))
+    storage.put_scan_items("v2", [ScanItem(scan_id="v2", symbol="A", status="pending", origin="watched")])
+    got = storage.purge_scan_runs("2026-06-01T00:00:00+00:00")
+    assert got["scans"] == 0 and got["protected_open"] == 2
+    assert storage.get_scan_run("v1") is not None and storage.get_scan_run("v2") is not None
+    assert len(storage.list_scan_items("v2")) == 1
+    storage.update_scan_run("v2", {"status": "running_v2"})
+    assert storage.purge_scan_runs("2026-06-01T00:00:00+00:00")["protected_open"] == 2
+
+
+def test_purge_scan_runs_keeps_the_latest_published_scan_even_when_it_is_old(storage):
+    storage.create_scan_run(_scan("p1", status="complete", published_at="2026-02-01T00:00:00Z",
+                                  started="2026-02-01T00:00:00+00:00", finished_at="2026-02-01T00:10:00Z"))
+    storage.create_scan_run(_scan("p2", status="partial", published_at="2026-03-01T00:00:00Z",
+                                  started="2026-03-01T00:00:00+00:00", finished_at="2026-03-01T00:10:00Z"))
+    storage.create_scan_run(_scan("x", status="abandoned", started="2026-03-05T00:00:00+00:00",
+                                  finished_at="2026-03-05T00:10:00Z"))
+    got = storage.purge_scan_runs("2026-06-01T00:00:00+00:00")
+    assert got["scans"] == 2 and got["protected_latest"] == 1                       # p1、x 刪；最近一次發布的 p2 留
+    assert storage.get_scan_run("p2") is not None and storage.latest_published_scan().scan_id == "p2"
+    assert storage.get_scan_run("p1") is None and storage.get_scan_run("x") is None
+
+
+def test_purge_scan_runs_dry_run_counts_without_deleting_and_the_age_is_measured_from_the_end(storage):
+    storage.create_scan_run(_scan("long", status="complete", started="2026-01-01T00:00:00+00:00",
+                                  finished_at="2026-11-30T00:00:00Z"))               # 很早開始、最近才結束
+    storage.create_scan_run(_scan("gone", status="complete", started="2026-01-02T00:00:00+00:00",
+                                  finished_at="2026-01-02T00:30:00Z"))
+    storage.put_scan_items("gone", [ScanItem(scan_id="gone", symbol=s, status="done", origin="watched")
+                                    for s in ("A", "B", "C")])
+    dry = storage.purge_scan_runs("2026-06-01T00:00:00+00:00", dry_run=True)
+    assert dry["scans"] == 1 and dry["items"] == 3 and storage.get_scan_run("gone") is not None
+    real = storage.purge_scan_runs("2026-06-01T00:00:00+00:00")
+    assert (real["scans"], real["items"]) == (1, 3)
+    assert storage.get_scan_run("long") is not None and storage.get_scan_run("gone") is None
+
+
+# ---------- V3.1-T15／#436：分析師原始事件（memory 與 Postgres 同一份契約） ----------
+
+def _event_row(**kw):
+    from api_app.storage import AnalystEventRow
+    base = dict(symbol="TST", firm_norm="alpha", event_date="2026-11-20", content_hash="h1", firm_raw="Alpha",
+                firm_key="alpha", alias_version="v0", action="Raises", target_price="150", prior_target="140",
+                split_adjusted_through=None, source="syn", first_seen_at="2026-12-01T00:00:00+00:00",
+                last_seen_at="2026-12-01T00:00:00+00:00", superseded_at=None, revision_of=None)
+    base.update(kw)
+    return AnalystEventRow(**base)
+
+
+def test_analyst_events_upsert_is_idempotent_and_overwrites_by_identity(storage):
+    a = _event_row()
+    b = _event_row(content_hash="h2", target_price="155", revision_of="h1")
+    storage.upsert_analyst_events([a, b])
+    storage.upsert_analyst_events([a, b])
+    assert [r.content_hash for r in storage.list_analyst_events("TST")] == ["h1", "h2"]
+    storage.upsert_analyst_events([_event_row(superseded_at="2026-12-02T00:00:00+00:00",
+                                              last_seen_at="2026-12-02T00:00:00+00:00")])
+    rows = {r.content_hash: r for r in storage.list_analyst_events("TST")}
+    assert rows["h1"].superseded_at == "2026-12-02T00:00:00+00:00" and rows["h2"].revision_of == "h1"
+    assert rows["h1"].target_price == "150" and rows["h1"].split_adjusted_through is None   # 原始值原樣
+
+
+def test_analyst_events_are_per_symbol_and_stats_report_capacity_numbers(storage):
+    storage.upsert_analyst_events([_event_row(), _event_row(symbol="OTH", content_hash="x", event_date="2019-01-02"),
+                                   _event_row(content_hash="h2", superseded_at="2026-12-02T00:00:00+00:00")])
+    assert [r.symbol for r in storage.list_analyst_events("OTH")] == ["OTH"]
+    assert storage.list_analyst_events("NONE") == []
+    st = storage.analyst_event_stats()
+    assert st["rows"] == 3 and st["symbols"] == 2 and st["superseded"] == 1 and st["earliest"] == "2019-01-02"
+    assert st["bytes"] is None or st["bytes"] > 0
+
+
+def test_analyst_events_write_rolls_back_with_the_surrounding_transaction(storage):
+    with pytest.raises(RuntimeError):
+        with storage.transaction():
+            storage.upsert_analyst_events([_event_row()])
+            raise RuntimeError("boom")
+    assert storage.list_analyst_events("TST") == []

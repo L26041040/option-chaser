@@ -302,6 +302,16 @@ class ConsensusSnapshotRecord:
 
 
 @dataclass(frozen=True)
+class ConsensusVersionRef:
+    """一個共識版本的**識別資訊**（不含快照 JSON）：`latest_consensus_versions()` 的回傳，給「只需要知道最新版本是哪一個」的
+    呼叫端用（DB-01／#469）——排行榜判斷「有沒有比已發布版本更新的版本」，不必把每檔約 3.5 KB 的快照整份讀回來。"""
+    symbol: str
+    snapshot_id: str
+    as_of: str
+    computed_at: str
+
+
+@dataclass(frozen=True)
 class ConsensusDetailRecord:
     """個股共識明細（LIVE-T2／#399）：某 symbol 最新一次成功更新時的有效集合
     （券商、原始／分割換算後目標價、發布日）與每月歷史序列（每個取樣點的人數、
@@ -318,6 +328,48 @@ class ConsensusDetailRecord:
     detail: dict
     computed_at: str
     snapshot_id: str | None = None      # 與同一次計算的 Snapshot 相同（#435）
+
+
+@dataclass(frozen=True)
+class ConsensusVersionInfo:
+    """一個共識版本（`snapshot_id`）在版本表裡的清冊（V3.5 FINAL-B5／#463 版本修剪用）：快照與明細共用同一個 id，
+    兩邊各自可能缺一（`has_snapshot`／`has_detail`）；位元組是資料庫實際儲存大小（壓縮後的 JSON 欄位）。"""
+    snapshot_id: str
+    symbol: str
+    as_of: str
+    source: str
+    computed_at: str
+    snapshot_bytes: int
+    detail_bytes: int
+    has_snapshot: bool = True
+    has_detail: bool = True
+
+
+@dataclass(frozen=True)
+class AnalystEventRow:
+    """分析師**原始事件**的一個版本（V3.1-T15／#436，FINAL-B1）。
+
+    身分＝(symbol, firm_norm, event_date, content_hash)：`firm_norm` 只做大小寫／空白正規化（**不套別名表**，
+    所以別名表改版不會改變事件身分）；`content_hash` 涵蓋會影響計算的欄位。值都存**原始未換算**的字串
+    （目標價是 `Decimal` 的字串），分割換算只在計算時做。`firm_key`／`alias_version` 是衍生值（隨別名表重算）。
+    同一個 (symbol, firm_norm, event_date) 內容改變＝上游修訂：舊版本標 `superseded_at`、不刪除；新版本 `revision_of` 指向被取代的版本。
+    事件從上游窗口消失時**保留**（只有 `last_seen_at` 停止更新）。"""
+    symbol: str
+    firm_norm: str
+    event_date: str                     # 美東日 ISO
+    content_hash: str
+    firm_raw: str
+    firm_key: str
+    alias_version: str
+    action: str | None
+    target_price: str | None
+    prior_target: str | None
+    split_adjusted_through: str | None
+    source: str
+    first_seen_at: str
+    last_seen_at: str
+    superseded_at: str | None = None
+    revision_of: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1190,9 +1242,33 @@ class Storage(Protocol):
         不是該 (symbol, as_of) 當天最新一筆的快照（每日的 point-in-time 稽核紀錄照舊保留）。
         回傳刪除筆數。
 
-        **正常流程不得自動呼叫**（V3.1 收尾）：呼叫端收集 `keep` 與這裡的刪除之間沒有鎖，收集之後才
+        **這個舊原語正常流程不得自動呼叫**（V3.1 收尾；V3.5 起的修剪走 `api_app/consensus_prune.py` 的
+        `list_consensus_versions`／`delete_consensus_versions`，有保留期限、引用盤點與重新確認）：呼叫端收集 `keep` 與這裡的刪除之間沒有鎖，收集之後才
         新增的引用（單筆刷新發布、從機會存成劇本、新掃描凍結、分析進行中的單筆）會被刪掉。只能在
         沒有任何人操作、沒有未完成掃描時離線使用；`tests/test_consensus_publish_boundary.py` 釘住這個危險。"""
+
+    def list_consensus_versions(self) -> "list[ConsensusVersionInfo]":
+        """全部共識版本的清冊（快照表與明細表合併；修剪規劃用，不讀 JSON 內容）。"""
+
+    def delete_consensus_versions(self, snapshot_ids: Sequence[str]) -> dict[str, int]:
+        """依 id 刪除版本（快照與明細兩張表各自刪），回傳 `{"snapshots": n, "details": m}`。**只是刪除原語**：
+        哪些 id 能刪由 `api_app/consensus_prune.py` 依引用關係決定，並在同一個交易裡重新確認；V3 形狀的相容鏡像
+        （`consensus_snapshots`／`consensus_details`）永遠只有最新值，不受影響。冪等：不存在的 id 略過。"""
+
+    def trim_consensus_mirror(self, *, dry_run: bool = False) -> dict[str, int]:
+        """DB-03（#471）：修剪 V3 相容鏡像 `consensus_snapshots`——只刪「V3 程式不會讀、回填也不會再補」的歷史列（同檔同來源有更新的
+        鏡像列，而且版本表已有同一時間點或更新的版本）；每檔每個來源最新的一列永遠保留。`dry_run=True` 只計數。
+        回傳 `{rows_total, bytes_total, trimmable_rows, trimmable_bytes, deleted_rows}`；沒有鏡像的 adapter（記憶體）全回 0。"""
+
+    def record_maintenance_run(self, *, run_id: str, job: str, mode: str, started_at: str,
+                               finished_at: str, report: dict) -> None:
+        """維護工作的執行紀錄（V3.5 #463：版本修剪每次——含 dry-run——各一列，Owner 可回頭查）。"""
+
+    def list_maintenance_runs(self, *, job: str | None = None, limit: int = 20) -> list[dict]:
+        """最近的維護執行紀錄，新到舊；每列 `{run_id, job, mode, started_at, finished_at, report}`。"""
+
+    def purge_maintenance_runs(self, *, before: str) -> int:
+        """刪掉 `started_at < before` 的維護紀錄，回傳筆數。"""
 
     def snapshot_read(self) -> AbstractContextManager[None]:
         """一致性讀取（#435）：區塊內的多次查詢看到同一個時間點的資料（Postgres REPEATABLE READ
@@ -1203,12 +1279,27 @@ class Storage(Protocol):
         """每個 symbol 由 `source` 產生的最新一筆（as_of 最大）。沒有任何
         紀錄的 symbol 不出現在回傳的 dict 裡。一次查完，不逐檔連線。"""
 
+    def latest_consensus_versions(self, symbols: Sequence[str], *,
+                                  source: str) -> dict[str, ConsensusVersionRef]:
+        """與 `latest_consensus_snapshots` **同一個「最新」排序與來源過濾**，但只回版本識別、不讀快照 JSON
+        （DB-01／#469）。沒有任何紀錄的 symbol 不出現在回傳的 dict 裡。"""
+
     def save_consensus_detail(self, record: ConsensusDetailRecord) -> None:
         """新增一筆明細版本（#435：與 Snapshot 同一個 `snapshot_id`；舊版本由
         `prune_consensus_versions` 清除未被引用的）。"""
 
     def get_consensus_detail(self, symbol: str) -> ConsensusDetailRecord | None:
         """該 symbol 最新一筆明細；從沒成功更新過回 `None`。"""
+
+    def list_analyst_events(self, symbol: str) -> list[AnalystEventRow]:
+        """該 symbol 已保存的全部事件版本（含已被修訂取代的）；沒有資料回空 list（#436）。"""
+
+    def upsert_analyst_events(self, rows: Sequence[AnalystEventRow]) -> None:
+        """以 (symbol, firm_norm, event_date, content_hash) 為鍵整列覆寫；呼叫端（`analyst_events.merge_window`）
+        負責決定每一列的內容。保存只在既有抓取之後發生，**不產生任何上游請求**（#436）。"""
+
+    def analyst_event_stats(self) -> dict:
+        """容量與覆蓋的稽核數字：`rows`、`symbols`、`superseded`、`earliest`（最早事件日）、`bytes`（記憶體實作為 `None`）。"""
 
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         """覆蓋該 symbol 的嘗試狀態——per-symbol 單一狀態。"""
@@ -1238,6 +1329,10 @@ class Storage(Protocol):
 
     def opportunity_analyses(self) -> dict[str, OpportunityAnalysisRecord]:
         """全部背景分析紀錄：symbol → 紀錄（筆數＝分析過的股票數，最多數百）。"""
+
+    def opportunity_analyses_for(self, symbols: Sequence[str]) -> dict[str, OpportunityAnalysisRecord]:
+        """只讀指定股票的背景分析紀錄（DB-01／#469：展開一檔不必把全部分析結果——每列約 25 KB——讀回來）。
+        內容與 `opportunity_analyses()` 對同一批 symbol 逐項相同；沒有紀錄的不出現。"""
 
     def privileged_opportunity_settings(self) -> list[dict]:
         """目前權限為 SU／SA 的 owner 各自存的 `opportunity_search` 設定（沒
@@ -1769,8 +1864,13 @@ class Storage(Protocol):
     def list_scan_items(self, scan_id: str) -> "list[ScanItem]":
         """依 `position` 排序的全部項目。"""
 
-    def purge_scan_runs(self, before: str) -> int:
-        """刪掉 `started_at < before` 的掃描與它的項目，回傳刪掉幾個掃描（保留 180 天）。"""
+    def purge_scan_runs(self, before: str, *, dry_run: bool = False) -> dict:
+        """DB-04（#472）：清掉**已結束**且結束時間（`finished_at`，沒有就 `updated_at`／`started_at`）早於 `before` 的掃描與它的
+        項目（同一個交易）。**永遠保留**：①未完成的掃描（`running`／`interrupted`／`running_v2`／`interrupted_v2`，含等待額度、
+        限流、手動暫停、異常中斷與背景任務停滯——它們隨時可以續跑）；②最近一次已發布的掃描（排行榜頂端的「完整結果／部分結果」
+        標示讀它）。判斷與刪除在同一個敘述裡完成（刪除時再確認一次狀態），與背景任務的續跑沒有競態。冪等。
+        `dry_run=True` 只計數。回傳 `{scans, items, bytes, protected_open, protected_latest}`（`scans`／`items`／`bytes` 是
+        刪掉的——dry-run 時是「會刪」的；兩個 `protected_*` 是「已超過期限、卻因保護而留下」的掃描數）。"""
 
     def owners_with_id_prefix(self, prefix: str) -> list[Owner]:
         """owner_id 以 `prefix` 開頭的 owner（字面比對，`_`／`%` 不是萬用

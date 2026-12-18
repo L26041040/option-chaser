@@ -87,7 +87,7 @@ describe("機會頁的 ⓘ（V3-05／#414；V3.2 #444 收進控制列的「名�
       expect(entry).toHaveTextContent(METRIC_HELP[key].basis);
     }
     // PR 的白話說明一定寫出比較對象。
-    expect(note).toHaveTextContent("PR90＝目前共識比自身歷史約90%的有效月份更集中");
+    expect(note).toHaveTextContent("PR90＝目前共識集中程度約位於自身有效歷史月份的前 10%（比約 90% 的有效月份更集中）");
     // 再按一次收起。
     await user.click(button);
     expect(screen.queryByRole("note", { name: "名詞說明" })).not.toBeInTheDocument();
@@ -125,7 +125,7 @@ describe("設定頁的 ⓘ", () => {
     expectHelp(container, "dispersionRank");
     expectHelp(container, "dispersionRate");
     expectHelp(container, "scanUniverse");
-    expect(screen.getByRole("spinbutton", { name: "分歧度歷史排序門檻：PR ≥" }))
+    expect(screen.getByRole("spinbutton", { name: "歷史共識排名門檻：PR ≥" }))
       .toBeInTheDocument();
     expect(screen.getByRole("group", { name: "掃描股票範圍" })).toBeInTheDocument();
   });

@@ -1,0 +1,18 @@
+PASS  SU 登入
+PASS  開始後掃描由背景任務接手（driver=background、phase=背景掃描中）  "background_running"
+PASS  畫面顯示「背景掃描中」與說明
+PASS  手動暫停：6 秒內沒有新進度、0 次新的上游請求  {"paused":"paused"}
+PASS  畫面顯示「已手動暫停」與「繼續上次掃描」
+PASS  關閉瀏覽器時掃描還沒做完  {"status":"running_v2","reason":"","mode":"background","seq":1,"paused":true,"items":2,"strategies":0}
+PASS  沒有任何瀏覽器，後端自己把掃描做完（9 秒）  {"status":"complete","reason":"","mode":"background","seq":2,"paused":false,"items":5,"strategies":5}
+PASS  做完靠的是背景喚醒（Queue 替身送來、消費端呼叫內部端點），不是任何瀏覽器的請求  {"before":1,"after":2}
+PASS  全部 5 檔的選擇權分析都有成果  {"status":"complete","reason":"","mode":"background","seq":2,"paused":false,"items":5,"strategies":5}
+PASS  伺服器日誌沒有失敗的喚醒  null
+PASS  重新開啟頁面：顯示「掃描完成」
+PASS  重新開啟頁面：沒有未完成的掃描、有上次完成的成果  {"consensus":5,"strategies":5}
+PASS  分析師資料每一檔只抓一次（5 次＝5 檔；暫停、繼續、換瀏覽器都 0 重抓）  {"analyst":5}
+PASS  選擇權鏈每一檔只抓一次（5 次＝5 檔）  {"chains":5}
+PASS  被擋的對外連線 0 次  []
+  "checks": 15,
+  "passed": 15,
+  "failed": 0

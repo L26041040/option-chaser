@@ -3210,6 +3210,42 @@ body {
   padding: 4px;
 }
 
+/* V3.4-B（#453，Owner 手機實測）：手機卡片上編輯（鉛筆）與封存（垃圾桶）圖示太小、很難點準。
+   - 兩顆鈕的**實際點擊範圍**（按鈕本身的方框，不是只放大圖示）各 ≥ 44×44 CSS px；圖示 22px（建議 20～24）。
+   - 整個右欄就是動作區：直向排列、兩鈕間隔 8px，欄位從卡片頂排到底、不與文字重疊；落在欄內任何地方（含鈕與鈕之間）
+     的點按都不會穿透到下面整張卡的連結而打開劇本（誤觸展開）。
+   - 卡片文字讓出右欄（`padding-right`），卡片至少 104px 高（96px 的兩顆鈕＋上下各 4px），一屏仍看得到 ≥ 3 張。
+   - 只套在手機版（`CompactScenarioList`）；桌面表格列（`.lib-row-actions`）維持原本的資訊密度。
+   沿用既有 iOS 風格與色票（`.icon-button` 的顏色、按下回饋不變）。 */
+.compact-actions:not(.lib-row-actions) {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 56px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.compact-actions:not(.lib-row-actions) .icon-button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.compact-actions:not(.lib-row-actions) .icon-button svg {
+  width: 22px;
+  height: 22px;
+}
+
+.compact-card-tap:not(.lib-row-tap) {
+  padding-right: 60px;
+  min-height: 104px;
+}
+
 /* 編輯模式的動作列：取消（文字鈕）與儲存變更（主要鈕）同一列。 */
 .form-actions {
   display: flex;
@@ -5083,22 +5119,34 @@ body {
 .watch-chip:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 
 /* ---- V3.1-T16（#437）：60 個月分歧率 Trend Chart（V3.2 #444 沿用） ---- */
+/* FINAL-C3（#466）：沒有任何入選門檻線；線加粗、座標與標籤加大並降到最少、目前值直接標在圖上、按住圖面看每月實際數值。 */
 .dispersion-trend { margin-top: 4px; }
-/* 桌面不讓走勢圖隨展開區撐到滿版（viewBox 等比放大會讓字與圖過大）；手機照常滿寬。 */
-.dispersion-trend-chart { max-width: 560px; display: block; }
-.dispersion-trend-chart .dt-threshold line { stroke-width: 1; }
-.dispersion-trend-chart .dt-threshold-abs line { stroke: var(--warn); }
-.dispersion-trend-chart .dt-threshold-pr line { stroke: var(--mute); }
+.dispersion-trend-chart { max-width: 100%; display: block; width: 100%; height: auto; touch-action: pan-y; }
+.dispersion-trend-chart:focus-visible { outline: 3px solid var(--acc-text); outline-offset: 2px; border-radius: 6px; }
+.dispersion-trend-chart .dt-grid line { stroke: var(--line); stroke-width: 1; }
+.dispersion-trend-chart .dt-axis-label { fill: var(--ink-2); font-size: 11px; }
+.dispersion-trend-chart .dt-line { stroke: var(--acc-text); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.dispersion-trend-chart .dt-area { fill: var(--acc-soft); opacity: 0.8; }
 .dispersion-trend-chart .dt-single { fill: var(--acc-text); }
-.dispersion-trend-chart .dt-current { fill: var(--card); stroke: var(--acc-text); stroke-width: 2; }
-.dispersion-trend-chart .chart-scrub-line { stroke: var(--line); stroke-width: 1; }
+.dispersion-trend-chart .dt-avg line { stroke: var(--mute); stroke-width: 1.5; }
+.dispersion-trend-chart .dt-extreme circle { fill: var(--card); stroke: var(--ink); stroke-width: 2; }
+.dispersion-trend-chart .dt-extreme text { fill: var(--ink); font-size: 12px; font-weight: 500; }
+.dispersion-trend-chart .dt-current-halo { fill: var(--acc-text); opacity: 0.18; }
+.dispersion-trend-chart .dt-current { fill: var(--acc-text); stroke: var(--card); stroke-width: 2; }
+.dispersion-trend-chart .dt-current-label { fill: var(--acc-text); font-size: 13px; font-weight: 700; }
+.dispersion-trend-chart .chart-scrub-line { stroke: var(--ink); stroke-width: 1; opacity: 0.5; }
+.dispersion-trend-chart .dt-active-dot { fill: var(--ink); }
+.dispersion-trend-chart .dt-bubble { fill: var(--ink); }
+.dispersion-trend-chart .dt-bubble-label { fill: #fff; font-size: 11px; opacity: 0.85; }
+.dispersion-trend-chart .dt-bubble-value { fill: #fff; font-size: 13px; font-weight: 700; }
+.dispersion-trend.is-panel .dt-axis-label { font-size: 12px; }
 .dt-legend { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap;
-             gap: 2px 12px; font-size: 11px; color: var(--ink-2); }
-.dt-legend li { display: inline-flex; align-items: center; gap: 4px; }
-.dt-key { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--acc-text); }
-.dt-key-current { width: 8px; height: 8px; border: 2px solid var(--acc-text); border-radius: 50%; }
-.dt-key-abs { border-top: 2px dashed var(--warn); }
-.dt-key-pr { border-top: 2px dashed var(--mute); }
+             gap: 2px 14px; font-size: 12px; color: var(--ink-2); }
+.dt-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.dt-key { display: inline-block; width: 14px; height: 0; border-top: 2.5px solid var(--acc-text); }
+.dt-key-current { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--acc-text); }
+.dt-key-avg { border-top: 2px dashed var(--mute); }
+.dt-key-extreme { width: 8px; height: 8px; border: 2px solid var(--ink); border-radius: 50%; background: var(--card); }
 
 
 /* ---- V3.1-T12（#433）：劇本詳細頁的機會原始推薦 ---- */

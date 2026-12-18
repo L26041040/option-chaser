@@ -1,0 +1,31 @@
+{
+  "before_prune": {
+    "consensus_versions": 11,
+    "legacy_ids": 0,
+    "consensus_detail_versions": 11,
+    "consensus_snapshots_mirror": 11
+  },
+  "prune_report_deleted": null,
+  "after_prune": {
+    "consensus_versions": 3,
+    "legacy_ids": 0,
+    "consensus_detail_versions": 3,
+    "consensus_snapshots_mirror": 11
+  },
+  "after_cold_start": {
+    "consensus_versions": 11,
+    "legacy_ids": 8,
+    "consensus_detail_versions": 3,
+    "consensus_snapshots_mirror": 11
+  },
+  "resurrected_ids": [
+    "legacy:AAA:2026-10-08:2026-10-08T04:00:00+00:00",
+    "legacy:AAA:2026-10-09:2026-10-09T04:00:00+00:00",
+    "legacy:AAA:2026-10-10:2026-10-10T04:00:00+00:00",
+    "legacy:AAA:2026-10-11:2026-10-11T04:00:00+00:00",
+    "legacy:AAA:2026-10-12:2026-10-12T04:00:00+00:00",
+    "legacy:AAA:2026-10-13:2026-10-13T04:00:00+00:00",
+    "legacy:AAA:2026-10-14:2026-10-14T04:00:00+00:00",
+    "legacy:AAA:2026-10-15:2026-10-15T04:00:00+00:00"
+  ]
+}

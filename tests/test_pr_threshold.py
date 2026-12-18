@@ -1,4 +1,4 @@
-"""V3.1-T16（#437）：PR 門檻線＝把「分歧度歷史排序 ≤ 門檻」換算成分歧率值，**用同一個 midrank 函式**
+"""V3.1-T16（#437）：PR 門檻線＝把「歷史共識排名 ≤ 門檻」換算成分歧率值，**用同一個 midrank 函式**
 （`consensus.dispersion_percentile`），處理同值、離散門檻與有效月份不足。前端只畫這條線。"""
 from __future__ import annotations
 

@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from api_app import owner_consolidation as oc
 from api_app.main import _OWNER_COOKIE_NAME, create_app
+from tests._role_session import drop_client_cookies
 from api_app.storage import (OWNER_RATE_LIMIT_SCOPE, BrowserIdentity,
                              DataSourceSettings, Owner, ProviderCredential,
                              ProviderVerification, ResultRecord, Scenario,
@@ -310,15 +311,15 @@ def test_target_keeps_its_role_and_login_and_old_identities_are_not_rebound(db):
         assert db.get_owner(src) is None
 
     client = _client(db)
-    me = client.get("/api/auth/status", cookies={_OWNER_COOKIE_NAME: T_TOKENS[0]})
+    me = drop_client_cookies(client).get("/api/auth/status", cookies={_OWNER_COOKIE_NAME: T_TOKENS[0]})
     assert me.json() == {"role": "superuser"}
-    listed = client.get("/api/scenarios", params={"include_archived": True},
+    listed = drop_client_cookies(client).get("/api/scenarios", params={"include_archived": True},
                         cookies={_OWNER_COOKIE_NAME: T_TOKENS[0]}).json()
     assert len(listed) == 20
     # 舊瀏覽器帶著舊 cookie 回來：只是一個沒有權限、沒有資料的新訪客。
-    old = client.get("/api/auth/status", cookies={_OWNER_COOKIE_NAME: _token(OLD)})
+    old = drop_client_cookies(client).get("/api/auth/status", cookies={_OWNER_COOKIE_NAME: _token(OLD)})
     assert old.json() == {"role": "normal"}
-    assert client.get("/api/scenarios", params={"include_archived": True},
+    assert drop_client_cookies(client).get("/api/scenarios", params={"include_archived": True},
                       cookies={_OWNER_COOKIE_NAME: _token(OLD)}).json() == []
 
 

@@ -20,7 +20,7 @@ from api_app.digest import DigestSnapshot, build_digest_text, send_digest_email
 from api_app.main import create_app
 from api_app.storage.memory import MemoryStorage
 from option_chaser.data.snapshot import load_snapshot
-from tests._role_session import superadmin_cookies
+from tests._role_session import drop_client_cookies, superadmin_cookies
 
 FIX = "tests/fixtures/xyz_v4_six_expiries.json"
 NEW = {"symbol": "XYZ", "target_price": 130.0, "target_month": "2026-09",
@@ -242,7 +242,7 @@ def test_ops_metrics_reports_correct_anonymous_owner_distribution():
     storage.touch_browser_identity(c2.cookies.get("__Host-oc_owner"), now=old)
     storage.set_owner_protected(owner_ids[0], True)
 
-    r = c.get("/api/ops/metrics", cookies=_admin_cookies(storage))
+    r = drop_client_cookies(c).get("/api/ops/metrics", cookies=_admin_cookies(storage))
     assert r.status_code == 200
     dist = r.json()["anonymous_owners"]
     assert dist["total"] == 2
@@ -258,7 +258,7 @@ def test_ops_metrics_reports_scenario_totals_and_average():
     c2, _ = _client(storage=storage)
     c2.post("/api/scenarios", json=NEW).raise_for_status()
 
-    r = c.get("/api/ops/metrics", cookies=_admin_cookies(storage))
+    r = drop_client_cookies(c).get("/api/ops/metrics", cookies=_admin_cookies(storage))
     body = r.json()["scenarios"]
     assert body["total"] == 3
     assert body["average_per_owner"] == pytest.approx(1.5)
@@ -269,7 +269,7 @@ def test_ops_metrics_includes_alerts_and_still_requires_authorization():
     unauthorized = c.get("/api/ops/metrics")
     assert unauthorized.status_code == 401
 
-    r = c.get("/api/ops/metrics", cookies=_admin_cookies(storage))
+    r = drop_client_cookies(c).get("/api/ops/metrics", cookies=_admin_cookies(storage))
     assert "alerts" in r.json()
     assert len(r.json()["alerts"]) == 4
 
@@ -281,7 +281,7 @@ def test_ops_metrics_response_carries_no_individual_owner_or_scenario_content():
     c.post("/api/scenarios", json=NEW).raise_for_status()
     owner_id = storage.list_owners()[0].owner_id
 
-    r = c.get("/api/ops/metrics", cookies=_admin_cookies(storage))
+    r = drop_client_cookies(c).get("/api/ops/metrics", cookies=_admin_cookies(storage))
     assert owner_id not in r.text
     assert "XYZ" not in r.text
 
@@ -380,7 +380,7 @@ def test_ops_metrics_and_daily_digest_agree_on_the_same_numbers(monkeypatch):
     c.post("/api/scenarios", json=NEW).raise_for_status()
     c.post("/api/scenarios", json={**NEW, "symbol": "AAA"}).raise_for_status()
 
-    metrics_body = c.get("/api/ops/metrics", cookies=_admin_cookies(storage)).json()
+    metrics_body = drop_client_cookies(c).get("/api/ops/metrics", cookies=_admin_cookies(storage)).json()
     c.get("/api/cron/daily-digest", headers=CRON_AUTH)
 
     assert str(metrics_body["scenarios"]["total"]) in captured["msg"]

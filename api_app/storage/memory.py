@@ -16,10 +16,10 @@ from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 
 from ..clock import now_utc_iso
-from . import (RevokedCredential, identity_token_hash, require_tombstone_reason, RETIRED_TABLES, SCENARIO_CHILD_TABLES, BrowserIdentity,
+from . import (AnalystEventRow, RevokedCredential, identity_token_hash, require_tombstone_reason, RETIRED_TABLES, SCENARIO_CHILD_TABLES, BrowserIdentity,
                ResolvedCredential,
                ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
-               ConsensusSnapshotRecord, ContractHistory,
+               ConsensusSnapshotRecord, ConsensusVersionRef, ContractHistory,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
                IvObservation, JobRun, LineageReport, MetricEntry, Owner, ScanItem, ScanRun,
                OwnerLifecycleFacts, OwnerMigrationConflict, OwnerSettingsBundle,
@@ -67,7 +67,10 @@ class MemoryStorage:
         # V3.1-T14（#435）：共識快照與明細都以 `snapshot_id` 為鍵（版本不可覆寫）；已發布指標另存。
         self._consensus_snapshots: dict[str, ConsensusSnapshotRecord] = {}
         self._consensus_published: dict[str, tuple[str, str]] = {}
+        self._maintenance_runs: dict[str, dict] = {}
         self._consensus_refresh_state: dict[str, ConsensusRefreshState] = {}
+        # V3.1-T15（#436）：分析師原始事件（鍵：symbol, firm_norm, event_date, content_hash）。
+        self._analyst_events: dict[tuple[str, str, str, str], AnalystEventRow] = {}
         self._opportunity_analysis: dict[str, OpportunityAnalysisRecord] = {}
         # LIVE-T3（#398）：處理中標記 symbol → (holder, expires_at epoch)。
         self._consensus_refresh_leases: dict[str, tuple[str, float]] = {}
@@ -365,8 +368,7 @@ class MemoryStorage:
             record = dataclasses.replace(record, snapshot_id=uuid.uuid4().hex)
         self._consensus_snapshots.setdefault(record.snapshot_id, record)   # 不可覆寫
 
-    def latest_consensus_snapshots(self, symbols: Sequence[str], *,
-                                   source: str) -> dict[str, ConsensusSnapshotRecord]:
+    def _latest_records(self, symbols: Sequence[str], source: str) -> dict[str, ConsensusSnapshotRecord]:
         wanted = set(symbols)
         out: dict[str, ConsensusSnapshotRecord] = {}
         for rec in self._consensus_snapshots.values():
@@ -375,6 +377,16 @@ class MemoryStorage:
             if rec.symbol not in out or self._version_key(rec) > self._version_key(out[rec.symbol]):
                 out[rec.symbol] = rec
         return out
+
+    def latest_consensus_snapshots(self, symbols: Sequence[str], *,
+                                   source: str) -> dict[str, ConsensusSnapshotRecord]:
+        return self._latest_records(symbols, source)
+
+    def latest_consensus_versions(self, symbols: Sequence[str], *,
+                                  source: str) -> dict[str, ConsensusVersionRef]:
+        return {s: ConsensusVersionRef(symbol=s, snapshot_id=rec.snapshot_id, as_of=rec.as_of,
+                                       computed_at=rec.computed_at)
+                for s, rec in self._latest_records(symbols, source).items()}
 
     def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
                                   ) -> dict[str, ConsensusSnapshotRecord]:
@@ -436,6 +448,45 @@ class MemoryStorage:
         return {s: self._opportunity_analysis[s] for s in symbols
                 if s in self._opportunity_analysis}
 
+    def list_consensus_versions(self):
+        import json as _json
+        from . import ConsensusVersionInfo
+        ids = set(self._consensus_snapshots) | set(self._consensus_details)
+        out = []
+        for sid in ids:
+            s, d = self._consensus_snapshots.get(sid), self._consensus_details.get(sid)
+            base = s or d
+            out.append(ConsensusVersionInfo(
+                snapshot_id=sid, symbol=base.symbol, as_of=base.as_of, source=base.source,
+                computed_at=base.computed_at,
+                snapshot_bytes=len(_json.dumps(s.snapshot, default=str)) if s else 0,
+                detail_bytes=len(_json.dumps(d.detail, default=str)) if d else 0,
+                has_snapshot=s is not None, has_detail=d is not None))
+        return out
+
+    def delete_consensus_versions(self, snapshot_ids):
+        snaps = sum(1 for i in set(snapshot_ids) if self._consensus_snapshots.pop(i, None) is not None)
+        details = sum(1 for i in set(snapshot_ids) if self._consensus_details.pop(i, None) is not None)
+        return {"snapshots": snaps, "details": details}
+
+    def trim_consensus_mirror(self, *, dry_run=False):
+        """記憶體 adapter 沒有 V3 相容鏡像（只有版本表）。"""
+        return {"rows_total": 0, "bytes_total": 0, "trimmable_rows": 0, "trimmable_bytes": 0, "deleted_rows": 0}
+
+    def record_maintenance_run(self, *, run_id, job, mode, started_at, finished_at, report):
+        self._maintenance_runs[run_id] = {"run_id": run_id, "job": job, "mode": mode, "started_at": started_at,
+                                          "finished_at": finished_at, "report": dict(report)}
+
+    def list_maintenance_runs(self, *, job=None, limit=20):
+        rows = [r for r in self._maintenance_runs.values() if job is None or r["job"] == job]
+        return sorted(rows, key=lambda r: (r["started_at"], r["run_id"]), reverse=True)[:limit]
+
+    def purge_maintenance_runs(self, *, before):
+        old = [k for k, r in self._maintenance_runs.items() if r["started_at"] < before]
+        for k in old:
+            del self._maintenance_runs[k]
+        return len(old)
+
     def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
         latest_detail: dict[str, str] = {}
         for d in self._consensus_details.values():
@@ -460,6 +511,20 @@ class MemoryStorage:
     @contextmanager
     def snapshot_read(self):
         yield
+
+    def list_analyst_events(self, symbol: str) -> list[AnalystEventRow]:
+        return sorted((r for k, r in self._analyst_events.items() if k[0] == symbol),
+                      key=lambda r: (r.event_date, r.firm_norm, r.content_hash))
+
+    def upsert_analyst_events(self, rows) -> None:
+        for r in rows:
+            self._analyst_events[(r.symbol, r.firm_norm, r.event_date, r.content_hash)] = r
+
+    def analyst_event_stats(self) -> dict:
+        rows = list(self._analyst_events.values())
+        return {"rows": len(rows), "symbols": len({r.symbol for r in rows}),
+                "superseded": sum(1 for r in rows if r.superseded_at),
+                "earliest": min((r.event_date for r in rows), default=None), "bytes": None}
 
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         self._consensus_refresh_state[state.symbol] = state
@@ -501,6 +566,10 @@ class MemoryStorage:
 
     def opportunity_analyses(self) -> dict[str, OpportunityAnalysisRecord]:
         return dict(self._opportunity_analysis)
+
+    def opportunity_analyses_for(self, symbols: Sequence[str]) -> dict[str, OpportunityAnalysisRecord]:
+        return {s: self._opportunity_analysis[s] for s in dict.fromkeys(symbols)
+                if s in self._opportunity_analysis}
 
     def privileged_opportunity_settings(self) -> list[dict]:
         allowed = self._privileged_owner_ids()
@@ -1104,14 +1173,25 @@ class MemoryStorage:
             items = [i for (sid, _sym, _step), i in self._scan_items.items() if sid == scan_id]
         return sorted(items, key=lambda i: (i.position, i.symbol))
 
-    def purge_scan_runs(self, before):
+    def purge_scan_runs(self, before, *, dry_run=False):
+        open_states = ("running", "interrupted", "running_v2", "interrupted_v2")
         with self._scan_lock:
-            old = [k for k, r in self._scan_runs.items() if r.started_at < before]
-            for k in old:
-                del self._scan_runs[k]
-            for key in [k for k in self._scan_items if k[0] in old]:
-                del self._scan_items[key]
-            return len(old)
+            done = [r for r in self._scan_runs.values() if r.published_at is not None]
+            latest = max(done, key=lambda r: (r.published_at, r.started_at)).scan_id if done else None
+            aged = [r for r in self._scan_runs.values()
+                    if (r.finished_at or r.updated_at or r.started_at) < before]
+            protected_open = sum(1 for r in aged if r.status in open_states)
+            protected_latest = sum(1 for r in aged if r.status not in open_states and r.scan_id == latest)
+            old = [r.scan_id for r in aged if r.status not in open_states and r.scan_id != latest]
+            items = [k for k in self._scan_items if k[0] in old]
+            size = sum(len(repr(self._scan_items[k])) for k in items)
+            if not dry_run:
+                for k in old:
+                    del self._scan_runs[k]
+                for key in items:
+                    del self._scan_items[key]
+            return {"scans": len(old), "items": len(items), "bytes": size,
+                    "protected_open": protected_open, "protected_latest": protected_latest}
 
     def get_system_setting(self, key: str) -> dict | None:
         entry = self._system_settings.get(key)

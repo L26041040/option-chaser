@@ -1406,43 +1406,144 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
     expect(runManualFlags(spy)).toEqual([false]);
   });
 
-  it("編輯劇本儲存後不自動重新分析——只儲存設定，列標成「參數已修改，待重新分析」" +
-     "（V3.1-T0／#430）", async () => {
+  // ---------- V3.4-C（#454）：編輯計算參數後自動重新分析一次（取代 #430「編輯不分析」） ----------
+
+  const FAMILY_ELIG = {
+    "single-leg": { eligible: true, reason: null },
+    "vertical-spread": { eligible: true, reason: null },
+  };
+
+  /** 一個有結果的 TLT 劇本；PATCH／刷新各自的回應由測試決定。 */
+  function editEnv(patchBody: Record<string, unknown>, onRefresh: () => Promise<unknown>) {
     const original = card("s1", "TLT", { latest_analyzed_at: "2026-08-04T09:30:00+00:00",
                                           best_return: 1.5, strategies: ["vertical-spread"],
-                                          family_eligibility: {
-                                            "single-leg": { eligible: true, reason: null },
-                                            "vertical-spread": { eligible: true, reason: null },
-                                          } });
+                                          family_eligibility: FAMILY_ELIG });
     const refreshCalls: string[] = [];
+    let active = 0;
+    let maxActive = 0;
     const spy = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/scenarios") {
         return { ok: true, status: 200, json: async () => [original] };
       }
       if (url === "/api/scenarios/s1" && init?.method === "PATCH") {
-        // 後端：只存設定；結果保留但標成 stale_params，headline 清空。
-        return { ok: true, status: 200, json: async () => ({
-          ...original, best_price: 130, best_return: null,
-          representative_candidate: null, analysis_state: "stale_params",
-          previous_result: { best_return: 1.5, representative_candidate: null, inputs: null } }) };
+        return { ok: true, status: 200, json: async () => ({ ...original, ...patchBody }) };
       }
-      if (url.startsWith("/api/scenarios/s1/refresh")
-          || url === "/api/scenarios/refresh-run") {
+      if (url.startsWith("/api/scenarios/s1/refresh")) {
         refreshCalls.push(url);
-        return { ok: true, status: 200, json: async () => ({ results: [], remaining: [] }) };
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        try {
+          return await onRefresh();
+        } finally {
+          active -= 1;
+        }
       }
       throw new Error(`測試沒有為 ${url} 準備回應`);
     });
     vi.stubGlobal("fetch", spy);
-    render(<App />);
+    return { original, refreshCalls, maxActive: () => maxActive };
+  }
 
+  const STALE = {
+    best_price: 130, best_return: null, representative_candidate: null,
+    analysis_state: "stale_params",
+    previous_result: { best_return: 1.5, representative_candidate: null, inputs: null },
+  };
+  const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+  const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+
+  async function saveFirstEdit() {
     await screen.findByText("TLT");
     await userEvent.click(screen.getByRole("button", { name: "編輯 TLT 2028-05" }));
     await userEvent.click(screen.getByRole("button", { name: "儲存變更" }));
+  }
 
+  it("編輯計算參數並成功儲存 → 自動單筆重新分析一次，完成後卡片換成新結果（V3.4-C／#454）", async () => {
+    const { refreshCalls } = editEnv(
+      { ...STALE, reanalysis: { needed: true, reason: "params_changed" } },
+      async () => ok(card("s1", "TLT", { best_price: 130, best_return: 3.2,
+                                          family_eligibility: FAMILY_ELIG })));
+    render(<App />);
+    await saveFirstEdit();
+    expect(await screen.findByText("320.0%")).toBeInTheDocument();           // 新結果自動換上
+    expect(refreshCalls).toEqual(["/api/scenarios/s1/refresh"]);             // 恰好一次（不是 manual、不是補齊）
+    expect(screen.queryByText("參數已修改，待重新分析")).not.toBeInTheDocument();
+  });
+
+  it("儲存後、分析完成前：卡片標「更新中」、不顯示舊 headline，舊結果不冒充新參數的結果", async () => {
+    let release: (v: unknown) => void = () => undefined;
+    const gate = new Promise((r) => { release = r; });
+    const { refreshCalls } = editEnv(
+      { ...STALE, reanalysis: { needed: true, reason: "params_changed" } },
+      async () => { await gate; return ok(card("s1", "TLT", { best_return: 3.2, family_eligibility: FAMILY_ELIG })); });
+    render(<App />);
+    await saveFirstEdit();
+    await waitFor(() => expect(refreshCalls).toHaveLength(1));
+    expect(screen.queryByText("150.0%")).not.toBeInTheDocument();           // 舊 headline 不當目前結果
+    expect(screen.getAllByText(/更新中/).length).toBeGreaterThan(0);
+    release(undefined);
+    expect(await screen.findByText("320.0%")).toBeInTheDocument();
+  });
+
+  it("只改備註（reanalysis.needed=false）或後端沒說要重新分析 → 0 次刷新請求", async () => {
+    const { refreshCalls } = editEnv(
+      { analysis_state: "current", reanalysis: { needed: false, reason: "notes_only" } },
+      async () => ok({}));
+    render(<App />);
+    await saveFirstEdit();
+    await tick();
+    expect(refreshCalls).toEqual([]);
+  });
+
+  it("後端沒有 reanalysis 欄位（舊後端）→ 不自動重新分析，列仍標「參數已修改，待重新分析」", async () => {
+    const { refreshCalls } = editEnv({ ...STALE }, async () => ok({}));
+    render(<App />);
+    await saveFirstEdit();
     await screen.findByText("參數已修改，待重新分析");
-    expect(screen.queryByText("150.0%")).not.toBeInTheDocument();   // 不把舊 headline 當目前結果
-    expect(refreshCalls).toEqual([]);                               // 0 次刷新請求
+    expect(refreshCalls).toEqual([]);
+  });
+
+  it("連續修改：分析進行中又儲存 → 舊參數的結果被丟棄（409 superseded，不算失敗），再依最新參數分析一次，" +
+     "任何時刻只有一個分析在跑", async () => {
+    let calls = 0;
+    let release: (v: unknown) => void = () => undefined;
+    const gate = new Promise((r) => { release = r; });
+    const { refreshCalls, maxActive } = editEnv(
+      { ...STALE, reanalysis: { needed: true, reason: "params_changed" } },
+      async () => {
+        calls += 1;
+        if (calls === 1) {
+          await gate;                                                       // 第一次分析（舊參數）卡住
+          return { ok: false, status: 409, json: async () => ({ detail: {
+            stage: "superseded", message: "分析進行中參數又被修改" } }) };
+        }
+        return ok(card("s1", "TLT", { best_return: 4.4, family_eligibility: FAMILY_ELIG }));
+      });
+    render(<App />);
+    await saveFirstEdit();                                                  // 第一次修改
+    await waitFor(() => expect(refreshCalls).toHaveLength(1));
+    await userEvent.click(screen.getByRole("button", { name: "編輯 TLT 2028-05" }));
+    await userEvent.click(screen.getByRole("button", { name: "儲存變更" })); // 第二次修改（分析還沒完）
+    expect(refreshCalls).toHaveLength(1);                                   // 不會同時再開一個
+    release(undefined);                                                     // 舊參數那一次被後端丟棄
+    expect(await screen.findByText("440.0%")).toBeInTheDocument();         // 最後畫面是最新參數的結果
+    expect(refreshCalls).toHaveLength(2);                                   // 舊的＋最新的，不多不少
+    expect(maxActive()).toBe(1);
+    expect(screen.queryByText(/這次依舊參數的結果已丟棄/)).not.toBeInTheDocument();   // 不當成失敗亮在卡片上
+  });
+
+  it("無法立即分析（今日預算用盡）：卡片照實顯示原因與重試鈕，舊結果不冒充已更新，不反覆重試", async () => {
+    const { refreshCalls } = editEnv(
+      { ...STALE, reanalysis: { needed: true, reason: "params_changed" } },
+      async () => ({ ok: false, status: 429, json: async () => ({ detail: {
+        stage: "daily_cpu_budget", message: "今日程式測得 CPU 已用完", resume_at: "2026-09-29T00:00:00Z" } }) }));
+    render(<App />);
+    await saveFirstEdit();
+    expect(await screen.findByText(/今日程式測得 CPU 預算已用完/)).toBeInTheDocument();
+    expect(screen.getByText("參數已修改，待重新分析")).toBeInTheDocument();     // 仍是待重新分析
+    expect(screen.queryByText("150.0%")).not.toBeInTheDocument();
+    await tick();
+    expect(refreshCalls).toHaveLength(1);                                   // 沒有在背後反覆重試
   });
 });
 

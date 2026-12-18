@@ -24,9 +24,9 @@ from contextlib import contextmanager
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import (RevokedCredential, identity_token_hash, require_tombstone_reason, LEGACY_SINGLETON_TABLES, RETIRED_TABLES, SCENARIO_CHILD_TABLES,
+from . import (AnalystEventRow, RevokedCredential, identity_token_hash, require_tombstone_reason, LEGACY_SINGLETON_TABLES, RETIRED_TABLES, SCENARIO_CHILD_TABLES,
                BrowserIdentity, ChainBackoffEntry, ConsensusDetailRecord, ConsensusRefreshState, OpportunityAnalysisRecord,
-               ConsensusSnapshotRecord, ContractHistory,
+               ConsensusSnapshotRecord, ConsensusVersionRef, ContractHistory,
                ResolvedCredential,
                DataSourceSettings, DividendCacheEntry, Feedback, IvBackfillRun,
                IvObservation, JobRun, LineageReport, MetricEntry, Owner,
@@ -216,6 +216,16 @@ CREATE TABLE IF NOT EXISTS consensus_published (
     snapshot_id       TEXT NOT NULL,
     published_at      TEXT NOT NULL
 );
+-- V3.5（#463）：維護工作的執行紀錄（版本修剪每次——含 dry-run——各一列）。純新增、小表，保留 400 天。
+CREATE TABLE IF NOT EXISTS maintenance_runs (
+    run_id            TEXT PRIMARY KEY,
+    job               TEXT NOT NULL,
+    mode              TEXT NOT NULL,
+    started_at        TEXT NOT NULL,
+    finished_at       TEXT NOT NULL,
+    report            JSONB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS maintenance_runs_job_idx ON maintenance_runs (job, started_at);
 -- 每個 symbol 最後一次向資料來源嘗試的狀態（同日最多抓一次＋cron 游標）。
 CREATE TABLE IF NOT EXISTS consensus_refresh_state (
     symbol            TEXT PRIMARY KEY,
@@ -624,6 +634,27 @@ CREATE TABLE IF NOT EXISTS scan_items (
     updated_at    TEXT,
     PRIMARY KEY (scan_id, symbol, step)
 );
+-- V3.1-T15（#436）：分析師原始事件（保存機制預設關閉：ANALYST_EVENT_ARCHIVE）。純加性新表；
+-- 沒有外鍵、沒有 owner（全站共用的市場事實）；回復＝關閉旗標，表保留不刪。
+CREATE TABLE IF NOT EXISTS analyst_events (
+    symbol                 TEXT NOT NULL,
+    firm_norm              TEXT NOT NULL,
+    event_date             TEXT NOT NULL,
+    content_hash           TEXT NOT NULL,
+    firm_raw               TEXT NOT NULL,
+    firm_key               TEXT NOT NULL,
+    alias_version          TEXT NOT NULL,
+    action                 TEXT,
+    target_price           TEXT,
+    prior_target           TEXT,
+    split_adjusted_through TEXT,
+    source                 TEXT NOT NULL,
+    first_seen_at          TEXT NOT NULL,
+    last_seen_at           TEXT NOT NULL,
+    superseded_at          TEXT,
+    revision_of            TEXT,
+    PRIMARY KEY (symbol, firm_norm, event_date, content_hash)
+);
 -- V3.1-T1（#421）：全站層級設定（例如 `enabled_strategy_families`）。單鍵
 -- 單值 JSONB，不屬於任何 owner；沒有資料列時由程式給預設值，所以升級不需
 -- 要資料遷移。
@@ -688,8 +719,10 @@ CREATE TABLE IF NOT EXISTS consensus_refresh_leases (
 );
 -- V3.1-T14（#435）：共識版本表的索引，以及把 V3 留下的（或 V3 回滾期間又寫進去的）共識列補進版本表。
 -- **只加不改、冪等**：沒有任何 ALTER／DROP 作用在 V3 的表上，V3 程式（回滾）照舊能讀寫。
--- 回填的 id 是 `legacy:<symbol>:<as_of>:<computed_at>`（同一次計算的快照與明細 id 相同）；
--- 已經有同 (symbol, as_of, computed_at) 的版本（V3.1 自己寫的）就不重複補。
+-- 回填的 id 是 `legacy:<symbol>:<as_of>:<computed_at>`（同一次計算的快照與明細 id 相同）。
+-- DB-03（#471）：**只補比版本表裡該檔最新版本（as_of, computed_at）更新的鏡像列**——第一次從 V3 遷移（版本表沒有這檔）
+-- 全補；回滾到 V3 期間 V3 只寫鏡像，新的列（含同一天被 V3 覆寫、computed_at 較新的那列）回來時補進去；但**版本表已經有
+-- 同一時間點或更新的版本**，就不補——否則 #463 修剪刪掉的舊版本，會在下一次冷啟動被鏡像裡還留著的舊列「復活」。
 CREATE INDEX IF NOT EXISTS consensus_versions_symbol_idx
     ON consensus_versions (symbol, as_of, computed_at);
 CREATE INDEX IF NOT EXISTS consensus_detail_versions_symbol_idx
@@ -700,8 +733,8 @@ SELECT 'legacy:' || s.symbol || ':' || s.as_of || ':' || s.computed_at,
        s.symbol, s.as_of, s.source, s.is_fixture, s.snapshot, s.computed_at
 FROM consensus_snapshots s
 WHERE NOT EXISTS (SELECT 1 FROM consensus_versions v
-                  WHERE v.symbol = s.symbol AND v.as_of = s.as_of
-                    AND v.computed_at = s.computed_at)
+                  WHERE v.symbol = s.symbol
+                    AND (v.as_of, v.computed_at) >= (s.as_of, s.computed_at))
 ON CONFLICT (snapshot_id) DO NOTHING;
 INSERT INTO consensus_detail_versions
     (snapshot_id, symbol, as_of, source, detail, computed_at)
@@ -709,8 +742,8 @@ SELECT 'legacy:' || d.symbol || ':' || d.as_of || ':' || d.computed_at,
        d.symbol, d.as_of, d.source, d.detail, d.computed_at
 FROM consensus_details d
 WHERE NOT EXISTS (SELECT 1 FROM consensus_detail_versions v
-                  WHERE v.symbol = d.symbol AND v.as_of = d.as_of
-                    AND v.computed_at = d.computed_at)
+                  WHERE v.symbol = d.symbol
+                    AND (v.as_of, v.computed_at) >= (d.as_of, d.computed_at))
 ON CONFLICT (snapshot_id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS consensus_published (
     symbol            TEXT PRIMARY KEY,
@@ -1425,6 +1458,21 @@ class PostgresStorage:
                 (symbols, source)).fetchall()
         return {r[0]: self._snap(r) for r in rows}
 
+    def latest_consensus_versions(self, symbols: Sequence[str], *,
+                                  source: str) -> dict[str, ConsensusVersionRef]:
+        """DB-01（#469）：與 `latest_consensus_snapshots` 同一個排序與來源過濾，只選識別欄位——不碰 TOAST 裡的快照 JSON。"""
+        symbols = list(symbols)
+        if not symbols:
+            return {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT ON (symbol) symbol, snapshot_id, as_of, computed_at FROM consensus_versions "
+                "WHERE symbol = ANY(%s) AND source = %s "
+                "ORDER BY symbol, as_of DESC, computed_at DESC, snapshot_id DESC",
+                (symbols, source)).fetchall()
+        return {r[0]: ConsensusVersionRef(symbol=r[0], snapshot_id=r[1], as_of=r[2], computed_at=r[3])
+                for r in rows}
+
     def consensus_snapshots_by_id(self, snapshot_ids: Sequence[str]
                                   ) -> dict[str, ConsensusSnapshotRecord]:
         ids = list(dict.fromkeys(snapshot_ids))
@@ -1562,6 +1610,73 @@ class PostgresStorage:
                 "WHERE symbol = ANY(%s) ORDER BY symbol FOR UPDATE", (symbols,)).fetchall()
         return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
 
+    def list_consensus_versions(self):
+        from . import ConsensusVersionInfo
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT COALESCE(s.snapshot_id, d.snapshot_id), COALESCE(s.symbol, d.symbol), "
+                "COALESCE(s.as_of, d.as_of), COALESCE(s.source, d.source), "
+                "COALESCE(s.computed_at, d.computed_at), "
+                "COALESCE(pg_column_size(s.snapshot), 0), COALESCE(pg_column_size(d.detail), 0), "
+                "s.snapshot_id IS NOT NULL, d.snapshot_id IS NOT NULL "
+                "FROM consensus_versions s FULL OUTER JOIN consensus_detail_versions d "
+                "ON d.snapshot_id = s.snapshot_id").fetchall()
+        return [ConsensusVersionInfo(*r) for r in rows]
+
+    def delete_consensus_versions(self, snapshot_ids):
+        ids = sorted(set(snapshot_ids))
+        if not ids:
+            return {"snapshots": 0, "details": 0}
+        with self._connect() as conn:
+            details = conn.execute("DELETE FROM consensus_detail_versions WHERE snapshot_id = ANY(%s)",
+                                   (ids,)).rowcount
+            snaps = conn.execute("DELETE FROM consensus_versions WHERE snapshot_id = ANY(%s)",
+                                 (ids,)).rowcount
+        return {"snapshots": snaps, "details": details}
+
+    # DB-03（#471）：V3 相容鏡像 `consensus_snapshots` 的修剪。V3 程式（回滾用）只讀「每檔、每個來源 as_of 最大的那一列」，
+    # 其餘歷史列沒有任何讀者；V3.1 起它們只在冷啟動的回填裡被比對。可刪的列必須**同時**滿足：
+    #   (a) 同一檔、同一來源有 as_of 更大的鏡像列（它不是 V3 會讀的那一列）；
+    #   (b) 版本表已經有該檔在同一時間點或更新的版本（＝回填本來就不會再補它，刪掉不會遺失任何尚未進版本表的 V3 資料）。
+    _MIRROR_TRIMMABLE = (
+        "FROM consensus_snapshots s "
+        "WHERE EXISTS (SELECT 1 FROM consensus_snapshots t "
+        "              WHERE t.symbol = s.symbol AND t.source = s.source AND t.as_of > s.as_of) "
+        "  AND EXISTS (SELECT 1 FROM consensus_versions v "
+        "              WHERE v.symbol = s.symbol AND (v.as_of, v.computed_at) >= (s.as_of, s.computed_at))")
+
+    def trim_consensus_mirror(self, *, dry_run: bool = False) -> dict[str, int]:
+        with self._connect() as conn:
+            total = conn.execute(
+                "SELECT count(*), COALESCE(sum(pg_column_size(snapshot)), 0) FROM consensus_snapshots").fetchone()
+            trim = conn.execute(
+                f"SELECT count(*), COALESCE(sum(pg_column_size(s.snapshot)), 0) {self._MIRROR_TRIMMABLE}").fetchone()
+            deleted = 0
+            if not dry_run and trim[0]:
+                deleted = conn.execute(f"DELETE {self._MIRROR_TRIMMABLE}").rowcount
+        return {"rows_total": int(total[0]), "bytes_total": int(total[1]),
+                "trimmable_rows": int(trim[0]), "trimmable_bytes": int(trim[1]), "deleted_rows": int(deleted)}
+
+    def record_maintenance_run(self, *, run_id, job, mode, started_at, finished_at, report):
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO maintenance_runs (run_id, job, mode, started_at, finished_at, report) "
+                "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (run_id) DO NOTHING",
+                (run_id, job, mode, started_at, finished_at, Jsonb(report)))
+
+    def list_maintenance_runs(self, *, job=None, limit=20):
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT run_id, job, mode, started_at, finished_at, report FROM maintenance_runs "
+                "WHERE (%s::text IS NULL OR job = %s) ORDER BY started_at DESC, run_id DESC LIMIT %s",
+                (job, job, limit)).fetchall()
+        return [{"run_id": r[0], "job": r[1], "mode": r[2], "started_at": r[3], "finished_at": r[4],
+                 "report": r[5]} for r in rows]
+
+    def purge_maintenance_runs(self, *, before):
+        with self._connect() as conn:
+            return conn.execute("DELETE FROM maintenance_runs WHERE started_at < %s", (before,)).rowcount
+
     def prune_consensus_versions(self, keep: set[str]) -> dict[str, int]:
         """清掉沒有被 `keep` 引用、也不是「最新」的版本（只動版本表；V3 形狀的相容鏡像永遠只有最新值）。
         **不要在有人正在操作時自動呼叫**——收集 `keep` 與這裡的刪除之間沒有鎖（見 #435 收尾說明）。"""
@@ -1598,6 +1713,46 @@ class PostgresStorage:
         finally:
             _transaction_state.reset(token)
             conn.close()
+
+    _EVENT_COLUMNS = ("symbol, firm_norm, event_date, content_hash, firm_raw, firm_key, alias_version, "
+                      "action, target_price, prior_target, split_adjusted_through, source, "
+                      "first_seen_at, last_seen_at, superseded_at, revision_of")
+
+    def list_analyst_events(self, symbol: str) -> list[AnalystEventRow]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._EVENT_COLUMNS} FROM analyst_events WHERE symbol = %s "
+                "ORDER BY event_date, firm_norm, content_hash", (symbol,)).fetchall()
+        return [AnalystEventRow(*r) for r in rows]
+
+    def upsert_analyst_events(self, rows) -> None:
+        if not rows:
+            return
+        with self._connect() as conn:
+            for r in rows:
+                conn.execute(
+                    f"INSERT INTO analyst_events ({self._EVENT_COLUMNS}) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                    "ON CONFLICT (symbol, firm_norm, event_date, content_hash) DO UPDATE SET "
+                    "firm_raw = EXCLUDED.firm_raw, firm_key = EXCLUDED.firm_key, "
+                    "alias_version = EXCLUDED.alias_version, action = EXCLUDED.action, "
+                    "target_price = EXCLUDED.target_price, prior_target = EXCLUDED.prior_target, "
+                    "split_adjusted_through = EXCLUDED.split_adjusted_through, source = EXCLUDED.source, "
+                    "first_seen_at = EXCLUDED.first_seen_at, last_seen_at = EXCLUDED.last_seen_at, "
+                    "superseded_at = EXCLUDED.superseded_at, revision_of = EXCLUDED.revision_of",
+                    (r.symbol, r.firm_norm, r.event_date, r.content_hash, r.firm_raw, r.firm_key,
+                     r.alias_version, r.action, r.target_price, r.prior_target,
+                     r.split_adjusted_through, r.source, r.first_seen_at, r.last_seen_at,
+                     r.superseded_at, r.revision_of))
+
+    def analyst_event_stats(self) -> dict:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*), COUNT(DISTINCT symbol), "
+                "COUNT(*) FILTER (WHERE superseded_at IS NOT NULL), MIN(event_date), "
+                "pg_total_relation_size('analyst_events') FROM analyst_events").fetchone()
+        return {"rows": row[0], "symbols": row[1], "superseded": row[2],
+                "earliest": row[3], "bytes": row[4]}
 
     def save_consensus_refresh_state(self, state: ConsensusRefreshState) -> None:
         with self._connect() as conn:
@@ -1694,6 +1849,16 @@ class PostgresStorage:
         with self._connect() as conn:
             rows = conn.execute(
                 f"SELECT {self._ANALYSIS_COLUMNS} FROM opportunity_analysis").fetchall()
+        return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
+
+    def opportunity_analyses_for(self, symbols: Sequence[str]) -> dict[str, OpportunityAnalysisRecord]:
+        symbols = list(dict.fromkeys(symbols))
+        if not symbols:
+            return {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT {self._ANALYSIS_COLUMNS} FROM opportunity_analysis WHERE symbol = ANY(%s)",
+                (symbols,)).fetchall()
         return {r[0]: OpportunityAnalysisRecord(*r) for r in rows}
 
     def privileged_opportunity_settings(self) -> list[dict]:
@@ -1934,7 +2099,8 @@ class PostgresStorage:
         "consensus_snapshots", "consensus_refresh_state",
         "consensus_refresh_leases", "consensus_details", "consensus_published",
         "consensus_versions", "consensus_detail_versions", "opportunity_analysis",
-        "system_settings", "job_runs", "scan_runs", "scan_items")
+        "system_settings", "job_runs", "scan_runs", "scan_items", "analyst_events",
+        "maintenance_runs")
 
     def table_row_counts(self) -> dict[str, dict]:
         out: dict[str, dict] = {}
@@ -2427,15 +2593,37 @@ class PostgresStorage:
                          entry=r[13])
                 for r in rows]
 
-    def purge_scan_runs(self, before):
+    def purge_scan_runs(self, before, *, dry_run=False):
+        open_states = ["running", "interrupted", "running_v2", "interrupted_v2"]
+        aged = "COALESCE(finished_at, updated_at, started_at) < %s"
         with self._connect() as conn:
-            old = [r[0] for r in conn.execute(
-                "SELECT scan_id FROM scan_runs WHERE started_at < %s", (before,)).fetchall()]
-            if not old:
-                return 0
-            conn.execute("DELETE FROM scan_items WHERE scan_id = ANY(%s)", (old,))
-            conn.execute("DELETE FROM scan_runs WHERE scan_id = ANY(%s)", (old,))
-        return len(old)
+            with conn.transaction():
+                latest = conn.execute(
+                    "SELECT scan_id FROM scan_runs WHERE published_at IS NOT NULL "
+                    "ORDER BY published_at DESC, started_at DESC LIMIT 1").fetchone()
+                latest_id = latest[0] if latest else None
+                protected_open = conn.execute(
+                    f"SELECT count(*) FROM scan_runs WHERE status = ANY(%s) AND {aged}",
+                    (open_states, before)).fetchone()[0]
+                protected_latest = conn.execute(
+                    f"SELECT count(*) FROM scan_runs WHERE scan_id = %s AND NOT (status = ANY(%s)) AND {aged}",
+                    (latest_id, open_states, before)).fetchone()[0] if latest_id else 0
+                ids = [r[0] for r in conn.execute(
+                    f"SELECT scan_id FROM scan_runs WHERE NOT (status = ANY(%s)) AND {aged} "
+                    "AND scan_id IS DISTINCT FROM %s", (open_states, before, latest_id)).fetchall()]
+                items, size = conn.execute(
+                    "SELECT count(*), COALESCE(sum(pg_column_size(i.*)), 0) FROM scan_items i "
+                    "WHERE scan_id = ANY(%s)", (ids,)).fetchone() if ids else (0, 0)
+                scans = len(ids)
+                if ids and not dry_run:
+                    # 刪除時再確認一次「還是已結束」——判斷與刪除在同一個交易裡，與續跑沒有競態。
+                    gone = [r[0] for r in conn.execute(
+                        "DELETE FROM scan_runs WHERE scan_id = ANY(%s) AND NOT (status = ANY(%s)) "
+                        "RETURNING scan_id", (ids, open_states)).fetchall()]
+                    conn.execute("DELETE FROM scan_items WHERE scan_id = ANY(%s)", (gone,))
+                    scans = len(gone)
+        return {"scans": scans, "items": int(items), "bytes": int(size),
+                "protected_open": int(protected_open), "protected_latest": int(protected_latest)}
 
     def get_system_setting(self, key: str) -> dict | None:
         with self._connect() as conn:

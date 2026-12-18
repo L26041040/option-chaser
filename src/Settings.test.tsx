@@ -887,7 +887,7 @@ describe("OG-11（#322）：桌面版左側 subnav（手機版單欄堆疊零改
     await userEvent.click(screen.getByRole("tab", { name: "機會搜尋" }));
 
     const block = await screen.findByRole("region", { name: "機會搜尋" });
-    expect(within(block).getByLabelText("分歧度歷史排序門檻：PR ≥")).toHaveValue(80);
+    expect(within(block).getByLabelText("歷史共識排名門檻：PR ≥")).toHaveValue(80);
     expect(screen.queryByText("Data / API")).not.toBeInTheDocument();
   });
 

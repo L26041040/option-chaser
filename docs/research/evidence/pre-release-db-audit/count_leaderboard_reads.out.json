@@ -1,0 +1,62 @@
+{
+  "status": 200,
+  "calls": {
+    "get_settings": {
+      "count": 1,
+      "symbols_per_call": [
+        -1
+      ]
+    },
+    "published_consensus": {
+      "count": 1,
+      "symbols_per_call": [
+        7
+      ]
+    },
+    "consensus_snapshots_by_id": {
+      "count": 1,
+      "symbols_per_call": [
+        0
+      ]
+    },
+    "latest_consensus_snapshots": {
+      "count": 2,
+      "symbols_per_call": [
+        7,
+        503
+      ]
+    },
+    "consensus_refresh_states": {
+      "count": 3,
+      "symbols_per_call": [
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "opportunity_analyses": {
+      "count": 1,
+      "symbols_per_call": [
+        -1
+      ]
+    },
+    "opportunity_watch_symbols": {
+      "count": 1,
+      "symbols_per_call": [
+        -1
+      ]
+    },
+    "consensus_details_by_ids": {
+      "count": 1,
+      "symbols_per_call": [
+        0
+      ]
+    },
+    "latest_published_scan": {
+      "count": 1,
+      "symbols_per_call": [
+        -1
+      ]
+    }
+  }
+}

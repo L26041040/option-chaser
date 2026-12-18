@@ -1,0 +1,17 @@
+[
+  {
+    "mirror_rows_per_symbol": 7,
+    "mirror_rows": 3521,
+    "noop_backfill_ms_median": 1.8
+  },
+  {
+    "mirror_rows_per_symbol": 52,
+    "mirror_rows": 26156,
+    "noop_backfill_ms_median": 47.0
+  },
+  {
+    "mirror_rows_per_symbol": 252,
+    "mirror_rows": 126756,
+    "noop_backfill_ms_median": 175.4
+  }
+]

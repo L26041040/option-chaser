@@ -4,7 +4,7 @@
  * 排行榜展開明細同一個回應送來（同一個已發布版本、同一次一致性讀取）。
  *
  * 讓使用者看到共識是怎麼算出來的——目前有效的個別券商目標價（原始值、發布日、分割換算後的值、
- * 前次目標價）、平均／標準差／分析師分歧率／分歧度歷史排序（PR 簡稱＋白話）、最低／平均／最高、
+ * 前次目標價）、平均／標準差／分析師分歧率／歷史共識排名（PR 簡稱＋白話）、最低／平均／最高、
  * 近 90 天更新、Yahoo 自家共識對照、60 個月分歧率 Trend Chart、資料不足或不符合條件的具體原因。
  * 數字全是後端原值，這裡只格式化。全部用直排清單（不用寬表格），手機寬度下不出現水平捲動。
  */
@@ -14,7 +14,7 @@ import {
   type OpportunityConsensusDetail,
 } from "./api";
 import DispersionTrend from "./DispersionTrend";
-import { PR_HISTORY_EXPLAINER, prInputFromPercentileMax, prLabel, prSentence } from "./dispersionRank";
+import { PR_HISTORY_EXPLAINER, prLabel, prSentence } from "./dispersionRank";
 import MetricInfo from "./MetricInfo";
 import type { MetricHelpKey } from "./metricHelp";
 import { gateFailureReasons, ratioPct, reasonText, STATUS_LABELS } from "./opportunity";
@@ -46,10 +46,7 @@ export function ConsensusFirstLevel({ data }: { data: OpportunityConsensusDetail
             <h3 className="opp-detail-title">60 個月分析師分歧率</h3>
             <DispersionTrend
               series={data.series}
-              current={{ dispersion: item.dispersion, as_of: item.as_of }}
-              dispersionMaxPct={data.thresholds.dispersion_max}
-              prThreshold={data.pr_threshold ?? null}
-              prMin={prInputFromPercentileMax(data.thresholds.percentile_max)} />
+              current={{ dispersion: item.dispersion, as_of: item.as_of }} />
           </div>
         </>
       ) : (
@@ -128,7 +125,7 @@ function Facts({ item, data }: { item: ConsensusItem; data: OpportunityConsensus
       <Fact label="標準差" value={moneyOrDash(item.stdev)} />
       <Fact label="分析師分歧率（標準差 ÷ 平均）" value={ratioPct(item.dispersion)}
             help="dispersionRate" />
-      <Fact label="分歧度歷史排序" value={prLabel(item.percentile)} help="dispersionRank" />
+      <Fact label="歷史共識排名" value={prLabel(item.percentile)} help="dispersionRank" />
       <Fact
         label="合格歷史點"
         value={months === null ? `${item.history_points}` : `${item.history_points} / ${months} 個月`}
@@ -154,7 +151,9 @@ function Why({
     return (
       <div className="opp-detail-why">
         <p className="caption">
-          {STATUS_LABELS[item.status] ?? item.status}：資料不足，無法判斷是否符合條件。
+          {item.no_coverage
+            ? `${STATUS_LABELS.no_coverage}：這檔股票沒有任何分析師資料，無法判斷是否符合條件（不是更新失敗，不會重試）。`
+            : `${STATUS_LABELS[item.status] ?? item.status}：資料不足，無法判斷是否符合條件。`}
         </p>
         <ul className="opp-reasons" aria-label="資料不足的原因">
           {item.reasons.map((r, i) => <li key={i}>{reasonText(r)}</li>)}

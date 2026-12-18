@@ -25,6 +25,7 @@ Epic #420。後端 `api_app/status_catalogue.py` 是代碼、分組、「是否�
 | 資料 | `no_data` | 尚無資料 | — | `WatchlistPanel.test.tsx`（watchStatus） |
 | 資料 | `filling` | 補齊中 | — | `OpportunityPage.test.tsx`（加入關注時） |
 | 資料 | `fill_failed` | 補齊失敗 | — | `statusCatalogue.test.ts`（含冷卻中） |
+| 資料 | `no_data` ＋ 快照旗標 `no_coverage`（**FINAL-B4／#462**） | 無分析師覆蓋 | 是（分母不縮小） | `tests/test_no_coverage.py`；Yahoo 成功回應、`financialData` 存在、沒有 history 模組、平均目標價與人數皆空；**不重試**，與「資料不足」「失敗」分開 |
 | 資料 | `needs_reanalysis` | 待重新分析 | 否 | `tests/test_status_reachable.py`（**V3.2**：觸發條件改為「結果的共識版本 ≠ 已發布版本，或版本未知」，取代「平均目標價改變」） |
 | 計算 | `done` | 已完成 | 是 | 同上 |
 | 計算 | `queued` | 計算中 | 否 | 同上 |
@@ -39,7 +40,7 @@ Epic #420。後端 `api_app/status_catalogue.py` 是代碼、分組、「是否�
 | 結果 | `no_profitable_strategy` | 目標價成立仍無獲利策略 | 是 | 同上 |
 | 結果 | `direction_unclear` | 方向不明確 | 是 | 同上 |
 | 結果 | `strategy_disabled` | 策略已停用，僅保留歷史結果 | — | 同上 |
-| 掃描 | `scan_running`／`scan_interrupted`／`scan_abandoned` | 掃描中／掃描中斷（可繼續）／已放棄 | — | 同上（`ScanPanel.test.tsx`） |
+| 掃描 | `scan_running`／`scan_interrupted`／`scan_abandoned`；**V3.4（#452，已施工）新增** `scan_waiting_budget`／`scan_waiting_rate_limit`／`scan_paused`（畫面層級 phase：`background_running`／`waiting_budget`／`waiting_rate_limit`／`paused`／`retrying`／`interrupted_error`；資料庫狀態值不變） | 掃描中／掃描中斷（可繼續）／已放棄；**V3.4**：背景掃描中／等待每日額度恢復／等待上游限流解除／手動暫停／異常中斷（`scan_interrupted` 收窄為異常中斷）／已放棄 | — | 同上（`ScanPanel.test.tsx`） |
 | 發布 | `publish_complete`／`publish_partial`／`publish_incomplete` | 完整結果／部分結果／不完整 | — | 同上（**V3.2**：不再描述「一次發布的那份結果」，改描述掃描結束時的涵蓋程度，顯示在掃描進度區；排行榜頂端橫幅移除） |
 | 時間 | `option_quote_time_unknown` | 選擇權報價時間未知 | — | `dataTimes.test.ts` |
 

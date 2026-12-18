@@ -21,11 +21,22 @@ describe("沒有輪詢排行榜", () => {
     expect(callers).toEqual(["OpportunityPage.tsx"]);
   });
 
-  it("掃描狀態只在「別的分頁／裝置正在跑」時輪詢（useScan 只有一個 setInterval，受 foreignRunning 控制）", () => {
+  it("掃描狀態只在「有掃描正在背景進行」時輪詢（V3.4／#452：useScan 只有一個 setInterval，受 watching 控制；沒有自動續跑計時器）", () => {
     const src = read("useScan.ts");
     expect(src.match(/setInterval\(/g)).toHaveLength(1);
-    expect(src).toMatch(/if \(!enabled \|\| !foreignRunning\) return;/);
-    expect(src).not.toMatch(/setTimeout\(/);                 // 沒有自動續跑／重試計時器
+    expect(src).toMatch(/if \(!enabled \|\| !watching\) return;/);
+    expect(src).not.toMatch(/setTimeout\(/);                 // 沒有自動續跑／重試計時器（續跑由後端 Queue 負責）
+  });
+
+  it("排行榜重讀的節流（DB-02／#470）：計時器只存在於 useThrottledNotify.ts，而且它不呼叫任何 API、不碰掃描狀態", () => {
+    const src = read("useThrottledNotify.ts");
+    expect(src).not.toMatch(/from "\.\/api"|fetch\(|request\(/);
+    expect(src).not.toMatch(/startScan|continueScan|pauseScan|abandonScan|getScanState/);
+    expect(src).toMatch(/LEADERBOARD_REFRESH_WINDOW_MS = 60_000/);
+    const withTimeout = sources.filter((f) => /setTimeout\(/.test(read(f)) && !/\.test\./.test(f));
+    expect(withTimeout).toContain("useThrottledNotify.ts");
+    // 掃描輪詢（進度）仍是 10 秒，不被節流改動
+    expect(read("useScan.ts")).toMatch(/const POLL_MS = 10_000;/);
   });
 });
 
@@ -53,10 +64,12 @@ describe("沒有固定分析檔數", () => {
 });
 
 describe("vercel.json 沒有任何市場資料排程", () => {
-  it("只剩利率預熱、匿名清理、每日摘要三個非市場資料的排程", () => {
+  it("只有利率預熱、匿名清理、每日摘要三個非市場資料排程，加上 V3.4 的掃描看門狗（只補送遺失的喚醒，從不新建掃描）", () => {
     const cfg = JSON.parse(readFileSync(join(SRC, "..", "vercel.json"), "utf-8"));
-    expect((cfg.crons as { path: string }[]).map((c) => c.path).sort()).toEqual([
-      "/api/cron/cleanup-abandoned-owners", "/api/cron/daily-digest", "/api/cron/warm-rate-cache",
+    const paths = (cfg.crons as { path: string }[]).map((c) => c.path).sort();
+    expect([...new Set(paths)]).toEqual([
+      "/api/cron/cleanup-abandoned-owners", "/api/cron/daily-digest", "/api/cron/scan-watchdog", "/api/cron/warm-rate-cache",
     ]);
+    expect(paths.filter((p) => p === "/api/cron/scan-watchdog")).toHaveLength(2);   // 每天兩次（Hobby：每項每日一次）
   });
 });

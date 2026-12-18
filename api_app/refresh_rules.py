@@ -9,6 +9,9 @@ Owner 裁決（REVISION-002）：**沒有分析資料才自動補齊；已有分
   - `manual_single`：使用者明確要求刷新某一個項目，只處理它；
   - `manual_all`：使用者明確要求刷新某功能的全部，處理該功能的完整範圍。
 - 其他一切動作都是**唯讀**（`READ_ONLY_ACTIONS`）：0 次上游請求、0 次引擎呼叫。
+- V3.4-C（#454）：編輯劇本的**計算參數**（`calc_params_changed`）是一個新的「使用者明確要求重新分析」的時機——
+  成功儲存後自動單筆重新分析一次（走 `manual_single` 同一條路徑、同一份預算守門）；只改備註或儲存未改變的
+  參數不是（仍然唯讀）。取代 #430 的「編輯只儲存」。
 - 「待重新分析」（`STALE_PARAMS`）：結果存在，但產生它時的輸入和目前設定不同。
   它是顯示狀態，**不是**缺資料——絕不會因此誘發任何抓取或補齊。
 
@@ -95,6 +98,22 @@ def analysis_state(*, target_price: float, target_month: str,
         if frozenset(active_families) != analysed & frozenset(enabled_families):
             return STALE_PARAMS
     return CURRENT
+
+
+def calc_params_changed(before: Any, after: Any, enabled_families: Sequence[str]) -> bool:
+    """編輯劇本時，**影響計算的參數**有沒有實際改變（V3.4-C／#454）。計算參數正好是 `analysis_state` 用來判斷
+    「結果是不是對著目前設定算的」那五項：目標價、目標月份、最高價位、最低價位、啟用的策略集合
+    （只比全域啟用的那部分——切換一個已被全域停用的家族不影響任何計算，不算改變）。**備註不是計算參數。**
+
+    `before`／`after` 是兩個劇本（只讀它們的 `target_price`／`target_month`／`best_price`／`worst_price`／
+    `strategies`）；`strategies` 可能是 family 代碼或舊資料的 subtype 字串，一律先正規化成 family。"""
+    from . import strategy_policy
+    if (before.target_price != after.target_price or before.target_month != after.target_month
+            or before.best_price != after.best_price or before.worst_price != after.worst_price):
+        return True
+    on_before = frozenset(strategy_policy.split_families(before.strategies, enabled_families)[0])
+    on_after = frozenset(strategy_policy.split_families(after.strategies, enabled_families)[0])
+    return on_before != on_after
 
 
 def previous_inputs(resolved_params: Mapping[str, Any] | None,

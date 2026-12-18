@@ -1,5 +1,5 @@
 /**
- * V2-03（#405）：「分歧度歷史排序」以 PR 顯示。
+ * V2-03（#405）：「歷史共識排名」以 PR 顯示。
  *
  * 期望值是 #405 驗收條件逐條手寫的字面值；「顯示 ≥ 門檻 ⇒ 實際通過」的
  * 性質測試用的「實際通過」是**後端**的判斷式（`option_chaser/consensus.py`
@@ -28,8 +28,8 @@ describe("PR 換算（#405 驗收條件）", () => {
   it("12% → PR88；白話寫出比較對象（#437 E2）", () => {
     expect(prDisplay(0.12)).toBe(88);
     expect(prLabel(0.12)).toBe("PR88");
-    expect(prSentence(0.12)).toBe("目前共識比自身歷史約88%的有效月份更集中。");
-    expect(prSentence(0.1)).toBe("目前共識比自身歷史約90%的有效月份更集中。");
+    expect(prSentence(0.12)).toBe("目前共識比自身歷史約88%的有效月份更集中（約位於自身有效歷史月份的前 12%）。");
+    expect(prSentence(0.1)).toBe("目前共識比自身歷史約90%的有效月份更集中（約位於自身有效歷史月份的前 10%）。");
   });
 
   it("有效月份不足或沒有百分位：照實說不足，不顯示 PR", () => {
@@ -142,7 +142,7 @@ describe("設定頁門檻：PR 輸入 ↔ 已存的原百分位", () => {
   });
 
   it("PR 門檻必須是整數：小數照實回錯誤訊息；整數、空白、不是數字的不在這裡擋", () => {
-    expect(prInputError("79.9")).toBe("分歧度歷史排序門檻：PR 門檻必須是整數（例如 80）");
+    expect(prInputError("79.9")).toBe("歷史共識排名門檻：PR 門檻必須是整數（例如 80）");
     expect(prInputError("80.0001")).not.toBeNull();
     expect(prInputError("80")).toBeNull();
     expect(prInputError(" 80 ")).toBeNull();

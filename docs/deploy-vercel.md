@@ -114,6 +114,19 @@ Vercel 排程觸發 Cron 時會自動帶上 `Authorization: Bearer <CRON_SECRET>
 header。分析師資料與選擇權機會的更新只由使用者手動「刷新全部」觸發（沒有排程），預算與中斷規則見
 [`docs/spec/options-scanner/manual-scan.md`](spec/options-scanner/manual-scan.md)。
 
+## 背景掃描（V3.4-A／#452）：Vercel Queues ＋ `scan-wake` 消費端
+
+使用者按下「刷新全部」之後，掃描由 **Vercel Queues**（topic `scan-wake`）一則一則叫醒後端接續，關閉所有瀏覽器也會做完。
+Neon 的 `scan_runs.v32.bg` 是任務狀態唯一真相；Queue 只負責叫醒。
+
+- **不需要額外設定的部分**：`vercel.json` 已宣告消費端 `api/queues/scan-wake.ts`（`experimentalTriggers: queue/v2beta`、`maxDeliveries: 6`）；
+  Python 端以 `vercel-queue` SDK 送訊息，OIDC 權杖取自進來的請求標頭（部署環境預設啟用）。Queues 為 Beta、所有方案含 Hobby 可用，Hobby 內含前 100 萬次 Queue API operations。
+- **必要的環境變數**：沿用 `CRON_SECRET`（消費端用它呼叫 `GET /api/cron/scan-wake`；沒設定時消費端拒絕呼叫、掃描退回備援排程）。可選 `SCAN_WAKE_BASE_URL` 覆寫消費端呼叫的後端網址（預設為正式網域）。
+- **關閉開關**：環境變數 `OC_SCAN_BACKGROUND=off`（`0／false／no` 亦可）→ 完全不送 Queue 訊息，掃描退回 V3.3 的前端驅動。
+- **備援排程**：`/api/cron/scan-watchdog` 每天 06:30、18:30 UTC（兩個獨立排程項目，每項每日一次，符合 Hobby 限制）；只補送遺失的喚醒並就地推進**已存在**的背景掃描，**絕不建立新掃描**。
+- **回滾須知**：Queue 訊息綁定部署 ID。回滾前先暫停掃描（`POST /api/opportunity/scan/pause`）；不要在 Preview 啟動掃描（Preview 與 Production 共用同一個 Neon）。
+- **尚未在 Vercel 驗證**：推送實際送達、TypeScript 消費端在「Vite ＋ Python」混合建置中的打包、Python `send` 的 OIDC 權杖、排程觸發時間。部署後第一次手動掃描請看 `/api/health` 與 `cron-summary` 日誌（Hobby 只保留 1 小時）。
+
 ## Treasury Cron 預熱（SCALE-07／#257，需求方操作一次，選用）
 
 `vercel.json` 已設一個每個交易日 UTC 11:00（約美東早上 6-7 點，視
@@ -363,3 +376,33 @@ PYTHONPATH=. .venv/bin/python scripts/gen_contract_sample.py
 
 後端 `tests/test_api_analyze.py` 會斷言 API 實際回應等於這份樣本——
 忘記重產就會紅燈，前後端因此不會各說各話。
+
+## 分析師原始事件保存（V3.1-T15／#436，FINAL-B1；**預設關閉**）
+
+- 環境變數 `ANALYST_EVENT_ARCHIVE`：`1／true／yes／on` 才啟用；**沒設定＝關閉**，結果與沒有這個功能時逐位元相同。
+- 啟用後每次分析師更新會把這一檔的事件窗口併進資料表 `analyst_events`（自動建立、純新增；不新增任何上游請求），計算改用「已保存 ∪ 目前窗口」，
+  讓掉出 Yahoo 約 1,000 列窗口的事件仍留在 60 個月序列裡。窗口沒有額外事件時，結果與關閉時相同。
+- **不要在 Production 開啟，直到 Owner 確認資料供應商授權**（Yahoo 條款是否允許保存原始事件）。容量：首次補存 S&P 500 約 53 MB、之後約 7 MB／年
+  （`docs/research/final-roadmap-data-quality.md` §5）。
+- 回滾：關掉旗標即可；`analyst_events` 留著不影響任何讀取路徑，需要時可整張表刪除。
+
+## 共識版本修剪（V3.5 #463＋DB-03 #471；**預設 dry-run，不刪任何東西**）
+
+- 沿用既有每日維護排程 `/api/cron/cleanup-abandoned-owners`（沒有新增排程或服務；回應頂層 `consensus_versions` 欄位回報修剪結果）。環境變數 `CONSENSUS_VERSION_PRUNE`：`off`／`dry_run`（**預設**）／`delete`；
+  `CONSENSUS_VERSION_RETENTION_DAYS`（預設 30、下限 7）、`CONSENSUS_VERSION_KEEP_LATEST`（預設 3、下限 2）。
+- 部署後每天會在 `maintenance_runs` 留一列 dry-run 報告（預計刪幾筆、省多少；DB-03 起報告多了 `mirror_*` 欄位＝V3 相容鏡像 `consensus_snapshots` 的總筆數／預計刪除筆數）。
+  **Owner 看過第一份 dry-run 報告、確認預計回收量合理之後**，就可以把 `CONSENSUS_VERSION_PRUNE` 設成 `delete`（Production 環境變數，重新部署生效）——不必等三天（Owner 2026-12-17 裁決）。
+- DB-03（#471）已修好兩個切 `delete` 的前置缺口：①冷啟動回填不再讓已刪版本復活（只補比該檔最新版本更新的鏡像列；11→3→3 有測試）；
+  ②V3 相容鏡像納入同一次修剪，每檔每個來源只留最新一列（V3 回滾讀的就是這一列；尚未被回填的 V3 時代列、有掃描進行中時都不刪）。
+- 離線檢視／手動執行：`DATABASE_URL=… python scripts/prune_consensus_versions.py`（零刪除）；`--confirm` 才刪。有掃描進行中時整次不刪。
+- 回滾：改回 `dry_run` 或 `off` 即可停止；已刪除的版本與鏡像列不可還原（只刪無引用且過保留期的；V3 回滾所需的最新鏡像列永遠保留）。規格：`docs/spec/consensus-version-pruning.md`。
+
+## 掃描紀錄清理（DB-04 #472；**預設 dry-run，不刪任何東西**）
+
+- 同一支每日 cron（`/api/cron/cleanup-abandoned-owners`），回應頂層 `scan_records` 欄位；沒有新增排程、服務或費用。
+- 環境變數：`SCAN_RECORD_PRUNE`＝`off`／`dry_run`（**預設**）／`delete`；`SCAN_RECORD_RETENTION_DAYS`（預設 **180**、下限 30，低於下限＝用預設）。
+- 規則：從掃描**結束**起算滿保留天數才可清；**未完成**的掃描（`running`／`interrupted`／`running_v2`／`interrupted_v2`，含背景續跑中）與**最近一次已發布**的掃描（排行榜頂端橫幅讀它）永遠保留。
+  清掉的是整個掃描（`scan_runs`）與它的項目（`scan_items`）；已發布的共識版本、劇本、背景分析結果都不受影響。
+- 每次執行（含 dry-run）在 `maintenance_runs` 留一列（job `scan_record_purge`：預計／實際刪幾個掃描、幾筆項目、約多少位元組、被保護的筆數）。
+- 切 `delete`：Owner 看過第一份 dry-run 報告之後，把 `SCAN_RECORD_PRUNE` 設成 `delete`（重新部署生效）。回滾：改回 `dry_run`／`off`；已刪的掃描紀錄不可還原（它們不是任何讀取路徑的來源）。
+

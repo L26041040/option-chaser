@@ -1,0 +1,155 @@
+[
+ {
+  "company": "Alphabet",
+  "members": [
+   "GOOGL",
+   "GOOG"
+  ],
+  "yahoo_price": {
+   "GOOGL": 266.59,
+   "GOOG": 263.04
+  },
+  "yahoo_n": {
+   "GOOGL": 55,
+   "GOOG": 15
+  },
+  "separate": {
+   "GOOGL": {
+    "status": "ok",
+    "n_analysts": 33,
+    "mean": "403.6060606060606060606060606",
+    "stdev": "46.38961319219219488071911097",
+    "dispersion": 0.1149,
+    "freshness_share": 0.667
+   },
+   "GOOG": {
+    "status": "ok",
+    "n_analysts": 6,
+    "mean": "398.3333333333333333333333333",
+    "stdev": "32.35222815613580990910850917",
+    "dispersion": 0.0812,
+    "freshness_share": 0.667
+   }
+  },
+  "pooled": {
+   "GOOGL": {
+    "status": "ok",
+    "n_analysts": 37,
+    "mean": "402.8108108108108108108108108",
+    "stdev": "45.10040517053640114167358845",
+    "dispersion": 0.112,
+    "freshness_share": 0.649
+   },
+   "GOOG": {
+    "status": "ok",
+    "n_analysts": 37,
+    "mean": "402.8108108108108108108108108",
+    "stdev": "45.10040517053640114167358845",
+    "dispersion": 0.112,
+    "freshness_share": 0.649
+   }
+  }
+ },
+ {
+  "company": "Fox Corporation",
+  "members": [
+   "FOXA",
+   "FOX"
+  ],
+  "yahoo_price": {
+   "FOXA": 69.59,
+   "FOX": 62.34
+  },
+  "yahoo_n": {
+   "FOXA": 20,
+   "FOX": null
+  },
+  "separate": {
+   "FOXA": {
+    "status": "stale",
+    "n_analysts": 14,
+    "mean": "78.07142857142857142857142857",
+    "stdev": "9.067815322627315466093021853",
+    "dispersion": 0.1161,
+    "freshness_share": 0.286
+   },
+   "FOX": {
+    "status": "insufficient_analysts",
+    "n_analysts": 2,
+    "mean": "63.5",
+    "stdev": "26.16295090390225840283124140",
+    "dispersion": 0.412,
+    "freshness_share": 0.0
+   }
+  },
+  "pooled": {
+   "FOXA": {
+    "status": "stale",
+    "n_analysts": 14,
+    "mean": "78.07142857142857142857142857",
+    "stdev": "9.067815322627315466093021853",
+    "dispersion": 0.1161,
+    "freshness_share": 0.286
+   },
+   "FOX": {
+    "status": "stale",
+    "n_analysts": 14,
+    "mean": "78.07142857142857142857142857",
+    "stdev": "9.067815322627315466093021853",
+    "dispersion": 0.1161,
+    "freshness_share": 0.286
+   }
+  }
+ },
+ {
+  "company": "News Corp",
+  "members": [
+   "NWSA",
+   "NWS"
+  ],
+  "yahoo_price": {
+   "NWSA": 25.96,
+   "NWS": 29.2
+  },
+  "yahoo_n": {
+   "NWSA": 9,
+   "NWS": null
+  },
+  "separate": {
+   "NWSA": {
+    "status": "insufficient_analysts",
+    "n_analysts": 4,
+    "mean": "35.1",
+    "stdev": "4.054626986542658525543775104",
+    "dispersion": 0.1155,
+    "freshness_share": 0.25
+   },
+   "NWS": {
+    "status": "insufficient_analysts",
+    "n_analysts": 0,
+    "mean": null,
+    "stdev": null,
+    "dispersion": null,
+    "freshness_share": null
+   }
+  },
+  "pooled": {
+   "NWSA": {
+    "status": "insufficient_analysts",
+    "n_analysts": 4,
+    "mean": "35.1",
+    "stdev": "4.054626986542658525543775104",
+    "dispersion": 0.1155,
+    "freshness_share": 0.25
+   },
+   "NWS": {
+    "status": "insufficient_analysts",
+    "n_analysts": 4,
+    "mean": "35.1",
+    "stdev": "4.054626986542658525543775104",
+    "dispersion": 0.1155,
+    "freshness_share": 0.25
+   }
+  }
+ }
+]

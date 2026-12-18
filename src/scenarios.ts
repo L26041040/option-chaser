@@ -443,6 +443,9 @@ export function failureLabel(stage: FailureStage): string {
     case "timed_out":
       // V3.1-T13（#434）：有策略沒算完——上一份完整結果不被覆蓋，照實說這次沒成功。
       return "分析逾時，沿用上一份完整結果；請稍後重試";
+    case "superseded":
+      // V3.4-C（#454）：分析進行中參數又被修改——那份依舊參數算的結果已丟棄，不是失敗。
+      return "分析進行中參數又被修改，這次依舊參數的結果已丟棄，會依最新參數重新分析";
     default:
       return "刷新失敗";
   }

@@ -89,7 +89,7 @@ export function ColumnHeads() {
 
 /** 一個群組（我的關注／系統推薦）：標題列＋清單。`headRight`：標題右側的操作；`children`：標題下的附加內容。 */
 export function Board({
-  sectionLabel, family, board, actions, ranked, onMore, note, headRight, children, trends, thresholds,
+  sectionLabel, family, board, actions, ranked, onMore, note, headRight, children, trends,
 }: {
   sectionLabel: string;
   family: string;
@@ -126,7 +126,7 @@ export function Board({
               <EntryRow key={`${sectionLabel}:${e.symbol}`} rowKey={`${sectionLabel}:${e.symbol}`}
                         entry={e} family={family}
                         rank={ranked && e.rank_eligible ? (board?.offset ?? 0) + rank : null}
-                        actions={actions} trend={trends?.[e.symbol]} thresholds={thresholds} />
+                        actions={actions} trend={trends?.[e.symbol]} />
             );
           })}
         </ol>
@@ -141,7 +141,7 @@ export function Board({
 }
 
 function EntryRow({
-  entry, family, rank, actions, rowKey, trend, thresholds,
+  entry, family, rank, actions, rowKey, trend,
 }: {
   rowKey: string;
   entry: LeaderboardEntry;
@@ -149,7 +149,6 @@ function EntryRow({
   rank: number | null;
   actions: RowActions;
   trend?: RowTrend;
-  thresholds?: { percentile_max: number; dispersion_max: number };
 }) {
   // 展開狀態留在這一列自己身上：排行榜重讀（逐檔發布）、排序改變時，key 不變、元件不重建，所以展開的
   // 股票、它裡面的「其他策略」「資料品質」展開狀態都不會被收掉。
@@ -219,7 +218,7 @@ function EntryRow({
           {best ? <>{best.expiry} <span className="lb-gap">{anchorGapShort(best)}</span></> : "—"}
         </span>
         <div className="lb-c lb-c-trend" aria-label={`${entry.symbol} 共識趨勢`}>
-          <RowTrendChart entry={entry} trend={trend} thresholds={thresholds} />
+          <RowTrendChart entry={entry} trend={trend} />
         </div>
         <div className="lb-c lb-c-actions">
           <WatchStar symbol={entry.symbol} actions={actions} />

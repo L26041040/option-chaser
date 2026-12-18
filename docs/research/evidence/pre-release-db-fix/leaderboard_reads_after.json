@@ -1,0 +1,72 @@
+{
+  "seed": {
+    "symbols": 500,
+    "analysis_rows": 40,
+    "analysis_result_bytes_avg": 35506
+  },
+  "sql_statements": 16,
+  "bytes_read_from_db": 3543282,
+  "response_bytes": 171923,
+  "per_statement": [
+    {
+      "sql": "SELECT symbol, as_of, source, is_fixture, snapshot, computed_at, snapshot_id FROM consensu",
+      "calls": 2,
+      "bytes": 1848791
+    },
+    {
+      "sql": "SELECT symbol, status, attempted_day, attempted_at, attempts, next_retry_at, error, comput",
+      "calls": 1,
+      "bytes": 1392312
+    },
+    {
+      "sql": "SELECT symbol, as_of, source, detail, computed_at, snapshot_id FROM consensus_detail_versi",
+      "calls": 1,
+      "bytes": 233158
+    },
+    {
+      "sql": "SELECT symbol, source, attempted_day, attempted_at, error, attempts, next_retry_at, last_s",
+      "calls": 1,
+      "bytes": 36353
+    },
+    {
+      "sql": "SELECT symbol, snapshot_id FROM consensus_published WHERE symbol = ANY(%s)",
+      "calls": 1,
+      "bytes": 17530
+    },
+    {
+      "sql": "SELECT DISTINCT ON (symbol) symbol, snapshot_id, as_of, computed_at FROM consensus_version",
+      "calls": 1,
+      "bytes": 14238
+    },
+    {
+      "sql": "SELECT settings, updated_at FROM owner_settings WHERE owner_id = %s",
+      "calls": 1,
+      "bytes": 652
+    },
+    {
+      "sql": "SELECT w->>'symbol', min(w->>'added_at') FROM owner_settings s, jsonb_array_elements(CASE ",
+      "calls": 1,
+      "bytes": 200
+    },
+    {
+      "sql": "SELECT owner_id, created_at, last_activity_at, protected, is_synthetic, role FROM owners W",
+      "calls": 1,
+      "bytes": 48
+    },
+    {
+      "sql": "SELECT value, updated_at FROM system_settings WHERE key = %s",
+      "calls": 4,
+      "bytes": 0
+    },
+    {
+      "sql": "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
+      "calls": 1,
+      "bytes": 0
+    },
+    {
+      "sql": "SELECT scan_id, scope, owner_id, owner_role, started_at, updated_at, step, status, interru",
+      "calls": 1,
+      "bytes": 0
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+# AAPL：Nasdaq api/analyst/AAPL/ratings 的券商名單（29 家；Zacks 轉載，名稱被截斷）vs Yahoo 事件史（抓取日 2026-12-13）
+Nasdaq 摘要： Based on 29 analysts offering recommendations for 'AAPL'. | meanRatingType: Hold
+Nasdaq 共識：mean=342.95 low=250.0 high=425.0 buy/hold/sell=15/7/6 (n=28)
+Yahoo 共識n=38 mean=349.41104
+
+Nasdaq 券商 | key | Yahoo 最新一筆（日期／目標）| 距今天數 | 分類
+B OF A GLBL RES | bofa | 2026-09-23 B of A Securities 370.0 | 81 | 12m
+BAIRD R W | baird | 2026-11-03 Baird 340.0 | 40 | 12m
+BARCLAYS CAPITA | barclays | 2026-11-03 Barclays 261.0 | 40 | 12m
+CANACCORD GENUI | canaccord | 2024-05-03 Canaccord Genuity 215.0 | 954 | >24m
+CITIGROUP | citi | 2026-07-13 Citigroup 365.0 | 153 | 12m
+DAVIDSON D A | davidson | 2026-11-03 DA Davidson 295.0 | 40 | 12m
+EDWARD JONES | edwardjones | (Yahoo 無此券商事件) | - | 無事件
+EVERCORE ISI | evercore | 2026-09-18 Evercore ISI Group 380.0 | 86 | 12m
+FUNDAMENTAL RES | fundamental | (Yahoo 無此券商事件) | - | 無事件
+GOLDMAN SACHS | goldman | 2026-07-31 Goldman Sachs 360.0 | 135 | 12m
+JEFFERIES & CO. | jefferies | 2026-08-10 Jefferies 263.66 | 125 | 12m
+JP MORGAN SECUR | jpmorgan | 2026-11-03 JP Morgan 355.0 | 40 | 12m
+KEYBANC CAP MKT | keybanc | 2026-11-03 Keybanc 250.0 | 40 | 12m
+LOOP CAPITAL MK | loop | 2026-10-20 Loop Capital 330.0 | 54 | 12m
+MONNESS CRESPI | monness | 2023-06-06 Monness, Crespi, Hardt 188.0 | 1286 | >24m
+MORGAN STANLEY | morganstanley | 2026-11-03 Morgan Stanley 350.0 | 40 | 12m
+NEEDHAM & CO. | needham | 2025-06-04 Needham 225.0 | 557 | 12-24m
+OPPENHEIMER HLD | oppenheimer | 2024-11-01 Oppenheimer 250.0 | 772 | >24m
+PIPER SANDLER | piper | 2024-01-04 Piper Sandler 205.0 | 1074 | >24m
+RAYMOND JAMES | raymondjames | 2025-08-01 Raymond James 240.0 | 499 | 12-24m
+ROSENBLATT SEC | rosenblatt | 2026-11-03 Rosenblatt 303.0 | 40 | 12m
+ROTHSCHILD REDB | redburn | 2026-08-17 Rothschild & Co 400.0 | 118 | 12m
+SANFORD BERNSTE | bernstein | 2026-11-04 Bernstein 380.0 | 39 | 12m
+TD COWEN | cowen | 2026-11-03 TD Cowen 390.0 | 40 | 12m
+TIGRESS FINANCI | tigress | 2026-05-14 Tigress Financial 375.0 | 213 | 12m
+UBS | ubs | 2026-11-03 UBS 340.0 | 40 | 12m
+WEDBUSH SECURIT | wedbush | 2026-06-25 Wedbush 400.0 | 171 | 12m
+WELLS FARGO SEC | wellsfargo | 2026-07-31 Wells Fargo 350.0 | 135 | 12m
+ZACKS RESEARCH | zacks | (Yahoo 無此券商事件) | - | 無事件
+
+分類統計： {'12m': 20, '12-24m': 2, '>24m': 4, '無事件': 3}
+Yahoo 12 個月有效券商但 Nasdaq 名單沒有： ['argus', 'bnp', 'china', 'hsbc', 'kgi', 'maxim', 'moffettnathanson']
+Yahoo 12m 有效集合 n=27 mean=344.32 median=350.00 min=250 max=425

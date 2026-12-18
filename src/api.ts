@@ -567,14 +567,14 @@ export type FailureStage =
   | "vendor_budget_exhausted" | "usage_limited"
   | "consensus_daily_cap" | "consensus_not_retryable"
   | "strategies_disabled" | "daily_cpu_budget" | "autofill_cooldown"
-  | "quote_insufficient" | "timed_out" | "recommendation_changed" | null;
+  | "quote_insufficient" | "timed_out" | "recommendation_changed" | "superseded" | null;
 
 const STAGES = ["fetch", "analyze", "params", "archived", "rate_limited",
                 "vendor_budget_exhausted", "usage_limited",
                 "consensus_daily_cap", "consensus_not_retryable",
                 "strategies_disabled", "daily_cpu_budget",
                 "autofill_cooldown", "quote_insufficient", "timed_out",
-                "recommendation_changed"] as const;
+                "recommendation_changed", "superseded"] as const;
 
 /**
  * SCALE-05（#260）：`stage === "rate_limited"` 時，後端額外揭露的
@@ -1034,12 +1034,21 @@ const POST_JSON = (body: unknown): RequestInit => ({
 });
 
 /** 編輯劇本（#132）。**不送 symbol**——標的不可改，後端也沒有那個欄位。 */
+/**
+ * V3.4-C（#454）：編輯回應多一個 `reanalysis`——後端判斷這次儲存有沒有**實際改變影響計算的參數**
+ * （目標價、目標月份、最高／最低價位、啟用的策略集合；備註不算）。`needed` 為真，前端儲存後立刻
+ * 自動單筆重新分析一次（走既有的單筆刷新端點）；判斷只在後端，前端不自己比較。舊後端沒有這個欄位＝不觸發。
+ */
+export interface EditResult extends ScenarioSummary {
+  reanalysis?: { needed: boolean; reason: string | null };
+}
+
 export function editScenario(
   id: string,
   draft: CreateScenarioRequest,
-): Promise<ScenarioSummary> {
+): Promise<EditResult> {
   const { symbol: _ignored, ...thesis } = draft;
-  return request<ScenarioSummary>(`/api/scenarios/${encodeURIComponent(id)}`, {
+  return request<EditResult>(`/api/scenarios/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(thesis),
@@ -1454,6 +1463,12 @@ export interface QuoteFields {
 export interface ConsensusItem extends QuoteFields {
   symbol: string;
   status: ConsensusStatus;
+  /** V3.1-FINAL-B4（#462）：上游成功回應、這檔沒有任何分析師覆蓋（≠ 失敗、≠ 資料不足）。舊後端沒有這個欄位。 */
+  no_coverage?: boolean;
+  /** FINAL-B3（#461）：白名單內雙股別——共識合併了同公司另一股別的分析師事件（`pooled_from` 含自己）。 */
+  dual_class?: { pooled_from: string[] };
+  /** V3.1-T15（#436）：原始事件保存開啟時才有（歷史涵蓋月數、最早事件日）；預設關閉＝沒有這個欄位。 */
+  archive?: { events: number; current: number; superseded: number; earliest: string | null; history_months: number | null };
   as_of: string | null;
   n_analysts: number;
   mean: number | null;
@@ -2695,6 +2710,18 @@ export interface ScanView {
     reason: string | null; label: string | null; resume_at: string | null;
     /** V3.3-A（#447）：補充說明（例如「另一個更新正在執行」時，執行鎖最晚何時自動釋放）；沒有就是 null。 */
     message?: string | null;
+    /** V3.4-A（#452）：背景模式下，額度／限流類中斷會在恢復時間之後自動續跑。 */
+    auto_resume?: boolean;
+  } | null;
+  /** V3.4-A（#452）：誰在推進這個掃描——`background`＝後端的背景任務（離開頁面、關閉瀏覽器都繼續）；
+   *  `client`＝沒有可用的 Queue 時退回的前端驅動（V3.3 行為，離頁就停）。 */
+  driver?: "background" | "client";
+  /** 掃描進度區的相位（六種狀態＋前端驅動／舊版中斷）。 */
+  phase?: ScanPhase;
+  /** 背景任務的喚醒資訊（只有 `driver === "background"` 才有）。 */
+  wake?: {
+    next_at: string | null; last_at: string | null; overdue: boolean;
+    retry: { n: number; max: number; at: string | null };
   } | null;
   metrics: ScanMetrics;
   cooling: { count: number; earliest: string | null };
@@ -2716,6 +2743,12 @@ export interface ScanView {
   /** 尚待處理的檔數（分析師資料還沒更新的＋選擇權待辦）。 */
   pending?: number;
 }
+
+/** V3.4-A（#452）：背景掃描中／等待每日額度恢復／等待上游限流解除／手動暫停／異常中斷（含自動重試中）／掃描完成，
+ *  另有前端驅動（沒有 Queue）與舊版中斷（等人按繼續）。 */
+export type ScanPhase =
+  | "background_running" | "waiting_budget" | "waiting_rate_limit" | "paused" | "retrying"
+  | "interrupted_error" | "complete" | "abandoned" | "client_running" | "interrupted";
 
 export interface ScanBlock {
   reason: string;
@@ -2771,6 +2804,13 @@ export function startScan(
 /** 「繼續上次掃描」：接續同一個掃描，只處理剩餘待辦（已完成的股票 0 次重抓、0 次重算）。 */
 export function continueScan(scanId: string, signal?: AbortSignal): Promise<ScanBatchResponse> {
   return request<ScanBatchResponse>("/api/opportunity/scan", {
+    ...POST_JSON({ scan_id: scanId }), signal,
+  });
+}
+
+/** V3.4-A（#452）：手動暫停背景掃描——不再喚醒，進度與已發布成果都保留；之後由「繼續上次掃描」接續。 */
+export function pauseScan(scanId: string, signal?: AbortSignal): Promise<ScanBatchResponse> {
+  return request<ScanBatchResponse>("/api/opportunity/scan/pause", {
     ...POST_JSON({ scan_id: scanId }), signal,
   });
 }

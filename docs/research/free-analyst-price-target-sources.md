@@ -1,5 +1,7 @@
 # 免費（US$0）個別分析師目標價＋歷史資料源：能不能餵 Consensus Gate
 
+> **後續（2026-12-13）**：免費來源擴充研究與跨來源實測見 [`analyst-source-expansion-research.md`](analyst-source-expansion-research.md)（結論：維持 Yahoo；Yahoo 事件與獨立上游 Benzinga 吻合 96.2%）。
+
 研究日期：2026-11-19（以下時間若未註明，皆指本日查得；外部工具回傳的
 UTC 時間已換算為台灣時間）。前一份研究：
 `docs/research/analyst-price-target-data-sources.md`（2026-11-18，付費路線；

@@ -15,6 +15,7 @@ export const STATUS_LABELS: Record<string, string> = {
   stale: "資料過舊",
   split_unresolved: "股票分割無法判定",
   no_data: "無資料",
+  no_coverage: "無分析師覆蓋",
   source_error: "來源失敗",
 };
 
@@ -40,7 +41,7 @@ export function gateFailureReasons(
 ): string[] {
   const out: string[] = [];
   if (!item.gate.first) {
-    out.push(`分歧度歷史排序 ${prLabel(item.percentile)}，未達門檻 ${prThresholdLabel(t.percentile_max)}`);
+    out.push(`歷史共識排名 ${prLabel(item.percentile)}，未達門檻 ${prThresholdLabel(t.percentile_max)}`);
   }
   if (!item.gate.second) {
     out.push(`分析師分歧率 ${ratioPct(item.dispersion)}，高於上限 ${t.dispersion_max}%`);
