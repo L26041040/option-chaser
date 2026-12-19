@@ -1,5 +1,7 @@
 # 機會頁 UX 重新設計（OPPORTUNITY-UX-REDESIGN-001 → V3.2 #444）
 
+> **2026-12-19 更新（RADAR-UX-TICKETS-001）**：這一頁的使用者可見名稱改為「策略雷達」（Strategy Radar，#474；內部識別仍為 opportunity），專屬設定的操作介面搬到頁首右上角「掃描設定」（#475）。尚未施工；見 `strategy-radar-ux.md`。
+
 狀態：**Owner 已採認（2026-12-08 台灣，OPTION-CHASER-V3.2-UX-PUBLISH-TICKETS-001）**。本文件與設計稿是 V3.2（Epic #442）施工票
 #444「機會頁 UX/UI 重構」的**唯一視覺基準**；資料面依 [`manual-scan.md`](manual-scan.md)（V3.2 逐檔發布，#443）。
 

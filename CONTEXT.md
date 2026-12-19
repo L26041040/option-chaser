@@ -456,6 +456,13 @@ _Avoid_: 掃描器推薦、選股器
 `docs/spec/options-scanner/v3.3-refinement.md`。
 _Avoid_: 把機會頁當成第二個計算機
 
+**Strategy Radar（策略雷達；Owner 2026-12-19 採認，#474／#475 待施工授權）** — 機會頁的**使用者可見名稱**，
+取代「機會」「機會搜尋」「機會頁」：導覽、頁首、提示、劇本庫來源標籤與使用者可見的後端訊息都用「策略雷達」；
+英文名稱 Strategy Radar 用在規格、名詞表與工單／PR 標題。內部識別**不改**：API 路徑、`#/opportunity` 路由、資料表、
+`opportunity_search` 設定欄位、模組名稱。策略雷達專屬設定（兩道共識門檻、掃描股票範圍）的操作介面搬到頁首右上角
+「掃描設定」（單一入口、預設收合），儲存機制與 API 不變。規格：`docs/spec/options-scanner/strategy-radar-ux.md`。
+_Avoid_: 為了改名而重新命名內部 API、路由或資料表
+
 **Search Universe（掃描股票範圍）** — 使用者選定的標的集合：預設 **S&P 500 成分股**
 （repo 內帶版本日期的清單 `api_app/sp500_constituents.py`，#404），或自訂清單。舊的
 「大型股樣本」（`sample-large-cap`）已退役，舊設定一律讀成 S&P 500。
