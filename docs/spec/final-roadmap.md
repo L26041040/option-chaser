@@ -146,6 +146,7 @@ Stage 4（交付）   #467 D ◄── #460、#462、#464、#465、#466（原生
 只改票、規格與設計稿，未施工。取代 2026-12-19 RADAR-UX-TICKETS-001（回報#192）的「策略雷達」方案。
 **#474 UX-01** 機會頁改名為「分析師」（Analysts；只改使用者可見文字），導覽列改為「劇本庫｜分析師｜設定」，垃圾桶入口移到劇本庫頁 →
 **#475 UX-02** 頁首只留「掃描設定」「刷新全部」，六項設定（含策略類型與排序）全部收進掃描設定面板（原生 blocked-by #474）→ 一次整包發布。
-Owner 裁決 D1～D4 已定（規格 §0）；設計稿四張：https://claude.ai/artifact/9fKsnnvsoQ2HFw9i6ESUG9 。
+Owner 裁決 D1～D4 已定（規格 §0）。
+**ANALYST-MOBILE-DESIGN-002（2026-12-20，回報#194）**：手機卡片密度與 Trend Chart 橫軸重新設計，併入 #475、不另開票——三方案實測（現行 359 px／A 281 px／B 232 px；390×844 完整可見 2／2／3 檔），建議方案 B；橫軸統一 `YYYY/MM`（手機與電腦）；取代 #466「手機卡片高度維持不變」的限制。最新設計稿：https://claude.ai/artifact/YYptciNrHA1eu8KGy8jCsX 。
 規格：`docs/spec/options-scanner/analysts-ux.md`。等 Owner 審查與施工授權；#467 等待驗收的工單不受影響、不關。
 
