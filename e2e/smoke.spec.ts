@@ -3758,3 +3758,65 @@ test("V3.1-T0（#430）：編輯劇本儲存後不發任何刷新請求，列標
   await page.waitForTimeout(500);
   expect(refreshCalls).toEqual([]);                            // 0 次刷新請求
 });
+
+/* ---------- 劇本庫手機頂欄不溢出（FIX-01／#476） ---------- */
+
+// 修復前：Super User 在 360／375 px 把頁面撐寬、在 390 px 讓「重新整理」跑出白色頂欄；Super Admin 在三個寬度都撐寬頁面
+// （品牌 142＋徽章 98／108＋按鈕 86＋間距 30 比頂欄可用寬度 296／311／326 px 寬）。手機模擬下 `setViewportSize()` 不會改
+// `innerWidth`，所以每個寬度各開一組測試、用 `test.use({ viewport })`。
+for (const width of [360, 375, 390, 414, 430, 768]) {
+  test.describe(`劇本庫手機頂欄 ${width}px`, () => {
+    test.use({ viewport: { width, height: 800 } });
+    for (const role of ["normal", "superuser", "superadmin"] as const) {
+      test(`${role}：頁面不橫向溢出、頂欄每個元素都在白色頂欄內、品牌字不被截斷、操作都在`, async ({ page }) => {
+        test.skip(test.info().project.name !== "iPhone", "手機專屬");
+        await routeLibrary(page, libraryRow(), sampleLongCall);
+        await page.route("**/api/auth/status", (r) => r.fulfill({ json: { role } }));
+        await page.goto("/");
+        const nav = page.locator(".mnav");
+        await expect(nav).toBeVisible();
+        if (role !== "normal") await expect(nav.locator(".role")).toBeVisible();
+        const m = await page.evaluate(() => {
+          const el = document.querySelector(".mnav") as HTMLElement;
+          const box = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          const innerL = box.left + parseFloat(cs.paddingLeft), innerR = box.right - parseFloat(cs.paddingRight);
+          const outside: string[] = [];
+          for (const c of [el, ...Array.from(el.querySelectorAll("*"))]) {
+            const r = (c as HTMLElement).getBoundingClientRect();
+            if (r.width === 0 || r.height <= 1 || c === el) continue;            // sr-only 的 1 px 元素不算
+            if (r.left < innerL - 0.5 || r.right > innerR + 0.5)
+              outside.push(`${(c as HTMLElement).className || c.tagName} ${Math.round(r.left)}..${Math.round(r.right)} (內側 ${Math.round(innerL)}..${Math.round(innerR)})`);
+          }
+          const status = document.querySelector(".mnav-status-row") as HTMLElement;
+          const sb = status.getBoundingClientRect();
+          const statusOut = Array.from(status.children).filter((c) => (c as HTMLElement).getBoundingClientRect().right > sb.right + 0.5).length;
+          const name = (el.querySelector(".brand-name") ?? el.querySelector(".brand")) as HTMLElement;   // 舊標記沒有 .brand-name
+          const refresh = el.querySelector(".mnav-refresh") as HTMLElement;
+          const rr = refresh.getBoundingClientRect();
+          return { iw: window.innerWidth, sw: document.documentElement.scrollWidth, outside, statusOut,
+                   nameCut: name.scrollWidth - name.clientWidth, refreshW: rr.width, refreshH: rr.height,
+                   fullShown: (() => { const lab = el.querySelector(".role-label") ?? el.querySelector(".role");
+                                       return !!lab && getComputedStyle(lab).position !== "absolute"; })(),
+                   hasChip: !!el.querySelector(".role") };
+        });
+        expect(m.iw).toBe(width);
+        expect(m.sw, "頁面橫向溢出").toBeLessThanOrEqual(m.iw);
+        expect(m.outside, `超出頂欄的元素：${m.outside.join("；")}`).toEqual([]);
+        expect(m.statusOut, "狀態列元素超出").toBe(0);
+        expect(m.nameCut, "品牌字被截斷（省略號）").toBeLessThanOrEqual(0);
+        // 操作與資訊都在、尺寸沒有縮小（修復前 86×30）。
+        await expect(nav.getByRole("button", { name: /重新整理/ })).toBeEnabled();
+        expect(m.refreshW).toBeGreaterThanOrEqual(86);
+        expect(m.refreshH).toBeGreaterThanOrEqual(30);
+        if (role === "normal") {
+          expect(m.hasChip).toBe(false);
+        } else {
+          // 完整名稱一直在 DOM 裡（讀屏器唸得到）；寬度夠（≥ 430）顯示完整名稱，窄手機顯示 SU／SA。
+          await expect(nav.getByText(role === "superuser" ? "Super User" : "Super Admin", { exact: true })).toHaveCount(1);
+          expect(m.fullShown).toBe(width >= 430);
+        }
+      });
+    }
+  });
+}

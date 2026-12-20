@@ -3856,6 +3856,9 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* FIX-01（#476）：品牌字是這一列唯一可以縮的元素（最後關頭才縮成省略號），右邊那組（角色徽章＋刷新）不縮。 */
+  flex: 0 1 auto;
+  min-width: 0;
   font-weight: 700;
   font-size: 16px;
   letter-spacing: -0.01em;
@@ -3863,8 +3866,54 @@ body {
   white-space: nowrap;
 }
 
-.mnav .spacer {
-  flex: 1;
+.mnav .brand-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mnav-end {
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mnav .role-short {
+  display: none;
+}
+
+/* 窄手機（< 430 px，涵蓋 360／375／390／414）：品牌（142）＋完整徽章（Super User 98／Super Admin 108）＋刷新按鈕（86）
+   ＋間距與內距一定比頂欄寬（實測 Super User 356、Super Admin 369 px，頂欄可用寬度 360 px 機型只有 296 px）。
+   徽章改簡寫（SU／SA，完整名稱仍在 DOM 供讀屏器唸）、內距與間距收緊；刷新按鈕、徽章都還在。 */
+@media (max-width: 429px) {
+  .mnav {
+    gap: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .mnav .brand {
+    gap: 6px;
+  }
+  .mnav-end {
+    gap: 8px;
+  }
+  .mnav .role {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .mnav .role-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .mnav .role-short {
+    display: inline;
+  }
 }
 
 /* 刷新按鈕——`.iconbtn`（36×36 純圖示）放不下「重新整理」／「刷新
