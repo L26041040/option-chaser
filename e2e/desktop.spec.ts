@@ -1678,6 +1678,22 @@ async function routeRoleJourney(page: import("@playwright/test").Page) {
     route.fulfill({ json: { role } }));
 }
 
+/**
+ * 登入／重設權限**成功**之後，正式程式會自己整頁重新載入一次（`reloadAfterAccountSwitch()`；OPTION-CHASER-CROSS-DEVICE-
+ * ACCOUNT-001：換了身分就不留上一個身分的任何快取）。那次載入是在登入請求回來之後才發出，Playwright 的 `click()` 不會等它：
+ * 畫面一更新（「目前身分：…」）測試就接著 `page.reload()`／`page.goto()`，兩次導覽互相打斷，間歇出現
+ * `page.reload: net::ERR_ABORTED; maybe frame was detached?`（FIX-02／#477：基準 iPhone 3/30、桌面 1/30）。
+ * 正式程式的行為是刻意的、沒有競態；競態在測試。所以：按下去的同時就開始等那次載入，等它完成再往下。
+ * 密碼錯誤（不會重新載入）不要用這個。
+ */
+async function clickAndAwaitAccountSwitchReload(
+  page: import("@playwright/test").Page, button: import("@playwright/test").Locator,
+) {
+  const reloaded = page.waitForEvent("load");
+  await button.click();
+  await reloaded;
+}
+
 test("桌面版：持久登入——登入後重新整理仍維持身分，不必重打密碼；重設權限後" +
      "回到 Normal User（AUTH-06／#313）", async ({ page }) => {
   await routeRoleJourney(page);
@@ -1694,7 +1710,7 @@ test("桌面版：持久登入——登入後重新整理仍維持身分，不�
 
   // 正確密碼登入 Super User
   await login.getByLabel("密碼").fill(ROLE_SUPERUSER_PASSWORD);
-  await login.getByRole("button", { name: "登入" }).click();
+  await clickAndAwaitAccountSwitchReload(page, login.getByRole("button", { name: "登入" }));
   await expect(login.getByText(/目前身分：Super User/)).toBeVisible();
 
   // 模擬瀏覽器重啟：整頁重新整理讓前端全部 JS 狀態（含 fetchCache）
@@ -1707,7 +1723,7 @@ test("桌面版：持久登入——登入後重新整理仍維持身分，不�
   await expect(page.getByLabel("密碼")).toHaveCount(0);
 
   // 重設權限：立刻回到 Normal User，密碼輸入框重新出現
-  await page.getByRole("button", { name: "重設為 Normal User" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "重設為 Normal User" }));
   await expect(page.getByLabel("密碼")).toBeVisible();
   await expect(page.getByText(/目前身分：/)).toHaveCount(0);
 
@@ -1732,7 +1748,7 @@ test("桌面版：角色可見度矩陣——Normal／Super User／Super Admin �
 
   // 登入 Super User：Historical IV 可見，管理面板仍不可見
   await page.getByLabel("密碼").fill(ROLE_SUPERUSER_PASSWORD);
-  await page.getByRole("button", { name: "登入" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "登入" }));
   await expect(page.getByText(/目前身分：Super User/)).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Super User 管理面板" }),
@@ -1745,9 +1761,9 @@ test("桌面版：角色可見度矩陣——Normal／Super User／Super Admin �
   // CLAUDE-SETTINGS-ROLE-IA-001：subnav 不再有「管理後台」分頁，旁邊一個
   // 入口連到獨立的管理中心頁（`#/admin`）。
   await page.goto("/#/settings");
-  await page.getByRole("button", { name: "重設為 Normal User" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "重設為 Normal User" }));
   await page.getByLabel("密碼").fill(ROLE_SUPERADMIN_PASSWORD);
-  await page.getByRole("button", { name: "登入" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "登入" }));
   await expect(page.getByText(/目前身分：Super Admin/)).toBeVisible();
   await expect(page.getByRole("tab", { name: "管理後台" })).toHaveCount(0);
   await page.getByRole("link", { name: /進入管理中心/ }).click();
@@ -1761,7 +1777,7 @@ test("桌面版：角色可見度矩陣——Normal／Super User／Super Admin �
 
   // 重設權限：兩者都不再可見
   await page.goto("/#/settings");
-  await page.getByRole("button", { name: "重設為 Normal User" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "重設為 Normal User" }));
   // 明確等到畫面真的换回登入表單（Normal User 狀態已經真的落地），
   // 才離開設定頁——避免詳細頁在 `getAuthStatusCached()` 的快取值真正
   // 換成 "normal" 之前就搶先掛載、讀到還沒更新完的舊角色（光靠「管理
