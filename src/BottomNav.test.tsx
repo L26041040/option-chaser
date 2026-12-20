@@ -15,15 +15,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import BottomNav, { type BottomNavActive } from "./BottomNav";
 import type { Role } from "./superuser";
 
-// Normal 看得到的三格（「機會」只給 SU/SA，見檔尾那組測試）。
-const ALL: Exclude<BottomNavActive, "opportunity">[] = ["library", "trash", "settings"];
+// Normal 看得到的兩格（「分析師」只給 SU/SA，見檔尾那組測試；垃圾桶入口在劇本庫標題列，UX-01／#474）。
+const ALL: Exclude<BottomNavActive, "opportunity">[] = ["library", "settings"];
 const LABEL: Record<(typeof ALL)[number], string> = {
   library: "劇本庫",
-  trash: "垃圾桶",
   settings: "設定",
 };
 
-describe("BottomNav：三格、當前 tab 指示（OG-09／#319；SW-04／#333 起無建立分頁）", () => {
+describe("BottomNav：兩格（Normal）、當前 tab 指示（OG-09／#319；SW-04／#333 起無建立分頁；UX-01／#474 起無垃圾桶）", () => {
   it.each(ALL)("active=%s 時只有那一個 tab 帶 .mtab.on 與 aria-current=\"page\"", (active) => {
     render(<BottomNav active={active} />);
     for (const tab of ALL) {
@@ -38,15 +37,15 @@ describe("BottomNav：三格、當前 tab 指示（OG-09／#319；SW-04／#333 �
     }
   });
 
-  it("只有三個分頁，沒有第二個建立入口", () => {
+  it("Normal 只有兩個分頁（劇本庫、設定），沒有第二個建立入口，也沒有垃圾桶", () => {
     render(<BottomNav active="library" />);
-    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: /垃圾桶/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /建立/ })).not.toBeInTheDocument();
   });
 
-  it("垃圾桶與設定是真實 hash 連結", () => {
+  it("設定是真實 hash 連結", () => {
     render(<BottomNav active="library" />);
-    expect(screen.getByRole("link", { name: /垃圾桶/ })).toHaveAttribute("href", "#/trash");
     expect(screen.getByRole("link", { name: /設定/ })).toHaveAttribute("href", "#/settings");
   });
 
@@ -72,7 +71,7 @@ describe("BottomNav：三格、當前 tab 指示（OG-09／#319；SW-04／#333 �
   });
 });
 
-describe("BottomNav：機會分頁只給 Super User／Super Admin（OS-05／#394）", () => {
+describe("BottomNav：分析師分頁只給 Super User／Super Admin（OS-05／#394；UX-01／#474 改名）", () => {
   function stubRole(role: Role) {
     vi.stubGlobal("fetch", vi.fn(async () => ({
       ok: true, status: 200, headers: new Headers(), json: async () => ({ role }),
@@ -83,20 +82,22 @@ describe("BottomNav：機會分頁只給 Super User／Super Admin（OS-05／#394
     vi.unstubAllGlobals();
   });
 
-  it.each(["superuser", "superadmin"] as const)("%s：四格，「機會」連到機會搜尋頁", async (role) => {
+  it.each(["superuser", "superadmin"] as const)("%s：三格「劇本庫｜分析師｜設定」，「分析師」連到分析師頁", async (role) => {
     stubRole(role);
     render(<BottomNav active="opportunity" />);
-    const tab = await screen.findByRole("link", { name: /機會/ });
+    const tab = await screen.findByRole("link", { name: /分析師/ });
     expect(tab).toHaveAttribute("href", "#/opportunity");
     expect(tab).toHaveAttribute("aria-current", "page");
-    expect(screen.getAllByRole("link")).toHaveLength(4);
+    expect(screen.getAllByRole("link").map((a) => a.textContent))
+      .toEqual(["劇本庫", "分析師", "設定"]);
+    expect(screen.queryByText("機會")).not.toBeInTheDocument();
   });
 
-  it("normal：維持三格、沒有機會分頁", async () => {
+  it("normal：兩格、沒有分析師分頁", async () => {
     stubRole("normal");
     render(<BottomNav active="library" />);
     await new Promise((r) => setTimeout(r, 0));
-    expect(screen.queryByRole("link", { name: /機會/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.queryByRole("link", { name: /分析師/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 });

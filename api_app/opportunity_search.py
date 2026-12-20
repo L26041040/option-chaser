@@ -201,7 +201,7 @@ def verify_detail(candidate: dict, *, target_price: float) -> dict:
 
 
 #: V3.1-T12（#433）：存成劇本時保存的原始推薦標示（畫面原文）。
-ORIGIN_SCOPE_LABEL = "來自機會的基準到期日分析"
+ORIGIN_SCOPE_LABEL = "來自分析師的基準到期日分析"
 ORIGIN_MISSING_LABEL = "尚未產生"
 
 

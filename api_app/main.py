@@ -5082,7 +5082,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         """資料顯示授權未確認前只開放 SU／SA（#389 §7）；Normal 回 403。"""
         if superuser.current_role() < superuser.Role.SUPERUSER:
             raise HTTPException(status_code=403,
-                                detail="機會搜尋目前只開放 Super User／Super Admin")
+                                detail="分析師頁目前只開放 Super User／Super Admin")
 
     @app.get("/api/opportunity/consensus")
     def opportunity_consensus() -> dict:
@@ -5382,7 +5382,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         row = opportunity_search.published_row(
             rec, family=req.family, candidate_key=req.candidate_key)
         if rec is None or rec.computed_at is None:
-            raise HTTPException(status_code=404, detail="這檔還沒有機會分析結果，沒有可以存的推薦")
+            raise HTTPException(status_code=404, detail="這檔還沒有分析師頁的分析結果，沒有可以存的推薦")
         # V3.3-B（#448）：使用者看到的那一列已經不是現在發布的那一份（重新分析、共識換版、候選消失）→ 409。
         # **不默默換成排行榜上現在的另一個候選**：存下去的必須是使用者實際點的那一列與它的原始計算依據。
         changed = (row is None

@@ -42,6 +42,7 @@
 import { useState } from "react";
 import { type RefreshFailure, type ScenarioSummary } from "./api";
 import { CheckIcon, EditIcon, TrashIcon } from "./icons";
+import TrashLink from "./TrashLink";
 import { formatMove, strategyLabel } from "./detail";
 import { detailHash } from "./route";
 import StockLogo from "./StockLogo";
@@ -565,6 +566,9 @@ export default function ScenarioList({
             </span>
           </div>
           <div className="lib-header-actions">
+            {/* UX-01（#474）：垃圾桶入口在劇本庫標題列（不在導覽列）；寫出文字，與右邊
+                「選取要移入垃圾桶的劇本」圖示鈕（進入多選）功能不同。 */}
+            <TrashLink />
             {!selectMode && (
               <button
                 className="icon-button"

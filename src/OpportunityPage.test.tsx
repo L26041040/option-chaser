@@ -107,7 +107,7 @@ describe("機會頁：打開就是排行榜", () => {
   it("沒有搜尋按鈕；一張排行榜卡、一組表頭，我的關注在上、系統推薦在下", async () => {
     const { spy } = await renderReady();
     expect(screen.queryByRole("button", { name: /搜尋選擇權/ })).not.toBeInTheDocument();
-    const card = screen.getByRole("region", { name: "機會排行榜" });
+    const card = screen.getByRole("region", { name: "分析師排行榜" });
     const watch = within(card).getByRole("region", { name: "我的關注：Spread" });
     const pick = within(card).getByRole("region", { name: "系統推薦：Spread" });
     expect(watch.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

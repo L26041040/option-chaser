@@ -348,7 +348,7 @@ describe("資料狀態（LIVE-T5／#401）", () => {
   it("測試資料：資料來源寫明測試資料，頁首常駐標示", async () => {
     const { panel } = await renderPanel({ status: [{ status: 200, body: ALL_DONE }] });
     expect(fact(panel, "資料來源")).toHaveTextContent("測試資料（非真實市場資料）");
-    expect(screen.getByRole("banner", { name: "機會頁首" }))
+    expect(screen.getByRole("banner", { name: "分析師頁首" }))
       .toHaveTextContent("測試資料，非真實市場資料");
   });
 

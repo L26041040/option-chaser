@@ -1,6 +1,6 @@
 /**
  * 桌面版頂欄（UI-IMPL-002／#092，Main 板 `.topbar`）：品牌標記＋頂層
- * 導覽（劇本庫／垃圾桶／設定）＋目前角色徽章＋建立劇本入口。**桌面
+ * 導覽（劇本庫／分析師／設定；垃圾桶入口在劇本庫頁標題列，UX-01／#474）＋目前角色徽章＋建立劇本入口。**桌面
  * 專屬**——手機版對應的導覽是 52px `MobileTopBar`＋畫面底部的
  * `BottomNav`（OG-09／#319），兩者是設計稿本來就分開的兩種 chrome
  * （`.topbar` vs `.mnav`＋`.mtabs`），不是同一個元件的兩種顯示模式；
@@ -20,7 +20,7 @@
  * 形狀語言。
  */
 import BrandMark from "./BrandMark";
-import { opportunityHash, settingsHash, trashHash } from "./route";
+import { opportunityHash, settingsHash } from "./route";
 import { roleAtLeast } from "./superuser";
 import { ROLE_LABELS, useAuthRole } from "./useAuthRole";
 
@@ -30,7 +30,8 @@ export default function TopBar({
   createOpen,
   createPanelId,
 }: {
-  active: "library" | "trash" | "opportunity" | "settings";
+  /** 垃圾桶不在導覽列（UX-01／#474）：垃圾桶頁標示「劇本庫」。 */
+  active: "library" | "opportunity" | "settings";
   /** OG-02（#318）：頂欄「建立劇本」primary 按鈕——開既有右側抽屜
    *  （`App.tsx` 的 `showCreateForm`），不是 toggle：抽屜自己的
    *  `.drawer-close` 與遮罩點擊已經是既有的關閉手段，這裡只負責開。
@@ -66,19 +67,13 @@ export default function TopBar({
         >
           劇本庫
         </a>
-        <a
-          aria-current={active === "trash" ? "page" : undefined}
-          href={trashHash()}
-        >
-          垃圾桶
-        </a>
-        {/* OS-05（#394）：機會搜尋只給 Super User／Super Admin。 */}
+        {/* OS-05（#394）：分析師頁（UX-01／#474 起的使用者可見名稱）只給 Super User／Super Admin。 */}
         {roleAtLeast(role, "superuser") && (
           <a
             aria-current={active === "opportunity" ? "page" : undefined}
             href={opportunityHash()}
           >
-            機會
+            分析師
           </a>
         )}
         <a

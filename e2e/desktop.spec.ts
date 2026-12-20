@@ -900,20 +900,18 @@ test("OG-02（#318）：建立劇本／垃圾桶／設定入口在常駐頂欄�
   await expect(page.getByRole("button", { name: /重新整理|刷新中/ }))
     .toHaveText("重新整理");
 
-  // 常駐頂欄：劇本庫 → 垃圾桶 → 設定（導覽順序），角色 chip（Normal
-  // User 不顯示，見 `TopBar.tsx`）＋「建立劇本」primary 按鈕殿後。
+  // 常駐頂欄：劇本庫 → 設定（導覽順序；UX-01／#474 起垃圾桶不在導覽列，入口在劇本庫標題列），
+  // 角色 chip（Normal User 不顯示，見 `TopBar.tsx`）＋「建立劇本」primary 按鈕殿後。
   const nav = topbarNav(page);
   const navLinks = await nav.getByRole("link").allTextContents();
-  expect(navLinks).toEqual(["劇本庫", "垃圾桶", "設定"]);
+  expect(navLinks).toEqual(["劇本庫", "設定"]);
   await expect(page.getByRole("button", { name: "＋ 建立劇本" }))
     .toBeVisible();
 
   // 劇本庫頁面自己的頁首（`ScenarioList.tsx` 的 `.lib-header`）不重複
-  // 顯示建立／垃圾桶——`.lib-header` 裡只有批次選取入口（圖示鈕，
-  // aria-label「選取要移入垃圾桶的劇本」，跟頂欄那顆有獨立命名連結
-  // 「垃圾桶」的導覽項目是不同的兩件事：一個是進垃圾桶頁面，一個是
-  // 在劇本庫原地進入批次選取模式）與「重新整理」，找不到任何一顆
-  // 名稱是「＋ 建立劇本」或精確等於「垃圾桶」的按鈕。
+  // 顯示建立劇本；UX-01（#474）起它放垃圾桶入口（寫出文字的連結，連到 `#/trash`、點擊範圍 ≥ 44×44），
+  // 跟批次選取入口（圖示鈕，aria-label「選取要移入垃圾桶的劇本」：在劇本庫原地進入批次選取模式）
+  // 是不同的兩件事；找不到任何一顆名稱是「＋ 建立劇本」或精確等於「垃圾桶」的**按鈕**。
   const header = page.locator(".lib-header");
   await expect(header.getByRole("button", { name: "重新整理" })).toBeVisible();
   await expect(header.getByRole("button",
@@ -922,6 +920,11 @@ test("OG-02（#318）：建立劇本／垃圾桶／設定入口在常駐頂欄�
     .toHaveCount(0);
   await expect(header.getByRole("button", { name: "垃圾桶", exact: true }))
     .toHaveCount(0);
+  const trashLink = header.getByRole("link", { name: "垃圾桶", exact: true });
+  await expect(trashLink).toHaveAttribute("href", "#/trash");
+  const box = (await trashLink.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
 });
 
 /* ---------- OG-03（#320）：桌面劇本庫 Markets 式資料表 ---------- */
@@ -1041,10 +1044,11 @@ test("OG-02（#318）：垃圾桶是獨立全寬頁面，不再是側欄切換�
   // （側欄已退場）；劇本庫清單同時不再顯示。
   await expect(page.getByRole("heading", { name: "垃圾桶" })).toBeVisible();
   await expect(page.getByRole("link", { name: /XYZ/ })).not.toBeVisible();
-  // 頂欄導覽「垃圾桶」項目本身用 aria-current="page" 指示當前頁
-  // （SW-02／#332 起：pill 導覽淺填色靠這個屬性驅動，不是 class）。
+  // UX-01（#474）：導覽列沒有垃圾桶項目；停在垃圾桶頁時，頂欄標示「劇本庫」為目前所在
+  // （aria-current="page"；SW-02／#332 起 pill 導覽淺填色靠這個屬性驅動，不是 class）。
   const nav = topbarNav(page);
-  await expect(nav.getByRole("link", { name: "垃圾桶", exact: true }))
+  await expect(nav.getByRole("link", { name: "垃圾桶", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "劇本庫", exact: true }))
     .toHaveAttribute("aria-current", "page");
 
   await page.getByText("‹ 劇本庫").click();

@@ -60,6 +60,7 @@ import ScenarioDetail from "./ScenarioDetail";
 import ScenarioList from "./ScenarioList";
 import Settings from "./Settings";
 import TopBar from "./TopBar";
+import TrashLink from "./TrashLink";
 import TrashView from "./TrashView";
 import { useIsDesktop } from "./useIsDesktop";
 import { CloseIcon } from "./icons";
@@ -782,7 +783,8 @@ export default function App() {
       <>
         <TrashView onRestore={restoreFromTrash} />
         <Footer />
-        <BottomNav active="trash" />
+        {/* UX-01（#474）：垃圾桶不在導覽列，停在垃圾桶頁時標示「劇本庫」。 */}
+        <BottomNav active="library" />
       </>
     );
   }
@@ -847,7 +849,11 @@ export default function App() {
         <div className="mobile-home-intro">
           <div className="mobile-home-head">
             <div>
-              <h1 className="mobile-home-title">劇本庫</h1>
+              {/* UX-01（#474）：垃圾桶入口在劇本庫標題列（不在導覽列）。 */}
+              <div className="mobile-home-titlerow">
+                <h1 className="mobile-home-title">劇本庫</h1>
+                <TrashLink />
+              </div>
               <p className="mobile-home-sub caption">
                 {rows.length} 個劇本
                 {lastAnalyzedAt !== null &&
@@ -979,7 +985,7 @@ export default function App() {
   return (
     <div className="desktop-shell">
       <TopBar
-        active={showSettings || showAdmin ? "settings" : showTrash ? "trash"
+        active={showSettings || showAdmin ? "settings"
           : showOpportunity ? "opportunity" : "library"}
         onOpenCreate={() => setShowCreateForm(true)}
         createOpen={showCreateForm}

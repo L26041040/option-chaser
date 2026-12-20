@@ -916,6 +916,44 @@ body {
   gap: 12px;
 }
 
+/* UX-01（#474）：標題與「垃圾桶」入口同一列。入口的點擊範圍 44px 高，上下用負 margin
+   抵掉多出來的版面高度——手機首頁的密度預算（一屏至少 3 個劇本）不受影響。 */
+.mobile-home-titlerow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mobile-home-titlerow .trash-link {
+  margin: -7px 0;
+}
+
+/* 劇本庫標題列的「垃圾桶」文字入口（`TrashLink`，手機與電腦共用）：寫出文字、點擊範圍 ≥ 44×44。 */
+.trash-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.trash-link:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.trash-link:active {
+  background: var(--fill);
+}
+
 .mobile-home-title {
   margin: 0;
   font-size: 28px;

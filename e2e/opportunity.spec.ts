@@ -138,9 +138,9 @@ async function openFromNav(page: Page) {
   const nav = isDesktop()
     ? page.getByRole("navigation", { name: "主導覽" })
     : page.getByRole("navigation", { name: "主要導覽" });
-  await nav.getByRole("link", { name: /機會/ }).click();
+  await nav.getByRole("link", { name: /分析師/ }).click();
   await expect(page).toHaveURL(/#\/opportunity$/);
-  await expect(page.getByRole("heading", { name: "機會", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "分析師", exact: true })).toBeVisible();
 }
 
 
@@ -186,7 +186,7 @@ async function toggleRow(row: ReturnType<Page["locator"]>, symbol: string) {
     .click({ position: { x: 14, y: 10 } });
 }
 
-const card = (page: Page) => page.getByRole("region", { name: "機會排行榜" });
+const card = (page: Page) => page.getByRole("region", { name: "分析師排行榜" });
 const picksOf = (page: Page) => page.getByRole("region", { name: "系統推薦：Spread" });
 const watchOf = (page: Page) => page.getByRole("region", { name: "我的關注：Spread" });
 
@@ -218,7 +218,7 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
     route.fulfill({ json: { ...created, latest_result: null } }));
 
   await openFromNav(page);
-  await expect(page.getByRole("banner", { name: "機會頁首" })
+  await expect(page.getByRole("banner", { name: "分析師頁首" })
     .getByText("測試資料，非真實市場資料")).toBeVisible();
   await expect(page.getByRole("button", { name: /搜尋選擇權/ })).toHaveCount(0);
 
@@ -436,14 +436,14 @@ test("緊急關閉：說明分析師資料來源已關閉，不顯示排行榜",
 test("後端拒絕（403）：照實顯示後端訊息，沒有排行榜", async ({ page }) => {
   await routeBase(page, "superuser");
   await page.route("**/api/opportunity/leaderboard?*", (route) => route.fulfill({
-    status: 403, json: { detail: "機會頁目前只開放 Super User／Super Admin" } }));
+    status: 403, json: { detail: "分析師頁目前只開放 Super User／Super Admin" } }));
   await page.goto("/#/opportunity");
   await expect(page.getByRole("alert").first())
-    .toContainText("機會頁目前只開放 Super User／Super Admin");
+    .toContainText("分析師頁目前只開放 Super User／Super Admin");
   await expect(card(page)).toHaveCount(0);
 });
 
-test("Normal：導覽沒有機會入口；直接打網址導回首頁、不打機會端點", async ({ page }) => {
+test("Normal：導覽沒有分析師入口；直接打網址導回首頁、不打分析師端點", async ({ page }) => {
   await routeBase(page, "normal");
   let hit = 0;
   await page.route("**/api/opportunity/**", (route) => {
@@ -456,8 +456,8 @@ test("Normal：導覽沒有機會入口；直接打網址導回首頁、不打�
     ? page.getByRole("navigation", { name: "主導覽" })
     : page.getByRole("navigation", { name: "主要導覽" });
   await expect(nav.getByRole("link", { name: "劇本庫" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: /機會/ })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "機會", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: /分析師/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "分析師", exact: true })).toHaveCount(0);
   expect(hit).toBe(0);
 });
 

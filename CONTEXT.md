@@ -448,7 +448,7 @@ degradation／cleanup lifecycle 可驗證／CI 正常／storage 成長可
 相同。
 _Avoid_: 掃描器推薦、選股器
 
-**Opportunity Page／Scenario Library 定位（V3.3 固化，Epic #446）** — **機會頁**＝分析師共識
+**Opportunity Page／Scenario Library 定位（V3.3 固化，Epic #446；UX-01／#474 起使用者可見名稱是「分析師」頁，內部 `opportunity` 命名不變）** — **機會頁**＝分析師共識
 篩選器與投資機會雷達：快速瀏覽分析師共識、60 個月歷史趨勢與代表策略。**劇本庫**＝完整選擇權
 計算與策略分析工具：各腿報價、完整候選、驗算與歷史。機會頁不重複呈現完整計算機的內容，
 上面的策略是「代表策略」，完整分析靠「存成劇本」。共用計算機仍是唯一一份金融規則；後端資料

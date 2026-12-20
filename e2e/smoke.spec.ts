@@ -614,12 +614,18 @@ test("垃圾桶入口可以點進去，返回鍵回到劇本庫（TR6／#91）",
   await page.goto("/");
   await expect(page.getByText("TLT", { exact: true })).toBeVisible();
 
-  // OG-09（#319）：垃圾桶入口從手機頂欄（曾是 `Toolbar` 的 pill 按鈕）
-  // 改成 `BottomNav` 既有的 `<a>` 連結——`MobileTopBar` 換裝後不再重複
-  // 顯示一份，這裡與本檔其餘幾處同一個入口的測試一併改成 `link`。
-  await page.getByRole("link", { name: "垃圾桶", exact: true }).click();
+  // UX-01（#474）：垃圾桶不在導覽列，入口是劇本庫頁標題列的文字連結（寫出文字、點擊範圍 ≥ 44×44）。
+  const bottomNav = page.getByRole("navigation", { name: "主要導覽" });
+  await expect(bottomNav.getByRole("link", { name: /垃圾桶/ })).toHaveCount(0);
+  const trashLink = page.getByRole("link", { name: "垃圾桶", exact: true });
+  const box = (await trashLink.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await trashLink.click();
   await expect(page.getByRole("heading", { name: "垃圾桶" })).toBeVisible();
   await expect(page.getByText("垃圾桶是空的。")).toBeVisible();
+  // 停在垃圾桶頁時，導覽列標示「劇本庫」為目前所在。
+  await expect(bottomNav.getByRole("link", { name: "劇本庫" })).toHaveAttribute("aria-current", "page");
 
   await page.getByText("‹ 劇本庫").click();
   await expect(page.getByText("TLT", { exact: true })).toBeVisible();

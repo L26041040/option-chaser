@@ -221,9 +221,9 @@ export default function OpportunityPage({
 
   return (
     <div className="screen opp-page">
-      <header className="settings-head opp-head" aria-label="機會頁首">
+      <header className="settings-head opp-head" aria-label="分析師頁首">
         <a className="nav-back" href="#/">‹ 劇本庫</a>
-        <h1 className="toolbar-title">機會</h1>
+        <h1 className="toolbar-title">分析師</h1>
         <p className="caption opp-sub">
           高共識股票，與目標價成立時的最佳選擇權策略。
           {data?.trading_day && <span className="opp-asof"> 資料交易日 {data.trading_day}</span>}
@@ -291,7 +291,7 @@ export default function OpportunityPage({
       {watchNote && <div className="notice warn" role="status">{watchNote}</div>}
 
       {data && data.source.configured && (
-        <section className="card lb-card" aria-label="機會排行榜">
+        <section className="card lb-card" aria-label="分析師排行榜">
           <ColumnHeads />
           <Board sectionLabel="我的關注" family={shownFamily} board={data.watch.boards[shownFamily]}
                  trends={data.trends} thresholds={data.thresholds}
