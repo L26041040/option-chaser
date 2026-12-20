@@ -93,6 +93,17 @@
   --warn: #b7791f;
   --warn-text: #9b661a;
   --crossover: var(--info);
+  /* UX-02（#475）：PR 數字分級配色的文字色（`src/prColor.tsx`；規格 analysts-ux.md §3.7）。Owner 指定色
+     #16A34A／#0D9488／#3B82F6／#94A3B8／#D97706／#DC2626 疊在白卡與暖米頁面底上只有紅色達 4.5:1，
+     這裡是同色相往黑色方向最小幅度調暗到三種底色（--card／--card-hover／--paper）都 ≥ 4.5:1 的版本；
+     `contrast.test.ts` 鎖定。 */
+  --pr-g90: #12823b;
+  --pr-g80: #0b7f75;
+  --pr-g60: #326ed1;
+  --pr-g40: #687281;
+  --pr-g20: #ab5e05;
+  --pr-g0: #dc2626;
+  --pr-none: #687281;
   --tile-bg: #ffffff;
   --tile-line: #ebe3d6;
   /* 骨架載入動畫的移動高光——沿用「取 soft 的半透明版本」既有做法，
@@ -914,6 +925,44 @@ body {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* UX-01（#474）：標題與「垃圾桶」入口同一列。入口的點擊範圍 44px 高，上下用負 margin
+   抵掉多出來的版面高度——手機首頁的密度預算（一屏至少 3 個劇本）不受影響。 */
+.mobile-home-titlerow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mobile-home-titlerow .trash-link {
+  margin: -7px 0;
+}
+
+/* 劇本庫標題列的「垃圾桶」文字入口（`TrashLink`，手機與電腦共用）：寫出文字、點擊範圍 ≥ 44×44。 */
+.trash-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.trash-link:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.trash-link:active {
+  background: var(--fill);
 }
 
 .mobile-home-title {
@@ -3807,6 +3856,9 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* FIX-01（#476）：品牌字是這一列唯一可以縮的元素（最後關頭才縮成省略號），右邊那組（角色徽章＋刷新）不縮。 */
+  flex: 0 1 auto;
+  min-width: 0;
   font-weight: 700;
   font-size: 16px;
   letter-spacing: -0.01em;
@@ -3814,8 +3866,54 @@ body {
   white-space: nowrap;
 }
 
-.mnav .spacer {
-  flex: 1;
+.mnav .brand-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mnav-end {
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mnav .role-short {
+  display: none;
+}
+
+/* 窄手機（< 430 px，涵蓋 360／375／390／414）：品牌（142）＋完整徽章（Super User 98／Super Admin 108）＋刷新按鈕（86）
+   ＋間距與內距一定比頂欄寬（實測 Super User 356、Super Admin 369 px，頂欄可用寬度 360 px 機型只有 296 px）。
+   徽章改簡寫（SU／SA，完整名稱仍在 DOM 供讀屏器唸）、內距與間距收緊；刷新按鈕、徽章都還在。 */
+@media (max-width: 429px) {
+  .mnav {
+    gap: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .mnav .brand {
+    gap: 6px;
+  }
+  .mnav-end {
+    gap: 8px;
+  }
+  .mnav .role {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .mnav .role-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .mnav .role-short {
+    display: inline;
+  }
 }
 
 /* 刷新按鈕——`.iconbtn`（36×36 純圖示）放不下「重新整理」／「刷新

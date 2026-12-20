@@ -423,7 +423,7 @@ describe("詳細頁的空狀態", () => {
 
 describe("從機會存成的劇本（V3.1-T12／#433）", () => {
   const origin = {
-    source: "opportunity", scope: "baseline", scope_label: "來自機會的基準到期日分析",
+    source: "opportunity", scope: "baseline", scope_label: "來自分析師的基準到期日分析",
     saved_at: "2026-09-28T15:00:00Z",
     recommendation: {
       symbol: "XYZ", family: "vertical-spread", subtype: "bull_call_spread",
@@ -450,8 +450,8 @@ describe("從機會存成的劇本（V3.1-T12／#433）", () => {
     mockDetail(detail({ latest_result: null, latest_analyzed_at: null, best_return: null,
                         origin, origin_modified: false }));
     render(<ScenarioDetail id="s1" />);
-    const box = await screen.findByRole("region", { name: "機會原始推薦（保存當時）" });
-    expect(within(box).getByText("來自機會的基準到期日分析")).toBeInTheDocument();
+    const box = await screen.findByRole("region", { name: "分析師原始推薦（保存當時）" });
+    expect(within(box).getByText("來自分析師的基準到期日分析")).toBeInTheDocument();
     expect(within(box).getByText(/2027-08-20（比 12 個月錨點早 28 天）/)).toBeInTheDocument();
     expect(within(box).getByText("v-abc")).toBeInTheDocument();
     expect(within(box).getByText(/完整分析尚未產生，按「重新整理」執行完整計算機分析/))
@@ -463,7 +463,7 @@ describe("從機會存成的劇本（V3.1-T12／#433）", () => {
   it("有完整分析、條件改過：原始推薦照舊顯示並標「劇本條件已修改」", async () => {
     mockDetail(detail({ origin, origin_modified: true }));
     render(<ScenarioDetail id="s1" />);
-    const box = await screen.findByRole("region", { name: "機會原始推薦（保存當時）" });
+    const box = await screen.findByRole("region", { name: "分析師原始推薦（保存當時）" });
     expect(within(box).getByText("劇本條件已修改")).toBeInTheDocument();
     expect(within(box).queryByText(/完整分析尚未產生/)).not.toBeInTheDocument();
   });

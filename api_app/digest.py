@@ -114,7 +114,7 @@ def build_digest_text(snapshot: DigestSnapshot) -> str:
             lines.append(f"  尚未輪到：{c['not_reached']}（每日更新範圍 {c['universe']} 檔）")
     lines.append("")
 
-    lines.append("選擇權背景分析（option analysis）——機會頁排行榜的資料")
+    lines.append("選擇權背景分析（option analysis）——分析師頁排行榜的資料")
     a = snapshot.option_analysis
     if a is None:
         lines.append("  尚未設定分析師資料來源（今天沒有分析）")

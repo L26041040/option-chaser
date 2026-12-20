@@ -614,12 +614,18 @@ test("垃圾桶入口可以點進去，返回鍵回到劇本庫（TR6／#91）",
   await page.goto("/");
   await expect(page.getByText("TLT", { exact: true })).toBeVisible();
 
-  // OG-09（#319）：垃圾桶入口從手機頂欄（曾是 `Toolbar` 的 pill 按鈕）
-  // 改成 `BottomNav` 既有的 `<a>` 連結——`MobileTopBar` 換裝後不再重複
-  // 顯示一份，這裡與本檔其餘幾處同一個入口的測試一併改成 `link`。
-  await page.getByRole("link", { name: "垃圾桶", exact: true }).click();
+  // UX-01（#474）：垃圾桶不在導覽列，入口是劇本庫頁標題列的文字連結（寫出文字、點擊範圍 ≥ 44×44）。
+  const bottomNav = page.getByRole("navigation", { name: "主要導覽" });
+  await expect(bottomNav.getByRole("link", { name: /垃圾桶/ })).toHaveCount(0);
+  const trashLink = page.getByRole("link", { name: "垃圾桶", exact: true });
+  const box = (await trashLink.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await trashLink.click();
   await expect(page.getByRole("heading", { name: "垃圾桶" })).toBeVisible();
   await expect(page.getByText("垃圾桶是空的。")).toBeVisible();
+  // 停在垃圾桶頁時，導覽列標示「劇本庫」為目前所在。
+  await expect(bottomNav.getByRole("link", { name: "劇本庫" })).toHaveAttribute("aria-current", "page");
 
   await page.getByText("‹ 劇本庫").click();
   await expect(page.getByText("TLT", { exact: true })).toBeVisible();
@@ -1629,36 +1635,6 @@ test("手機版：未登入的設定頁只有意見回饋、刪除我的資料�
   await expect(page.getByRole("region", { name: "機會搜尋" })).toHaveCount(0);
 });
 
-test("手機版：Super Admin 的「機會搜尋」區塊——恢復預設真的送出、版面不橫向" +
-     "捲動（OS-02／#391）", async ({ page }) => {
-  await routeSettingsMobile(page);
-  const puts: unknown[] = [];
-  await page.route("**/api/settings", (route) => {
-    if (route.request().method() === "PUT") puts.push(route.request().postDataJSON());
-    return route.fulfill({ json: SETTINGS_VIEW });
-  });
-  await page.goto("/#/settings");
-
-  const block = page.getByRole("region", { name: "機會搜尋" });
-  await expect(block).toBeVisible();
-  await expect(block.getByRole("radio", { name: "S&P 500 成分股（503 檔，版本 2026-11-08）" }))
-    .toBeChecked();
-  // V2-03（#405）：第一道門檻以 PR 輸入；預設 PR ≥ 80 存的仍是原百分位 20。
-  const percentile = block.getByLabel("歷史共識排名門檻：PR ≥");
-  await percentile.fill("65");
-  await block.getByRole("button", { name: "恢復預設" }).first().click();
-
-  await expect(block.getByRole("status")).toHaveText("已恢復預設（PR ≥ 80）");
-  await expect(percentile).toHaveValue("80");
-  expect(puts).toEqual([{
-    market_data: { mode: "default", provider: null },
-    historical_iv: { mode: "default", provider: null },
-    opportunity_search: { percentile_max: 20 },
-  }]);
-  expect(await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-});
-
 test("手機版：Normal User 送出意見回饋——只有稱呼與內容，成功後清空內容" +
      "（CLAUDE-BETA-LAUNCH-FINAL-001）", async ({ page }) => {
   await page.route("**/api/scenarios", (route) => route.fulfill({ json: [] }));
@@ -1739,6 +1715,22 @@ async function routeRoleJourney(page: import("@playwright/test").Page) {
     route.fulfill({ json: { role } }));
 }
 
+/**
+ * 登入／重設權限**成功**之後，正式程式會自己整頁重新載入一次（`reloadAfterAccountSwitch()`；OPTION-CHASER-CROSS-DEVICE-
+ * ACCOUNT-001：換了身分就不留上一個身分的任何快取）。那次載入是在登入請求回來之後才發出，Playwright 的 `click()` 不會等它：
+ * 畫面一更新（「目前身分：…」）測試就接著 `page.reload()`／`page.goto()`，兩次導覽互相打斷，間歇出現
+ * `page.reload: net::ERR_ABORTED; maybe frame was detached?`（FIX-02／#477：基準 iPhone 3/30、桌面 1/30）。
+ * 正式程式的行為是刻意的、沒有競態；競態在測試。所以：按下去的同時就開始等那次載入，等它完成再往下。
+ * 密碼錯誤（不會重新載入）不要用這個。
+ */
+async function clickAndAwaitAccountSwitchReload(
+  page: import("@playwright/test").Page, button: import("@playwright/test").Locator,
+) {
+  const reloaded = page.waitForEvent("load");
+  await button.click();
+  await reloaded;
+}
+
 test("手機版：持久登入——登入後重新整理仍維持身分，不必重打密碼；重設權限後" +
      "回到 Normal User（AUTH-06／#313）", async ({ page }) => {
   await routeRoleJourney(page);
@@ -1755,7 +1747,7 @@ test("手機版：持久登入——登入後重新整理仍維持身分，不�
 
   // 正確密碼登入 Super User
   await login.getByLabel("密碼").fill(ROLE_SUPERUSER_PASSWORD);
-  await login.getByRole("button", { name: "登入" }).click();
+  await clickAndAwaitAccountSwitchReload(page, login.getByRole("button", { name: "登入" }));
   await expect(login.getByText(/目前身分：Super User/)).toBeVisible();
 
   // 模擬瀏覽器重啟：整頁重新整理讓前端全部 JS 狀態（含 fetchCache）
@@ -1768,7 +1760,7 @@ test("手機版：持久登入——登入後重新整理仍維持身分，不�
   await expect(page.getByLabel("密碼")).toHaveCount(0);
 
   // 重設權限：立刻回到 Normal User，密碼輸入框重新出現
-  await page.getByRole("button", { name: "重設為 Normal User" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "重設為 Normal User" }));
   await expect(page.getByLabel("密碼")).toBeVisible();
   await expect(page.getByText(/目前身分：/)).toHaveCount(0);
 
@@ -1793,7 +1785,7 @@ test("手機版：角色可見度矩陣——Normal／Super User／Super Admin �
 
   // 登入 Super User：Historical IV 可見，管理面板仍不可見
   await page.getByLabel("密碼").fill(ROLE_SUPERUSER_PASSWORD);
-  await page.getByRole("button", { name: "登入" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "登入" }));
   await expect(page.getByText(/目前身分：Super User/)).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Super User 管理面板" }),
@@ -1806,9 +1798,9 @@ test("手機版：角色可見度矩陣——Normal／Super User／Super Admin �
   // CLAUDE-SETTINGS-ROLE-IA-001：管理面板不再掛在設定頁裡，設定頁只多
   // 一個入口，點進去才是獨立的管理中心（`#/admin`）。
   await page.goto("/#/settings");
-  await page.getByRole("button", { name: "重設為 Normal User" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "重設為 Normal User" }));
   await page.getByLabel("密碼").fill(ROLE_SUPERADMIN_PASSWORD);
-  await page.getByRole("button", { name: "登入" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "登入" }));
   await expect(page.getByText(/目前身分：Super Admin/)).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Super User 管理面板" }),
@@ -1824,7 +1816,7 @@ test("手機版：角色可見度矩陣——Normal／Super User／Super Admin �
 
   // 重設權限：兩者都不再可見，直接打 #/admin 也會被導回設定頁
   await page.goto("/#/settings");
-  await page.getByRole("button", { name: "重設為 Normal User" }).click();
+  await clickAndAwaitAccountSwitchReload(page, page.getByRole("button", { name: "重設為 Normal User" }));
   await expect(page.getByLabel("密碼")).toBeVisible();
   await page.goto("/#/admin");
   await expect(page).toHaveURL(/#\/settings$/);
@@ -3782,3 +3774,65 @@ test("V3.1-T0（#430）：編輯劇本儲存後不發任何刷新請求，列標
   await page.waitForTimeout(500);
   expect(refreshCalls).toEqual([]);                            // 0 次刷新請求
 });
+
+/* ---------- 劇本庫手機頂欄不溢出（FIX-01／#476） ---------- */
+
+// 修復前：Super User 在 360／375 px 把頁面撐寬、在 390 px 讓「重新整理」跑出白色頂欄；Super Admin 在三個寬度都撐寬頁面
+// （品牌 142＋徽章 98／108＋按鈕 86＋間距 30 比頂欄可用寬度 296／311／326 px 寬）。手機模擬下 `setViewportSize()` 不會改
+// `innerWidth`，所以每個寬度各開一組測試、用 `test.use({ viewport })`。
+for (const width of [360, 375, 390, 414, 430, 768]) {
+  test.describe(`劇本庫手機頂欄 ${width}px`, () => {
+    test.use({ viewport: { width, height: 800 } });
+    for (const role of ["normal", "superuser", "superadmin"] as const) {
+      test(`${role}：頁面不橫向溢出、頂欄每個元素都在白色頂欄內、品牌字不被截斷、操作都在`, async ({ page }) => {
+        test.skip(test.info().project.name !== "iPhone", "手機專屬");
+        await routeLibrary(page, libraryRow(), sampleLongCall);
+        await page.route("**/api/auth/status", (r) => r.fulfill({ json: { role } }));
+        await page.goto("/");
+        const nav = page.locator(".mnav");
+        await expect(nav).toBeVisible();
+        if (role !== "normal") await expect(nav.locator(".role")).toBeVisible();
+        const m = await page.evaluate(() => {
+          const el = document.querySelector(".mnav") as HTMLElement;
+          const box = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          const innerL = box.left + parseFloat(cs.paddingLeft), innerR = box.right - parseFloat(cs.paddingRight);
+          const outside: string[] = [];
+          for (const c of [el, ...Array.from(el.querySelectorAll("*"))]) {
+            const r = (c as HTMLElement).getBoundingClientRect();
+            if (r.width === 0 || r.height <= 1 || c === el) continue;            // sr-only 的 1 px 元素不算
+            if (r.left < innerL - 0.5 || r.right > innerR + 0.5)
+              outside.push(`${(c as HTMLElement).className || c.tagName} ${Math.round(r.left)}..${Math.round(r.right)} (內側 ${Math.round(innerL)}..${Math.round(innerR)})`);
+          }
+          const status = document.querySelector(".mnav-status-row") as HTMLElement;
+          const sb = status.getBoundingClientRect();
+          const statusOut = Array.from(status.children).filter((c) => (c as HTMLElement).getBoundingClientRect().right > sb.right + 0.5).length;
+          const name = (el.querySelector(".brand-name") ?? el.querySelector(".brand")) as HTMLElement;   // 舊標記沒有 .brand-name
+          const refresh = el.querySelector(".mnav-refresh") as HTMLElement;
+          const rr = refresh.getBoundingClientRect();
+          return { iw: window.innerWidth, sw: document.documentElement.scrollWidth, outside, statusOut,
+                   nameCut: name.scrollWidth - name.clientWidth, refreshW: rr.width, refreshH: rr.height,
+                   fullShown: (() => { const lab = el.querySelector(".role-label") ?? el.querySelector(".role");
+                                       return !!lab && getComputedStyle(lab).position !== "absolute"; })(),
+                   hasChip: !!el.querySelector(".role") };
+        });
+        expect(m.iw).toBe(width);
+        expect(m.sw, "頁面橫向溢出").toBeLessThanOrEqual(m.iw);
+        expect(m.outside, `超出頂欄的元素：${m.outside.join("；")}`).toEqual([]);
+        expect(m.statusOut, "狀態列元素超出").toBe(0);
+        expect(m.nameCut, "品牌字被截斷（省略號）").toBeLessThanOrEqual(0);
+        // 操作與資訊都在、尺寸沒有縮小（修復前 86×30）。
+        await expect(nav.getByRole("button", { name: /重新整理/ })).toBeEnabled();
+        expect(m.refreshW).toBeGreaterThanOrEqual(86);
+        expect(m.refreshH).toBeGreaterThanOrEqual(30);
+        if (role === "normal") {
+          expect(m.hasChip).toBe(false);
+        } else {
+          // 完整名稱一直在 DOM 裡（讀屏器唸得到）；寬度夠（≥ 430）顯示完整名稱，窄手機顯示 SU／SA。
+          await expect(nav.getByText(role === "superuser" ? "Super User" : "Super Admin", { exact: true })).toHaveCount(1);
+          expect(m.fullShown).toBe(width >= 430);
+        }
+      });
+    }
+  });
+}

@@ -1,6 +1,6 @@
 /**
  * 手機版底部導覽（UI-IMPL-002／#092，Mobile-Library／Mobile-Detail 板
- * `.mtabs`）：劇本庫／垃圾桶／設定，三個固定分頁。**手機專屬**——
+ * `.mtabs`）：劇本庫／分析師（SU/SA）／設定，固定分頁。**手機專屬**——
  * 桌面版對應的導覽是 `TopBar` 的 `.pnav`。
  *
  * SW-04（#333，Seed Warm）：拿掉原本的「建立」第四分頁——VISUAL-
@@ -32,18 +32,21 @@
  * 完全不用跟著改——沒有 `<BottomNav>` 的頁面（例如 `PrivacyPage`）
  * 也就不會多出這段空白。
  */
-import { GearIcon, HomeIcon, SearchIcon, TrashIcon } from "./icons";
-import { opportunityHash, settingsHash, trashHash } from "./route";
+import { GearIcon, HomeIcon, SearchIcon } from "./icons";
+import { opportunityHash, settingsHash } from "./route";
 import { roleAtLeast } from "./superuser";
 import { useAuthRole } from "./useAuthRole";
 
-export type BottomNavActive = "library" | "trash" | "opportunity" | "settings";
+/** 垃圾桶不在導覽列（UX-01／#474）：垃圾桶頁、劇本詳細頁都標示「劇本庫」為目前所在。 */
+export type BottomNavActive = "library" | "opportunity" | "settings";
 
 /**
- * OS-05（#394）：Super User／Super Admin 多一格「機會」（機會搜尋頁），
- * 排在設定之前；Normal 維持三格、看不到這個入口（資料顯示授權未確認前
- * 只開放 SU/SA，#389 §7）。角色讀共用快取（`useAuthRole`，登入／登出
- * 當下就更新）。
+ * OS-05（#394）：Super User／Super Admin 多一格「分析師」（分析師頁；
+ * UX-01／#474 起使用者可見名稱由「機會」改為「分析師」，路由與內部名稱
+ * 不變），排在設定之前；導覽是「劇本庫｜分析師｜設定」，Normal 是
+ * 「劇本庫｜設定」、看不到分析師入口（資料顯示授權未確認前只開放 SU/SA，
+ * #389 §7）。垃圾桶入口移到劇本庫頁標題列（UX-01／#474）。角色讀共用快取
+ * （`useAuthRole`，登入／登出當下就更新）。
  */
 export default function BottomNav({ active }: { active: BottomNavActive }) {
   const role = useAuthRole();
@@ -59,14 +62,6 @@ export default function BottomNav({ active }: { active: BottomNavActive }) {
           <HomeIcon />
           劇本庫
         </a>
-        <a
-          className={active === "trash" ? "mtab on" : "mtab"}
-          href={trashHash()}
-          aria-current={active === "trash" ? "page" : undefined}
-        >
-          <TrashIcon />
-          垃圾桶
-        </a>
         {roleAtLeast(role, "superuser") && (
           <a
             className={active === "opportunity" ? "mtab on" : "mtab"}
@@ -74,7 +69,7 @@ export default function BottomNav({ active }: { active: BottomNavActive }) {
             aria-current={active === "opportunity" ? "page" : undefined}
           >
             <SearchIcon />
-            機會
+            分析師
           </a>
         )}
         <a

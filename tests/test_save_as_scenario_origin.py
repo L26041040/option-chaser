@@ -83,6 +83,22 @@ def test_saving_copies_the_published_row_with_zero_upstream_and_zero_recompute(
     assert detail["latest_result"] is None and detail["origin"] == origin
 
 
+def test_new_saves_use_the_analyst_wording_and_stored_text_is_never_rewritten(
+        published, monkeypatch):
+    """UX-01（#474）D2：新存的劇本寫「來自分析師的基準到期日分析」（字面固定）；已保存的舊文字原樣讀回，不改寫。"""
+    client, _, _, family, row = published
+    new_save = _save(client, row, family).json()
+    assert new_save["origin"]["scope_label"] == "來自分析師的基準到期日分析"
+    # 舊資料：用舊版文字存一筆，之後讀回仍是舊版文字（讀取路徑不重寫已保存的內容）。
+    monkeypatch.setattr(opportunity_search, "ORIGIN_SCOPE_LABEL", "來自機會的基準到期日分析")
+    old_save = _save(client, row, family).json()
+    monkeypatch.undo()
+    for created, expected in ((old_save, "來自機會的基準到期日分析"),
+                              (new_save, "來自分析師的基準到期日分析")):
+        detail = client.get(f"/api/scenarios/{created['id']}").json()
+        assert detail["origin"]["scope_label"] == expected
+
+
 def test_a_saved_scenario_is_not_auto_filled(published, monkeypatch):
     client, _, chain, family, row = published
     created = _save(client, row, family).json()
@@ -165,6 +181,8 @@ def test_saving_a_stock_that_has_no_analysis_is_a_404(published):
     r = client.post("/api/opportunity/save-as-scenario", json={
         "symbol": "ZZZZ", "family": family, "candidate_key": row["candidate_key"]})
     assert r.status_code == 404
+    # UX-01（#474）：使用者可見的訊息用「分析師頁」。
+    assert r.json()["detail"] == "這檔還沒有分析師頁的分析結果，沒有可以存的推薦"
 
 
 def test_the_row_saved_is_the_row_clicked_not_the_current_best(published):

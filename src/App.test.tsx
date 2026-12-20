@@ -300,9 +300,7 @@ describe("垃圾桶（TR6／#91）", () => {
     render(<App />);
     await screen.findByText("TLT");
 
-    // OG-09（#319）：手機首頁的垃圾桶入口從 `Toolbar` 的 pill 按鈕
-    // 改成 `BottomNav` 既有的 `<a>` 連結（`MobileTopBar` 不再重複一份）
-    // ——導覽能力沒變，只是換了元素型別，查詢跟著改。
+    // UX-01（#474）：垃圾桶不在導覽列，入口是劇本庫頁標題列的文字連結（`TrashLink`）。
     await userEvent.click(await screen.findByRole("link", { name: "垃圾桶" }));
 
     expect(await screen.findByRole("heading", { name: "垃圾桶" }))
@@ -1851,6 +1849,9 @@ describe("桌面版：主要操作入口收攏到工作區上方（#75，MVP-v2�
       .not.toBeInTheDocument();
     expect(within(header).queryByRole("button", { name: "垃圾桶" }))
       .not.toBeInTheDocument();
+    // UX-01（#474）：垃圾桶入口在劇本庫標題列，是寫出文字的連結（不是導覽項目、也不是圖示鈕）。
+    expect(within(header).getByRole("link", { name: "垃圾桶" }))
+      .toHaveAttribute("href", "#/trash");
 
     // code review 跟進：展開鈕要有 `aria-controls` 指向它控制的面板，
     // 不是只有 `aria-expanded`——跟 `CreateForm.tsx` 裡 `MonthPicker`
@@ -1861,7 +1862,8 @@ describe("桌面版：主要操作入口收攏到工作區上方（#75，MVP-v2�
       screen.getByLabelText("標的代號"));
   });
 
-  it("常駐頂欄導覽：劇本庫／垃圾桶／設定三個入口都在，當前頁有明確" +
+  it("常駐頂欄導覽：劇本庫／設定兩個入口（Normal；垃圾桶入口在劇本庫標題列，" +
+     "UX-01／#474），當前頁有明確" +
      "指示（OG-02／#318；SW-02／#332 起用 aria-current=page，不是 " +
      "class）", async () => {
     stubDesktopViewport();
@@ -1875,11 +1877,10 @@ describe("桌面版：主要操作入口收攏到工作區上方（#75，MVP-v2�
     const nav = screen.getByRole("link", { name: "劇本庫" })
       .closest("nav")!;
     const names = within(nav).getAllByRole("link").map((a) => a.textContent);
-    expect(names).toEqual(["劇本庫", "垃圾桶", "設定"]);
+    expect(names).toEqual(["劇本庫", "設定"]);
     expect(within(nav).getByRole("link", { name: "劇本庫" }))
       .toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "垃圾桶" }))
-      .not.toHaveAttribute("aria-current");
+    expect(within(nav).queryByRole("link", { name: "垃圾桶" })).not.toBeInTheDocument();
   });
 
   it("劇本清單下方已無任何主要操作——建立入口在工作區最上方", async () => {
@@ -1940,13 +1941,13 @@ describe("手機版頂欄（OG-09／#319，取代 iOS Large Title 版式的 " +
     expect(within(mnav as HTMLElement).queryByRole("button", { name: "設定" }))
       .not.toBeInTheDocument();
 
-    // 底部導覽：四個分頁、各自的 hash——垃圾桶／設定的導覽能力在這裡，
-    // 不在頂欄。
+    // 底部導覽（UX-01／#474）：劇本庫／設定（Normal），各自的 hash；垃圾桶不在導覽列，
+    // 入口是劇本庫頁標題列的文字連結。
     const bottomNav = screen.getByRole("navigation", { name: "主要導覽" });
-    expect(within(bottomNav).getByRole("link", { name: /垃圾桶/ }))
-      .toHaveAttribute("href", "#/trash");
+    expect(within(bottomNav).queryByRole("link", { name: /垃圾桶/ })).not.toBeInTheDocument();
     expect(within(bottomNav).getByRole("link", { name: /設定/ }))
       .toHaveAttribute("href", "#/settings");
+    expect(screen.getByRole("link", { name: "垃圾桶" })).toHaveAttribute("href", "#/trash");
   });
 });
 
@@ -1976,9 +1977,9 @@ describe("SW-04（#333，Seed Warm）：手機首頁只有一個建立入口，D
     expect(screen.queryByLabelText("Dashboard")).not.toBeInTheDocument();
     expect(screen.queryByText(/跨劇本指標規劃中/)).not.toBeInTheDocument();
 
-    // 底部導覽三格，沒有第二個建立入口。
+    // 底部導覽（Normal）兩格（劇本庫、設定；UX-01／#474 起無垃圾桶），沒有第二個建立入口。
     const bottomNav = screen.getByRole("navigation", { name: "主要導覽" });
-    expect(within(bottomNav).getAllByRole("link")).toHaveLength(3);
+    expect(within(bottomNav).getAllByRole("link")).toHaveLength(2);
     expect(within(bottomNav).queryByRole("link", { name: /建立/ }))
       .not.toBeInTheDocument();
   });
@@ -2065,8 +2066,8 @@ describe("SW-10（#340）／PB-12（#302）：全站常駐頁尾；首頁 Beta �
     const { container } = render(<App />);
     await screen.findByText("TLT");
 
-    // OG-09（#319）：見上方「點垃圾桶入口進到垃圾桶畫面」測試的同一句
-    // 說明——垃圾桶入口在手機版現在是 `BottomNav` 的連結。
+    // UX-01（#474）：見上方「點垃圾桶入口進到垃圾桶畫面」測試的同一句
+    // 說明——垃圾桶入口在手機版是劇本庫標題列的文字連結。
     await userEvent.click(await screen.findByRole("link", { name: "垃圾桶" }));
     await screen.findByRole("heading", { name: "垃圾桶" });
 
@@ -2464,7 +2465,7 @@ describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時�
   });
 });
 
-describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", () => {
+describe("分析師頁（OS-05／#394；UX-01／#474 改名）：路由、導覽與存成劇本", () => {
   const consensus = consensusSample as unknown as Record<string, unknown>;
   const search = { ...(searchSample as unknown as Record<string, unknown>), remaining: [] };
 
@@ -2511,22 +2512,25 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
     window.location.hash = "";
   });
 
-  it("手機 SU：底部導覽多一格「機會」且為目前頁；存成劇本只指名該列、" +
+  it("手機 SU：底部導覽多一格「分析師」且為目前頁；存成劇本只指名該列、" +
      "不自動刷新（#433），原地顯示「看劇本」連結", async () => {
     window.location.hash = "#/opportunity";
     const spy = opportunityBackend("superuser");
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "機會" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "分析師" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "主要導覽" });
-    const tab = await within(nav).findByRole("link", { name: /機會/ });
+    const tab = await within(nav).findByRole("link", { name: /分析師/ });
     expect(tab).toHaveAttribute("href", "#/opportunity");
     expect(tab).toHaveAttribute("aria-current", "page");
 
     const board = await screen.findByRole("region", { name: "系統推薦：Spread" });
-    // V3.3（#449）：存成劇本在列上（不必展開、不在展開按鈕裡面）。
+    // UX-02（#475）：手機收合卡片上沒有存成劇本；展開後在「最佳策略」區塊裡（桌面表格版面才在列上）。
     const aaa = within(board).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
-    await userEvent.click(within(aaa).getByRole("button", { name: /存成劇本$/ }));
+    expect(within(aaa).queryByRole("button", { name: /存成劇本$/ })).toBeNull();
+    await userEvent.click(within(aaa).getByRole("button", { name: /展開 AAA/ }));
+    await userEvent.click(within(within(aaa).getByRole("region", { name: "AAA 最佳策略" }))
+      .getByRole("button", { name: /存成劇本$/ }));
 
     // V3.1-T12（#433）：走專用端點，只指名哪一列（數字由後端從已發布結果原樣保存）；
     // 不走一般建立端點、存完**不**自動補齊（refresh-run 0 次）。
@@ -2550,37 +2554,37 @@ describe("機會搜尋頁（OS-05／#394）：路由、導覽與存成劇本", (
       .toBe(false);
   });
 
-  it("手機 Normal：沒有「機會」分頁；直接打網址導回首頁", async () => {
+  it("手機 Normal：沒有「分析師」分頁；直接打網址導回首頁", async () => {
     window.location.hash = "#/opportunity";
     const spy = opportunityBackend("normal");
     render(<App />);
 
     await waitFor(() => expect(window.location.hash).toBe("#/"));
     const nav = await screen.findByRole("navigation", { name: "主要導覽" });
-    expect(within(nav).queryByRole("link", { name: /機會/ })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /分析師/ })).not.toBeInTheDocument();
     expect(spy.mock.calls.filter(([u]) => String(u).startsWith("/api/opportunity")))
       .toEqual([]);
   });
 
-  it("桌面 SA：頂欄有「機會」且為目前頁", async () => {
+  it("桌面 SA：頂欄有「分析師」且為目前頁", async () => {
     stubDesktopViewport();
     window.location.hash = "#/opportunity";
     opportunityBackend("superadmin");
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "機會" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "分析師" })).toBeInTheDocument();
     const top = screen.getByRole("navigation", { name: "主導覽" });
-    const link = await within(top).findByRole("link", { name: "機會" });
+    const link = await within(top).findByRole("link", { name: "分析師" });
     expect(link).toHaveAttribute("href", "#/opportunity");
     expect(link).toHaveAttribute("aria-current", "page");
   });
 
-  it("桌面 Normal：頂欄沒有機會搜尋入口", async () => {
+  it("桌面 Normal：頂欄沒有分析師入口", async () => {
     stubDesktopViewport();
     opportunityBackend("normal");
     render(<App />);
     const top = await screen.findByRole("navigation", { name: "主導覽" });
     await screen.findByRole("button", { name: "重新整理" });
-    expect(within(top).queryByRole("link", { name: /機會/ })).not.toBeInTheDocument();
+    expect(within(top).queryByRole("link", { name: /分析師/ })).not.toBeInTheDocument();
   });
 });
 

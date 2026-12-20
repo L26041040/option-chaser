@@ -19,6 +19,9 @@ import BrandMark from "./BrandMark";
 import { RefreshIcon } from "./icons";
 import { ROLE_LABELS, useAuthRole } from "./useAuthRole";
 
+/** 窄手機（< 430 px）上角色徽章的簡寫（FIX-01／#476）：完整寫法放不下品牌＋徽章＋刷新按鈕。 */
+const ROLE_SHORT = { superuser: "SU", superadmin: "SA" } as const;
+
 export default function MobileTopBar({
   count,
   busy,
@@ -39,7 +42,7 @@ export default function MobileTopBar({
       <div className="mnav">
         <span className="brand">
           <BrandMark />
-          Option Chaser
+          <span className="brand-name">Option Chaser</span>
         </span>
         {/* SW-04（#333）：原本這裡有一個 `sr-only` 的 `<h1>劇本庫</h1>`
             landmark（拿掉 `Toolbar` 的 `<h1 class="toolbar-title">` 之後
@@ -47,23 +50,28 @@ export default function MobileTopBar({
             `.mobile-home-title`）現在有真正可見的 `<h1>劇本庫</h1>`，
             兩個 `<h1>` 同時存在會讓 `getByRole("heading", {name:
             "劇本庫"})` 撞到「找到不只一個」，這裡不再需要重複一份。 */}
-        <span className="spacer" />
-        {/* 同桌面 TopBar 既有裁示：Normal User 不顯示角色徽章。 */}
-        {role !== "normal" && (
-          <span className={`role role-${role}`}>
-            <span className="dot" aria-hidden="true" />
-            {ROLE_LABELS[role]}
-          </span>
-        )}
-        <button
-          type="button"
-          className="mnav-refresh"
-          onClick={onRefresh}
-          disabled={busy}
-        >
-          <RefreshIcon size={14} />
-          {busy ? "刷新中……" : "重新整理"}
-        </button>
+        {/* FIX-01（#476）：右側的角色徽章＋刷新按鈕包成一組靠右（取代原本的 `.spacer` 彈性空白）——
+            空白也要吃 flex gap，Super User／Super Admin 在 360～390 px 時整列比頂欄寬、把頁面撐寬或讓按鈕
+            跑出白色頂欄。品牌字在最後關頭可以縮短（省略號），這一組不縮。 */}
+        <div className="mnav-end">
+          {/* 同桌面 TopBar 既有裁示：Normal User 不顯示角色徽章。 */}
+          {role !== "normal" && (
+            <span className={`role role-${role}`}>
+              <span className="dot" aria-hidden="true" />
+              <span className="role-label">{ROLE_LABELS[role]}</span>
+              <span className="role-short" aria-hidden="true">{ROLE_SHORT[role]}</span>
+            </span>
+          )}
+          <button
+            type="button"
+            className="mnav-refresh"
+            onClick={onRefresh}
+            disabled={busy}
+          >
+            <RefreshIcon size={14} />
+            {busy ? "刷新中……" : "重新整理"}
+          </button>
+        </div>
       </div>
       <div className="mnav-status-row">
         <span className="caption">{count} 個劇本</span>

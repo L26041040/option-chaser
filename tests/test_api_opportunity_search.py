@@ -92,6 +92,8 @@ def test_normal_user_is_refused_with_403():
     client, _ = _app(role="normal")
     r = client.post("/api/opportunity/search", json={})
     assert r.status_code == 403
+    # UX-01（#474）：使用者可見的訊息用「分析師頁」，不再寫「機會搜尋」。
+    assert r.json()["detail"] == "分析師頁目前只開放 Super User／Super Admin"
 
 
 def test_super_admin_can_search():

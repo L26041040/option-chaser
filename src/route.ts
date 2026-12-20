@@ -38,30 +38,32 @@ export function settingsHash(): string {
 
 /** 目前是不是在設定畫面。 */
 export function isSettingsHash(hash: string): boolean {
-  return hash === settingsHash() || settingsSectionFromHash(hash) !== null;
+  return hash === settingsHash();
 }
 
-/** 設定頁直接打開「機會搜尋」區塊（OS-05／#394：機會搜尋頁的「調整門檻」
- *  連結）。仍是設定頁——`isSettingsHash()` 認得它。 */
+/**
+ * 舊設定連結（OS-05／#394 起「機會搜尋」設定區塊的連結）。UX-02／#475（D3）：設定頁不再有那個區塊，
+ * 這個連結改成「進分析師頁並自動展開掃描設定」——`isOpportunityHash()` 認得它，分析師頁看到它就把
+ * 「掃描設定」面板展開（`opportunitySettingsRequested()`）。舊書籤因此照常可用。
+ */
 export function opportunitySettingsHash(): string {
   return "#/settings/opportunity";
 }
 
-/** 設定頁 hash 帶的區塊名；沒帶（或不是設定頁）回 null。目前只認
- *  `opportunity`——其他區塊沒有從外部直接連進來的需要。 */
-export function settingsSectionFromHash(hash: string): "opportunity" | null {
-  return hash === opportunitySettingsHash() ? "opportunity" : null;
-}
-
-/** 機會搜尋頁的 hash（OS-05／#394）。只給 Super User／Super Admin——
- *  進得來不代表看得到，`OpportunityPage` 自己依角色守門。 */
+/** 分析師頁的 hash（OS-05／#394；使用者可見名稱「分析師」，路由與內部名稱不變，UX-01／#474）。
+ *  只給 Super User／Super Admin——進得來不代表看得到，`OpportunityPage` 自己依角色守門。 */
 export function opportunityHash(): string {
   return "#/opportunity";
 }
 
-/** 目前是不是在機會搜尋頁。 */
+/** 目前是不是在分析師頁（含要求自動展開掃描設定的舊設定連結，D3）。 */
 export function isOpportunityHash(hash: string): boolean {
-  return hash === opportunityHash();
+  return hash === opportunityHash() || hash === opportunitySettingsHash();
+}
+
+/** 這個 hash 是不是要求「進分析師頁並展開掃描設定」的舊設定連結（D3）。 */
+export function opportunitySettingsRequested(hash: string): boolean {
+  return hash === opportunitySettingsHash();
 }
 
 /** Super Admin 管理中心的 hash（CLAUDE-SETTINGS-ROLE-IA-001）：從 Settings

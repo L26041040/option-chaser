@@ -8,10 +8,13 @@
  * - 第一層展開（V3.3）：以個別券商資料為主；其他合格策略、資料品質與詳細時間預設收合、整條可點；
  *   **機會頁不再有各腿 Bid／Ask 驗算表、五步收益率算式、重複的最佳策略區塊**（後端契約保留）；
  * - 展開狀態不因排行榜重讀／重排而被收掉；版本識別變了才重讀明細。
+ *
+ * UX-02（#475）：桌面表格版面（≥ 1240px，`matchMedia` 回真）維持上面全部的列上資訊與操作；更窄（手機、平板）改成方案 C
+ * 漸進式揭露——收合只留快速比較的資訊，其餘在展開區（見檔尾 `手機收合卡片` 那一組）。這個檔案原本的測試都釘桌面表格版面。
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import boardSample from "../contracts/opportunity_leaderboard_sample.json";
 import detailSample from "../contracts/opportunity_leaderboard_detail_sample.json";
@@ -21,6 +24,7 @@ import type {
 import {
   Board, directionLine, expiryGapText, FAMILY_STATUS_TEXT, rowNotes,
 } from "./Leaderboard";
+import { fakeMediaQueryList } from "./test-setup";
 
 const SPREAD = (boardSample as unknown as {
   picks: { boards: Record<string, LeaderboardBoard> } }).picks.boards["vertical-spread"];
@@ -54,6 +58,10 @@ function stub(d: LeaderboardDetail) {
 }
 const withDetail = (over: Partial<LeaderboardDetail>): LeaderboardDetail => ({ ...DETAIL, ...over });
 
+/** 桌面表格版面（≥ 1240px）：`useWide()` 讀 `matchMedia`；預設測試環境是窄版（手機）。 */
+const stubWide = (wide: boolean) => vi.stubGlobal("matchMedia", (q: string) => fakeMediaQueryList(wide, q));
+// 既有的測試釘桌面表格版面（列上有全部資訊與操作）；手機收合卡片（方案 C）在檔尾另有一組。
+beforeEach(() => stubWide(true));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("一列：三個問題、條件收益率為列首大數字", () => {
@@ -341,6 +349,8 @@ describe("列上的 60 個月 Trend Chart（V3.3-C1／C2，精簡版）", () => 
 });
 
 describe("第一層展開（V3.3-C3／C4／C5）：以券商資料為主；其他策略、資料品質整條可點、預設收合", () => {
+  // 展開明細的主體（券商資料、兩個收合區）手機與桌面共用；桌面多一個完整 Trend Chart 面板，所以這一組釘窄版（手機）。
+  beforeEach(() => stubWide(false));
   async function openRow(entries: LeaderboardEntry[] = [FULL]) {
     const view = renderBoard(entries);
     await userEvent.click(within(view.region).getByRole("button", { name: /展開 AAA/ }));
@@ -508,7 +518,8 @@ describe("第一層展開（V3.3-C3／C4／C5）：以券商資料為主；其�
     const { region } = renderBoard([FULL]);
     await userEvent.click(within(region).getByRole("button", { name: /展開 AAA/ }));
     expect(await within(region).findByRole("alert")).toBeInTheDocument();
-    expect(within(region).getByRole("listitem").querySelector(".lb-c-return")).toHaveTextContent("%");
+    // 主列不受影響（窄版收合卡片第一列的策略數值仍在）。
+    expect(within(region).getByRole("listitem").querySelector(".lbc-metric")).toHaveTextContent("%");
   });
 });
 
@@ -578,5 +589,246 @@ describe("V3.1-T11（#432）：實際到期日與 12 個月錨點的距離", () 
       .flatMap((b) => b.entries).find((e) => e.best);
     expect(first?.best?.gap_days).toBe(0);
     expect(first?.best?.anchor).toBe("2027-09-17");
+  });
+});
+
+// ---------- UX-02（#475）：手機收合卡片（方案 C 漸進式揭露） ----------
+
+describe("手機收合卡片（方案 C，UX-02／#475）：收合只留快速比較資訊，其餘移到展開區", () => {
+  beforeEach(() => stubWide(false));
+
+  const NAMED: LeaderboardEntry = { ...FULL, name: "Alpha Corp" };
+  const card = (entries: LeaderboardEntry[] = [NAMED], props: Props = {}) => {
+    cleanup();                                     // 同一個測試裡可以連續畫好幾張不同的卡
+    const { region } = renderBoard(entries, props);
+    return within(region).getAllByRole("listitem");
+  };
+  const collapsed = (row: HTMLElement) => row.querySelector(".lb-head") as HTMLElement;
+
+  it("收合卡片只有三塊：第一列（名次、代號、策略數值、PR、箭頭）、第二列（現價→目標價、漲跌幅、分歧率）、迷你走勢圖", () => {
+    const [row] = card([NAMED], { trends: { AAA: TREND }, thresholds: { percentile_max: 20, dispersion_max: 10 } });
+    const head = collapsed(row);
+    expect(Array.from(head.children).map((c) => c.className.split(" ")[0]))
+      .toEqual(["lb-toggle", "lbc-row1", "lbc-row2", "lbc-chart"]);
+    const r1 = head.querySelector(".lbc-row1")!;
+    expect(r1.querySelector(".lbc-rank")).toHaveTextContent("1");
+    expect(r1.querySelector(".lbc-symbol")).toHaveTextContent("AAA");
+    expect(r1.querySelector(".lbc-metric")).toHaveTextContent(/^收益率\s*\d/);
+    expect(r1.querySelector(".lbc-pr")).toHaveTextContent(/^PR\d+$/);
+    const r2 = head.querySelector(".lbc-row2")!;
+    expect(r2.querySelector(".lbc-price")).toHaveTextContent("$100.00→$120.00+20.0%");
+    expect(r2.querySelector(".lbc-disp")).toHaveTextContent("分歧率9.0%");
+    expect(head.querySelector(".lbc-chart svg.dispersion-trend-chart")).not.toBeNull();
+  });
+
+  it("以下資訊不出現在收合卡片：關注／存成劇本按鈕、到期日與錨點、完整策略描述、成本、券商數、備註與狀態、公司名稱", () => {
+    const entry: LeaderboardEntry = { ...NAMED, direction: { flipped: true } as LeaderboardEntry["direction"],
+      other_section: { watched: true, picks_rank: null } as unknown as LeaderboardEntry["other_section"] };
+    const [row] = card([entry], { actions: { onSave: async () => "x", onToggleWatch: () => {}, watched: () => false },
+                                  trends: { AAA: TREND }, thresholds: { percentile_max: 20, dispersion_max: 10 } });
+    const head = collapsed(row);
+    expect(within(head).getAllByRole("button")).toHaveLength(1);              // 只有展開按鈕
+    expect(within(head).queryByRole("button", { name: /存成劇本/ })).toBeNull();
+    expect(within(head).queryByRole("button", { name: /關注/ })).toBeNull();
+    const text = head.textContent!;
+    for (const gone of ["2027-09-17", "錨點", "Bull Call Spread", "每口", "7 家", "方向近期切換", "也在我的關注",
+                        "Alpha Corp", "已關注", "加入關注", "存成劇本", "待重新分析"]) {
+      expect(text, gone).not.toContain(gone);
+    }
+    expect(head.querySelector(".lb-c-note, .lb-c-actions, .lb-c-expiry, .lb-c-strat, .lb-c-cost, .lb-c-n")).toBeNull();
+  });
+
+  it("第一列的策略數值跟著排序方式：收益率／每口／最大損失（數值是後端原值換單位）", () => {
+    const best = FULL.best!;
+    const rows = ["return", "cost", "max_loss"].map((s) => {
+      const { unmount, region } = renderBoard([NAMED], { sort: s });
+      const text = region.querySelector(".lbc-metric")!.textContent!;
+      unmount();
+      return text;
+    });
+    expect(rows[0]).toMatch(/^收益率\s*[\d.]+%$/);
+    expect(rows[1]).toBe(`每口$${(best.entry_cost * 100).toFixed(2)}`);
+    expect(rows[2]).toBe(`最大損失$${best.max_loss_per_contract.toFixed(2)}`);
+  });
+
+  it("排序用的策略數值只有「收益率」那個是綠色（已排名時）；未排名的列維持灰色", () => {
+    const stale: LeaderboardEntry = { ...FULL, symbol: "OLD", state: "stale_strategy", rank_eligible: false };
+    const [a, b] = card([FULL, stale]);
+    expect(a.querySelector(".lbc-metric")).toHaveClass("is-ranked");
+    expect(b.querySelector(".lbc-metric")).not.toHaveClass("is-ranked");
+  });
+
+  describe("資料不足、計算失敗、無合格策略：簡短文字取代「—」，不另外增加資訊列", () => {
+    const CASES: [string, Partial<LeaderboardEntry>, string][] = [
+      ["尚未分析", { status: "queued" }, "待分析"],
+      ["待計算", { status: "pending" }, "待分析"],
+      ["計算失敗", { status: "failed", error: "x" }, "計算失敗"],
+      ["報價不足", { status: "quote_insufficient" }, "報價不足"],
+      ["沒有合格策略", { status: "no_candidates" }, "無合格策略"],
+      ["沒有平均目標價", { status: "unavailable" }, "無目標價"],
+      ["待重新分析", { status: "needs_reanalysis" }, "待重新分析"],
+      ["部分完成", { status: "partial" }, "部分完成"],
+      ["共識已更新、還沒有策略", { state: "stale_strategy", status: "done" }, "待重新分析"],
+      ["到期日不足", { status: "done", family_status: { code: "expiry_insufficient", label: "l", message: "m" } }, "無合格策略"],
+      ["沒有正報酬策略", { status: "done", family_status: { code: "no_profitable_strategy", label: "l", message: "m" } }, "無合格策略"],
+      ["方向不明確", { status: "done", family_status: { code: "direction_unclear", label: "l", message: "m" } }, "方向不明"],
+      ["計算逾時", { status: "done", family_status: { code: "timed_out", label: "l", message: "m" } }, "計算逾時"],
+    ];
+    it.each(CASES)("%s → %s", (_name, over, text) => {
+      const [row] = card([{ ...BASE, ...over } as LeaderboardEntry]);
+      const metric = row.querySelector(".lbc-metric")!;
+      expect(metric).toHaveTextContent(text);
+      expect(metric.textContent).not.toContain("—");
+      expect(collapsed(row).querySelectorAll(".lbc-row1, .lbc-row2, .lbc-chart")).toHaveLength(3);   // 沒有多出資訊列
+    });
+
+    it("共識尚未發布：策略數值與價格都寫「尚未發布」，分歧率位置留空，PR 沒有數字", () => {
+      const consensus = { ...BASE.consensus!, snapshot_id: null, status: "no_data", unpublished_as_of: "2026-12-01" };
+      const [row] = card([{ ...BASE, published_snapshot_id: null,
+        consensus: consensus as unknown as LeaderboardEntry["consensus"] }]);
+      expect(row.querySelector(".lbc-metric")).toHaveTextContent("尚未發布");
+      expect(row.querySelector(".lbc-price")).toHaveTextContent("尚未發布");
+      expect(row.querySelector(".lbc-disp")).toBeEmptyDOMElement();
+      expect(row.querySelector(".lbc-pr")).toHaveTextContent("PR—");
+      expect(row.querySelector(".lbc-pr .pr-num")).toHaveClass("pr-none");          // 無有效 PR＝灰色（規格 §3.7）
+    });
+
+    it("沒有現價、沒有平均目標價、目標漲跌幅算不出、分歧率算不出：各用簡短文字", () => {
+      const c = FULL.consensus!;
+      const mk = (over: Record<string, unknown>) => ({ ...FULL, consensus: { ...c, ...over } } as unknown as LeaderboardEntry);
+      expect(card([mk({ price: null, target_upside_pct: null, target_upside_reason: "no_price" })])[0]
+        .querySelector(".lbc-price")).toHaveTextContent("無現價→$120.00");
+      expect(card([mk({ mean: null, target_upside_pct: null, target_upside_reason: "no_mean" })])[0]
+        .querySelector(".lbc-price")).toHaveTextContent("$100.00→無目標價");
+      const stale = card([mk({ target_upside_pct: null, target_upside_reason: "price_stale" })])[0]
+        .querySelector(".lbc-price")!;
+      expect(stale).toHaveTextContent("股價過舊");
+      expect(stale.textContent).not.toContain("—");
+      expect(card([mk({ dispersion: null })])[0].querySelector(".lbc-disp")).toHaveTextContent("資料不足");
+    });
+
+    it("沒有有效 PR（有效月份不足）：PR 位置是「—」、灰色", () => {
+      const c = FULL.consensus!;
+      const [row] = card([{ ...FULL, consensus: { ...c, status: "insufficient_history", percentile: null } } as unknown as LeaderboardEntry]);
+      expect(row.querySelector(".lbc-pr")).toHaveTextContent("PR—");
+      expect(row.querySelector(".lbc-pr .pr-num")).toHaveClass("pr-none");
+    });
+  });
+
+  it("PR 數字依顯示的整數上色（只有數字有顏色 class）", () => {
+    const c = FULL.consensus!;
+    const grades = [0.05, 0.15, 0.3, 0.5, 0.7, 0.9].map((p) => {
+      const [row] = card([{ ...FULL, consensus: { ...c, percentile: p } } as unknown as LeaderboardEntry]);
+      return row.querySelector(".lbc-pr .pr-num")!.getAttribute("data-pr-grade");
+    });
+    expect(grades).toEqual(["g90", "g80", "g60", "g40", "g20", "g0"]);
+  });
+
+  it("按展開按鈕才展開；展開區最上面是「最佳策略」：策略、到期日與錨點、收益率、每口成本、關注／存成劇本、備註", async () => {
+    stub(DETAIL);
+    const onSave = vi.fn(async (_row: OpportunityRow, _version?: unknown) => "sc-1");
+    const onToggleWatch = vi.fn();
+    const entry: LeaderboardEntry = { ...NAMED, other_section: { watched: false, picks_rank: { "vertical-spread": 3 } } as unknown as LeaderboardEntry["other_section"] };
+    const [row] = card([entry], { actions: { onSave, onToggleWatch, watched: () => false } });
+    expect(row.querySelector(".lb-detail")).toBeNull();
+    await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
+    const best = within(row).getByRole("region", { name: "AAA 最佳策略" });
+    expect(best).toHaveTextContent("Alpha Corp");
+    expect(best).toHaveTextContent("Bull Call Spread");
+    expect(best).toHaveTextContent("2027-09-17");
+    expect(best).toHaveTextContent("錨點 ±0 天");
+    expect(best).toHaveTextContent(/條件收益率\s*[\d.]+%/);
+    expect(best).toHaveTextContent(/每口成本\s*\$/);
+    expect(best).toHaveTextContent("也在系統推薦 第 3 名");
+    await userEvent.click(within(best).getByRole("button", { name: /加入我的關注/ }));
+    expect(onToggleWatch).toHaveBeenCalledWith("AAA");
+    await userEvent.click(within(best).getByRole("button", { name: /存成劇本/ }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ symbol: "AAA", candidate_key: FULL.best!.candidate_key });
+    expect(onSave.mock.calls[0][1]).toEqual({ computed_at: FULL.computed_at,
+                                              consensus_snapshot_id: FULL.strategy_snapshot_id });
+    // 展開區順序：最佳策略 → 個別券商目標價 → 兩個收合區。
+    expect(await within(row).findByRole("region", { name: "AAA 展開明細" })).toBeInTheDocument();
+    const blocks = Array.from(row.querySelectorAll(".lb-detail > section.lb-best, .lb-detail-body section.lb-sec, .lb-detail-body button.lb-fold-head"))
+      .map((e) => e.getAttribute("aria-label") ?? e.querySelector(".lb-fold-label")?.textContent);
+    expect(blocks).toEqual(["AAA 最佳策略", "個別券商目標價", "其他合格策略", "資料品質與詳細時間"]);
+  });
+
+  it("沒有最佳策略：展開區寫完整原因，沒有存成劇本；關注仍在", async () => {
+    stub(DETAIL);
+    const [row] = card([{ ...BASE, status: "failed", error: "boom" } as LeaderboardEntry],
+                       { actions: { onSave: async () => "x", onToggleWatch: () => {}, watched: () => true } });
+    await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
+    const best = within(row).getByRole("region", { name: "AAA 最佳策略" });
+    expect(best).toHaveTextContent("計算失敗：");
+    expect(best).toHaveTextContent("沒有自動重試");
+    expect(within(best).queryByRole("button", { name: /存成劇本/ })).toBeNull();
+    expect(within(best).getByRole("button", { name: /移出我的關注/ })).toBeInTheDocument();
+  });
+
+  it("狀態備註（待重新分析、更新失敗、目標漲跌幅原因、方向切換）都在展開區，不在收合卡片", async () => {
+    stub(DETAIL);
+    const stale: LeaderboardEntry = { ...FULL, state: "stale_strategy", rank_eligible: false,
+      direction: { flipped: true } as LeaderboardEntry["direction"] };
+    const [row] = card([stale]);
+    expect(collapsed(row).textContent).not.toContain("待重新分析");
+    expect(collapsed(row).textContent).not.toContain("方向近期切換");
+    await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
+    const best = within(row).getByRole("region", { name: "AAA 最佳策略" });
+    expect(best).toHaveTextContent("待重新分析");
+    expect(best).toHaveTextContent("方向近期切換");
+  });
+
+  it("展開按鈕蓋住整個標頭；走勢圖與展開鈕是分開的（在圖上操作不會展開）", async () => {
+    const [row] = card([NAMED], { trends: { AAA: TREND }, thresholds: { percentile_max: 20, dispersion_max: 10 } });
+    const svg = row.querySelector("svg.dispersion-trend-chart") as SVGSVGElement;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 328, height: 64, right: 328, bottom: 64,
+                                         x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    await userEvent.click(svg);
+    expect(row).not.toHaveClass("is-open");
+  });
+
+  it("觸控讀數顯示在第二列右側（取代「分歧率」），放開後恢復；圖內沒有浮框；讀數是 YYYY/MM", async () => {
+    const [row] = card([NAMED], { trends: { AAA: TREND }, thresholds: { percentile_max: 20, dispersion_max: 10 } });
+    const svg = row.querySelector("svg.dispersion-trend-chart") as SVGSVGElement;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 328, height: 64, right: 328, bottom: 64,
+                                         x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const disp = row.querySelector(".lbc-disp")!;
+    expect(disp).toHaveTextContent("分歧率9.0%");
+    // 手指按住／拖曳與方向鍵走同一個讀數狀態；jsdom 沒有座標，這裡用方向鍵驅動（真機拖曳見 e2e）。
+    svg.focus();
+    await userEvent.keyboard("{ArrowLeft}");                              // 先到最右一格（目前）
+    expect(disp).toHaveTextContent(/^目前/);
+    await userEvent.keyboard("{ArrowLeft}");                              // 再往左：最近一個月
+    await waitFor(() => expect(disp.textContent).toMatch(/^\d{4}\/\d{2}(\d|無有效資料)/));
+    expect(disp.querySelector(".lbc-lab")!.textContent).toMatch(/^\d{4}\/\d{2}$/);                // 月份寫法 YYYY/MM
+    expect(svg.querySelector(".dt-bubble, .dt-bubble-label, .dt-bubble-value")).toBeNull();      // 不遮折線
+    expect(svg.querySelector(".chart-scrub-line")).not.toBeNull();
+    await userEvent.keyboard("{Escape}");                                 // 放開／離開：恢復分歧率
+    await waitFor(() => expect(disp).toHaveTextContent("分歧率9.0%"));
+  });
+
+  it("迷你走勢：沒有外框、圖例列、說明列；橫軸刻度是 YYYY/MM", () => {
+    const [row] = card([NAMED], { trends: { AAA: TREND }, thresholds: { percentile_max: 20, dispersion_max: 10 } });
+    const cell = row.querySelector(".lbc-chart") as HTMLElement;
+    expect(cell.querySelector(".dt-mini, .dt-legend, p.caption")).toBeNull();
+    expect(cell.querySelector(".dispersion-trend")).toHaveClass("is-mini");
+    const labels = Array.from(cell.querySelectorAll("text.dt-axis-label")).map((t) => t.textContent!);
+    for (const l of labels.filter((x) => /\d{4}/.test(x))) expect(l).toMatch(/^\d{4}\/\d{2}$/);
+  });
+
+  it("走勢圖狀態：版本不同、沒有資料、尚未發布，高度不變（仍佔走勢那一塊）", () => {
+    const [stale] = card([NAMED], { trends: { AAA: { ...TREND, snapshot_id: "older" } } });
+    expect(stale.querySelector(".lbc-chart")).toHaveTextContent("走勢圖更新中");
+    const [none] = card([NAMED], { trends: {} });
+    expect(none.querySelector(".lbc-chart")).toHaveTextContent("走勢圖尚未產生");
+  });
+
+  it("不出現桌面的完整 Trend Chart 面板（那是電腦版展開區的）", async () => {
+    stub(withDetail({ consensus_detail: DETAIL.consensus_detail }));
+    const [row] = card([NAMED]);
+    await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
+    await within(row).findByRole("region", { name: "AAA 展開明細" });
+    expect(row.querySelector(".lb-trend-panel, .is-panel")).toBeNull();
   });
 });

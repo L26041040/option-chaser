@@ -11,10 +11,10 @@ import { formatInstant, timeRows } from "./dataTimes";
 import { strategyLabel } from "./detail";
 import { formatReturn, money } from "./scenarios";
 
-export const ORIGIN_TITLE = "機會原始推薦（保存當時）";
+export const ORIGIN_TITLE = "分析師原始推薦（保存當時）";
 export const ORIGIN_MODIFIED = "劇本條件已修改";
 /** 劇本庫卡片上的短標。 */
-export const ORIGIN_TAG = "來自機會";
+export const ORIGIN_TAG = "來自分析師";
 export const FULL_ANALYSIS_PENDING =
   "完整分析尚未產生，按「重新整理」執行完整計算機分析";
 

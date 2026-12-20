@@ -1,9 +1,10 @@
 /**
- * 機會頁（V3-05／#414；V3.2 #444 依已採認設計稿重構）：打開就是選擇權機會排行榜。
+ * 分析師頁（V3-05／#414；V3.2 #444 依已採認設計稿重構；UX-01／#474 改名、UX-02／#475 極簡頁首與掃描設定面板）：
+ * 打開就是選擇權機會排行榜。
  *
  * 釘住（#414 票面、#159／#175 設計與 Owner/GPT 裁決）：
  * - 沒有任何需要先按才會計算的按鈕；一張排行榜卡，「我的關注」在上、「系統推薦」在下，共用一組表頭；
- * - 策略類型**單選**（Call / Put｜Spread），首次預設 Spread、記住上次的選擇並存回設定；只請求選到的那一種；
+ * - 策略類型**單選**（Call / Put｜Spread，在「掃描設定」面板裡），首次預設 Spread、記住上次的選擇並存回設定；只請求選到的那一種；
  * - 列上一眼看到三個問題的答案、60 個月 Trend Chart、加入關注與存成劇本（細節見 Leaderboard.test.tsx）；
  * - 六種狀態各有清楚的畫面；資料時間與新舊標示在展開後的「資料品質與詳細時間」，重要異常收合列有提示；
  * - 沒有輪詢、沒有自動更新行情；重讀排行榜不收掉使用者正在看的列；
@@ -19,10 +20,13 @@ import detailSample from "../contracts/opportunity_leaderboard_detail_sample.jso
 import OpportunityPage, { initialFamily } from "./OpportunityPage";
 import type { LeaderboardDetail, LeaderboardResponse } from "./api";
 import type { Role } from "./superuser";
+import { fakeMediaQueryList } from "./test-setup";
 
 const BOARD = boardSample as unknown as LeaderboardResponse;
 const DETAIL = detailSample as unknown as LeaderboardDetail;
 const ALL = ["single-leg", "vertical-spread"];
+const OPP_DEFAULTS = { universe_id: "sp500", custom_symbols: [] as string[], percentile_max: 20,
+                       dispersion_max: 10, strategies: ALL, sort: "return" };
 const BOARD_ENTRIES = [...Object.values(BOARD.watch.boards), ...Object.values(BOARD.picks.boards)]
   .flatMap((b) => b.entries);
 
@@ -33,8 +37,12 @@ function res(status: number, body: unknown): Response {
 
 // V3.1-T1（#421）：類型選項來自 `/api/strategy-policy`；排行榜契約樣本只含兩個啟用類型（Butterfly 全站停用）。
 // `stored`：設定裡存的 `opportunity_search.strategies`（預設＝政策的兩個＝首次使用，沒存過單一類型）。
+const SCAN_BUDGET = { used: 12.4, budget: 300, over_budget: false, budget_day: "2026-09-28",
+                      resume_at: null, label: "" };
 function mockApi({ role = "superuser" as Role, board = BOARD, policy = ALL, stored = ALL,
-                   detail = DETAIL as unknown as Record<string, unknown> } = {}) {
+                   detail = DETAIL as unknown as Record<string, unknown>,
+                   scanState = null as Record<string, unknown> | null } = {}) {
+  let savedOpp: Record<string, unknown> = { ...OPP_DEFAULTS, strategies: stored };
   const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith("/api/auth/status")) return res(200, { role });
@@ -43,10 +51,18 @@ function mockApi({ role = "superuser" as Role, board = BOARD, policy = ALL, stor
     }
     if (u.startsWith("/api/settings")) {
       const body = init?.method === "PUT" ? JSON.parse(String(init.body)) : null;
-      return res(200, { market_data: { mode: "default", provider: null },
-                        historical_iv: { mode: "default", provider: null },
-                        opportunity_search: { strategies: body?.opportunity_search?.strategies ?? stored,
-                                              sort: body?.opportunity_search?.sort ?? "return" } });
+      if (body?.opportunity_search) savedOpp = { ...savedOpp, ...body.opportunity_search };
+      return res(200, { market_data: { mode: "default", provider: null, default_label: "Cboe" },
+                        historical_iv: { mode: "default", provider: null, default_label: "無" },
+                        opportunity_search: { ...savedOpp, strategies: savedOpp.strategies ?? stored },
+                        opportunity_search_options: {
+                          universes: [{ id: "sp500", label: "S&P 500 成分股", provisional: false,
+                                        symbol_count: 503, version_date: "2026-11-08" },
+                                      { id: "custom", label: "自訂清單", provisional: false,
+                                        symbol_count: null, version_date: null }],
+                          strategies: ALL, sorts: board.sort_options, custom_symbols_max: 50,
+                          defaults: OPP_DEFAULTS },
+                        updated_at: null });
     }
     if (u.startsWith("/api/opportunity/leaderboard/")) {
       // 明細一定是被點的那一檔、那個策略類型（V3.3-B／#448：不是這一檔的明細會被丟掉）；版本識別取自排行榜那一列。
@@ -63,6 +79,10 @@ function mockApi({ role = "superuser" as Role, board = BOARD, policy = ALL, stor
                           fam.map((f) => [f, board.watch.boards[f]])) },
                         picks: { ...board.picks, boards: Object.fromEntries(
                           fam.map((f) => [f, board.picks.boards[f]])) } });
+    }
+    if (u.startsWith("/api/opportunity/scan") && (init?.method ?? "GET") === "GET") {
+      return res(200, { scan: null, last_published: null, budget: SCAN_BUDGET, market_open: true,
+                        can_start: true, source: board.source, ...(scanState ?? {}) });
     }
     if (u.startsWith("/api/opportunity/watchlist")) {
       return res(init?.method === "POST" ? 201 : 200, {
@@ -88,6 +108,16 @@ async function renderReady(opts: Parameters<typeof mockApi>[0] = {}, onSave = vi
   return { spy, onSave };
 }
 
+/** 桌面表格版面（≥ 1240px）：列上有全部資訊與操作；預設（測試環境）是窄版＝手機收合卡片（方案 C）。 */
+const stubWide = () => vi.stubGlobal("matchMedia", (q: string) => fakeMediaQueryList(true, q));
+
+/** 開「掃描設定」面板（預設收合；頁首同一顆按鈕開關）並回傳面板內的查詢。 */
+async function openSettings() {
+  const btn = screen.getByRole("button", { name: /掃描設定/ });
+  if (btn.getAttribute("aria-expanded") !== "true") await userEvent.click(btn);
+  return within(screen.getByRole("region", { name: "掃描設定" }));
+}
+
 const picks = () => screen.getByRole("region", { name: "系統推薦：Spread" });
 const rowsOf = (region: HTMLElement) =>
   Array.from(region.querySelectorAll<HTMLElement>("ol.lb-list > li.lb-row"));
@@ -107,7 +137,7 @@ describe("機會頁：打開就是排行榜", () => {
   it("沒有搜尋按鈕；一張排行榜卡、一組表頭，我的關注在上、系統推薦在下", async () => {
     const { spy } = await renderReady();
     expect(screen.queryByRole("button", { name: /搜尋選擇權/ })).not.toBeInTheDocument();
-    const card = screen.getByRole("region", { name: "機會排行榜" });
+    const card = screen.getByRole("region", { name: "分析師排行榜" });
     const watch = within(card).getByRole("region", { name: "我的關注：Spread" });
     const pick = within(card).getByRole("region", { name: "系統推薦：Spread" });
     expect(watch.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -120,9 +150,10 @@ describe("機會頁：打開就是排行榜", () => {
 
   it("策略類型單選：首次預設 Spread，只請求那一種，列表只有一張", async () => {
     const { spy } = await renderReady();
-    const seg = screen.getByRole("group", { name: "策略類型" });
-    expect(within(seg).getByRole("button", { name: "Spread" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(seg).getByRole("button", { name: "Call / Put" })).toHaveAttribute("aria-pressed", "false");
+    const panel = await openSettings();
+    const seg = panel.getByRole("radiogroup", { name: "策略類型（單選）" });
+    expect(within(seg).getByRole("radio", { name: "Spread" })).toBeChecked();
+    expect(within(seg).getByRole("radio", { name: "Call / Put" })).not.toBeChecked();
     expect(within(seg).queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("region", { name: "系統推薦：Call / Put" })).not.toBeInTheDocument();
     const last = String(calls(spy, "/api/opportunity/leaderboard?").at(-1)![0]);
@@ -132,14 +163,17 @@ describe("機會頁：打開就是排行榜", () => {
 
   it("切換類型：只重讀排行榜、整頁換成另一種，並把單一選擇存回設定", async () => {
     const { spy } = await renderReady();
-    await userEvent.click(screen.getByRole("button", { name: "Call / Put" }));
+    const panel = await openSettings();
+    await userEvent.click(panel.getByRole("radio", { name: "Call / Put" }));
     await screen.findByRole("region", { name: "系統推薦：Call / Put" });
     expect(screen.queryByRole("region", { name: "系統推薦：Spread" })).not.toBeInTheDocument();
     const last = String(calls(spy, "/api/opportunity/leaderboard?").at(-1)![0]);
     expect(last).toContain("families=single-leg");
     const saved = calls(spy, "/api/settings", "PUT").at(-1)!;
     expect(JSON.parse(String(saved[1]!.body)).opportunity_search).toEqual({ strategies: ["single-leg"] });
-    expect(screen.getByRole("button", { name: "Call / Put" })).toHaveAttribute("aria-pressed", "true");
+    expect(panel.getByRole("radio", { name: "Call / Put" })).toBeChecked();
+    // 設定變更只重讀排行榜，不啟動任何掃描。
+    expect(calls(spy, "/api/opportunity/scan", "POST")).toHaveLength(0);
   });
 
   it("記住上次的單一選擇；存過的類型被政策停用就退回 Spread（initialFamily）", async () => {
@@ -154,8 +188,9 @@ describe("機會頁：打開就是排行榜", () => {
 
   it("只列全域政策啟用的類型：沒有 Butterfly，也不請求它", async () => {
     const { spy } = await renderReady({ policy: ["single-leg", "vertical-spread"] });
-    const seg = screen.getByRole("group", { name: "策略類型" });
-    expect(within(seg).getAllByRole("button").map((b) => b.textContent)).toEqual(["Call / Put", "Spread"]);
+    const panel = await openSettings();
+    const seg = panel.getByRole("radiogroup", { name: "策略類型（單選）" });
+    expect(within(seg).getAllByRole("radio").map((b) => b.textContent)).toEqual(["Call / Put", "Spread"]);
     for (const [u] of calls(spy, "/api/opportunity/leaderboard")) {
       expect(String(u)).not.toContain("butterfly");
     }
@@ -163,7 +198,8 @@ describe("機會頁：打開就是排行榜", () => {
 
   it("排序：換了就重讀並存回設定", async () => {
     const { spy } = await renderReady();
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "排序方式" }),
+    const panel = await openSettings();
+    await userEvent.selectOptions(panel.getByRole("combobox", { name: "排序方式" }),
       BOARD.sort_options[1].id);
     await waitFor(() => expect(String(calls(spy, "/api/opportunity/leaderboard?").at(-1)![0]))
       .toContain(`sort=${BOARD.sort_options[1].id}`));
@@ -181,6 +217,7 @@ describe("機會頁：打開就是排行榜", () => {
   });
 
   it("失敗的股票照實顯示狀態與原因，不給名次，排在有結果的後面", async () => {
+    stubWide();                                                              // 桌面表格版面：狀態行在列上
     await renderReady();
     const rows = rowsOf(picks());
     const eee = rows[rows.length - 1];
@@ -198,6 +235,7 @@ describe("機會頁：打開就是排行榜", () => {
     const board = { ...BOARD, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
       "vertical-spread": { ...BOARD.picks.boards["vertical-spread"], entries: statuses.map((status, i) => ({
         ...entry, symbol: `S${i}`, status, error: null, best: null })) } } } };
+    stubWide();                                                              // 桌面表格版面：狀態行在列上
     await renderReady({ board });
     const rows = rowsOf(picks());
     expect(rows[0]).toHaveTextContent("尚未分析：選擇權分析完成後直接顯示在這裡");
@@ -213,6 +251,102 @@ describe("機會頁：打開就是排行榜", () => {
     await renderReady({ board: { ...BOARD, market_open: false } });
     expect(screen.getByText(/美股目前休市：顯示的是上次抓取的結果，不會自動更新/)).toBeInTheDocument();
     expect(screen.getByText(/不會寫成「沒有策略」/)).toBeInTheDocument();
+  });
+});
+
+describe("極簡頁首與掃描設定面板（UX-02／#475）", () => {
+  const head = () => screen.getByRole("banner", { name: "分析師頁首" });
+
+  it("頁首主要操作只有「掃描設定」「刷新全部」；沒有常駐的策略類型切換或排序下拉", async () => {
+    await renderReady();
+    expect(within(head()).getAllByRole("button").map((b) => b.textContent))
+      .toEqual(["掃描設定", "刷新全部"]);
+    // 面板關著時，頁面上（含隱藏的面板內容以外）沒有任何策略類型或排序控制項。
+    expect(screen.queryByRole("radiogroup", { name: "策略類型（單選）" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "排序方式" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "策略類型" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "刷新全部" })).toHaveLength(1);
+  });
+
+  it("面板預設收合；同一顆按鈕開關（aria-expanded），展開時六項設定都在", async () => {
+    await renderReady();
+    const btn = screen.getByRole("button", { name: /掃描設定/ });
+    expect(btn).toHaveAttribute("aria-expanded", "false");
+    expect(btn).toHaveAttribute("aria-controls", "scan-settings");
+    expect(document.getElementById("scan-settings")).toHaveAttribute("hidden");
+    await userEvent.click(btn);
+    expect(btn).toHaveAttribute("aria-expanded", "true");
+    const panel = within(screen.getByRole("region", { name: "掃描設定" }));
+    expect(panel.getByRole("radiogroup", { name: "策略類型（單選）" })).toBeInTheDocument();
+    for (const label of ["排序方式", "歷史共識排名門檻：PR ≥", "分析師分歧率上限（%）"]) {
+      expect(panel.getByLabelText(label)).toBeInTheDocument();
+    }
+    expect(panel.getByRole("group", { name: "掃描股票範圍" })).toBeInTheDocument();
+    await userEvent.click(btn);
+    expect(btn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: "掃描設定" })).not.toBeInTheDocument();
+  });
+
+  it("展開再收合不會丟掉打到一半的草稿（面板一直掛著）", async () => {
+    await renderReady();
+    const panel = await openSettings();
+    const pr = panel.getByLabelText("歷史共識排名門檻：PR ≥");
+    await userEvent.clear(pr);
+    await userEvent.type(pr, "91");
+    await userEvent.click(screen.getByRole("button", { name: /掃描設定/ }));
+    await userEvent.click(screen.getByRole("button", { name: /掃描設定/ }));
+    expect(within(screen.getByRole("region", { name: "掃描設定" }))
+      .getByLabelText("歷史共識排名門檻：PR ≥")).toHaveValue(91);
+  });
+
+  it("存門檻：只送四項、不啟動掃描，只多重讀一次排行榜（唯讀）", async () => {
+    const { spy } = await renderReady();
+    const panel = await openSettings();
+    const before = calls(spy, "/api/opportunity/leaderboard?").length;
+    const pr = panel.getByLabelText("歷史共識排名門檻：PR ≥");
+    await userEvent.clear(pr);
+    await userEvent.type(pr, "85");
+    await userEvent.click(panel.getByRole("button", { name: "儲存" }));
+    await waitFor(() => expect(calls(spy, "/api/opportunity/leaderboard?").length).toBe(before + 1));
+    const put = calls(spy, "/api/settings", "PUT").at(-1)!;
+    expect(JSON.parse(String(put[1]!.body)).opportunity_search).toEqual({
+      universe_id: "sp500", custom_symbols: [], percentile_max: 15, dispersion_max: 10 });
+    expect(calls(spy, "/api/opportunity/scan", "POST")).toHaveLength(0);
+    expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
+  });
+
+  it("名詞說明在排行榜標題列（不在頁首、不在面板）；標題列只有唯讀摘要，不是控制項", async () => {
+    await renderReady();
+    const card = screen.getByRole("region", { name: "分析師排行榜" });
+    expect(within(card).getByRole("heading", { name: "排行榜" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "名詞說明" })).toBeInTheDocument();
+    expect(within(head()).queryByRole("button", { name: "名詞說明" })).not.toBeInTheDocument();
+    const summary = card.querySelector(".lb-summary") as HTMLElement;
+    expect(summary).toHaveTextContent(`Spread · ${BOARD.sort_options[0].label}`);
+    expect(summary.querySelector("button, select, input")).toBeNull();
+  });
+
+  it("「刷新全部」只有掃描狀態允許才能按；停用時把原因寫出來", async () => {
+    await renderReady();
+    expect(await screen.findByRole("button", { name: "刷新全部" })).toBeEnabled();
+    expect(document.querySelector(".opp-refresh-why")).toBeNull();
+  });
+
+  it("D3：舊設定連結 #/settings/opportunity 進分析師頁，掃描設定面板自動展開", async () => {
+    window.location.hash = "#/settings/opportunity";
+    await renderReady();
+    expect(screen.getByRole("button", { name: /掃描設定/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "掃描設定" })).toBeInTheDocument();
+    // 網址改成分析師頁本身，重新整理或回上一頁不會一直重開面板。
+    expect(window.location.hash).toBe("#/opportunity");
+  });
+
+  it("Normal 仍導回首頁：不讀排行榜、不讀設定", async () => {
+    const spy = mockApi({ role: "normal" });
+    render(<OpportunityPage onSaveAsScenario={vi.fn()} />);
+    await waitFor(() => expect(window.location.hash).toBe("#/"));
+    expect(calls(spy, "/api/opportunity")).toHaveLength(0);
+    expect(calls(spy, "/api/settings")).toHaveLength(0);
   });
 });
 
@@ -339,6 +473,7 @@ describe("操作", () => {
   });
 
   it("存成劇本：在列上（不必展開）；只指名被點的那一列（#433），原地顯示已存成劇本與連結", async () => {
+    stubWide();                                                              // 桌面表格版面
     const onSave = vi.fn(async () => ({ id: "new-1" }));
     await renderReady({}, onSave);
     const row = within(picks()).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
@@ -356,7 +491,39 @@ describe("操作", () => {
     expect(row).not.toHaveClass("is-open");                                   // 存成劇本不會展開這一列
   });
 
+  it("手機：存成劇本在展開區的「最佳策略」裡（收合卡片上沒有）；只指名被點的那一列，原地顯示已存成劇本與連結（UX-02／#475）", async () => {
+    const onSave = vi.fn(async () => ({ id: "new-2" }));
+    await renderReady({}, onSave);
+    const row = within(picks()).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
+    expect(within(row).queryByRole("button", { name: /存成劇本$/ })).toBeNull();      // 收合時沒有
+    await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
+    const best = within(row).getByRole("region", { name: "AAA 最佳策略" });
+    await userEvent.click(within(best).getByRole("button", { name: /^把 AAA .* 存成劇本$/ }));
+    const entry = BOARD.picks.boards["vertical-spread"].entries[0];
+    expect(onSave).toHaveBeenCalledWith({
+      symbol: entry.best!.symbol, family: entry.best!.family, candidate_key: entry.best!.candidate_key,
+      computed_at: entry.computed_at, consensus_snapshot_id: entry.strategy_snapshot_id });
+    expect(await within(best).findByText(/已存成劇本/)).toBeInTheDocument();
+    expect(within(best).getByRole("link", { name: "看劇本" })).toHaveAttribute("href", "#/s/new-2");
+    expect(row).toHaveClass("is-open");                                         // 在展開區操作，這一列仍是展開的
+  });
+
+  it("手機：加入關注在展開區的「最佳策略」裡；加入後重讀排行榜，展開中的列沒有被收掉（UX-02／#475）", async () => {
+    const { spy } = await renderReady();
+    const row = () => rowsOf(picks()).find((r) => r.dataset.symbol === "EEE")!;
+    expect(within(row()).queryByRole("button", { name: /我的關注/ })).toBeNull();        // 收合時沒有
+    await userEvent.click(within(row()).getByRole("button", { name: /展開 EEE/ }));
+    const best = within(row()).getByRole("region", { name: "EEE 最佳策略" });
+    const before = calls(spy, "/api/opportunity/leaderboard?").length;
+    await userEvent.click(within(best).getByRole("button", { name: "把 EEE 加入我的關注" }));
+    await waitFor(() => expect(calls(spy, "/api/opportunity/watchlist", "POST")).toHaveLength(1));
+    await waitFor(() => expect(calls(spy, "/api/opportunity/leaderboard?").length).toBeGreaterThan(before));
+    expect(row()).toHaveClass("is-open");                                        // 重讀後仍展開
+    expect(within(row()).getByRole("region", { name: "EEE 展開明細" })).toBeInTheDocument();
+  });
+
   it("列上的星號：不必展開，加入我的關注後重讀排行榜，而且正在看的那一列沒有被收掉", async () => {
+    stubWide();                                                              // 桌面表格版面
     const { spy } = await renderReady();
     await userEvent.click(within(picks()).getByRole("button", { name: /展開 AAA/ }));
     await within(picks()).findByRole("region", { name: "AAA 展開明細" });

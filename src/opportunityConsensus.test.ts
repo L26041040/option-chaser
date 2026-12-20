@@ -27,11 +27,11 @@ describe("getOpportunityConsensus", () => {
 
   it("surfaces the 403 message for Normal users", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(
-      JSON.stringify({ detail: "機會搜尋目前只開放 Super User／Super Admin" }),
+      JSON.stringify({ detail: "分析師頁目前只開放 Super User／Super Admin" }),
       { status: 403, headers: { "Content-Type": "application/json" } })));
 
     await expect(getOpportunityConsensus()).rejects.toThrow(
-      "機會搜尋目前只開放 Super User／Super Admin");
+      "分析師頁目前只開放 Super User／Super Admin");
   });
 });
 

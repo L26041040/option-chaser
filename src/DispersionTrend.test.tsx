@@ -6,7 +6,9 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { ConsensusSeriesPoint } from "./api";
-import DispersionTrend, { lastMonths, monthlyAxis, niceTicks, trendStats } from "./DispersionTrend";
+import DispersionTrend, {
+  lastMonths, monthlyAxis, niceTicks, trendStats, xTickIndices, ymLabel,
+} from "./DispersionTrend";
 
 const pt = (on: string, d: number | null, qualified = true): ConsensusSeriesPoint => ({
   on, n_analysts: 8, mean: 100, stdev: d === null ? null : d * 100, dispersion: d,
@@ -130,12 +132,12 @@ describe("DispersionTrend 畫面", () => {
     expect(tip.textContent).toContain("4.0%");
     fireEvent.keyDown(svg, { key: "ArrowLeft" });              // 2026-06
     tip = svg.querySelector(".chart-tooltip")!;
-    expect(tip.textContent).toContain("2026-06");
+    expect(tip.textContent).toContain("2026/06");                // 讀數的月份一律 YYYY/MM（UX-02／#475）
     expect(tip.textContent).toContain("9.0%");
     fireEvent.keyDown(svg, { key: "ArrowLeft" });
     fireEvent.keyDown(svg, { key: "ArrowLeft" });              // 2026-04：整個月沒有資料
     tip = svg.querySelector(".chart-tooltip")!;
-    expect(tip.textContent).toContain("2026-04");
+    expect(tip.textContent).toContain("2026/04");
     expect(tip.textContent).toContain("無有效資料");
     fireEvent.keyDown(svg, { key: "Escape" });
     expect(svg.querySelector(".chart-tooltip")).toBeNull();
@@ -151,5 +153,113 @@ describe("DispersionTrend 畫面", () => {
     rerender(<DispersionTrend series={SERIES} rangeMonths={1}
                               current={{ dispersion: 0.04, as_of: "2026-07-15" }} />);   // 新區間只剩 1 個月＋目前
     expect(screen.getByRole("img", { name: /60 個月分析師分歧率走勢/ }).querySelector(".chart-tooltip")).toBeNull();
+  });
+});
+
+// ---------- UX-02（#475）：橫軸 YYYY/MM、依寬度自適應 ----------
+
+/** 從 `start`（YYYY-MM）起連續 `n` 個月。 */
+function monthsFrom(start: string, n: number): string[] {
+  const out: string[] = [];
+  let [y, m] = start.split("-").map(Number);
+  for (let i = 0; i < n; i += 1) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+    m += 1;
+    if (m === 13) { m = 1; y += 1; }
+  }
+  return out;
+}
+
+describe("橫軸刻度：文字一律 YYYY/MM、畫在該月實際位置、間隔取 1／2／3／6／12／24 個月裡不重疊的最小值", () => {
+  const M60 = monthsFrom("2021-12", 60);                        // 2021-12 … 2026-11
+
+  it("ymLabel：YYYY-MM → YYYY/MM", () => {
+    expect(ymLabel("2026-03")).toBe("2026/03");
+  });
+
+  it("手機近 5 年（每月約 4.8 px、文字至少隔 52 px → 11 格）＝每 12 個月一個、5 個、對齊 1 月", () => {
+    const ticks = xTickIndices(M60, 11);
+    expect(ticks.map((t) => t.label)).toEqual(["2022/01", "2023/01", "2024/01", "2025/01", "2026/01"]);
+    // 位置：刻度的 index 就是該月在月份軸上的位置（不是等分取樣）。
+    for (const t of ticks) expect(M60[t.index]).toBe(t.label.replace("/", "-"));
+    expect(ticks.length).toBeGreaterThanOrEqual(3);
+    expect(ticks.length).toBeLessThanOrEqual(5);
+  });
+
+  it("電腦面板：5 年＝每 6 個月（1、7 月）、3 年＝每 6 個月、1 年＝每 2 個月（奇數月）", () => {
+    expect(xTickIndices(M60, 6).map((t) => t.label.slice(5)).every((m) => m === "01" || m === "07")).toBe(true);
+    expect(xTickIndices(M60, 6).length).toBe(10);
+    const m36 = M60.slice(-36);
+    expect(xTickIndices(m36, 4).map((t) => t.label.slice(5)).every((m) => m === "01" || m === "07")).toBe(true);
+    const m12 = M60.slice(-12);
+    const ticks = xTickIndices(m12, 2);
+    expect(ticks.every((t) => Number(t.label.slice(5)) % 2 === 1)).toBe(true);        // 1、3、5、7、9、11 月
+    expect(ticks.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("不重疊：相鄰刻度至少隔 minGap 格；越窄間隔越大（12 → 24 個月）", () => {
+    for (const minGap of [1, 2, 3, 6, 11, 12, 13, 24]) {
+      const t = xTickIndices(M60, minGap);
+      for (let i = 1; i < t.length; i += 1) expect(t[i].index - t[i - 1].index).toBeGreaterThanOrEqual(minGap);
+    }
+    expect(xTickIndices(M60, 13).map((t) => t.label)).toEqual(["2022/01", "2024/01", "2026/01"]);   // 24 個月間隔（偶數年 1 月）
+  });
+
+  it("間隔 1／2／3 的對齊：每月、奇數月、1／4／7／10 月", () => {
+    expect(xTickIndices(M60.slice(0, 6), 1)).toHaveLength(6);
+    expect(xTickIndices(M60.slice(0, 12), 2).map((t) => t.label.slice(5))).toEqual(["01", "03", "05", "07", "09", "11"]);
+    expect(xTickIndices(monthsFrom("2026-01", 12), 3).map((t) => t.label.slice(5))).toEqual(["01", "04", "07", "10"]);
+  });
+
+  it("資料太短或太窄：至少標出最近的一個月（不空白、不重疊）；沒有資料就沒有刻度", () => {
+    expect(xTickIndices(monthsFrom("2026-03", 4), 11)).toEqual([{ index: 3, label: "2026/06" }]);
+    expect(xTickIndices([], 11)).toEqual([]);
+    expect(xTickIndices(M60, 999)).toEqual([{ index: 59, label: "2026/11" }]);
+  });
+
+  it("渲染：窄版圖的刻度文字都是 YYYY/MM；完整版（面板）也是", () => {
+    const long = Array.from({ length: 60 }, (_, i) => pt(`${monthsFrom("2021-12", 60)[i]}-28`, 0.05 + (i % 7) / 100));
+    const { container, rerender } = render(<DispersionTrend series={long} compact mini size={{ width: 328, height: 64 }}
+                                                           current={{ dispersion: 0.05, as_of: "2026-11-30" }} />);
+    const mini = Array.from(container.querySelectorAll("text.dt-axis-label")).map((t) => t.textContent!)
+      .filter((x) => /\d{4}/.test(x));
+    expect(mini).toEqual(["2022/01", "2023/01", "2024/01", "2025/01", "2026/01"]);
+    rerender(<DispersionTrend series={long} current={{ dispersion: 0.05, as_of: "2026-11-30" }} />);
+    const panel = Array.from(container.querySelectorAll("text.dt-axis-label")).map((t) => t.textContent!)
+      .filter((x) => /\d{4}/.test(x));
+    expect(panel.length).toBeGreaterThanOrEqual(8);
+    for (const l of panel) expect(l).toMatch(/^\d{4}\/\d{2}$/);
+  });
+
+  it("迷你圖：貼著底邊的 Y 刻度只畫格線、不寫標籤（不壓到下一列 YYYY/MM）；完整版照常寫", () => {
+    // 數值很低（0.1%～2.5%）：下緣留白會跑到 0 以下、被截在 0，「0%」刻度剛好在繪圖區最底邊。
+    const flat = Array.from({ length: 24 }, (_, i) => pt(`${monthsFrom("2024-12", 24)[i]}-28`, i === 3 ? 0.001 : 0.005 + (i % 5) / 200));
+    const labels = (el: HTMLElement) => Array.from(el.querySelectorAll("text.dt-axis-label")).map((t) => t.textContent!)
+      .filter((x) => x.endsWith("%"));
+    const { container, rerender } = render(<DispersionTrend series={flat} compact mini size={{ width: 328, height: 64 }}
+                                                           current={{ dispersion: 0.01, as_of: "2026-11-30" }} />);
+    expect(labels(container)).not.toContain("0%");
+    expect(labels(container).length).toBeGreaterThanOrEqual(1);
+    expect(container.querySelectorAll(".dt-grid line").length).toBeGreaterThan(labels(container).length);   // 格線還在
+    rerender(<DispersionTrend series={flat} current={{ dispersion: 0.01, as_of: "2026-11-30" }} />);
+    expect(labels(container)).toContain("0%");
+  });
+
+  it("迷你走勢：沒有外框、圖例、說明、圖內浮框；高度 64（viewBox）；讀數交給 onReadout", () => {
+    const seen: (unknown)[] = [];
+    const { container } = render(<DispersionTrend series={SERIES} compact mini size={{ width: 328, height: 64 }}
+                                                  current={{ dispersion: 0.04, as_of: "2026-07-15" }}
+                                                  onReadout={(r) => seen.push(r)} />);
+    expect(container.querySelector(".dispersion-trend")).toHaveClass("is-mini");
+    expect(container.querySelector(".dt-mini, .dt-legend, p.caption")).toBeNull();
+    const svg = container.querySelector("svg") as SVGSVGElement;
+    expect(svg.getAttribute("viewBox")).toBe("0 0 328 64");
+    svg.focus();
+    fireEvent.keyDown(svg, { key: "ArrowLeft" });                           // 目前
+    fireEvent.keyDown(svg, { key: "ArrowLeft" });                           // 2026/06
+    expect(svg.querySelector(".dt-bubble")).toBeNull();
+    expect(seen.at(-1)).toEqual({ label: "2026/06", value: "9.0%" });
+    fireEvent.keyDown(svg, { key: "Escape" });
+    expect(seen.at(-1)).toBeNull();
   });
 });

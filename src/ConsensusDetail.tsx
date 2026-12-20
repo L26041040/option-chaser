@@ -8,13 +8,16 @@
  * 近 90 天更新、Yahoo 自家共識對照、60 個月分歧率 Trend Chart、資料不足或不符合條件的具體原因。
  * 數字全是後端原值，這裡只格式化。全部用直排清單（不用寬表格），手機寬度下不出現水平捲動。
  */
+import type { ReactNode } from "react";
+
 import {
   type ConsensusEffectiveTarget,
   type ConsensusItem,
   type OpportunityConsensusDetail,
 } from "./api";
 import DispersionTrend from "./DispersionTrend";
-import { PR_HISTORY_EXPLAINER, prLabel, prSentence } from "./dispersionRank";
+import { PR_HISTORY_EXPLAINER, prSentence } from "./dispersionRank";
+import { PrValue } from "./prColor";
 import MetricInfo from "./MetricInfo";
 import type { MetricHelpKey } from "./metricHelp";
 import { gateFailureReasons, ratioPct, reasonText, STATUS_LABELS } from "./opportunity";
@@ -101,7 +104,7 @@ function CrossCheck({ data }: { data: OpportunityConsensusDetail }) {
   );
 }
 
-function Fact({ label, value, help }: { label: string; value: string; help?: MetricHelpKey }) {
+function Fact({ label, value, help }: { label: string; value: ReactNode; help?: MetricHelpKey }) {
   return (
     <li>
       <span className="opp-detail-label-row">
@@ -125,7 +128,8 @@ function Facts({ item, data }: { item: ConsensusItem; data: OpportunityConsensus
       <Fact label="標準差" value={moneyOrDash(item.stdev)} />
       <Fact label="分析師分歧率（標準差 ÷ 平均）" value={ratioPct(item.dispersion)}
             help="dispersionRate" />
-      <Fact label="歷史共識排名" value={prLabel(item.percentile)} help="dispersionRank" />
+      <Fact label="歷史共識排名" value={<PrValue percentile={item.percentile} status={item.status} />}
+            help="dispersionRank" />
       <Fact
         label="合格歷史點"
         value={months === null ? `${item.history_points}` : `${item.history_points} / ${months} 個月`}

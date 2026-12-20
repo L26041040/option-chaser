@@ -8,10 +8,10 @@ import {
   isTrashHash,
   opportunityHash,
   opportunitySettingsHash,
+  opportunitySettingsRequested,
   privacyHash,
   scenarioIdFromHash,
   settingsHash,
-  settingsSectionFromHash,
   trashHash,
 } from "./route";
 
@@ -105,11 +105,12 @@ describe("機會搜尋路由（OS-05／#394）", () => {
     }
   });
 
-  it("設定頁的「機會搜尋」區塊連結仍是設定頁，並帶出要開的區塊", () => {
+  it("舊設定連結 #/settings/opportunity（UX-02／#475，D3）：是分析師頁、不是設定頁，並要求展開掃描設定", () => {
     expect(opportunitySettingsHash()).toBe("#/settings/opportunity");
-    expect(isSettingsHash(opportunitySettingsHash())).toBe(true);
-    expect(settingsSectionFromHash(opportunitySettingsHash())).toBe("opportunity");
-    expect(settingsSectionFromHash(settingsHash())).toBeNull();
-    expect(settingsSectionFromHash(opportunityHash())).toBeNull();
+    expect(isOpportunityHash(opportunitySettingsHash())).toBe(true);
+    expect(isSettingsHash(opportunitySettingsHash())).toBe(false);
+    expect(opportunitySettingsRequested(opportunitySettingsHash())).toBe(true);
+    expect(opportunitySettingsRequested(opportunityHash())).toBe(false);
+    expect(opportunitySettingsRequested(settingsHash())).toBe(false);
   });
 });
