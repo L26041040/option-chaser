@@ -305,5 +305,5 @@ UX-01（#474）→ UX-02（#475；原生 blocked-by #474：同一個頁首區、
 - 單元：`vitest` 全部通過（含 PR 六級邊界與對比、迷你圖刻度與讀數、收合／展開資訊分層、簡短文字表）。
 - e2e（Chromium，iPhone 與 Desktop 兩個專案）：`opportunity.spec.ts` 手機 360／375／390 實測（卡片高度、可見張數、極端值、設定面板展開不溢出）、PR 六級邊界與色票、桌面價格欄與橫軸文字不重疊、既有操作與權限測試；截圖 17 張在 `docs/research/evidence/analyst-ux/screens/`（**手機截圖每個寬度各開新情境，不用會讓視覺視窗錯位的 `setViewportSize`**）。
 - 後端（只動三處使用者可見文案：分析師頁 403／404 訊息、劇本來源標籤、每日摘要一行）：直接相關的 34 個測試通過（`test_save_as_scenario_origin.py`、`test_api_opportunity_search.py::test_normal_user_is_refused_with_403`、`test_pb11_ops_digest.py`，真 Postgres）。`test_api_opportunity_search.py` 與 `test_api_opportunity_leaderboard.py` 整檔在本機 280 秒上限內跑不完被中止，**不當作證據**（這次沒有改它們走的程式路徑）。
-- 發現但**不是本次造成**（基準 `6bf30e6` 同樣出現）：(a) `e2e/smoke.spec.ts`「持久登入——重新整理仍維持身分」間歇性 `page.reload: net::ERR_ABORTED`（基準版 20 次裡 2 次）；(b) 劇本庫首頁的 `MobileTopBar`，Super User 在寬 ≤ 375 px 時橫向溢出。兩項都未處理（不在本次範圍）。
+- 發現但**不是本次造成**（基準 `6bf30e6` 同樣出現），已由 UX-FINAL-RELEASE-001 另開票修復：(a) `e2e/smoke.spec.ts`「持久登入」間歇性 `page.reload: net::ERR_ABORTED`＝**測試競態**（登入成功後正式程式刻意自己重新載入一次，測試與它互相打斷）→ **#477 FIX-02**；(b) 劇本庫首頁 `MobileTopBar` 在窄手機溢出——實測不只 Super User ≤ 375 px，Super User 在 390、Super Admin 在 360～430 px 都有問題 → **#476 FIX-01**。
 
