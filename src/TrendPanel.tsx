@@ -9,8 +9,9 @@
 import { useState } from "react";
 
 import type { ConsensusItem, ConsensusSeriesPoint } from "./api";
-import DispersionTrend, { lastMonths, monthlyAxis, trendStats } from "./DispersionTrend";
-import { prLabel, prSentence } from "./dispersionRank";
+import DispersionTrend, { lastMonths, monthlyAxis, trendStats, ymLabel } from "./DispersionTrend";
+import { prSentence } from "./dispersionRank";
+import { PrValue } from "./prColor";
 
 export const TREND_RANGES = [
   { months: 12, label: "1 年" }, { months: 36, label: "3 年" }, { months: 60, label: "5 年" },
@@ -56,16 +57,16 @@ export default function TrendPanel({ series, item }: {
         </div>
         <div className="lb-trend-card">
           <span className="lb-trend-k">歷史共識排名（PR）</span>
-          <strong className="lb-trend-v is-acc">{prLabel(item.percentile)}</strong>
+          <strong className="lb-trend-v"><PrValue percentile={item.percentile} status={item.status} /></strong>
           <span className="lb-trend-s">{prSentence(item.percentile, item.status)}</span>
           <span className="lb-trend-fine">PR 固定以完整有效歷史（近 60 個月）計算，不隨圖表區間改變；只和這檔股票自己的過去比，不是各股票之間的排名，也不代表目標價會不會達成。</span>
         </div>
         <div className="lb-trend-card" aria-label={`近 ${years} 年的歷史`}>
           <span className="lb-trend-k">近 {years} 年的歷史（跟著上方區間）</span>
           <div className="lb-trend-stats">
-            <div><span>最高</span><strong>{pct(stats.max)}</strong><em>{stats.maxAt ?? "—"}</em></div>
+            <div><span>最高</span><strong>{pct(stats.max)}</strong><em>{stats.maxAt ? ymLabel(stats.maxAt) : "—"}</em></div>
             <div><span>平均</span><strong>{pct(stats.avg)}</strong><em>有效 {stats.valid} / {stats.total}</em></div>
-            <div><span>最低</span><strong>{pct(stats.min)}</strong><em>{stats.minAt ?? "—"}</em></div>
+            <div><span>最低</span><strong>{pct(stats.min)}</strong><em>{stats.minAt ? ymLabel(stats.minAt) : "—"}</em></div>
           </div>
         </div>
       </div>

@@ -6,6 +6,15 @@
  * 排法。展開後只有三塊：券商資料 → 其他合格策略（收合）→ 資料品質與詳細時間（收合）。色彩只用全站 token（Seed Warm）。
  */
 
+/* ---- PR 數字分級配色（UX-02／#475；`src/prColor.tsx`）：只改數字本身的文字色，沒有背景、外框、徽章 ---- */
+.pr-g90 { color: var(--pr-g90); }
+.pr-g80 { color: var(--pr-g80); }
+.pr-g60 { color: var(--pr-g60); }
+.pr-g40 { color: var(--pr-g40); }
+.pr-g20 { color: var(--pr-g20); }
+.pr-g0 { color: var(--pr-g0); }
+.pr-none { color: var(--pr-none); }
+
 /* ---- 頁首與掃描設定面板（UX-02／#475） ---- */
 /* 頁首：標題與兩顆主要操作（掃描設定、刷新全部）同一列；停用原因、說明在下面。手機與電腦同位置。 */
 .opp-head { flex-direction: column; align-items: stretch; gap: 6px; margin-bottom: 0; }
@@ -25,7 +34,9 @@
 }
 .scan-settings-sub { margin: 0; font-size: 15px; line-height: 1.4; }
 .scan-settings-sub .caption { font-weight: 400; }
-.scan-settings-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; }
+/* 面板內的欄位一律「標籤／控制項／說明」上下排：`.lb-seg` 是 inline-flex，不蓋掉的話切換鈕會跟標籤、說明擠在同一行、把頁面撐寬（手機 390 實測溢出）。 */
+.scan-settings .settings-field { display: flex; flex-direction: column; gap: 4px; margin-top: 0; }
+.scan-settings .scan-settings-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; padding: 4px; }
 .scan-settings-seg button { height: 40px; font-size: 15px; }
 .scan-settings .settings-input, .scan-settings .settings-select { min-height: 44px; }
 .scan-settings .settings-choice { min-height: 44px; }
@@ -153,6 +164,64 @@
 @media (max-width: 1239px) {
   .lb-head.no-best .lb-c-expiry, .lb-head.no-best .lb-c-cost { display: none; }
 }
+
+/* 排行榜卡在堆疊版面（< 1240px）列要滿版：`.lb-card` 原本就寫 `padding: 0`，但 `.card`（styles.css，同一個單一 class 的
+   特異性、排在後面）把它蓋回 16 px，列的實際寬度因此少了 32 px（390 寬的手機只有 324 px，設計稿是 358 px）。
+   只在堆疊版面把它設回 0（桌面表格版面不動）。 */
+@media (max-width: 1239px) {
+  .card.lb-card { padding: 0; }
+}
+
+/* ---- 手機收合卡片：方案 C 漸進式揭露（UX-02／#475；規格 analysts-ux.md §3.2）----
+   只在桌面表格版面（≥ 1240px）以外使用（`Leaderboard.tsx` 依 `useWide()` 渲染不同標記）。三塊：
+   第一列（名次、代號、排序用的策略數值、PR、展開箭頭）、第二列（現價 → 平均目標價、漲跌幅、目前分歧率）、64 px 迷你走勢圖。
+   目標高度 151 px（12 + 28 + 6 + 24 + 6 + 64 + 10 + 底線 1）。字級都不小於改版前（代號 19、PR 19、股價 13～14、分歧率 17）。 */
+.lb-head.lb-head-c { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 14px 10px; font-variant-numeric: proportional-nums; }
+.lbc-row1 { container-type: inline-size; display: flex; align-items: center; gap: 8px; height: 28px; padding-right: 24px; white-space: nowrap; }
+.lbc-rank { flex: none; width: 18px; font-size: 12px; font-weight: 600; color: var(--mute); }
+.lbc-symbol { flex: none; font-size: 19px; line-height: 28px; font-weight: 700; }
+.lbc-metric { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 4px; padding-left: 2px; overflow: hidden; }
+.lbc-lab { flex: none; font-size: 11.5px; color: var(--mute); }
+.lbc-metric-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 600; color: var(--mute); }
+/* 窄螢幕（360／375）：策略數值縮到改版前的 12.5 px、「最大損失」標籤寫成「損失」，極端數值（$12,345.67、PR100、五個字母的代號）也放得下、不換行增高。 */
+@container (max-width: 319px) {
+  .lbc-metric-v { font-size: 12.5px; }
+  /* 標籤文字只在 DOM 放一份（讀屏器、複製都是完整字）；只有「最大損失」另有簡短寫法，窄螢幕用 data-short 換字。 */
+  .lbc-lab[data-short] { font-size: 0; }
+  .lbc-lab[data-short]::after { content: attr(data-short); font-size: 11.5px; }
+}
+.lbc-metric.is-ranked .lbc-metric-v { color: var(--up-text); }
+.lbc-metric-v.is-short { font-weight: 500; }
+.lbc-pr { flex: none; margin-left: auto; font-size: 19px; line-height: 28px; font-weight: 700; }
+.lbc-row2 { display: flex; align-items: baseline; gap: 8px; height: 24px; line-height: 24px; white-space: nowrap; }
+.lbc-price { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 4px; overflow: hidden; font-size: 14px; }
+@media (max-width: 389px) { .lbc-price { font-size: 13px; } }
+.lbc-price .lb-c-upside { font-weight: 600; }
+.lbc-disp { flex: none; display: flex; align-items: baseline; gap: 6px; }
+.lbc-disp-v { font-size: 17px; font-weight: 700; }
+.lbc-short { color: var(--mute); font-weight: 500; }
+.lb-state-stale_strategy .lbc-metric-v, .lb-state-not_analyzed .lbc-metric-v { color: var(--mute); }
+.lb-head-c .lb-toggle .lb-chev { top: 17px; right: 14px; }
+.lb-head > .lbc-chart { pointer-events: auto; min-width: 0; }
+.lb-mini-trend { min-width: 0; height: 64px; }
+.lb-mini-trend .dispersion-trend { margin: 0; padding: 0; background: none; border: 0; }
+.lb-mini-trend .dispersion-trend-chart { display: block; width: 100%; height: 64px; margin: 0; touch-action: pan-y; }
+.lb-mini-trend .lb-trend-empty { height: 64px; box-sizing: border-box; display: flex; align-items: center; }
+.dispersion-trend.is-mini .dt-axis-label { font-size: 10.5px; }
+.dispersion-trend.is-mini .dt-line { stroke-width: 1.8; }
+
+/* 展開區最上面的「最佳策略」：收合卡片拿掉的資訊與操作都在這裡 */
+.lb-best { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 14px; }
+.lb-best .lb-sec-title { font-size: 15px; }
+.lb-best-grid { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 6px 10px; margin: 0; font-size: 13.5px; line-height: 20px; }
+.lb-best-grid dt { color: var(--mute); }
+.lb-best-grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.lb-best-ret { font-weight: 700; color: var(--up-text); }
+.lb-best-none { margin: 0; }
+.lb-best-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
+.lb-best-actions .pbtn { min-height: 44px; padding: 0 18px; white-space: nowrap; }
+.lb-best-actions .lb-save, .lb-best-actions .lb-saved { min-height: 44px; }
+.lb-best-notes { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; font-weight: 500; }
 
 /* ---- 展開明細 ---- */
 .lb-detail { background: var(--card-hover); border-top: 1px solid var(--line); padding: 8px 14px 14px; }
@@ -286,7 +355,7 @@
 /* 表格版面（有表頭、一列兩行）要夠寬才放得下全部欄位；更窄就沿用上面的上下排列（不限寬、不會壓到隔壁）。 */
 @media (min-width: 1240px) {
   .lb-card {
-    --lb-cols: 24px minmax(72px, 0.8fr) 170px 148px minmax(184px, 1.5fr) 92px 208px 100px;
+    --lb-cols: 24px minmax(72px, 0.8fr) 210px 148px minmax(184px, 1.5fr) 92px 208px 100px;
   }
   .lb-colhead {
     display: grid; grid-template-columns: var(--lb-cols); gap: 8px; align-items: center; height: 34px;
@@ -358,7 +427,6 @@
 .lb-trend-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
 .lb-trend-k { font-size: 12px; color: var(--ink-2); }
 .lb-trend-v { font-size: 28px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
-.lb-trend-v.is-acc { color: var(--acc-text); }
 .lb-trend-s { font-size: 13px; line-height: 1.5; color: var(--ink); }
 .lb-trend-fine { font-size: 12px; line-height: 1.5; color: var(--ink-2); }
 .lb-trend-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

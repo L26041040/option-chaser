@@ -28,6 +28,14 @@ export const UPSIDE_REASON_LABELS: Record<UpsideReason, string> = {
   split_mismatch: "分割基準不一致，暫不計算",
 };
 
+/** 手機收合卡片的簡短說法（UX-02／#475）：放在原本漲跌幅的位置、取代「—」，完整原因寫在展開區的狀態說明。 */
+export const UPSIDE_REASON_SHORT: Record<UpsideReason, string> = {
+  no_price: "無現價",
+  price_stale: "股價過舊",
+  no_mean: "無目標價",
+  split_mismatch: "分割不一致",
+};
+
 const missing = (reason: UpsideReason) => `— · ${UPSIDE_REASON_LABELS[reason]}`;
 
 /**

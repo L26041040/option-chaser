@@ -8,7 +8,7 @@
  * 整條可點；機會頁沒有各腿驗算表與五步算式；逐檔發布時已發布成果有變才重讀排行榜、展開中的列不被收掉；
  * 中斷依工作分開說明；兩種寬度都沒有水平捲動。
  */
-import { expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -267,72 +267,94 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   await expect(page.getByRole("region", { name: "系統推薦：Call / Put" })).toHaveCount(0);
   expect(hits.leaderboard.at(-1)).toContain("families=vertical-spread");
 
-  // 一列回答三個問題；沒有最大損失；列上直接有 Trend Chart、加入關注、存成劇本（不必展開）。
+  // 桌面（表格列）：一列回答三個問題；沒有最大損失；列上直接有 Trend Chart、加入關注、存成劇本（不必展開）。
+  // 手機（UX-02／#475 方案 C 漸進式揭露）：收合卡片只有名次、代號、策略數值、PR、現價→目標價、漲跌幅、分歧率與迷你走勢圖；
+  // 關注、存成劇本、到期日、策略描述、成本、備註都在展開區。
   const aaa = picks.locator('li[data-symbol="AAA"]');
-  await expect(aaa.locator(".lb-c-return")).toContainText("%");
-  await expect(aaa.locator(".lb-c-spot")).toContainText("$100.00");
-  await expect(aaa.locator(".lb-c-price .lb-c-target")).toContainText("$120.00");
-  await expect(aaa.locator(".lb-c-cons .lb-c-disp")).toContainText(/分歧 \d+\.\d%/);
-  await expect(aaa.locator(".lb-c-cons .lb-c-pr")).toContainText(/PR \d+/);
-  await expect(aaa.locator(".lb-c-cons .lb-c-n")).toContainText(/\d+ 家/);
-  await expect(aaa.locator(".lb-c-strat")).toContainText("Bull Call Spread");
-  await expect(aaa.locator(".lb-c-expiry")).toContainText("2027-09-17");
-  await expect(aaa.locator(".lb-c-cost")).toContainText(/每口 \$/);
-  await expect(aaa).not.toContainText("最大損失");
-  await expect(aaa).not.toContainText(/前 \d+%/);
   const chart = aaa.getByRole("img", { name: /60 個月分析師分歧率走勢/ });
   await expect(chart).toBeVisible();
-  await expect(aaa.getByRole("group", { name: "走勢圖圖例" })).not.toContainText("門檻");   // FINAL-C3（#466）：沒有任何入選門檻線
   await expect(chart.locator(".dt-threshold, .dt-threshold-abs, .dt-threshold-pr")).toHaveCount(0);
-  await expect(aaa.getByRole("button", { name: /^把 AAA .* 存成劇本$/ })).toBeVisible();
-  await expect(aaa.getByRole("button", { name: /把 AAA (加入|移出)我的關注/ })).toBeVisible();
-  await expect(picks.locator('li[data-symbol="EEE"]')).toContainText("失敗");
-  await expect(picks.locator('li[data-symbol="EEE"] .lb-c-rank')).toHaveText("–");
+  await expect(aaa).not.toContainText("最大損失");
+  await expect(aaa).not.toContainText(/前 \d+%/);
+  if (isDesktop()) {
+    await expect(aaa.locator(".lb-c-return")).toContainText("%");
+    await expect(aaa.locator(".lb-c-spot")).toContainText("$100.00");
+    await expect(aaa.locator(".lb-c-price .lb-c-target")).toContainText("$120.00");
+    await expect(aaa.locator(".lb-c-cons .lb-c-disp")).toContainText(/分歧 \d+\.\d%/);
+    await expect(aaa.locator(".lb-c-cons .lb-c-pr")).toContainText(/PR \d+/);
+    await expect(aaa.locator(".lb-c-cons .lb-c-n")).toContainText(/\d+ 家/);
+    await expect(aaa.locator(".lb-c-strat")).toContainText("Bull Call Spread");
+    await expect(aaa.locator(".lb-c-expiry")).toContainText("2027-09-17");
+    await expect(aaa.locator(".lb-c-cost")).toContainText(/每口 \$/);
+    await expect(aaa.getByRole("group", { name: "走勢圖圖例" })).not.toContainText("門檻");   // FINAL-C3（#466）：沒有任何入選門檻線
+    await expect(aaa.getByRole("button", { name: /^把 AAA .* 存成劇本$/ })).toBeVisible();
+    await expect(aaa.getByRole("button", { name: /把 AAA (加入|移出)我的關注/ })).toBeVisible();
+    await expect(picks.locator('li[data-symbol="EEE"]')).toContainText("失敗");
+    await expect(picks.locator('li[data-symbol="EEE"] .lb-c-rank')).toHaveText("–");
+    await expectNoCellOverlap(page);                       // 含股價過舊、沒有最佳策略的列
+  } else {
+    await expect(aaa.locator(".lbc-rank")).toHaveText("1");
+    await expect(aaa.locator(".lbc-symbol")).toHaveText("AAA");
+    await expect(aaa.locator(".lbc-metric")).toContainText(/收益率\s*\d/);
+    await expect(aaa.locator(".lbc-pr")).toContainText(/PR\d+/);
+    await expect(aaa.locator(".lbc-price")).toContainText("$100.00");
+    await expect(aaa.locator(".lbc-price")).toContainText("$120.00");
+    await expect(aaa.locator(".lbc-price")).toContainText("+20.0%");
+    await expect(aaa.locator(".lbc-disp")).toContainText(/分歧率\s*\d+\.\d%/);
+    await expect(aaa.locator(".lb-mini-trend .dt-mini, .dt-legend")).toHaveCount(0);        // 迷你走勢沒有圖例列
+    // 收合卡片上沒有：關注／存成劇本、到期日與錨點、策略描述、成本、券商數、備註與狀態。
+    for (const name of [/存成劇本/, /我的關注/]) await expect(aaa.getByRole("button", { name })).toHaveCount(0);
+    for (const gone of ["2027-09-17", "錨點", "Bull Call Spread", "每口", "7 家"]) {
+      await expect(aaa.locator(".lb-head")).not.toContainText(gone);
+    }
+    const eee = picks.locator('li[data-symbol="EEE"]');
+    await expect(eee.locator(".lbc-metric")).toHaveText("計算失敗");                        // 簡短文字取代「—」
+    await expect(eee.locator(".lbc-rank")).toHaveText("–");
+    await expect(eee.locator(".lb-head")).not.toContainText("沒有自動重試");                // 完整原因在展開區
+  }
   await noHorizontalScroll(page);
-  await expectNoCellOverlap(page);                       // 含股價過舊、沒有最佳策略的列
 
   // 版面：手機上下排列（圖在共識之下、策略之上，圖有足夠寬度）；桌面左右並排（資訊在左、圖與操作在右），不是放大的卡片。
-  const box = async (sel: string) => (await aaa.locator(`.lb-head > ${sel}`).boundingBox())!;
-  const [cons, trend, strat, acts] = [await box(".lb-c-cons"), await box(".lb-c-trend"),
-                                      await box(".lb-c-strat"), await box(".lb-c-actions")];
   const vw = page.viewportSize()!.width;
   if (isDesktop()) {
+    const box = async (sel: string) => (await aaa.locator(`.lb-head > ${sel}`).boundingBox())!;
+    const [cons, trend, strat, acts] = [await box(".lb-c-cons"), await box(".lb-c-trend"),
+                                        await box(".lb-c-strat"), await box(".lb-c-actions")];
+    void cons;
     expect(trend.x).toBeGreaterThan(strat.x + strat.width - 1);        // 圖在策略資訊右邊
     expect(acts.x).toBeGreaterThanOrEqual(trend.x + trend.width - 1);  // 操作在圖右邊
     const rowH = (await aaa.locator(".lb-head").boundingBox())!.height;
     expect(rowH).toBeLessThan(125);                                     // 高資訊密度，不是巨型卡片
     expect(trend.width).toBeGreaterThan(150);
   } else {
-    expect(trend.y).toBeGreaterThanOrEqual(cons.y + cons.height - 1);   // 手機：共識 → 圖 → 策略 → 操作（由上到下）
-    expect(strat.y).toBeGreaterThanOrEqual(trend.y + trend.height - 1);
-    expect(acts.y).toBeGreaterThanOrEqual(strat.y + strat.height - 1);
+    // 手機收合卡片：第一列 → 第二列 → 迷你走勢圖（由上到下），彼此不重疊、不超出視窗寬度；圖佔滿一列寬度。
+    const part = async (sel: string) => (await aaa.locator(`.lb-head ${sel}`).first().boundingBox())!;
+    const [r1, r2, ch] = [await part(".lbc-row1"), await part(".lbc-row2"), await part(".lbc-chart")];
+    expect(r2.y).toBeGreaterThanOrEqual(r1.y + r1.height - 1);
+    expect(ch.y).toBeGreaterThanOrEqual(r2.y + r2.height - 1);
     const headW = (await aaa.locator(".lb-head").boundingBox())!.width;
-    expect(trend.width).toBeGreaterThanOrEqual(headW - 32);             // 圖佔滿一列的寬度（扣掉內距），有足夠閱讀空間
-    expect(trend.width).toBeGreaterThan(260);
-    expect(trend.height).toBeGreaterThan(90);
-  }
-  // 手機：一列一項，彼此不重疊、不超出視窗寬度。
-  if (!isDesktop()) {
-    const parts = [".lb-c-rank", ".lb-c-stock", ".lb-c-return", ".lb-c-price", ".lb-c-cost",
-                   ".lb-c-cons", ".lb-c-trend", ".lb-c-strat", ".lb-c-expiry", ".lb-c-actions"];
-    const boxes: { sel: string; box: { x: number; y: number; width: number; height: number } }[] = [];
-    for (const sel of parts) {
-      const el = aaa.locator(`.lb-head > ${sel}`);
-      if (await el.count()) boxes.push({ sel, box: (await el.boundingBox())! });
+    expect(ch.width).toBeGreaterThanOrEqual(headW - 28 - 1);
+    expect(Math.round(ch.height)).toBe(64);
+    for (const sel of [".lbc-rank", ".lbc-symbol", ".lbc-metric", ".lbc-pr", ".lbc-price", ".lbc-disp"]) {
+      const b = await part(sel);
+      expect(b.x + b.width, sel).toBeLessThanOrEqual(vw + 1);
     }
-    for (const { sel, box: bx } of boxes) expect(bx.x + bx.width, sel).toBeLessThanOrEqual(vw + 1);
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        expect(overlap(boxes[i].box, boxes[j].box), `${boxes[i].sel} 與 ${boxes[j].sel} 重疊`).toBe(false);
-      }
-    }
+    const [rank, sym, metric, pr] = [await part(".lbc-rank"), await part(".lbc-symbol"), await part(".lbc-metric"), await part(".lbc-pr")];
+    for (const [a, b] of [[rank, sym], [sym, metric], [metric, pr]] as const) expect(overlap(a, b)).toBe(false);
+    const [price, disp] = [await part(".lbc-price"), await part(".lbc-disp")];
+    expect(overlap(price, disp)).toBe(false);
   }
 
   // 在圖上點擊看月份讀數；不會展開這一列。
   const cbox = (await chart.boundingBox())!;
   await chart.click({ position: { x: cbox.width * 0.5, y: cbox.height * 0.5 } });
   await expect(chart.locator(".chart-tooltip")).toBeVisible();
-  await expect(chart.locator(".chart-tooltip")).toContainText(/\d{4}-\d{2}/);
+  if (isDesktop()) {
+    await expect(chart.locator(".chart-tooltip")).toContainText(/\d{4}\/\d{2}/);       // 月份寫法 YYYY/MM
+  } else {
+    await expect(aaa.locator(".lbc-disp")).toContainText(/^\d{4}\/\d{2}/);            // 讀數在第二列右側，不是圖內浮框
+    await expect(chart.locator(".dt-bubble")).toHaveCount(0);
+  }
   await expect(aaa).not.toHaveClass(/is-open/);
   await expect(picks.getByRole("region", { name: "AAA 展開明細" })).toHaveCount(0);
 
@@ -340,6 +362,18 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   await toggleRow(aaa, "AAA");
   const detail = picks.getByRole("region", { name: "AAA 展開明細" });
   await expect(detail).toBeVisible();
+  if (!isDesktop()) {
+    // 手機展開區最上面是「最佳策略」：策略、到期日與錨點、條件收益率、每口成本、兩顆 ≥ 44 px 的按鈕；其後才是券商資料。
+    const bestSec = aaa.getByRole("region", { name: "AAA 最佳策略" });
+    await expect(bestSec).toBeVisible();
+    for (const t of ["Bull Call Spread", "2027-09-17", "錨點 ±0 天", "條件收益率", "每口成本"]) await expect(bestSec).toContainText(t);
+    for (const name of [/^把 AAA .* 存成劇本$/, /把 AAA (加入|移出)我的關注/]) {
+      const bb = (await bestSec.getByRole("button", { name }).boundingBox())!;
+      expect(bb.height).toBeGreaterThanOrEqual(44);
+    }
+    const [bsBox, dBox] = [(await bestSec.boundingBox())!, (await detail.boundingBox())!];
+    expect(bsBox.y + bsBox.height).toBeLessThanOrEqual(dBox.y + 1);
+  }
   const firmsBox = (await detail.getByRole("region", { name: "個別券商目標價" }).boundingBox())!;
   const othersBar = detail.getByRole("button", { name: /其他合格策略/ });
   const qualityBar = detail.getByRole("button", { name: /資料品質與詳細時間/ });
@@ -379,8 +413,9 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   await noHorizontalScroll(page);
 
   // 存成劇本在列上（不必展開），只指名被點的那一列＋使用者看到的版本識別。
-  await aaa.locator(".lb-c-actions").getByRole("button", { name: /^把 AAA .* 存成劇本$/ }).click();
-  const link = aaa.locator(".lb-c-actions").getByRole("link", { name: "看劇本" });
+  const actions = isDesktop() ? aaa.locator(".lb-c-actions") : aaa.getByRole("region", { name: "AAA 最佳策略" });
+  await actions.getByRole("button", { name: /^把 AAA .* 存成劇本$/ }).click();
+  const link = actions.getByRole("link", { name: "看劇本" });
   await expect(link).toBeVisible();
   const entry = board.picks.boards["vertical-spread"].entries[0];
   const best = entry.best;
@@ -468,15 +503,21 @@ test("名詞說明：按 ⓘ 展開、在視窗內、再按收起", async ({ pag
   await expect(note).toHaveCount(0);
 });
 
-test("列上的星號：不必展開就能加入我的關注、重讀排行榜，展開中的 AAA 沒有被收掉", async ({ page }) => {
+test("加入我的關注：桌面在列上（不必展開）、手機在展開區的最佳策略裡；重讀排行榜，展開中的 AAA 沒有被收掉", async ({ page }) => {
   const hits = await routeBase(page, "superuser");
   await page.goto("/#/opportunity");
   const picks = picksOf(page);
   await toggleRow(picks.locator('li[data-symbol="AAA"]'), "AAA");
   await expect(picks.getByRole("region", { name: "AAA 展開明細" })).toBeVisible();
   const before = hits.leaderboard.length;
-  await picks.getByRole("button", { name: "把 EEE 加入我的關注" }).click();
-  await expect(picks.locator('li[data-symbol="EEE"]')).not.toHaveClass(/is-open/);   // 按星號不會展開那一列
+  if (isDesktop()) {
+    await picks.getByRole("button", { name: "把 EEE 加入我的關注" }).click();
+    await expect(picks.locator('li[data-symbol="EEE"]')).not.toHaveClass(/is-open/);   // 按星號不會展開那一列
+  } else {
+    await expect(picks.locator('li[data-symbol="EEE"]').getByRole("button", { name: /我的關注/ })).toHaveCount(0);   // 收合時沒有
+    await toggleRow(picks.locator('li[data-symbol="EEE"]'), "EEE");
+    await picks.getByRole("region", { name: "EEE 最佳策略" }).getByRole("button", { name: "把 EEE 加入我的關注" }).click();
+  }
   await expect.poll(() => hits.watchPost).toEqual([{ symbol: "EEE" }]);
   await expect.poll(() => hits.leaderboard.length).toBeGreaterThan(before);
   await expect(picks.locator('li[data-symbol="AAA"]')).toHaveClass(/is-open/);     // 重讀後仍展開
@@ -702,7 +743,7 @@ test("手機：每一列都有展開／收合箭頭；箭頭位置點得到展�
   }, [cb!.x + cb!.width / 2, cb!.y + cb!.height / 2]);
   expect(top).toBe("toggle");
   // 箭頭不與 Trend Chart、操作按鈕重疊。
-  for (const sel of [".lb-c-trend", ".lb-c-actions", ".lb-c-return"]) {
+  for (const sel of [".lbc-chart", ".lbc-pr", ".lbc-metric"]) {
     const b = await head.locator(sel).first().boundingBox();
     if (b) expect(overlap(cb!, b), sel).toBe(false);
   }
@@ -720,48 +761,60 @@ test("手機：每一列都有展開／收合箭頭；箭頭位置點得到展�
 });
 
 // ---- FINAL-C3（#466）：Trend Chart 改版驗收 ----
-const BASE = { // 改版前量到的尺寸（FINAL-C1 實測）：卡片高度與走勢格不得改變
-  iPhone: { row: 382.6875, head: 381.6875, trend: [296, 152.6875], svg: 98.6875, mini: 34 },
+// 桌面表格列（≥ 1240px）維持改版前量到的尺寸（FINAL-C1 實測）；手機收合卡片改成方案 C（UX-02／#475）：151 px（±4）。
+const BASE = {
   Desktop: { row: 121.4375, head: 120.4375, trend: [208, 84.4375], svg: 55.4375, mini: 13 },
 } as const;
 
-test("Trend Chart 改版後，列高度與走勢格尺寸與改版前相同（手機卡片高度不變、桌面表格列不變）", async ({ page }) => {
+test("Trend Chart 改版後，桌面表格列高度與走勢格尺寸與改版前相同；手機收合卡片是方案 C 的 151 px（±4）、迷你圖 64 px", async ({ page }) => {
   await routeBase(page, "superuser");
   await openFromNav(page);
   const row = picksOf(page).locator(".lb-row").first();
   await row.scrollIntoViewIfNeeded();
-  const base = isDesktop() ? BASE.Desktop : BASE.iPhone;
   const box = async (sel: string) => (await row.locator(sel).first().boundingBox())!;
-  expect((await row.boundingBox())!.height).toBeCloseTo(base.row, 0);
-  expect((await box(".lb-head")).height).toBeCloseTo(base.head, 0);
-  const trend = await box(".lb-c-trend");
-  expect([trend.width, trend.height]).toEqual([expect.closeTo(base.trend[0], 0), expect.closeTo(base.trend[1], 0)]);
-  expect((await box(".dispersion-trend-chart")).height).toBeCloseTo(base.svg, 0);
-  expect((await box(".dt-mini")).height).toBeCloseTo(base.mini, 0);
+  if (isDesktop()) {
+    const base = BASE.Desktop;
+    expect((await row.boundingBox())!.height).toBeCloseTo(base.row, 0);
+    expect((await box(".lb-head")).height).toBeCloseTo(base.head, 0);
+    const trend = await box(".lb-c-trend");
+    expect([trend.width, trend.height]).toEqual([expect.closeTo(base.trend[0], 0), expect.closeTo(base.trend[1], 0)]);
+    expect((await box(".dispersion-trend-chart")).height).toBeCloseTo(base.svg, 0);
+    expect((await box(".dt-mini")).height).toBeCloseTo(base.mini, 0);
+  } else {
+    expect(Math.abs((await row.boundingBox())!.height - 151)).toBeLessThanOrEqual(4);
+    expect((await box(".dispersion-trend-chart")).height).toBeCloseTo(64, 0);
+    await expect(row.locator(".dt-mini, .dt-legend, .dt-mini-note")).toHaveCount(0);
+  }
   await noHorizontalScroll(page);
 });
 
-test("手機：按住並拖曳列上的走勢圖，讀數泡泡顯示當月實際數值；放開後仍可用方向鍵；沒有任何門檻線", async ({ page }) => {
+test("手機：按住並拖曳列上的走勢圖，讀數顯示在第二列右側（YYYY/MM 與當月實際數值）、圖內沒有浮框；放開後恢復；沒有任何門檻線", async ({ page }) => {
   test.skip(isDesktop(), "手機專屬");
   await routeBase(page, "superuser");
   await openFromNav(page);
-  const svg = picksOf(page).locator(".lb-row").first().locator(".dispersion-trend-chart");
+  const card0 = picksOf(page).locator(".lb-row").first();
+  const svg = card0.locator(".dispersion-trend-chart");
+  const disp = card0.locator(".lbc-disp");
   await svg.scrollIntoViewIfNeeded();
   const b = (await svg.boundingBox())!;
   const fire = (type: string, fx: number) => svg.evaluate((el, [t, x, y]) => {
     el.dispatchEvent(new PointerEvent(t as string, { clientX: x as number, clientY: y as number, pointerId: 1,
                                                        pointerType: "touch", bubbles: true }));
   }, [type, b.x + b.width * fx, b.y + b.height / 2]);
+  await expect(disp).toContainText("分歧率");
   await fire("pointerdown", 0.5);
-  await expect(svg.locator(".chart-tooltip")).toHaveCount(1);
-  const first = await svg.locator(".chart-tooltip").textContent();
+  await expect(svg.locator(".chart-tooltip")).toHaveCount(1);                 // 掃描線與圓點
+  await expect(svg.locator(".dt-bubble")).toHaveCount(0);                     // 沒有遮折線的浮框
+  await expect(disp).not.toContainText("分歧率");
+  const first = await disp.textContent();
   await fire("pointermove", 0.8);
-  const second = await svg.locator(".chart-tooltip").textContent();
+  const second = await disp.textContent();
   expect(second).not.toBe(first);
-  expect(first).toMatch(/\d{4}-\d{2}|無有效資料|目前/);
+  expect(first).toMatch(/^\d{4}\/\d{2}/);                                    // 月份寫法 YYYY/MM
   expect(first).toMatch(/\d+\.\d%|無有效資料/);
   await fire("pointerout", 0.8);                                   // 手指離開圖面（React 的 onPointerLeave 由 pointerout 換算）
   await expect(svg.locator(".chart-tooltip")).toHaveCount(0);
+  await expect(disp).toContainText("分歧率");                                  // 放開後恢復
   await expect(svg.locator(".dt-threshold, .dt-threshold-abs, .dt-threshold-pr")).toHaveCount(0);
   await expect(svg.locator(".dt-current")).toHaveCount(1);                  // 目前點（帶光暈）；數字在圖例
 });
@@ -875,3 +928,350 @@ test("截圖：Trend Chart 手機與桌面實際渲染（Owner 視覺驗收）",
   await row.screenshot({ path: `${dir}/desktop-row-expanded.png` });
   await ctx.close();
 });
+
+// ---------- UX-02（#475）：手機方案 C 的實測（卡片高度、可見檔數、極端數值不溢出）與 PR 六級配色 ----------
+
+const SYMS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG", "HHH", "JJJ", "KKK"];
+
+/** 系統推薦兩個類型各 n 檔（複製 AAA 那一列；可逐檔調整），走勢資料帶示意的 60 個月序列（非真實股票）。 */
+function manyBoard(n: number, mutate?: (e: any, i: number) => void) {
+  const b = structuredClone(board) as any;
+  let seed = 11;
+  for (const fam of Object.keys(b.picks.boards)) {
+    const base = b.picks.boards[fam].entries[0];
+    b.picks.boards[fam].entries = Array.from({ length: n }, (_, i) => {
+      const e = structuredClone(base);
+      e.symbol = SYMS[i];
+      if (e.best) e.best.symbol = SYMS[i];
+      mutate?.(e, i);
+      return e;
+    });
+    b.picks.boards[fam].total = n;
+  }
+  b.picks.symbols = SYMS.slice(0, n);
+  for (let i = 0; i < n; i += 1) {
+    const e = b.picks.boards["vertical-spread"].entries[i];
+    b.trends[SYMS[i]] = { snapshot_id: e.published_snapshot_id, as_of: e.consensus.as_of,
+      current: { dispersion: e.consensus.dispersion, as_of: e.consensus.as_of },
+      series: demoSeries((seed += 7), (e.consensus.dispersion ?? 0.09) * 100) };
+  }
+  return b;
+}
+
+const visibleRowsAboveNav = async (page: Page, rows: ReturnType<Page["locator"]>) => {
+  const nav = (await page.locator(".mtabs").boundingBox())!;
+  const n = await rows.count();
+  let complete = 0;
+  for (let i = 0; i < n; i += 1) {
+    const b = (await rows.nth(i).boundingBox())!;
+    if (b.y >= -1 && b.y + b.height <= nav.y + 1) complete += 1;
+  }
+  return complete;
+};
+
+/** 直接進分析師頁（不經劇本庫首頁：首頁的手機頂欄在 SU 角色、≤ 375 px 時本來就會橫向溢出，不是這頁要量的東西）。 */
+async function openDirect(page: Page) {
+  await page.goto("/#/opportunity");
+  await expect(picksOf(page)).toBeVisible();
+}
+
+// 手機三種寬度要用「真的那個寬度的 layout viewport」：mobile 模擬下 `page.setViewportSize()` 不會改 `innerWidth`，
+// 所以每個寬度各開一組測試、用 `test.use({ viewport })` 建立 context。
+for (const width of [360, 375, 390]) {
+  test.describe(`手機 ${width}px（UX-02／#475 方案 C 實測）`, () => {
+    test.use({ viewport: { width, height: 844 } });
+
+    test("收合卡片 151 px（±4）、迷你圖 64 px、不橫向捲動、畫面完整可見檔數", async ({ page }) => {
+      test.skip(isDesktop(), "手機專屬");
+      await routeBase(page, "superuser", manyBoard(8));
+      await openDirect(page);
+      expect(await page.evaluate(() => window.innerWidth)).toBe(width);
+      const rows = picksOf(page).locator(".lb-row");
+      await expect(rows).toHaveCount(8);
+      const heights = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+      for (const h of heights) expect(Math.abs(h - 151), `卡片高度 ${h}`).toBeLessThanOrEqual(4);
+      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);          // 每張一樣高
+      for (const svg of await rows.locator(".dispersion-trend-chart").all()) {
+        expect(Math.round((await svg.boundingBox())!.height)).toBe(64);
+      }
+      await noHorizontalScroll(page);
+      // 把第一檔推薦卡片捲到畫面最上面，數完整看得到幾檔（扣掉底部導覽）。
+      await rows.first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY));
+      const complete = await visibleRowsAboveNav(page, rows);
+      console.log(`UX-02 ${width}x844 collapsed card = ${heights[0]}px, complete cards on screen = ${complete}`);
+      expect(complete).toBeGreaterThanOrEqual(4);
+    });
+
+    test("四位數股價與極端策略數值不溢出、不換行增高（三種排序都量）", async ({ page }) => {
+      test.skip(isDesktop(), "手機專屬");
+      const b = manyBoard(3, (e, i) => {
+        if (i !== 0) return;
+        e.symbol = "GOOGL";
+        if (e.best) {
+          e.best.symbol = "GOOGL";
+          e.best.entry_cost = 123.4567;                       // 每口 $12,345.67
+          e.best.max_loss_per_contract = 12345.67;
+          e.best.target_return = 12.3456;                     // 1234.6%
+        }
+        Object.assign(e.consensus, { price: 1234.56, mean: 1480, target_upside_pct: 19.9, dispersion: 0.125,
+                                     percentile: 0 });        // PR100
+      });
+      await routeBase(page, "superuser", b);
+      await openDirect(page);
+      const row = picksOf(page).locator('li[data-symbol="GOOGL"]');
+      await expect(row).toBeVisible();
+      const check = async (label: string) => {
+        const r = await row.evaluate((el) => {
+          const out: Record<string, unknown> = { height: el.getBoundingClientRect().height };
+          for (const sel of [".lbc-row1", ".lbc-row2"]) {
+            const box = el.querySelector(sel) as HTMLElement;
+            const pr = box.getBoundingClientRect();
+            out[sel] = { scrollOver: box.scrollWidth - box.clientWidth,
+                         childOver: Math.max(...Array.from(box.children).map((c) => (c as HTMLElement).getBoundingClientRect().right - pr.right)) };
+          }
+          for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-price"]) {
+            const c = el.querySelector(sel) as HTMLElement;
+            out[sel] = c.scrollWidth - c.clientWidth;          // > 0 ＝ 文字被截斷或溢出
+          }
+          return out;
+        });
+        console.log(`UX-02 ${width} ${label}:`, JSON.stringify(r));
+        expect(Math.abs((r.height as number) - 151), label).toBeLessThanOrEqual(4);
+        for (const sel of [".lbc-row1", ".lbc-row2"]) {
+          const o = r[sel] as { scrollOver: number; childOver: number };
+          expect(o.scrollOver, `${label} ${sel} 橫向溢出`).toBeLessThanOrEqual(0);
+          expect(o.childOver, `${label} ${sel} 子元素超出`).toBeLessThanOrEqual(0.5);
+        }
+        for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-price"]) {
+          expect(r[sel] as number, `${label} ${sel} 文字被截斷`).toBeLessThanOrEqual(0);
+        }
+        await noHorizontalScroll(page);
+      };
+      await check("收益率");
+      const settings = await openScanSettings(page);
+      for (const [id, label] of [["cost", "投入成本"], ["max_loss", "最大損失"]] as const) {
+        await settings.getByRole("combobox", { name: "排序方式" }).selectOption(id);
+        await expect(row.locator(".lbc-metric")).toContainText(id === "cost" ? "每口" : "最大損失");
+        await check(label);
+      }
+      await expect(row.locator(".lbc-price")).toContainText("$1234.56");        // `money()` 沒有千分位逗號
+      await expect(row.locator(".lbc-pr")).toContainText("PR100");
+    });
+
+    test("掃描設定面板展開：頁面不橫向溢出，面板內每個控制項與頁首兩顆按鈕都在視窗內", async ({ page }) => {
+      test.skip(isDesktop(), "手機專屬");
+      await routeBase(page, "superuser");
+      await openDirect(page);
+      const settings = await openScanSettings(page);
+      await noHorizontalScroll(page);
+      const out = await page.evaluate(() => {
+        const w = window.innerWidth;
+        const over: string[] = [];
+        const sels = [".opp-head-actions button", ".scan-settings", ".scan-settings button", ".scan-settings select",
+                      ".scan-settings input", ".scan-settings .lb-seg", ".scan-settings .caption"];
+        for (const sel of sels) {
+          for (const el of Array.from(document.querySelectorAll(sel))) {
+            const r = (el as HTMLElement).getBoundingClientRect();
+            if (r.width > 0 && (r.right > w + 0.5 || r.left < -0.5)) over.push(`${sel} ${Math.round(r.left)}..${Math.round(r.right)} > ${w}`);
+          }
+        }
+        return over;
+      });
+      expect(out, `溢出的元素：${out.join("；")}`).toEqual([]);
+      // 策略類型（單選）的標籤、切換鈕、說明上下排，不擠在同一行。
+      const seg = settings.getByRole("radiogroup", { name: "策略類型（單選）" });
+      const label = settings.getByText("策略類型（單選）", { exact: true });
+      expect((await seg.boundingBox())!.y).toBeGreaterThan((await label.boundingBox())!.y + 8);
+    });
+  });
+}
+
+// 桌面表格：四位數股價「$1234.56 $1480.00 +19.9%」放得進價格欄、不壓到隔壁的分歧率欄（1240 與 1280 都量）。
+test("桌面：四位數股價不溢出價格欄、不壓到隔壁欄位（1240／1280 px）", async ({ page }) => {
+  test.skip(!isDesktop(), "桌面專屬");
+  const b = manyBoard(3, (e, i) => {
+    if (i !== 0) return;
+    Object.assign(e.consensus, { price: 1234.56, mean: 1480, target_upside_pct: 19.9 });
+  });
+  await routeBase(page, "superuser", b);
+  for (const width of [1240, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await openDirect(page);
+    const rows = picksOf(page).locator(".lb-row");
+    await expect(rows).toHaveCount(3);
+    const r = await rows.evaluateAll((els) => els.map((el) => {
+      const price = el.querySelector(".lb-c-price") as HTMLElement;
+      const cons = el.querySelector(".lb-c-cons") as HTMLElement;
+      const last = Array.from(price.children).at(-1) as HTMLElement;
+      return { over: price.scrollWidth - price.clientWidth,
+               gap: cons.getBoundingClientRect().left - last.getBoundingClientRect().right };
+    }));
+    for (const o of r) {
+      expect(o.over, `${width}px 價格欄文字溢出`).toBeLessThanOrEqual(0);
+      expect(o.gap, `${width}px 價格與分歧率之間的空隙`).toBeGreaterThanOrEqual(4);
+    }
+    await noHorizontalScroll(page);
+  }
+});
+
+test("桌面：走勢面板橫軸文字互不重疊（含最右邊的「目前」）；月份寫成 YYYY/MM", async ({ page }) => {
+  test.skip(!isDesktop(), "桌面專屬");
+  await routeBase(page, "superuser");
+  await openFromNav(page);
+  const row = picksOf(page).locator(".lb-row").first();
+  await row.locator(".lb-toggle").click();
+  const panel = row.getByRole("region", { name: "共識趨勢" });
+  await expect(panel).toBeVisible();
+  for (const name of ["5 年", "3 年", "1 年"]) {
+    await panel.getByRole("group", { name: "圖表區間" }).getByRole("button", { name }).click();
+    const boxes = await panel.locator(".dispersion-trend-chart .dt-axis-label").evaluateAll((els) =>
+      els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent ?? "", l: r.left, r: r.right }; })
+         .filter((b) => /^\d{4}\/\d{2}$|^目前$/.test(b.t)).sort((a, b) => a.l - b.l));
+    expect(boxes.length, `${name} 橫軸文字`).toBeGreaterThanOrEqual(2);
+    expect(boxes.at(-1)!.t).toBe("目前");
+    for (let i = 1; i < boxes.length; i++) {
+      expect(boxes[i].l - boxes[i - 1].r, `${name} 「${boxes[i - 1].t}」與「${boxes[i].t}」`).toBeGreaterThanOrEqual(2);
+    }
+  }
+});
+
+// PR 六級配色：只有數字有顏色（computed style 與 token 一致），沒有背景、外框；手機與桌面同一套。
+const PR_RGB: Record<string, string> = {
+  g90: "rgb(18, 130, 59)", g80: "rgb(11, 127, 117)", g60: "rgb(50, 110, 209)",
+  g40: "rgb(104, 114, 129)", g20: "rgb(171, 94, 5)", g0: "rgb(220, 38, 38)", none: "rgb(104, 114, 129)",
+};
+
+test("PR 六級配色：每個區間邊界的顏色正確；只有數字變色，沒有背景色塊或外框（手機與桌面）", async ({ page }) => {
+  // percentile → 顯示的 PR：0.10→90、0.1001→89、0.20→80、0.2001→79、0.40→60、0.4001→59、0.60→40、0.6001→39、0.80→20、0.8001→19、1→0
+  const CASES: [number | null, string, string][] = [
+    [0, "100", "g90"], [0.1, "90", "g90"], [0.1001, "89", "g80"], [0.2, "80", "g80"], [0.2001, "79", "g60"],
+    [0.4, "60", "g60"], [0.4001, "59", "g40"], [0.6, "40", "g40"], [0.6001, "39", "g20"], [0.8, "20", "g20"],
+    [0.8001, "19", "g0"], [1, "0", "g0"], [null, "—", "none"],
+  ];
+  const b = manyBoard(CASES.length, (e, i) => {
+    const [p] = CASES[i];
+    if (p === null) Object.assign(e.consensus, { status: "insufficient_history", percentile: null });
+    else e.consensus.percentile = p;
+  });
+  await routeBase(page, "superuser", b);
+  await openDirect(page);
+  const rows = picksOf(page).locator(".lb-row");
+  await expect(rows).toHaveCount(CASES.length);
+  for (let i = 0; i < CASES.length; i += 1) {
+    const [, shown, grade] = CASES[i];
+    const num = rows.nth(i).locator(".pr-num").first();
+    await expect(num).toHaveText(shown);
+    await expect(num).toHaveAttribute("data-pr-grade", grade);
+    const st = await num.evaluate((el) => {
+      const c = getComputedStyle(el);
+      return { color: c.color, bg: c.backgroundColor, borderTop: c.borderTopWidth, borderLeft: c.borderLeftWidth,
+               outline: c.outlineStyle, shadow: c.boxShadow, deco: c.textDecorationLine };
+    });
+    expect(st.color, `PR ${shown}`).toBe(PR_RGB[grade]);
+    expect(st.bg).toBe("rgba(0, 0, 0, 0)");
+    expect([st.borderTop, st.borderLeft]).toEqual(["0px", "0px"]);
+    expect(st.shadow).toBe("none");
+    // 「PR」兩個字本身維持原本的文字色，不上分級色。
+    const wrapColor = await rows.nth(i).locator(".lbc-pr, .lb-c-pr").first()
+      .evaluate((el) => getComputedStyle(el).color);
+    expect(wrapColor).not.toBe(PR_RGB[grade]);
+  }
+  await noHorizontalScroll(page);
+});
+
+test("手機：PR 上色不增加卡片高度（六級都是 151 px ±4）", async ({ page }) => {
+  test.skip(isDesktop(), "手機專屬");
+  const b = manyBoard(6, (e, i) => { e.consensus.percentile = [0.05, 0.15, 0.3, 0.5, 0.7, 0.9][i]; });
+  await routeBase(page, "superuser", b);
+  await openDirect(page);
+  const hs = await picksOf(page).locator(".lb-row").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  for (const h of hs) expect(Math.abs(h - 151)).toBeLessThanOrEqual(4);
+});
+
+// ---- UX-02（#475）：Owner 視覺驗收用截圖（只在設定 ANALYST_SHOTS_DIR 時才跑；平常 CI 不產生任何截圖）----
+test("截圖：分析師頁手機與桌面實際渲染（Owner 視覺驗收）", async ({ browser }) => {
+  const dir = process.env.ANALYST_SHOTS_DIR;
+  test.skip(!dir, "只在要產生驗收截圖時設定 ANALYST_SHOTS_DIR");
+  const demo = manyBoard(6, (e, i) => {
+    e.consensus.percentile = [0.05, 0.15, 0.3, 0.5, 0.7, 0.9][i];
+    if (i === 1) { e.consensus.price = 1234.56; e.consensus.mean = 1480; e.consensus.target_upside_pct = 19.9; }
+    if (i === 4) { e.best = null; e.status = "no_candidates"; e.family_status = { code: "no_candidates", label: "沒有合格策略", message: "這個策略類型沒有合格策略" }; }
+  });
+  const d = structuredClone(boardDetail) as any;
+  d.consensus_detail.series = demo.trends.AAA.series;
+  const setup = async (p: Page) => {
+    await routeBase(p, "superuser", demo);
+    await p.route("**/api/opportunity/leaderboard/*", (route) => route.fulfill({ json: d }));
+    await openDirect(p);
+  };
+  if (!isDesktop()) {
+    // 每個寬度各開一個新的 iPhone 情境（真的那個寬度的 layout viewport）：手機模擬下反覆 `setViewportSize()`
+    // 會讓視覺視窗錯位（頁面右邊被切、起點偏移），截圖就不是使用者真的會看到的畫面。
+    const { defaultBrowserType: _ignored, ...iphone } = devices["iPhone 13"];
+    const openAt = async (width: number) => {
+      const ctx = await browser.newContext({ ...iphone, viewport: { width, height: 844 }, deviceScaleFactor: 2 });
+      const m = await ctx.newPage();
+      await setup(m);
+      return { ctx, m };
+    };
+    for (const width of [360, 375]) {
+      const { ctx, m } = await openAt(width);
+      await picksOf(m).locator(".lb-row").first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 70));
+      await m.screenshot({ path: `${dir}/mobile-${width}-collapsed.png` });
+      await ctx.close();
+    }
+    const { ctx: ctx390, m: page } = await openAt(390);
+    await page.screenshot({ path: `${dir}/mobile-390-top.png` });
+    await page.screenshot({ path: `${dir}/mobile-390-full.png`, fullPage: true });
+    const picks = picksOf(page);
+    await picks.locator(".lb-row").first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 70));
+    await page.screenshot({ path: `${dir}/mobile-390-collapsed.png` });
+    const first = picks.locator(".lb-row").first();
+    await first.scrollIntoViewIfNeeded();
+    const svg = first.locator(".dispersion-trend-chart");
+    const bb = (await svg.boundingBox())!;
+    await svg.evaluate((el, [x, y]) => el.dispatchEvent(new PointerEvent("pointerdown", {
+      clientX: x as number, clientY: y as number, pointerId: 1, pointerType: "touch", bubbles: true })),
+      [bb.x + bb.width * 0.62, bb.y + bb.height / 2]);
+    await expect(first.locator(".lbc-disp")).toContainText(/^\d{4}\/\d{2}/);
+    await first.screenshot({ path: `${dir}/mobile-390-card-scrub.png` });
+    await svg.evaluate((el) => el.dispatchEvent(new PointerEvent("pointerout", { pointerId: 1, pointerType: "touch", bubbles: true })));
+    await first.screenshot({ path: `${dir}/mobile-390-card-collapsed.png` });
+    await picks.locator(".lb-row").nth(1).screenshot({ path: `${dir}/mobile-390-card-extreme.png` });
+    await picks.locator(".lb-row").nth(4).screenshot({ path: `${dir}/mobile-390-card-no-strategy.png` });
+    await toggleRow(first, "AAA");
+    await expect(first.getByRole("region", { name: "AAA 展開明細" })).toBeVisible();
+    await first.scrollIntoViewIfNeeded();
+    await first.screenshot({ path: `${dir}/mobile-390-card-expanded.png` });
+    await first.getByRole("button", { name: /資料品質與詳細時間/ }).click();
+    await first.getByRole("button", { name: /其他合格策略/ }).click();
+    await first.screenshot({ path: `${dir}/mobile-390-card-expanded-folds.png` });
+    await toggleRow(first, "AAA");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByRole("button", { name: /掃描設定/ }).click();
+    await expect(page.getByRole("region", { name: "掃描設定" })).toBeVisible();
+    await page.screenshot({ path: `${dir}/mobile-390-settings-open.png`, fullPage: false });
+    await page.screenshot({ path: `${dir}/mobile-390-settings-open-full.png`, fullPage: true });
+    await ctx390.close();
+    return;
+  }
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
+  const p2 = await ctx.newPage();
+  await setup(p2);
+  await p2.screenshot({ path: `${dir}/desktop-1280-top.png` });
+  const picks = picksOf(p2);
+  await picks.scrollIntoViewIfNeeded();
+  await picks.screenshot({ path: `${dir}/desktop-1280-table.png` });
+  const row = picks.locator(".lb-row").first();
+  await row.locator(".lb-toggle").click();
+  await expect(row.getByRole("region", { name: "共識趨勢" })).toBeVisible();
+  await row.screenshot({ path: `${dir}/desktop-1280-row-expanded.png` });
+  await row.locator(".lb-toggle").click();
+  await p2.evaluate(() => window.scrollTo(0, 0));
+  await p2.getByRole("button", { name: /掃描設定/ }).click();
+  await expect(p2.getByRole("region", { name: "掃描設定" })).toBeVisible();
+  await p2.screenshot({ path: `${dir}/desktop-1280-settings-open.png` });
+  await ctx.close();
+});
+
+

@@ -20,6 +20,7 @@ import detailSample from "../contracts/opportunity_leaderboard_detail_sample.jso
 import OpportunityPage, { initialFamily } from "./OpportunityPage";
 import type { LeaderboardDetail, LeaderboardResponse } from "./api";
 import type { Role } from "./superuser";
+import { fakeMediaQueryList } from "./test-setup";
 
 const BOARD = boardSample as unknown as LeaderboardResponse;
 const DETAIL = detailSample as unknown as LeaderboardDetail;
@@ -106,6 +107,9 @@ async function renderReady(opts: Parameters<typeof mockApi>[0] = {}, onSave = vi
   await screen.findByRole("region", { name: /^系統推薦：/ });
   return { spy, onSave };
 }
+
+/** 桌面表格版面（≥ 1240px）：列上有全部資訊與操作；預設（測試環境）是窄版＝手機收合卡片（方案 C）。 */
+const stubWide = () => vi.stubGlobal("matchMedia", (q: string) => fakeMediaQueryList(true, q));
 
 /** 開「掃描設定」面板（預設收合；頁首同一顆按鈕開關）並回傳面板內的查詢。 */
 async function openSettings() {
@@ -213,6 +217,7 @@ describe("機會頁：打開就是排行榜", () => {
   });
 
   it("失敗的股票照實顯示狀態與原因，不給名次，排在有結果的後面", async () => {
+    stubWide();                                                              // 桌面表格版面：狀態行在列上
     await renderReady();
     const rows = rowsOf(picks());
     const eee = rows[rows.length - 1];
@@ -230,6 +235,7 @@ describe("機會頁：打開就是排行榜", () => {
     const board = { ...BOARD, picks: { ...BOARD.picks, boards: { ...BOARD.picks.boards,
       "vertical-spread": { ...BOARD.picks.boards["vertical-spread"], entries: statuses.map((status, i) => ({
         ...entry, symbol: `S${i}`, status, error: null, best: null })) } } } };
+    stubWide();                                                              // 桌面表格版面：狀態行在列上
     await renderReady({ board });
     const rows = rowsOf(picks());
     expect(rows[0]).toHaveTextContent("尚未分析：選擇權分析完成後直接顯示在這裡");
@@ -467,6 +473,7 @@ describe("操作", () => {
   });
 
   it("存成劇本：在列上（不必展開）；只指名被點的那一列（#433），原地顯示已存成劇本與連結", async () => {
+    stubWide();                                                              // 桌面表格版面
     const onSave = vi.fn(async () => ({ id: "new-1" }));
     await renderReady({}, onSave);
     const row = within(picks()).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
@@ -484,7 +491,39 @@ describe("操作", () => {
     expect(row).not.toHaveClass("is-open");                                   // 存成劇本不會展開這一列
   });
 
+  it("手機：存成劇本在展開區的「最佳策略」裡（收合卡片上沒有）；只指名被點的那一列，原地顯示已存成劇本與連結（UX-02／#475）", async () => {
+    const onSave = vi.fn(async () => ({ id: "new-2" }));
+    await renderReady({}, onSave);
+    const row = within(picks()).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
+    expect(within(row).queryByRole("button", { name: /存成劇本$/ })).toBeNull();      // 收合時沒有
+    await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
+    const best = within(row).getByRole("region", { name: "AAA 最佳策略" });
+    await userEvent.click(within(best).getByRole("button", { name: /^把 AAA .* 存成劇本$/ }));
+    const entry = BOARD.picks.boards["vertical-spread"].entries[0];
+    expect(onSave).toHaveBeenCalledWith({
+      symbol: entry.best!.symbol, family: entry.best!.family, candidate_key: entry.best!.candidate_key,
+      computed_at: entry.computed_at, consensus_snapshot_id: entry.strategy_snapshot_id });
+    expect(await within(best).findByText(/已存成劇本/)).toBeInTheDocument();
+    expect(within(best).getByRole("link", { name: "看劇本" })).toHaveAttribute("href", "#/s/new-2");
+    expect(row).toHaveClass("is-open");                                         // 在展開區操作，這一列仍是展開的
+  });
+
+  it("手機：加入關注在展開區的「最佳策略」裡；加入後重讀排行榜，展開中的列沒有被收掉（UX-02／#475）", async () => {
+    const { spy } = await renderReady();
+    const row = () => rowsOf(picks()).find((r) => r.dataset.symbol === "EEE")!;
+    expect(within(row()).queryByRole("button", { name: /我的關注/ })).toBeNull();        // 收合時沒有
+    await userEvent.click(within(row()).getByRole("button", { name: /展開 EEE/ }));
+    const best = within(row()).getByRole("region", { name: "EEE 最佳策略" });
+    const before = calls(spy, "/api/opportunity/leaderboard?").length;
+    await userEvent.click(within(best).getByRole("button", { name: "把 EEE 加入我的關注" }));
+    await waitFor(() => expect(calls(spy, "/api/opportunity/watchlist", "POST")).toHaveLength(1));
+    await waitFor(() => expect(calls(spy, "/api/opportunity/leaderboard?").length).toBeGreaterThan(before));
+    expect(row()).toHaveClass("is-open");                                        // 重讀後仍展開
+    expect(within(row()).getByRole("region", { name: "EEE 展開明細" })).toBeInTheDocument();
+  });
+
   it("列上的星號：不必展開，加入我的關注後重讀排行榜，而且正在看的那一列沒有被收掉", async () => {
+    stubWide();                                                              // 桌面表格版面
     const { spy } = await renderReady();
     await userEvent.click(within(picks()).getByRole("button", { name: /展開 AAA/ }));
     await within(picks()).findByRole("region", { name: "AAA 展開明細" });

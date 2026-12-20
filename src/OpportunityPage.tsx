@@ -341,7 +341,7 @@ export default function OpportunityPage({
           )}
           <ColumnHeads />
           <Board sectionLabel="我的關注" family={shownFamily} board={data.watch.boards[shownFamily]}
-                 trends={data.trends} thresholds={data.thresholds}
+                 trends={data.trends} thresholds={data.thresholds} sort={sort ?? "return"}
                  ranked note={`${data.watch.symbols.length} 檔 · 自己加入的股票`}
                  headRight={(
                    <>
@@ -355,7 +355,7 @@ export default function OpportunityPage({
             {managing && <WatchlistPanel compact onChange={refresh} version={version} />}
           </Board>
           <Board sectionLabel="系統推薦" family={shownFamily} board={data.picks.boards[shownFamily]}
-                 trends={data.trends} thresholds={data.thresholds}
+                 trends={data.trends} thresholds={data.thresholds} sort={sort ?? "return"}
                  ranked actions={pickActions} onMore={() => setLimit((n) => n + PAGE)}
                  note={`${data.picks.symbols.length} 檔 · 通過雙門檻：分歧率 ≤ ${data.thresholds?.dispersion_max ?? "—"}%、PR ≥ ${prMin ?? "—"}`} />
         </section>

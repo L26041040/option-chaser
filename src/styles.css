@@ -93,6 +93,17 @@
   --warn: #b7791f;
   --warn-text: #9b661a;
   --crossover: var(--info);
+  /* UX-02（#475）：PR 數字分級配色的文字色（`src/prColor.tsx`；規格 analysts-ux.md §3.7）。Owner 指定色
+     #16A34A／#0D9488／#3B82F6／#94A3B8／#D97706／#DC2626 疊在白卡與暖米頁面底上只有紅色達 4.5:1，
+     這裡是同色相往黑色方向最小幅度調暗到三種底色（--card／--card-hover／--paper）都 ≥ 4.5:1 的版本；
+     `contrast.test.ts` 鎖定。 */
+  --pr-g90: #12823b;
+  --pr-g80: #0b7f75;
+  --pr-g60: #326ed1;
+  --pr-g40: #687281;
+  --pr-g20: #ab5e05;
+  --pr-g0: #dc2626;
+  --pr-none: #687281;
   --tile-bg: #ffffff;
   --tile-line: #ebe3d6;
   /* 骨架載入動畫的移動高光——沿用「取 soft 的半透明版本」既有做法，

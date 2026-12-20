@@ -2525,9 +2525,12 @@ describe("分析師頁（OS-05／#394；UX-01／#474 改名）：路由、導覽
     expect(tab).toHaveAttribute("aria-current", "page");
 
     const board = await screen.findByRole("region", { name: "系統推薦：Spread" });
-    // V3.3（#449）：存成劇本在列上（不必展開、不在展開按鈕裡面）。
+    // UX-02（#475）：手機收合卡片上沒有存成劇本；展開後在「最佳策略」區塊裡（桌面表格版面才在列上）。
     const aaa = within(board).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
-    await userEvent.click(within(aaa).getByRole("button", { name: /存成劇本$/ }));
+    expect(within(aaa).queryByRole("button", { name: /存成劇本$/ })).toBeNull();
+    await userEvent.click(within(aaa).getByRole("button", { name: /展開 AAA/ }));
+    await userEvent.click(within(within(aaa).getByRole("region", { name: "AAA 最佳策略" }))
+      .getByRole("button", { name: /存成劇本$/ }));
 
     // V3.1-T12（#433）：走專用端點，只指名哪一列（數字由後端從已發布結果原樣保存）；
     // 不走一般建立端點、存完**不**自動補齊（refresh-run 0 次）。
