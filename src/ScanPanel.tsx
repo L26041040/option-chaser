@@ -8,6 +8,9 @@
  * 兩個動作不同：「刷新全部」開新掃描（可能重抓一切）；「繼續上次掃描」只處理剩下的，已完成的股票
  * 0 次重抓。放棄未完成的掃描要二次確認（只停止剩餘工作，已發布的成果保留）。
  *
+ * UX-02（#475）：「刷新全部」搬到頁首（全頁只有一顆，見 `RefreshAllButton`／`ClosedMarketConfirm`）；這裡只留進度、
+ * 狀態與掃描中才出現的暫停／繼續／放棄。
+ *
  * V3.4-A（#452）：**手動啟動，不代表手動維持。** 開始後由後端背景任務持續進行（離開頁面、關閉瀏覽器都繼續），
  * 這裡只負責啟動、暫停、繼續、放棄與顯示六種狀態：背景掃描中／等待每日額度恢復／等待上游限流解除／手動暫停／
  * 異常中斷／掃描完成。系統仍不會自己開新掃描。
@@ -32,12 +35,13 @@ import {
   phaseView,
   progressText,
   ratesText,
+  refreshAllBlockReason,
   scanPhase,
   scanTitle,
 } from "./scanUi";
 import type { UseScan } from "./useScan";
 
-type Confirm = null | "closed" | "abandon";
+type Confirm = null | "abandon";
 
 /** 每秒重新讀一次時鐘（只在掃描進行中才開計時器）。 */
 function useTick(active: boolean): number {
@@ -135,12 +139,6 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
       })()
       : []);
 
-  const begin = () => {
-    // 休市先提醒（只提醒，仍可繼續）。`market_open` 看不出來時不打擾。
-    if (data.market_open === false) setConfirm("closed");
-    else scan.start("all");
-  };
-
   const note = open === null
     ? (last !== null ? "要再更新請按「刷新全部」；系統不會自己開新的掃描。" : null)
     : legacy
@@ -201,17 +199,6 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
       {notice && <div className="notice warn" role="status">{notice}</div>}
       {note && <p className="caption scan-note">{note}</p>}
 
-      {confirm === "closed" && (
-        <div className="notice warn scan-confirm" role="alertdialog" aria-label="休市提醒">
-          <p>{CLOSED_MARKET_REMINDER}</p>
-          <div className="scan-actions">
-            <button type="button" className="pbtn sm"
-                    onClick={() => { setConfirm(null); scan.start("all"); }}>仍要開始</button>
-            <button type="button" className="pbtn sm line"
-                    onClick={() => setConfirm(null)}>先不要</button>
-          </div>
-        </div>
-      )}
       {confirm === "abandon" && open !== null && (
         <div className="notice warn scan-confirm" role="alertdialog" aria-label="放棄掃描確認">
           <p>{ABANDON_REMINDER}</p>
@@ -226,10 +213,6 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
 
       {confirm === null && (
         <div className="scan-actions">
-          {open === null && (
-            <button type="button" className="pbtn" disabled={blocked || !data.can_start}
-                    onClick={begin}>刷新全部</button>
-          )}
           {open !== null && !driving && autonomous && (
             <>
               <button type="button" className="pbtn line" onClick={() => scan.pause()}>暫停</button>
@@ -263,6 +246,50 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * 頁首的「刷新全部」（UX-02／#475；全頁只有這一顆）。停用時把原因寫在按鈕下面（`aria-describedby`）。
+ * 休市先提醒（只提醒，仍可繼續）：`onClosedMarket` 通知頁面顯示 `ClosedMarketConfirm`；`market_open`
+ * 看不出來時不打擾。
+ */
+export function RefreshAllButton({ scan, onClosedMarket, describedBy }: {
+  scan: UseScan; onClosedMarket: () => void; describedBy?: string;
+}) {
+  const { load, driving } = scan;
+  const data = load.state === "ok" ? load.data : null;
+  const reason = data !== null ? refreshAllBlockReason(data, driving) : null;
+  const disabled = data === null || reason !== null;
+  return (
+    <button type="button" className="pbtn opp-refresh-all" disabled={disabled}
+            aria-describedby={reason !== null ? describedBy : undefined}
+            onClick={() => {
+              if (data === null) return;
+              if (data.market_open === false) onClosedMarket();
+              else scan.start("all");
+            }}>刷新全部</button>
+  );
+}
+
+/** 「刷新全部」停用的原因（沒有停用就不顯示）。 */
+export function RefreshAllReason({ scan, id }: { scan: UseScan; id: string }) {
+  const { load, driving } = scan;
+  const reason = load.state === "ok" ? refreshAllBlockReason(load.data, driving) : null;
+  if (reason === null) return null;
+  return <p id={id} className="caption opp-refresh-why" role="note">{reason}</p>;
+}
+
+/** 休市提醒：只提醒，仍可繼續（從頁首「刷新全部」開始時）。 */
+export function ClosedMarketConfirm({ onStart, onCancel }: { onStart: () => void; onCancel: () => void }) {
+  return (
+    <div className="notice warn scan-confirm" role="alertdialog" aria-label="休市提醒">
+      <p>{CLOSED_MARKET_REMINDER}</p>
+      <div className="scan-actions">
+        <button type="button" className="pbtn sm" onClick={onStart}>仍要開始</button>
+        <button type="button" className="pbtn sm line" onClick={onCancel}>先不要</button>
+      </div>
+    </div>
   );
 }
 

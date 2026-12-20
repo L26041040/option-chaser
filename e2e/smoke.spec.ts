@@ -1635,36 +1635,6 @@ test("手機版：未登入的設定頁只有意見回饋、刪除我的資料�
   await expect(page.getByRole("region", { name: "機會搜尋" })).toHaveCount(0);
 });
 
-test("手機版：Super Admin 的「機會搜尋」區塊——恢復預設真的送出、版面不橫向" +
-     "捲動（OS-02／#391）", async ({ page }) => {
-  await routeSettingsMobile(page);
-  const puts: unknown[] = [];
-  await page.route("**/api/settings", (route) => {
-    if (route.request().method() === "PUT") puts.push(route.request().postDataJSON());
-    return route.fulfill({ json: SETTINGS_VIEW });
-  });
-  await page.goto("/#/settings");
-
-  const block = page.getByRole("region", { name: "機會搜尋" });
-  await expect(block).toBeVisible();
-  await expect(block.getByRole("radio", { name: "S&P 500 成分股（503 檔，版本 2026-11-08）" }))
-    .toBeChecked();
-  // V2-03（#405）：第一道門檻以 PR 輸入；預設 PR ≥ 80 存的仍是原百分位 20。
-  const percentile = block.getByLabel("歷史共識排名門檻：PR ≥");
-  await percentile.fill("65");
-  await block.getByRole("button", { name: "恢復預設" }).first().click();
-
-  await expect(block.getByRole("status")).toHaveText("已恢復預設（PR ≥ 80）");
-  await expect(percentile).toHaveValue("80");
-  expect(puts).toEqual([{
-    market_data: { mode: "default", provider: null },
-    historical_iv: { mode: "default", provider: null },
-    opportunity_search: { percentile_max: 20 },
-  }]);
-  expect(await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-});
-
 test("手機版：Normal User 送出意見回饋——只有稱呼與內容，成功後清空內容" +
      "（CLAUDE-BETA-LAUNCH-FINAL-001）", async ({ page }) => {
   await page.route("**/api/scenarios", (route) => route.fulfill({ json: [] }));

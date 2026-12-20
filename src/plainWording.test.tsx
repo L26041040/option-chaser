@@ -137,10 +137,11 @@ const SETTINGS: SettingsView = {
   updated_at: null,
 };
 
-describe("設定頁：只用 #405 定稿名稱", () => {
+describe("掃描設定面板：只用 #405 定稿名稱（UX-02／#475 起在分析師頁）", () => {
   it("沒有任何舊名稱，新名稱都在", () => {
     const { container } = render(
-      <OpportunitySearchSettings view={SETTINGS} onSaved={() => {}} />);
+      <OpportunitySearchSettings view={SETTINGS} open onSaved={() => {}} family="vertical-spread"
+        families={["single-leg", "vertical-spread"]} onFamily={() => {}} sort="return" onSort={() => {}} />);
     const text = visibleText(container);
     expectNoOldNames(text);
     for (const name of ["掃描股票範圍", "歷史共識排名門檻", "PR ≥", "分析師分歧率上限（%）"]) {

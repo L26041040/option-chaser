@@ -92,11 +92,22 @@ async function routeBase(page: Page, role: "normal" | "superuser" | "superadmin"
     const put = route.request().method() === "PUT";
     const body = put ? route.request().postDataJSON() : null;
     if (put) hits.settingsPut.push(body);
+    const opp = { universe_id: "sp500", custom_symbols: [] as string[], percentile_max: 20,
+                  dispersion_max: 10, ...(body?.opportunity_search ?? {}) };
     return route.fulfill({ json: {
-      market_data: { mode: "default", provider: null },
-      historical_iv: { mode: "default", provider: null },
-      opportunity_search: { strategies: body?.opportunity_search?.strategies ?? ALL,
-                            sort: body?.opportunity_search?.sort ?? "return" } } });
+      market_data: { mode: "default", provider: null, default_label: "Cboe" },
+      historical_iv: { mode: "default", provider: null, default_label: "無" },
+      opportunity_search: { ...opp, strategies: body?.opportunity_search?.strategies ?? ALL,
+                            sort: body?.opportunity_search?.sort ?? "return" },
+      opportunity_search_options: {
+        universes: [{ id: "sp500", label: "S&P 500 成分股", provisional: false, symbol_count: 503,
+                      version_date: "2026-11-08" },
+                    { id: "custom", label: "自訂清單", provisional: false, symbol_count: null,
+                      version_date: null }],
+        strategies: ALL, sorts: base.sort_options, custom_symbols_max: 50,
+        defaults: { universe_id: "sp500", custom_symbols: [], percentile_max: 20, dispersion_max: 10,
+                    strategies: ALL, sort: "return" } },
+      updated_at: null } });
   });
   await page.route("**/api/opportunity/search", (route) => {
     hits.search += 1;
@@ -186,6 +197,15 @@ async function toggleRow(row: ReturnType<Page["locator"]>, symbol: string) {
     .click({ position: { x: 14, y: 10 } });
 }
 
+/** 開「掃描設定」面板（預設收合；頁首同一顆按鈕開關），回傳面板。 */
+async function openScanSettings(page: Page) {
+  const btn = page.getByRole("button", { name: /掃描設定/ });
+  if ((await btn.getAttribute("aria-expanded")) !== "true") await btn.click();
+  const panel = page.getByRole("region", { name: "掃描設定" });
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 const card = (page: Page) => page.getByRole("region", { name: "分析師排行榜" });
 const picksOf = (page: Page) => page.getByRole("region", { name: "系統推薦：Spread" });
 const watchOf = (page: Page) => page.getByRole("region", { name: "我的關注：Spread" });
@@ -239,9 +259,11 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
     await expect(card(page).locator(".lb-colhead")).toBeHidden();
   }
 
-  // 策略類型單選：預設 Spread，只有一張清單。
-  const seg = page.getByRole("group", { name: "策略類型" });
-  await expect(seg.getByRole("button", { name: "Spread" })).toHaveAttribute("aria-pressed", "true");
+  // 策略類型單選（在「掃描設定」面板裡，預設收合）：預設 Spread，只有一張清單。
+  await expect(page.getByRole("button", { name: /掃描設定/ })).toHaveAttribute("aria-expanded", "false");
+  const settings = await openScanSettings(page);
+  const seg = settings.getByRole("radiogroup", { name: "策略類型（單選）" });
+  await expect(seg.getByRole("radio", { name: "Spread" })).toBeChecked();
   await expect(page.getByRole("region", { name: "系統推薦：Call / Put" })).toHaveCount(0);
   expect(hits.leaderboard.at(-1)).toContain("families=vertical-spread");
 
@@ -377,7 +399,9 @@ test("切換策略類型：單選、只請求選到的那一種、存回設定�
   await expect(picksOf(page)).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);                       // 不是複選
   await expect(page.getByRole("button", { name: "Butterfly" })).toHaveCount(0);   // 全站停用
-  await page.getByRole("group", { name: "策略類型" }).getByRole("button", { name: "Call / Put" }).click();
+  await expect(page.getByRole("radio", { name: "Butterfly" })).toHaveCount(0);
+  const settings = await openScanSettings(page);
+  await settings.getByRole("radiogroup", { name: "策略類型（單選）" }).getByRole("radio", { name: "Call / Put" }).click();
   await expect(page.getByRole("region", { name: "系統推薦：Call / Put" })).toBeVisible();
   await expect(picksOf(page)).toHaveCount(0);
   expect(hits.leaderboard.at(-1)).toContain("families=single-leg");
@@ -385,6 +409,44 @@ test("切換策略類型：單選、只請求選到的那一種、存回設定�
   await expect.poll(() => hits.settingsPut.length).toBe(1);
   expect((hits.settingsPut[0] as any).opportunity_search).toEqual({ strategies: ["single-leg"] });
   await noHorizontalScroll(page);
+});
+
+test("掃描設定面板（UX-02／#475）：頁首只有兩顆主要操作；展開、恢復預設真的送出、版面不橫向捲動、不啟動掃描",
+     async ({ page }) => {
+  const hits = await routeBase(page, "superuser");
+  await page.goto("/#/opportunity");
+  await expect(picksOf(page)).toBeVisible();
+  const head = page.getByRole("banner", { name: "分析師頁首" });
+  expect(await head.getByRole("button").allTextContents()).toEqual(["掃描設定", "刷新全部"]);
+  await expect(page.getByRole("combobox", { name: "排序方式" })).toHaveCount(0);   // 收合時沒有常駐的排序下拉
+  // 兩顆主要操作的點擊範圍 ≥ 44×44。
+  for (const name of ["掃描設定", "刷新全部"]) {
+    const box = (await head.getByRole("button", { name: new RegExp(name) }).boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  const settings = await openScanSettings(page);
+  const percentile = settings.getByLabel("歷史共識排名門檻：PR ≥");
+  await percentile.fill("65");
+  await settings.getByRole("button", { name: "恢復預設" }).first().click();
+  await expect(settings.getByRole("status")).toHaveText("已恢復預設（PR ≥ 80）");
+  await expect(percentile).toHaveValue("80");
+  expect(hits.settingsPut.map((b: any) => b.opportunity_search)).toEqual([{ percentile_max: 20 }]);
+  expect(hits.scanPosts).toHaveLength(0);                                           // 設定變更不啟動掃描
+  expect(hits.search).toBe(0);
+  await noHorizontalScroll(page);
+  // 同一顆按鈕收合。
+  await page.getByRole("button", { name: /掃描設定/ }).click();
+  await expect(page.getByRole("region", { name: "掃描設定" })).toHaveCount(0);
+});
+
+test("舊設定連結 #/settings/opportunity 進分析師頁並自動展開掃描設定（D3）", async ({ page }) => {
+  await routeBase(page, "superuser");
+  await page.goto("/#/settings/opportunity");
+  await expect(picksOf(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: /掃描設定/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("region", { name: "掃描設定" })).toBeVisible();
+  await expect(page).toHaveURL(/#\/opportunity$/);
 });
 
 test("名詞說明：按 ⓘ 展開、在視窗內、再按收起", async ({ page }) => {
@@ -574,7 +636,11 @@ test("中斷：依工作分開說明原因與可恢復時間，不自動繼續�
   await expect(panel).toContainText("分析師資料：分析師資料今日上游上限已用完，台灣時間 9/29 00:00 後可繼續");
   await expect(panel).toContainText("已發布的成果都保留，已完成的不重抓");
   await expect(panel).toContainText("程式內量測，非 Vercel 計費用量");
+  // UX-02（#475）：「刷新全部」在頁首（全頁唯一），有未完成的掃描時停用並寫出原因；進度卡內沒有。
   await expect(panel.getByRole("button", { name: "刷新全部", exact: true })).toHaveCount(0);
+  const refreshAll = page.getByRole("button", { name: "刷新全部", exact: true });
+  await expect(refreshAll).toBeDisabled();
+  await expect(page.locator(".opp-refresh-why")).toContainText("有未完成的掃描");
   await page.waitForTimeout(600);
   expect(posts).toHaveLength(0);                                     // 沒有自動繼續
   await noHorizontalScroll(page);

@@ -1,25 +1,26 @@
 /**
- * 設定頁「機會搜尋」區塊（OS-02／#391，母票 #389 §6）——只給 Super User／
- * Super Admin（`Settings.tsx` 的 Normal 分支更早就 return，這裡不再判斷角色）。
+ * 分析師頁「掃描設定」面板（OS-02／#391 起是設定頁「機會搜尋」區塊；UX-02／#475 搬進分析師頁，
+ * 檔名與內部名稱不變）——只給 Super User／Super Admin（分析師頁自己依角色守門）。
  *
- * 兩道 Consensus Gate 門檻各自一個輸入框＋「恢復預設」、掃描股票範圍
- * （Search Universe）、策略家族、排序方式。幾條刻意的決定：
+ * **只搬操作介面**：儲存的欄位、預設值、`PUT /api/settings` 部分更新、後端驗證、權限與計算都不變，
+ * 搬遷不重置任何已存的值。六項設定分兩組，套用方式各自沿用今天的行為：
  *
- * - V2-03（#405）：第一道門檻以 PR 輸入（「歷史共識排名門檻：PR ≥ 80」），
- *   存回的仍是原百分位 `percentile_max = 100 − PR`（`dispersionRank.ts`）。
- *   欄位、單位與後端驗證都不變，新舊前端讀寫同一個值：舊值 20 ↔ PR ≥ 80。
+ * - 「排行榜顯示」（點選後立即套用）：策略類型（**單選**，寫 `strategies`、只帶一個值）、排序方式（`sort`）。
+ *   由分析師頁持有狀態（`family`／`sort`），改了就存並重讀一次已發布的排行榜。
+ * - 「篩選門檻與掃描範圍」（按「儲存」後生效）：歷史共識排名門檻 PR ≥、分析師分歧率上限、掃描股票範圍、
+ *   自訂 Ticker 清單。「恢復預設」是真的存檔，只送那一道門檻。
  *
- * - 存檔走既有 `PUT /api/settings`；資料來源兩列照**已存的值**（`view`）
- *   帶上，不帶 `Settings.tsx` 那邊還沒按儲存的草稿——存機會搜尋不該順手
- *   存了別塊的半成品。
- * - 「恢復預設」是真的存檔：只送那一道門檻（後端欄位層級部分更新），
- *   另一道門檻與本區塊其他尚未儲存的修改都不動。
- * - 值的驗證交給後端：輸入框清空或打了不合法的數字照樣送出，畫面顯示
- *   後端回來的訊息，前端不自己吞掉、也不另寫一份規則。
- * - 選項（掃描股票範圍文案、家族、排序、預設值）由後端給。S&P 500 成分股
- *   旁邊照後端給的值顯示檔數與清單版本日期（V2-01／#404）。
+ * 任何設定變更（含立即套用的兩項）**都不啟動掃描或任何分析**——掃描只由頁首「刷新全部」啟動；
+ * 儲存後最多重新讀一次已發布的排行榜（唯讀、0 上游）。
+ *
+ * 幾條刻意的決定（沿用 OS-02）：
+ * - V2-03（#405）：第一道門檻以 PR 輸入，存回的仍是原百分位 `percentile_max = 100 − PR`（`dispersionRank.ts`）。
+ * - 存檔的資料來源兩列照**已存的值**（`view`）帶上，不帶別處還沒按儲存的草稿。
+ * - 值的驗證交給後端：輸入框清空或打了不合法的數字照樣送出，畫面顯示後端回來的訊息。
+ * - 選項（掃描股票範圍文案、排序、預設值）由後端給。S&P 500 成分股旁照後端給的值顯示檔數與清單版本日期（V2-01／#404）。
+ * - 面板一律掛著、用 `hidden` 切換可見度（跟建立劇本面板同一個教訓，#75）：打到一半不小心收合，草稿不會被清掉。
  */
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import {
   saveSettings,
@@ -35,13 +36,12 @@ import {
   prInputFromPercentileMax,
   prThresholdLabel,
 } from "./dispersionRank";
-import { FAMILY_LABELS } from "./family";
 import MetricInfo from "./MetricInfo";
 import type { MetricHelpKey } from "./metricHelp";
+import { BOARD_LABELS } from "./opportunityText";
 
-/** 區塊的 DOM id：機會搜尋頁「調整門檻」連到 `#/settings/opportunity`
- *  時，手機版設定頁捲到這裡（OS-05／#394）。 */
-export const OPPORTUNITY_SETTINGS_ID = "settings-opportunity";
+/** 面板的 DOM id：頁首「掃描設定」按鈕的 `aria-controls` 指向它。 */
+export const SCAN_SETTINGS_ID = "scan-settings";
 
 type Threshold = "percentile_max" | "dispersion_max";
 
@@ -82,13 +82,12 @@ const THRESHOLDS: Array<{
 const THRESHOLD_BY_KEY = Object.fromEntries(THRESHOLDS.map((t) => [t.key, t])) as
   Record<Threshold, (typeof THRESHOLDS)[number]>;
 
+/** 「按儲存後生效」那一組的草稿（策略類型與排序是點選即存，不在草稿裡）。 */
 interface Draft {
   percentile_max: string;
   dispersion_max: string;
   universe_id: string;
   customText: string;
-  strategies: string[];
-  sort: Opp["sort"];
 }
 
 function draftFrom(opp: Opp): Draft {
@@ -97,8 +96,6 @@ function draftFrom(opp: Opp): Draft {
     dispersion_max: String(THRESHOLD_BY_KEY.dispersion_max.toInput(opp.dispersion_max)),
     universe_id: opp.universe_id,
     customText: opp.custom_symbols.join(", "),
-    strategies: [...opp.strategies],
-    sort: opp.sort,
   };
 }
 
@@ -115,8 +112,6 @@ function parseSymbols(text: string): string[] {
   return text.split(/[\s,，、]+/).filter(Boolean).map((s) => s.toUpperCase());
 }
 
-/** 舊後端（回滾期間的過期分頁）沒有 `opportunity_search_options` 時不渲染，
- *  不讓整個 Settings 頁崩潰。 */
 /** 範圍選項後面的「（503 檔，版本 2026-11-08）」；自訂清單沒有固定檔數，不顯示。
  *  舊後端沒有 `version_date` 時只顯示檔數。 */
 function universeFacts(u: UniverseOption): string {
@@ -125,26 +120,43 @@ function universeFacts(u: UniverseOption): string {
   return `（${u.symbol_count} 檔${version}）`;
 }
 
-export default function OpportunitySearchSettings(props: {
-  view: SettingsView;
-  onSaved: (next: SettingsView) => void;
-}) {
-  if (!props.view.opportunity_search_options || !props.view.opportunity_search) return null;
-  return <OpportunitySearchSettingsForm {...props} />;
+/** 草稿跟已存的值有沒有差（顯示「有未儲存的修改」）。 */
+function isDirty(draft: Draft, saved: Draft): boolean {
+  return (Object.keys(saved) as (keyof Draft)[]).some((k) => draft[k] !== saved[k]);
 }
 
-function OpportunitySearchSettingsForm({
-  view,
-  onSaved,
-}: {
+export interface ScanSettingsProps {
   view: SettingsView;
+  /** 存好之後回來的設定（頁面據此更新並重讀一次排行榜）。 */
   onSaved: (next: SettingsView) => void;
-}) {
+  /** 目前排行榜顯示的策略類型（單選）與可選的類型。 */
+  family: string;
+  families: readonly string[];
+  onFamily: (family: string) => void;
+  /** 目前排序方式（後端的 sort id）。 */
+  sort: string;
+  onSort: (sort: string) => void;
+  open: boolean;
+}
+
+/** 舊後端（回滾期間的過期分頁）沒有 `opportunity_search_options` 時不渲染，
+ *  不讓整個分析師頁崩潰。 */
+export default function OpportunitySearchSettings(props: ScanSettingsProps) {
+  if (!props.view.opportunity_search_options || !props.view.opportunity_search) return null;
+  return <ScanSettingsForm {...props} />;
+}
+
+function ScanSettingsForm({
+  view, onSaved, family, families, onFamily, sort, onSort, open,
+}: ScanSettingsProps) {
   const options = view.opportunity_search_options;
-  const [draft, setDraft] = useState<Draft>(() => draftFrom(view.opportunity_search));
+  const familyLabelId = useId();
+  const savedDraft = draftFrom(view.opportunity_search);
+  const [draft, setDraft] = useState<Draft>(() => savedDraft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const dirty = isDirty(draft, savedDraft);
 
   function edit(patch: Partial<Draft>) {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -184,8 +196,6 @@ function OpportunitySearchSettingsForm({
       custom_symbols: parseSymbols(draft.customText),
       percentile_max: THRESHOLD_BY_KEY.percentile_max.fromInput(draft.percentile_max),
       dispersion_max: THRESHOLD_BY_KEY.dispersion_max.fromInput(draft.dispersion_max),
-      strategies: draft.strategies,
-      sort: draft.sort,
     });
     if (next) {
       setDraft(draftFrom(next.opportunity_search));
@@ -202,131 +212,133 @@ function OpportunitySearchSettingsForm({
     }
   }
 
-  function toggleFamily(family: string, on: boolean) {
-    const set = new Set(draft.strategies);
-    if (on) set.add(family);
-    else set.delete(family);
-    edit({ strategies: options.strategies.filter((f) => set.has(f)) });
-  }
-
   return (
-    <section className="card settings-section" aria-label="機會搜尋"
-             id={OPPORTUNITY_SETTINGS_ID}>
-      <h3 className="settings-usage-title">機會搜尋</h3>
-
-      {THRESHOLDS.map(({ key, label, hint, help, describe }) => (
-        <div className="settings-field" key={key}>
-          <span className="settings-label-row">
-            <label className="caption" htmlFor={`opp-${key}`}>{label}</label>
-            <MetricInfo metric={help} />
-          </span>
-          <div className="settings-threshold-row">
-            <input
-              id={`opp-${key}`}
-              className="settings-input"
-              type="number"
-              // PR 門檻只收整數（畫面上的 PR 向下取整，見 `prInputError()`）；
-              // 分歧率上限可以有小數。
-              inputMode={key === "percentile_max" ? "numeric" : "decimal"}
-              min={0}
-              max={100}
-              step={key === "percentile_max" ? 1 : "any"}
-              value={draft[key]}
-              onChange={(e) => edit({ [key]: e.target.value } as Partial<Draft>)}
-            />
-            <button
-              className="pbtn line sm"
-              onClick={() => void restore(key)}
-              disabled={busy}
-            >
-              恢復預設
-            </button>
-          </div>
-          <p className="caption">
-            {hint}（預設 {describe(options.defaults[key])}）
-          </p>
-        </div>
-      ))}
-
-      <fieldset className="settings-fieldset" aria-labelledby="opp-universe-legend">
-        <legend className="caption settings-label-row">
-          <span id="opp-universe-legend">掃描股票範圍</span>
-          <MetricInfo metric="scanUniverse" />
-        </legend>
-        {options.universes.map((u) => (
-          <label className="settings-choice" key={u.id}>
-            <input
-              type="radio"
-              name="opp-universe"
-              checked={draft.universe_id === u.id}
-              onChange={() => edit({ universe_id: u.id })}
-            />
-            <span>{u.label}{universeFacts(u)}</span>
-          </label>
-        ))}
-        {draft.universe_id === "custom" && (
-          <div className="settings-field">
-            <label className="caption" htmlFor="opp-custom-symbols">Ticker 清單</label>
-            <textarea
-              id="opp-custom-symbols"
-              className="settings-input"
-              rows={3}
-              value={draft.customText}
-              onChange={(e) => edit({ customText: e.target.value })}
-            />
-            <p className="caption">
-              以逗號或空白分隔，最多 {options.custom_symbols_max} 檔
-            </p>
-          </div>
-        )}
-      </fieldset>
-
-      <fieldset className="settings-fieldset">
-        <legend className="caption">策略家族</legend>
-        {options.strategies.map((family) => (
-          <label className="settings-choice" key={family}>
-            <input
-              type="checkbox"
-              checked={draft.strategies.includes(family)}
-              onChange={(e) => toggleFamily(family, e.target.checked)}
-            />
-            <span>{FAMILY_LABELS[family] ?? family}</span>
-          </label>
-        ))}
-      </fieldset>
-
-      <label className="settings-field">
-        <span className="caption">排序方式</span>
-        <select
-          className="settings-select"
-          value={draft.sort}
-          onChange={(e) => edit({ sort: e.target.value as Opp["sort"] })}
-        >
-          {options.sorts.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      {error && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
-
-      <div className="settings-actions">
-        <button className="pbtn sm" onClick={() => void save()} disabled={busy}>
-          {busy ? "儲存中……" : "儲存"}
-        </button>
+    <section id={SCAN_SETTINGS_ID} className="card scan-settings" aria-label="掃描設定" hidden={!open}>
+      <div className="scan-settings-head">
+        <h2 className="scan-settings-title">掃描設定</h2>
+        <span className="caption">只影響分析師頁 · 任何變更都不會自動開始掃描</span>
       </div>
 
-      {notice && (
-        <p className="caption" role="status">
-          {notice}
+      <section className="scan-settings-group" aria-label="排行榜顯示">
+        <h3 className="scan-settings-sub">
+          排行榜顯示 <span className="caption">· 點選後立即套用</span>
+        </h3>
+        <div className="settings-field">
+          <span id={familyLabelId} className="caption">策略類型（單選）</span>
+          <div className="lb-seg scan-settings-seg" role="radiogroup" aria-labelledby={familyLabelId}>
+            {families.map((f) => (
+              <button key={f} type="button" role="radio" aria-checked={family === f}
+                      className={family === f ? "is-on" : undefined}
+                      onClick={() => onFamily(f)}>{BOARD_LABELS[f] ?? f}</button>
+            ))}
+          </div>
+          <span className="caption">只切換排行榜顯示的策略類型，不重新計算</span>
+        </div>
+        <label className="settings-field">
+          <span className="caption">排序方式</span>
+          <select className="settings-select" aria-label="排序方式" value={sort}
+                  onChange={(e) => onSort(e.target.value)}>
+            {options.sorts.map((s) => (
+              <option key={s.id} value={s.id}>{s.label}</option>
+            ))}
+          </select>
+        </label>
+      </section>
+
+      <section className="scan-settings-group" aria-label="篩選門檻與掃描範圍">
+        <h3 className="scan-settings-sub">
+          篩選門檻與掃描範圍 <span className="caption">· 按「儲存」後生效</span>
+        </h3>
+
+        {THRESHOLDS.map(({ key, label, hint, help, describe }) => (
+          <div className="settings-field" key={key}>
+            <span className="settings-label-row">
+              <label className="caption" htmlFor={`opp-${key}`}>{label}</label>
+              <MetricInfo metric={help} />
+            </span>
+            <div className="settings-threshold-row">
+              <input
+                id={`opp-${key}`}
+                className="settings-input"
+                type="number"
+                // PR 門檻只收整數（畫面上的 PR 向下取整，見 `prInputError()`）；
+                // 分歧率上限可以有小數。
+                inputMode={key === "percentile_max" ? "numeric" : "decimal"}
+                min={0}
+                max={100}
+                step={key === "percentile_max" ? 1 : "any"}
+                value={draft[key]}
+                onChange={(e) => edit({ [key]: e.target.value } as Partial<Draft>)}
+              />
+              <button
+                type="button"
+                className="pbtn line sm"
+                onClick={() => void restore(key)}
+                disabled={busy}
+              >
+                恢復預設
+              </button>
+            </div>
+            <p className="caption">
+              {hint}（預設 {describe(options.defaults[key])}）
+            </p>
+          </div>
+        ))}
+
+        <fieldset className="settings-fieldset" aria-labelledby="opp-universe-legend">
+          <legend className="caption settings-label-row">
+            <span id="opp-universe-legend">掃描股票範圍</span>
+            <MetricInfo metric="scanUniverse" />
+          </legend>
+          {options.universes.map((u) => (
+            <label className="settings-choice" key={u.id}>
+              <input
+                type="radio"
+                name="opp-universe"
+                checked={draft.universe_id === u.id}
+                onChange={() => edit({ universe_id: u.id })}
+              />
+              <span>{u.label}{universeFacts(u)}</span>
+            </label>
+          ))}
+          {draft.universe_id === "custom" && (
+            <div className="settings-field">
+              <label className="caption" htmlFor="opp-custom-symbols">Ticker 清單</label>
+              <textarea
+                id="opp-custom-symbols"
+                className="settings-input"
+                rows={3}
+                value={draft.customText}
+                onChange={(e) => edit({ customText: e.target.value })}
+              />
+              <p className="caption">
+                以逗號或空白分隔，最多 {options.custom_symbols_max} 檔
+              </p>
+            </div>
+          )}
+        </fieldset>
+
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="settings-actions">
+          <button type="button" className="pbtn sm" onClick={() => void save()} disabled={busy}>
+            {busy ? "儲存中……" : "儲存"}
+          </button>
+          {dirty && <span className="scan-settings-dirty">有未儲存的修改</span>}
+        </div>
+        {notice && (
+          <p className="caption" role="status">
+            {notice}
+          </p>
+        )}
+        <p className="caption">
+          儲存後只重新讀取排行榜，不會開始掃描；要用新範圍重新掃描，請按「刷新全部」。
         </p>
-      )}
+      </section>
     </section>
   );
 }

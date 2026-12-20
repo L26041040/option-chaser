@@ -65,9 +65,16 @@ function mockApi(init: Partial<Fake> = {}) {
       return res(200, { catalog: [], enabled: ALL, default: ALL, updated_at: null });
     }
     if (u.startsWith("/api/settings")) {
-      return res(200, { market_data: { mode: "default", provider: null },
-                        historical_iv: { mode: "default", provider: null },
-                        opportunity_search: { strategies: ALL, sort: "return" } });
+      const opp = { universe_id: "sp500", custom_symbols: [], percentile_max: 20, dispersion_max: 10,
+                    strategies: ALL, sort: "return" };
+      return res(200, { market_data: { mode: "default", provider: null, default_label: "Cboe" },
+                        historical_iv: { mode: "default", provider: null, default_label: "無" },
+                        opportunity_search: opp,
+                        opportunity_search_options: {
+                          universes: [{ id: "sp500", label: "S&P 500 成分股", provisional: false,
+                                        symbol_count: 503, version_date: "2026-11-08" }],
+                          strategies: ALL, sorts: BOARD.sort_options, custom_symbols_max: 50, defaults: opp },
+                        updated_at: null });
     }
     if (u.startsWith("/api/opportunity/scan/pause")) {
       log.pauses.push(JSON.parse(String(req!.body)));
@@ -145,7 +152,12 @@ describe("掃描面板：進頁只讀、不自動開始", () => {
 
   it("改類型、排序只重讀排行榜，不碰掃描（0 次掃描 POST、掃描狀態不再重讀）", async () => {
     const { log } = await renderReady();
-    await userEvent.click(screen.getByRole("button", { name: "Call / Put" }));   // 單選切換
+    // UX-02（#475）：策略類型單選在頁首「掃描設定」面板裡（預設收合，同一顆按鈕開關）。
+    await userEvent.click(screen.getByRole("button", { name: /掃描設定/ }));
+    const settings = within(screen.getByRole("region", { name: "掃描設定" }));
+    await userEvent.click(settings.getByRole("radio", { name: "Call / Put" }));   // 單選切換
+    await userEvent.selectOptions(settings.getByRole("combobox", { name: "排序方式" }),
+                                  BOARD.sort_options[1].id);
     await tick();
     expect(log.scanPosts).toHaveLength(0);
     expect(log.scanGets).toBe(1);
@@ -252,7 +264,11 @@ describe("繼續上次掃描／放棄", () => {
     await tick();
     expect(log.scanPosts).toHaveLength(0);
     expect(screen.getAllByText(/已中斷：報價來源限流暫停中/).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "刷新全部" })).not.toBeInTheDocument();
+    // UX-02（#475）：「刷新全部」在頁首、全頁唯一；有未完成的掃描時停用並寫出原因。
+    expect(screen.getAllByRole("button", { name: "刷新全部" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "刷新全部" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "刷新全部" }))
+      .toHaveAccessibleDescription(/有未完成的掃描：請先在下方「掃描進度」繼續或放棄/);
     await userEvent.click(screen.getByRole("button", { name: /^繼續上次掃描/ }));
     await waitFor(() => expect(log.scanPosts).toEqual([{ scan_id: "s1" }]));
   });
@@ -395,7 +411,9 @@ describe("V3.2 掃描進度區（設計稿）：兩條進度、三個數字、�
     expect(within(panel).getByText("掃描完成")).toBeInTheDocument();
     expect(within(panel).getByLabelText("掃描成果")).toHaveTextContent("41有效成果（檔）");
     expect(panel).toHaveTextContent("要再更新請按「刷新全部」；系統不會自己開新的掃描");
-    expect(within(panel).getByRole("button", { name: "刷新全部" })).toBeEnabled();
+    // UX-02（#475）：「刷新全部」在頁首（不在進度卡內）。
+    expect(within(panel).queryByRole("button", { name: "刷新全部" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "刷新全部" })).toBeEnabled();
   });
 });
 

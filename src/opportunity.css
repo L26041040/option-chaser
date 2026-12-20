@@ -6,8 +6,40 @@
  * 排法。展開後只有三塊：券商資料 → 其他合格策略（收合）→ 資料品質與詳細時間（收合）。色彩只用全站 token（Seed Warm）。
  */
 
-/* ---- 控制列 ---- */
-.lb-controls { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+/* ---- 頁首與掃描設定面板（UX-02／#475） ---- */
+/* 頁首：標題與兩顆主要操作（掃描設定、刷新全部）同一列；停用原因、說明在下面。手機與電腦同位置。 */
+.opp-head { flex-direction: column; align-items: stretch; gap: 6px; margin-bottom: 0; }
+.opp-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.opp-head-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.opp-head-actions { display: flex; align-items: center; gap: 8px; }
+.opp-head-actions .pbtn { min-height: 44px; height: 44px; font-size: 15px; padding: 0 16px; }
+.opp-settings-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
+.opp-refresh-why { margin: 0; color: var(--warn-text); }
+.scan-settings { margin-top: 12px; padding: 16px; gap: 14px; }
+.scan-settings[hidden] { display: none; }
+.scan-settings-head { display: flex; flex-direction: column; gap: 4px; }
+.scan-settings-title { margin: 0; font-size: 18px; line-height: 1.3; }
+.scan-settings-group {
+  display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--card-hover);
+  border: 1px solid var(--line); border-radius: var(--radius-l);
+}
+.scan-settings-sub { margin: 0; font-size: 15px; line-height: 1.4; }
+.scan-settings-sub .caption { font-weight: 400; }
+.scan-settings-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; }
+.scan-settings-seg button { height: 40px; font-size: 15px; }
+.scan-settings .settings-input, .scan-settings .settings-select { min-height: 44px; }
+.scan-settings .settings-choice { min-height: 44px; }
+.scan-settings .settings-actions { display: flex; align-items: center; gap: 12px; }
+.scan-settings .settings-actions .pbtn { min-height: 44px; padding: 0 28px; }
+.scan-settings-dirty { color: var(--warn-text); font-size: 14px; font-weight: 600; }
+
+/* ---- 排行榜標題列：名詞說明（不是設定）＋唯讀摘要 ---- */
+.lb-card-head { display: flex; align-items: center; gap: 8px; padding: 8px 6px 0 14px; }
+.lb-card-title { margin: 0; flex-grow: 1; font-size: 17px; line-height: 1.3; letter-spacing: 0; }
+.lb-summary { margin: 0; padding: 0 14px 10px; font-size: 12.5px; }
+.lb-card .lb-glossary { margin: 0 14px 10px; }
+
+/* ---- 策略類型切換、名詞說明 ---- */
 .lb-seg {
   display: inline-flex; flex: none; background: var(--soft); border-radius: var(--radius-pill);
   padding: 2px; gap: 2px;
@@ -24,12 +56,6 @@
   border: 0; border-radius: 50%; background: none; color: var(--ink-2); cursor: pointer;
 }
 .lb-info-btn svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
-.lb-sort { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; }
-.lb-sort select {
-  height: 40px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--radius-pill);
-  background: var(--card); color: var(--ink); font: inherit; font-size: 13px; max-width: 100%; min-width: 0;
-  text-overflow: ellipsis;
-}
 .lb-glossary {
   margin-top: 8px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line);
   border-radius: var(--radius-l); font-size: 12.5px; line-height: 1.55;

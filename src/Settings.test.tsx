@@ -5,7 +5,7 @@
  * ／未來規劃；自訂只能挑白名單、不能填任意 endpoint；同一 Provider 的
  * token 不要求輸入兩次。
  */
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -280,28 +280,6 @@ describe("自訂只能挑白名單", () => {
 });
 
 describe("儲存", () => {
-  it("OS-02（#391）：存機會搜尋時資料來源帶已存的值，不帶 Data / API 還沒按儲存的草稿",
-     async () => {
-    const spy = mockApi([view(), view({
-      opportunity_search: { ...OPP_DEFAULTS, sort: "cost" } })]);
-    render(<Settings />);
-    await ready();
-    // Data / API 改了但沒按儲存。
-    await userEvent.click(within(section("Market Data")).getByRole("radio", { name: "自訂" }));
-    const opp = within(section("機會搜尋"));
-    await userEvent.selectOptions(opp.getByLabelText("排序方式"), "cost");
-    await userEvent.click(opp.getByRole("button", { name: "儲存" }));
-
-    await waitFor(() => expect(opp.getByRole("status")).toHaveTextContent("已儲存"));
-    const put = spy.mock.calls.find(
-      ([url, init]) => url === "/api/settings" && init?.method === "PUT");
-    const body = JSON.parse(put![1]!.body as string);
-    expect(body.market_data).toEqual({ mode: "default", provider: null });
-    expect(body.opportunity_search.sort).toBe("cost");
-    // Data / API 的草稿還在（沒有被機會搜尋的存檔蓋掉）。
-    expect(within(section("Market Data")).getByRole("radio", { name: "自訂" })).toBeChecked();
-  });
-
   it("送出模式選擇到 /api/settings", async () => {
     const spy = mockApi([view()]);
     render(<Settings />);
@@ -878,74 +856,19 @@ describe("OG-11（#322）：桌面版左側 subnav（手機版單欄堆疊零改
     expect(screen.queryByText(/目前身分：/)).not.toBeInTheDocument();
   });
 
-  it("桌面：Super User 點「機會搜尋」分頁顯示機會搜尋區塊（OS-02／#391）", async () => {
+  it("UX-02（#475）：設定頁不再有分析師頁的設定——Super User／Super Admin 的 subnav 沒有「機會搜尋」分頁，" +
+     "也沒有「掃描設定」（它們都在分析師頁）", async () => {
     goDesktop();
     mockApi([view()], { role: "superuser" });
     render(<Settings />);
     await readyDesktop();
 
-    await userEvent.click(screen.getByRole("tab", { name: "機會搜尋" }));
-
-    const block = await screen.findByRole("region", { name: "機會搜尋" });
-    expect(within(block).getByLabelText("歷史共識排名門檻：PR ≥")).toHaveValue(80);
-    expect(screen.queryByText("Data / API")).not.toBeInTheDocument();
-  });
-
-  it("桌面：從機會搜尋頁的「調整門檻」連結（#/settings/opportunity）進來，" +
-     "直接停在「機會搜尋」分頁（OS-05／#394）", async () => {
-    goDesktop();
-    window.location.hash = "#/settings/opportunity";
-    try {
-      mockApi([view()], { role: "superuser" });
-      render(<Settings />);
-      await readyDesktop();
-
-      expect(screen.getByRole("tab", { name: "機會搜尋" }))
-        .toHaveAttribute("aria-selected", "true");
-      expect(await screen.findByRole("region", { name: "機會搜尋" })).toBeInTheDocument();
-    } finally {
-      window.location.hash = "";
-    }
-  });
-
-  it("桌面：已經在設定頁時把網址改成 #/settings/opportunity，也會切到「機會搜尋」分頁",
-     async () => {
-    goDesktop();
-    window.location.hash = "#/settings";
-    try {
-      mockApi([view()], { role: "superuser" });
-      render(<Settings />);
-      await readyDesktop();
-      expect(screen.getByRole("tab", { name: "一般" })).toHaveAttribute("aria-selected", "true");
-
-      act(() => {
-        window.location.hash = "#/settings/opportunity";
-        window.dispatchEvent(new HashChangeEvent("hashchange"));
-      });
-
-      await waitFor(() => expect(screen.getByRole("tab", { name: "機會搜尋" }))
-        .toHaveAttribute("aria-selected", "true"));
-      expect(await screen.findByRole("region", { name: "機會搜尋" })).toBeInTheDocument();
-    } finally {
-      window.location.hash = "";
-    }
-  });
-
-  it("手機：從 #/settings/opportunity 進來，載入後捲到「機會搜尋」區塊（OS-05／#394）",
-     async () => {
-    window.location.hash = "#/settings/opportunity";
-    const scrolled: Element[] = [];
-    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
-      scrolled.push(this);
-    });
-    try {
-      mockApi([view()], { role: "superuser" });
-      render(<Settings />);
-      const block = await screen.findByRole("region", { name: "機會搜尋" });
-      await waitFor(() => expect(scrolled).toContain(block));
-    } finally {
-      window.location.hash = "";
-    }
+    expect(within(screen.getByRole("tablist")).getAllByRole("tab").map((t) => t.textContent))
+      .toEqual(["一般", "資料來源", "診斷", "刪除我的資料", "免責聲明"]);
+    expect(screen.queryByRole("tab", { name: "機會搜尋" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "機會搜尋" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "掃描設定" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("歷史共識排名門檻：PR ≥")).not.toBeInTheDocument();
   });
 
   it("桌面：Super Admin 的 subnav 不再有「管理後台」分頁，改成旁邊一個" +
@@ -960,7 +883,7 @@ describe("OG-11（#322）：桌面版左側 subnav（手機版單欄堆疊零改
     expect(screen.queryByRole("tab", { name: "管理後台" })).not.toBeInTheDocument();
     expect(within(screen.getByRole("tablist")).getAllByRole("tab")
       .map((t) => t.textContent))
-      .toEqual(["一般", "資料來源", "機會搜尋", "診斷", "刪除我的資料", "免責聲明"]);
+      .toEqual(["一般", "資料來源", "診斷", "刪除我的資料", "免責聲明"]);
     expect(screen.queryByText("Super User 管理面板")).not.toBeInTheDocument();
     expect(spy.mock.calls.some(([u]) => String(u).startsWith("/api/superuser/")))
       .toBe(false);
@@ -1053,7 +976,7 @@ describe("CLAUDE-SETTINGS-ROLE-IA-001：依角色整理的設定頁", () => {
 
     // 手機版單欄堆疊的既有順序，一格不多一格不少。
     expect(regionNames()).toEqual(
-      ["登入", "Market Data", "Historical IV", "機會搜尋", "Diagnostics", "刪除我的資料",
+      ["登入", "Market Data", "Historical IV", "Diagnostics", "刪除我的資料",
        "免責聲明", "版本資訊"]);
     expect(screen.queryByRole("link", { name: /進入管理中心/ })).not.toBeInTheDocument();
     const md = within(section("Market Data"));
@@ -1069,7 +992,7 @@ describe("CLAUDE-SETTINGS-ROLE-IA-001：依角色整理的設定頁", () => {
     await ready();
 
     expect(regionNames()).toEqual(
-      ["登入", "Market Data", "Historical IV", "機會搜尋", "Diagnostics", "刪除我的資料",
+      ["登入", "Market Data", "Historical IV", "Diagnostics", "刪除我的資料",
        "免責聲明", "版本資訊"]);
     expect(screen.getByRole("link", { name: /進入管理中心/ })).toHaveAttribute("href", "#/admin");
     expect(screen.queryByRole("region", { name: "Super User 管理面板" })).not.toBeInTheDocument();
