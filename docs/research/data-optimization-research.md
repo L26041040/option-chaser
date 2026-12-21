@@ -5,6 +5,7 @@
 > `ANALYST_EVENT_ARCHIVE`＝OFF、`CONSENSUS_VERSION_PRUNE`＝`dry_run`、`SCAN_RECORD_PRUNE`＝`dry_run` 全部維持。
 > 標記：**【實測】**（Production 唯讀查詢、Production 探針、本機真瀏覽器＋真後端量測）／**【推估】**（由實測單價或模擬推算）／**【尚未驗證】**。
 > 證據：[`evidence/data-optimization/`](evidence/data-optimization/README.md)；腳本 `scripts/data_opt_*.{py,mjs}`。
+> **Owner 採認（2026-12-22，回報#201）**：方案 B＋持久化快取、保留全部版本＋無損去重（D1–D9）→ Epic **#486**（DO-01～06、DO-08、DO-09：#487–#494），規格 `docs/spec/data-optimization.md`；DO-07 暫緩。本文其餘內容保持研究當時原貌。
 > 沿用、不重做：回報#188（`pre-release-db-audit.md`）、#190（`pre-release-db-fix.md`）、#463（`consensus-version-pruning.md`）、#480（`v35-extraction-baseline.md`）、#481／#485 的結論。
 
 ---
