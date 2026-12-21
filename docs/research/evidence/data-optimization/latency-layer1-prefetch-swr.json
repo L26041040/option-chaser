@@ -1,0 +1,3431 @@
+{
+ "generated_at": "2026-12-21T16:32:45.020Z",
+ "reps": 5,
+ "servers": {
+  "tw-emulated-layer1": {
+   "startup": {
+    "seed": null,
+    "import_api_app_ms": 342.4,
+    "create_app_ms": 89.3,
+    "schema": {
+     "ensure_ms": 84.18347599990739,
+     "ensure_statements": 2,
+     "ensure_db_ms": 13.22713199942882,
+     "ensure_conns": 2
+    },
+    "process_to_ready_ms": 608,
+    "delay": {
+     "stmt": 1.5,
+     "connect": 30,
+     "api": 200
+    }
+   },
+   "profiles": {
+    "tw": {
+     "summary": {
+      "B": {
+       "n": 5,
+       "rows_ms": 40.799999999813735,
+       "trends_ms": 58.1999999997206,
+       "api_calls": 3,
+       "leaderboard": {
+        "start_ms": 22.699999999720603,
+        "ttfb_ms": 4.600000000093132,
+        "download_ms": 0,
+        "end_ms": 27.299999999813735,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {}
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 2,
+         "end": 6,
+         "body": 20
+        },
+        {
+         "name": "/api/settings",
+         "start": 14,
+         "end": 16,
+         "body": 1337
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 19,
+         "end": 22,
+         "body": 102045
+        }
+       ]
+      },
+      "C": {
+       "n": 10,
+       "rows_ms": 35.60000000009313,
+       "trends_ms": 52.6999999997206,
+       "api_calls": 3,
+       "leaderboard": {
+        "start_ms": 19.199999999720603,
+        "ttfb_ms": 4.400000000372529,
+        "download_ms": 0,
+        "end_ms": 23.700000000186265,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {}
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 1,
+         "end": 7,
+         "body": 20
+        },
+        {
+         "name": "/api/settings",
+         "start": 9,
+         "end": 11,
+         "body": 1337
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 13,
+         "end": 19,
+         "body": 102045
+        }
+       ]
+      },
+      "D": {
+       "n": 5,
+       "rows_ms": 281.89999999990687,
+       "trends_ms": 330.8000000002794,
+       "api_calls": 7,
+       "leaderboard": {
+        "start_ms": 247.89999999990687,
+        "ttfb_ms": 8.600000000093132,
+        "download_ms": 0,
+        "end_ms": 262.20000000018626,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {}
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 227,
+         "end": 231,
+         "body": 20
+        },
+        {
+         "name": "/api/strategy-policy",
+         "start": 227,
+         "end": 591,
+         "body": 539,
+         "app": 148.2
+        },
+        {
+         "name": "/api/auth/status",
+         "start": 227,
+         "end": 231,
+         "body": 20
+        },
+        {
+         "name": "/api/scenarios",
+         "start": 227,
+         "end": 597,
+         "body": 2,
+         "app": 116.8
+        },
+        {
+         "name": "/api/settings",
+         "start": 243,
+         "end": 249,
+         "body": 1337
+        },
+        {
+         "name": "/api/opportunity/scan",
+         "start": 243,
+         "end": 604,
+         "body": 322,
+         "app": 80.8
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 256,
+         "end": 262,
+         "body": 102045
+        }
+       ]
+      },
+      "E": {
+       "n": 5,
+       "detail_ms": 408.89999999990687,
+       "api": [
+        {
+         "name": "/api/opportunity/leaderboard/AAA",
+         "start": 35,
+         "end": 390,
+         "body": 13820,
+         "server": {
+          "app": 134.3,
+          "db": 57.4,
+          "conn": 66.6,
+          "ser": 0,
+          "py": 10.3,
+          "n": 20,
+          "dbb": 58968,
+          "conns": 2
+         }
+        }
+       ]
+      },
+      "parse": {
+       "bytes": 101131,
+       "parse_ms_median": 0.39999999990686774
+      }
+     },
+     "raw": {
+      "profile": "tw",
+      "B": [
+       {
+        "label": "B",
+        "rows_ms": 528.3999999999069,
+        "trends_ms": 563.3999999999069,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 3.3000000002793968,
+          "reqStart": 4024.600000000093,
+          "respStart": 12.5,
+          "end": 12.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 19.200000000186265,
+          "reqStart": 4040.5,
+          "respStart": 21.800000000279397,
+          "end": 21.800000000279397,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 19.300000000279397,
+          "reqStart": 4047.399999999907,
+          "respStart": 341.60000000009313,
+          "end": 342.89999999990687,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 104.2,
+           "db": 19.5,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 51.1,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 30,
+          "reqStart": 4056.2999999998137,
+          "respStart": 474.70000000018626,
+          "end": 503.39999999990687,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 198,
+           "db": 85.6,
+           "conn": 66.6,
+           "ser": 0,
+           "py": 45.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 53.5,
+        "trends_ms": 74.1999999997206,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.8999999999068677,
+          "reqStart": 1130.5,
+          "respStart": 13.099999999627471,
+          "end": 13.099999999627471,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 18.899999999906868,
+          "reqStart": 1147.5,
+          "respStart": 24.899999999906868,
+          "end": 24.899999999906868,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 28.699999999720603,
+          "reqStart": 1157.2999999998137,
+          "respStart": 38.299999999813735,
+          "end": 38.299999999813735,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 37,
+        "trends_ms": 58.1999999997206,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 2,
+          "reqStart": 1149.8000000002794,
+          "respStart": 13.199999999720603,
+          "end": 13.199999999720603,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 17.699999999720603,
+          "reqStart": 1165.5,
+          "respStart": 19.899999999906868,
+          "end": 19.899999999906868,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 22.699999999720603,
+          "reqStart": 1170.5,
+          "respStart": 27.299999999813735,
+          "end": 27.299999999813735,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 27.700000000186265,
+        "trends_ms": 46,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.3000000002793968,
+          "reqStart": 1111.3000000002794,
+          "respStart": 5.5,
+          "end": 5.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 11,
+          "reqStart": 1121,
+          "respStart": 12.899999999906868,
+          "end": 12.899999999906868,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 15.600000000093132,
+          "reqStart": 1125.6000000000931,
+          "respStart": 18.800000000279397,
+          "end": 18.800000000279397,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 40.799999999813735,
+        "trends_ms": 58.10000000009313,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.5,
+          "reqStart": 1116.7999999998137,
+          "respStart": 5.899999999906868,
+          "end": 5.899999999906868,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 14.200000000186265,
+          "reqStart": 1129.5,
+          "respStart": 16.200000000186265,
+          "end": 16.200000000186265,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 18.5,
+          "reqStart": 1133.7999999998137,
+          "respStart": 22.100000000093132,
+          "end": 22.100000000093132,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       }
+      ],
+      "C": [
+       {
+        "label": "C",
+        "rows_ms": 40,
+        "trends_ms": 67.29999999981374,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 2.2000000001862645,
+          "reqStart": 4623.600000000093,
+          "respStart": 9.700000000186265,
+          "end": 9.700000000186265,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 14.899999999906868,
+          "reqStart": 4636.299999999814,
+          "respStart": 17.399999999906868,
+          "end": 17.399999999906868,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 20.799999999813735,
+          "reqStart": 4642.199999999721,
+          "respStart": 25.200000000186265,
+          "end": 25.200000000186265,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 42,
+        "trends_ms": 62.8000000002794,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.8000000002793968,
+          "reqStart": 4723.600000000093,
+          "respStart": 12.600000000093132,
+          "end": 12.600000000093132,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 15,
+          "reqStart": 4736.799999999814,
+          "respStart": 18.100000000093132,
+          "end": 18.100000000093132,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 20.700000000186265,
+          "reqStart": 4742.5,
+          "respStart": 29.399999999906868,
+          "end": 29.399999999906868,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 55.39999999990687,
+        "trends_ms": 66.29999999981374,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.7999999998137355,
+          "reqStart": 1223.8999999999069,
+          "respStart": 8.899999999906868,
+          "end": 8.899999999906868,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 14,
+          "reqStart": 1236.1000000000931,
+          "respStart": 19.399999999906868,
+          "end": 19.399999999906868,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 23.5,
+          "reqStart": 1245.6000000000931,
+          "respStart": 29.699999999720603,
+          "end": 29.699999999720603,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 31.100000000093132,
+        "trends_ms": 45.799999999813735,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.7999999998137355,
+          "reqStart": 1309.2999999998137,
+          "respStart": 6.5,
+          "end": 6.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 9.399999999906868,
+          "reqStart": 1316.8999999999069,
+          "respStart": 15.699999999720603,
+          "end": 15.699999999720603,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 18.699999999720603,
+          "reqStart": 1326.1999999997206,
+          "respStart": 22.5,
+          "end": 22.5,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 30,
+        "trends_ms": 49.59999999962747,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.1999999997206032,
+          "reqStart": 1228,
+          "respStart": 8.299999999813735,
+          "end": 8.299999999813735,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 12.5,
+          "reqStart": 1239.3000000002794,
+          "respStart": 14.699999999720603,
+          "end": 14.699999999720603,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 16.899999999906868,
+          "reqStart": 1243.7000000001863,
+          "respStart": 19.799999999813735,
+          "end": 19.899999999906868,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 38.700000000186265,
+        "trends_ms": 64.60000000009313,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 2.1000000000931323,
+          "reqStart": 1296.6000000000931,
+          "respStart": 7.399999999906868,
+          "end": 7.399999999906868,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 9.800000000279397,
+          "reqStart": 1304.3000000002794,
+          "respStart": 12.899999999906868,
+          "end": 12.899999999906868,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 16.5,
+          "reqStart": 1311,
+          "respStart": 20.600000000093132,
+          "end": 20.600000000093132,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 35.60000000009313,
+        "trends_ms": 52.6999999997206,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.7999999998137355,
+          "reqStart": 1175.5,
+          "respStart": 8.100000000093132,
+          "end": 8.100000000093132,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 11,
+          "reqStart": 1184.7000000001863,
+          "respStart": 16,
+          "end": 16,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 19.199999999720603,
+          "reqStart": 1192.8999999999069,
+          "respStart": 24.899999999906868,
+          "end": 24.899999999906868,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 32,
+        "trends_ms": 48.700000000186265,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.3999999999068677,
+          "reqStart": 1272.5,
+          "respStart": 7.2999999998137355,
+          "end": 7.2999999998137355,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 10.899999999906868,
+          "reqStart": 1282,
+          "respStart": 13.700000000186265,
+          "end": 13.799999999813735,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 19.899999999906868,
+          "reqStart": 1291,
+          "respStart": 23.700000000186265,
+          "end": 23.700000000186265,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 28.899999999906868,
+        "trends_ms": 47.1999999997206,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.6000000000931323,
+          "reqStart": 1197.5,
+          "respStart": 8.399999999906868,
+          "end": 8.399999999906868,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 10,
+          "reqStart": 1205.8999999999069,
+          "respStart": 14.799999999813735,
+          "end": 14.899999999906868,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 17.199999999720603,
+          "reqStart": 1213.0999999996275,
+          "respStart": 20.699999999720603,
+          "end": 20.699999999720603,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 29.799999999813735,
+        "trends_ms": 44.6999999997206,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.099999999627471,
+          "reqStart": 1260.5999999996275,
+          "respStart": 7.399999999906868,
+          "end": 7.399999999906868,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 9.199999999720603,
+          "reqStart": 1268.6999999997206,
+          "respStart": 10.899999999906868,
+          "end": 10.899999999906868,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 13.399999999906868,
+          "reqStart": 1272.8999999999069,
+          "respStart": 18.799999999813735,
+          "end": 18.799999999813735,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       }
+      ],
+      "D": [
+       {
+        "label": "D",
+        "rows_ms": 285.39999999990687,
+        "trends_ms": 336.1999999997206,
+        "nav": {
+         "respStart": 10.5,
+         "end": 42.39999999990687,
+         "domInteractive": 55.299999999813735,
+         "dcl": 196.6999999997206
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 50.60000000009313,
+          "end": 174.79999999981374,
+          "transfer": 138802
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 50.799999999813735,
+          "end": 171.5,
+          "transfer": 126012
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 50.89999999990687,
+          "end": 109.29999999981374,
+          "transfer": 15124
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 210.79999999981374,
+          "end": 258,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 220.10000000009313,
+          "reqStart": 220.10000000009313,
+          "respStart": 225.39999999990687,
+          "end": 225.39999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 220.29999999981374,
+          "reqStart": 220.29999999981374,
+          "respStart": 226.60000000009313,
+          "end": 226.60000000009313,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 220.29999999981374,
+          "reqStart": 227.1999999997206,
+          "respStart": 567.1000000000931,
+          "end": 569.2999999998137,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 135.1,
+           "db": 14.7,
+           "conn": 33,
+           "ser": 0,
+           "py": 87.5,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 220.5,
+          "reqStart": 232.29999999981374,
+          "respStart": 581.1999999997206,
+          "end": 586.1999999997206,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 113.7,
+           "db": 20.2,
+           "conn": 35.8,
+           "ser": 0,
+           "py": 57.7,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 231,
+          "reqStart": 231,
+          "respStart": 234.10000000009313,
+          "end": 234.10000000009313,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 231.1999999997206,
+          "reqStart": 237.79999999981374,
+          "respStart": 573,
+          "end": 575.1000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 63.8,
+           "db": 21.5,
+           "conn": 35.1,
+           "ser": 0,
+           "py": 7.1,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 247.89999999990687,
+          "reqStart": 247.89999999990687,
+          "respStart": 263,
+          "end": 263,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 306.20000000018626,
+        "trends_ms": 362.10000000009313,
+        "nav": {
+         "respStart": 9.600000000093132,
+         "end": 44.5,
+         "domInteractive": 69.8000000002794,
+         "dcl": 204.20000000018626
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 63.700000000186265,
+          "end": 192.8000000002794,
+          "transfer": 138801
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 63.8000000002794,
+          "end": 188.60000000009313,
+          "transfer": 126012
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 63.89999999990687,
+          "end": 123.8000000002794,
+          "transfer": 15124
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 223.60000000009313,
+          "end": 263.20000000018626,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 228.89999999990687,
+          "reqStart": 228.89999999990687,
+          "respStart": 236.3000000002794,
+          "end": 236.39999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 229.20000000018626,
+          "reqStart": 249.5,
+          "respStart": 592.2000000001863,
+          "end": 594.7000000001863,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 139.2,
+           "db": 19.5,
+           "conn": 34.3,
+           "ser": 0,
+           "py": 85.4,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 229.3000000002794,
+          "reqStart": 229.3000000002794,
+          "respStart": 248.3000000002794,
+          "end": 248.39999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 229.39999999990687,
+          "reqStart": 249.60000000009313,
+          "respStart": 603.8999999999069,
+          "end": 611.5,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 104.9,
+           "db": 19.8,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 51.3,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 254.70000000018626,
+          "reqStart": 254.70000000018626,
+          "respStart": 260.89999999990687,
+          "end": 260.89999999990687,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 256.70000000018626,
+          "reqStart": 263.89999999990687,
+          "respStart": 611.1000000000931,
+          "end": 612.8000000002794,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 73.2,
+           "db": 21.3,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 18.1,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 272.39999999990687,
+          "reqStart": 272.39999999990687,
+          "respStart": 281,
+          "end": 281,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 262.20000000018626,
+        "trends_ms": 292.20000000018626,
+        "nav": {
+         "respStart": 9.100000000093132,
+         "end": 37.200000000186265,
+         "domInteractive": 60.39999999990687,
+         "dcl": 187.10000000009313
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 56.200000000186265,
+          "end": 177.70000000018626,
+          "transfer": 138802
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 56.3000000002794,
+          "end": 171.20000000018626,
+          "transfer": 126012
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 56.39999999990687,
+          "end": 110.3000000002794,
+          "transfer": 15124
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 197.5,
+          "end": 235.10000000009313,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 199.3000000002794,
+          "reqStart": 199.3000000002794,
+          "respStart": 209.20000000018626,
+          "end": 209.20000000018626,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 199.39999999990687,
+          "reqStart": 211,
+          "respStart": 546.3000000002794,
+          "end": 548.3000000002794,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 133.8,
+           "db": 17,
+           "conn": 33.7,
+           "ser": 0,
+           "py": 83,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 199.60000000009313,
+          "reqStart": 199.60000000009313,
+          "respStart": 211.3000000002794,
+          "end": 211.3000000002794,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 199.70000000018626,
+          "reqStart": 219.70000000018626,
+          "respStart": 554.1000000000931,
+          "end": 556.1000000000931,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 101.2,
+           "db": 21.8,
+           "conn": 33.2,
+           "ser": 0,
+           "py": 46.2,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 214.20000000018626,
+          "reqStart": 214.20000000018626,
+          "respStart": 225.8000000002794,
+          "end": 225.8000000002794,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 214.39999999990687,
+          "reqStart": 226.8000000002794,
+          "respStart": 562.7000000001863,
+          "end": 571.7000000001863,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 70.5,
+           "db": 21.4,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 15.3,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 236.89999999990687,
+          "reqStart": 236.89999999990687,
+          "respStart": 247.70000000018626,
+          "end": 247.70000000018626,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 256.29999999981374,
+        "trends_ms": 293.59999999962747,
+        "nav": {
+         "respStart": 9.399999999906868,
+         "end": 39.89999999990687,
+         "domInteractive": 68.29999999981374,
+         "dcl": 194.59999999962747
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 63.6999999997206,
+          "end": 183.79999999981374,
+          "transfer": 138802
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 64.09999999962747,
+          "end": 117.5,
+          "transfer": 15124
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 64.09999999962747,
+          "end": 179.29999999981374,
+          "transfer": 126012
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 219.39999999990687,
+          "end": 258.09999999962747,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 220.59999999962747,
+          "reqStart": 220.59999999962747,
+          "respStart": 225.39999999990687,
+          "end": 225.39999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 220.6999999997206,
+          "reqStart": 226.89999999990687,
+          "respStart": 571.0999999996275,
+          "end": 574.8999999999069,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 143.1,
+           "db": 19,
+           "conn": 34.5,
+           "ser": 0,
+           "py": 89.6,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 220.79999999981374,
+          "reqStart": 220.79999999981374,
+          "respStart": 226.09999999962747,
+          "end": 226.1999999997206,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 220.89999999990687,
+          "reqStart": 227.09999999962747,
+          "respStart": 589.0999999996275,
+          "end": 592.3999999999069,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 119.5,
+           "db": 23.3,
+           "conn": 33.4,
+           "ser": 0,
+           "py": 62.8,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 228.29999999981374,
+          "reqStart": 228.29999999981374,
+          "respStart": 231.1999999997206,
+          "end": 231.1999999997206,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 229.79999999981374,
+          "reqStart": 232.1999999997206,
+          "respStart": 580.7999999998137,
+          "end": 582.8999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 71.2,
+           "db": 25.6,
+           "conn": 38.4,
+           "ser": 0,
+           "py": 7.2,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 234.89999999990687,
+          "reqStart": 234.89999999990687,
+          "respStart": 238,
+          "end": 238,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 281.89999999990687,
+        "trends_ms": 330.8000000002794,
+        "nav": {
+         "respStart": 8.5,
+         "end": 40.39999999990687,
+         "domInteractive": 76.8000000002794,
+         "dcl": 213.39999999990687
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 69.39999999990687,
+          "end": 193.20000000018626,
+          "transfer": 138802
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 69.8000000002794,
+          "end": 190.70000000018626,
+          "transfer": 126012
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 69.89999999990687,
+          "end": 129.8000000002794,
+          "transfer": 15124
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 225.39999999990687,
+          "end": 263.3000000002794,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 226.8000000002794,
+          "reqStart": 226.8000000002794,
+          "respStart": 230.8000000002794,
+          "end": 230.8000000002794,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 227.10000000009313,
+          "reqStart": 232.10000000009313,
+          "respStart": 582.8000000002794,
+          "end": 591.3000000002794,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 148.2,
+           "db": 22.5,
+           "conn": 33.1,
+           "ser": 0,
+           "py": 92.7,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 227.20000000018626,
+          "reqStart": 227.20000000018626,
+          "respStart": 231.39999999990687,
+          "end": 231.39999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 227.39999999990687,
+          "reqStart": 234,
+          "respStart": 594.7000000001863,
+          "end": 597.1000000000931,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 116.8,
+           "db": 26.8,
+           "conn": 35.4,
+           "ser": 0,
+           "py": 54.7,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 243,
+          "reqStart": 243,
+          "respStart": 248.89999999990687,
+          "end": 248.89999999990687,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 243.20000000018626,
+          "reqStart": 250.70000000018626,
+          "respStart": 602.1000000000931,
+          "end": 604.3999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 80.8,
+           "db": 22,
+           "conn": 37.2,
+           "ser": 0,
+           "py": 21.5,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 255.60000000009313,
+          "reqStart": 255.60000000009313,
+          "respStart": 262.20000000018626,
+          "end": 262.20000000018626,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       }
+      ],
+      "E": [
+       {
+        "label": "E",
+        "detail_ms": 430.89999999990687,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 54.10000000009313,
+          "reqStart": 4859.5,
+          "respStart": 5216.699999999721,
+          "end": 424.6999999997206,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 133.2,
+           "db": 54.7,
+           "conn": 68.4,
+           "ser": 0,
+           "py": 10,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 385.09999999962747,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 26.699999999720603,
+          "reqStart": 1395.8999999999069,
+          "respStart": 1740.5,
+          "end": 380.89999999990687,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 123.9,
+           "db": 49.4,
+           "conn": 66.9,
+           "ser": 0,
+           "py": 7.5,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 409.5,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 59.200000000186265,
+          "reqStart": 1438.8000000002794,
+          "respStart": 1761.3000000002794,
+          "end": 393.10000000009313,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 120.3,
+           "db": 46.5,
+           "conn": 66.7,
+           "ser": 0,
+           "py": 7.1,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 408.89999999990687,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 35.299999999813735,
+          "reqStart": 1366.8000000002794,
+          "respStart": 1721.8999999999069,
+          "end": 400.89999999990687,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 128.5,
+           "db": 52.5,
+           "conn": 68,
+           "ser": 0,
+           "py": 8,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 408,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 35.299999999813735,
+          "reqStart": 1358.5,
+          "respStart": 1698.6999999997206,
+          "end": 389.60000000009313,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 134.3,
+           "db": 57.4,
+           "conn": 66.6,
+           "ser": 0,
+           "py": 10.3,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "parse": {
+       "bytes": 101131,
+       "parse_ms_median": 0.39999999990686774
+      }
+     },
+     "server_leaderboard": {
+      "n": 1,
+      "app_ms": 198.03058299976328,
+      "db_ms": 85.59993299877533,
+      "conn_ms": 66.64016999957312,
+      "py_ms": 45.790480001414835,
+      "n_sql": 21,
+      "conns": 2,
+      "db_bytes": 1591771,
+      "resp_bytes": 102045
+     },
+     "server_by_path": {
+      "/api/auth/status": {
+       "n": 4,
+       "app_ms": 124.51973899987934,
+       "db_ms": 12.105446000532538,
+       "conns": 1,
+       "n_sql": 5,
+       "resp_bytes": 20
+      },
+      "/api/strategy-policy": {
+       "n": 7,
+       "app_ms": 135.11804099971414,
+       "db_ms": 17.045589000645123,
+       "conns": 1,
+       "n_sql": 6,
+       "resp_bytes": 539
+      },
+      "/api/scenarios": {
+       "n": 7,
+       "app_ms": 104.94418300004327,
+       "db_ms": 20.22128499993414,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 2
+      },
+      "/api/health": {
+       "n": 3,
+       "app_ms": 49.041903000215825,
+       "db_ms": 3.099108999776945,
+       "conns": 1,
+       "n_sql": 1,
+       "resp_bytes": 338
+      },
+      "/api/auth/login": {
+       "n": 1,
+       "app_ms": 88.607724999747,
+       "db_ms": 16.594994999195478,
+       "conns": 2,
+       "n_sql": 7,
+       "resp_bytes": 20
+      },
+      "/api/settings": {
+       "n": 3,
+       "app_ms": 59.93978500009689,
+       "db_ms": 23.81335099971693,
+       "conns": 1,
+       "n_sql": 10,
+       "resp_bytes": 1345
+      },
+      "/api/opportunity/watchlist": {
+       "n": 7,
+       "app_ms": 79.89011799963919,
+       "db_ms": 38.27358500120681,
+       "conns": 1,
+       "n_sql": 16,
+       "resp_bytes": 5851
+      },
+      "/api/me/usage-summary": {
+       "n": 5,
+       "app_ms": 137.7036910002971,
+       "db_ms": 19.52102799896238,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 239
+      },
+      "/api/opportunity/scan": {
+       "n": 20,
+       "app_ms": 66.31359799985148,
+       "db_ms": 20.21224900136076,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 322
+      },
+      "/api/opportunity/leaderboard": {
+       "n": 1,
+       "app_ms": 198.03058299976328,
+       "db_ms": 85.59993299877533,
+       "conns": 2,
+       "n_sql": 21,
+       "resp_bytes": 102045
+      },
+      "/api/opportunity/leaderboard/AAA": {
+       "n": 5,
+       "app_ms": 128.48149399997055,
+       "db_ms": 52.53306299846372,
+       "conns": 2,
+       "n_sql": 20,
+       "resp_bytes": 13820
+      }
+     }
+    },
+    "tw-mobile": {
+     "summary": {
+      "B": {
+       "n": 5,
+       "rows_ms": 113.6999999997206,
+       "trends_ms": 227.29999999981374,
+       "api_calls": 3,
+       "leaderboard": {
+        "start_ms": 58.60000000009313,
+        "ttfb_ms": 5.7000000001862645,
+        "download_ms": 0,
+        "end_ms": 63.10000000009313,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {}
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 27,
+         "end": 32,
+         "body": 20
+        },
+        {
+         "name": "/api/settings",
+         "start": 66,
+         "end": 72,
+         "body": 1337
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 117,
+         "end": 121,
+         "body": 102045
+        }
+       ]
+      },
+      "C": {
+       "n": 10,
+       "rows_ms": 125.60000000009313,
+       "trends_ms": 179.79999999981374,
+       "api_calls": 3,
+       "leaderboard": {
+        "start_ms": 67.89999999990687,
+        "ttfb_ms": 3.8999999999068677,
+        "download_ms": 0,
+        "end_ms": 73.5,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {}
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 7,
+         "end": 9,
+         "body": 20
+        },
+        {
+         "name": "/api/settings",
+         "start": 21,
+         "end": 24,
+         "body": 1337
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 45,
+         "end": 48,
+         "body": 102045
+        }
+       ]
+      },
+      "D": {
+       "n": 5,
+       "rows_ms": 732,
+       "trends_ms": 967.5,
+       "api_calls": 7,
+       "leaderboard": {
+        "start_ms": 640.7000000001863,
+        "ttfb_ms": 5.399999999906868,
+        "download_ms": 0,
+        "end_ms": 645.3999999999069,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {}
+       },
+       "waterfall": [
+        {
+         "name": "/api/strategy-policy",
+         "start": 560,
+         "end": 919,
+         "body": 539,
+         "app": 135.2
+        },
+        {
+         "name": "/api/auth/status",
+         "start": 560,
+         "end": 566,
+         "body": 20
+        },
+        {
+         "name": "/api/auth/status",
+         "start": 562,
+         "end": 566,
+         "body": 20
+        },
+        {
+         "name": "/api/scenarios",
+         "start": 563,
+         "end": 928,
+         "body": 2,
+         "app": 102.7
+        },
+        {
+         "name": "/api/settings",
+         "start": 584,
+         "end": 590,
+         "body": 1337
+        },
+        {
+         "name": "/api/opportunity/scan",
+         "start": 587,
+         "end": 937,
+         "body": 322,
+         "app": 69.1
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 641,
+         "end": 645,
+         "body": 102045
+        }
+       ]
+      },
+      "E": {
+       "n": 5,
+       "detail_ms": 488.60000000009313,
+       "api": [
+        {
+         "name": "/api/opportunity/leaderboard/AAA",
+         "start": 73,
+         "end": 457,
+         "body": 13820,
+         "server": {
+          "app": 128.2,
+          "db": 49.5,
+          "conn": 70.3,
+          "ser": 0,
+          "py": 8.4,
+          "n": 20,
+          "dbb": 58968,
+          "conns": 2
+         }
+        }
+       ]
+      },
+      "parse": {
+       "bytes": 101131,
+       "parse_ms_median": 0.8000000002793968
+      }
+     },
+     "raw": {
+      "profile": "tw-mobile",
+      "B": [
+       {
+        "label": "B",
+        "rows_ms": 852.1000000000931,
+        "trends_ms": 974.2000000001863,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.799999999813735,
+          "reqStart": 4163.899999999907,
+          "respStart": 14.899999999906868,
+          "end": 14.899999999906868,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 50.60000000009313,
+          "reqStart": 4205.700000000186,
+          "respStart": 55.10000000009313,
+          "end": 55.10000000009313,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 51.89999999990687,
+          "reqStart": 4213.399999999907,
+          "respStart": 329.10000000009313,
+          "end": 332.60000000009313,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 59.8,
+           "db": 21.5,
+           "conn": 34.2,
+           "ser": 0,
+           "py": 4.1,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 114.29999999981374,
+          "reqStart": 4302.899999999907,
+          "respStart": 630.3999999999069,
+          "end": 718,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 279.7,
+           "db": 152.6,
+           "conn": 66.9,
+           "ser": 0,
+           "py": 60.2,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 100.39999999990687,
+        "trends_ms": 169.60000000009313,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 4.600000000093132,
+          "reqStart": 1888.1000000000931,
+          "respStart": 11.100000000093132,
+          "end": 11.100000000093132,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 23.100000000093132,
+          "reqStart": 1906.6000000000931,
+          "respStart": 26.699999999720603,
+          "end": 26.699999999720603,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 41.10000000009313,
+          "reqStart": 1924.6000000000931,
+          "respStart": 50.799999999813735,
+          "end": 50.799999999813735,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 100.20000000018626,
+        "trends_ms": 143.70000000018626,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 6.7000000001862645,
+          "reqStart": 1860.8999999999069,
+          "respStart": 13.800000000279397,
+          "end": 13.800000000279397,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 34.10000000009313,
+          "reqStart": 1888.2999999998137,
+          "respStart": 37.8000000002794,
+          "end": 37.8000000002794,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 46.89999999990687,
+          "reqStart": 1901.0999999996275,
+          "respStart": 52.60000000009313,
+          "end": 52.60000000009313,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 113.6999999997206,
+        "trends_ms": 227.29999999981374,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.199999999720603,
+          "reqStart": 1896.5,
+          "respStart": 13,
+          "end": 13,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 40.799999999813735,
+          "reqStart": 1929.1000000000931,
+          "respStart": 44.10000000009313,
+          "end": 44.10000000009313,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 58.60000000009313,
+          "reqStart": 1946.9000000003725,
+          "respStart": 63.10000000009313,
+          "end": 63.10000000009313,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 190.5,
+        "trends_ms": 280.20000000018626,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 27.299999999813735,
+          "reqStart": 2080.6999999997206,
+          "respStart": 31.600000000093132,
+          "end": 31.700000000186265,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 65.5,
+          "reqStart": 2118.899999999907,
+          "respStart": 71.39999999990687,
+          "end": 71.5,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 116.60000000009313,
+          "reqStart": 2170,
+          "respStart": 121,
+          "end": 121,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       }
+      ],
+      "C": [
+       {
+        "label": "C",
+        "rows_ms": 142.6999999997206,
+        "trends_ms": 207.79999999981374,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 36.5,
+          "reqStart": 5315.800000000279,
+          "respStart": 41.799999999813735,
+          "end": 41.799999999813735,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 72.39999999990687,
+          "reqStart": 5351.700000000186,
+          "respStart": 75.5,
+          "end": 75.5,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 92.59999999962747,
+          "reqStart": 5371.899999999907,
+          "respStart": 95.89999999990687,
+          "end": 95.89999999990687,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 106.6999999997206,
+        "trends_ms": 169,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.5,
+          "reqStart": 5550.300000000279,
+          "respStart": 11.899999999906868,
+          "end": 11.899999999906868,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 29.699999999720603,
+          "reqStart": 5571.5,
+          "respStart": 33.1999999997206,
+          "end": 33.1999999997206,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 49.5,
+          "reqStart": 5591.300000000279,
+          "respStart": 53.39999999990687,
+          "end": 53.39999999990687,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 180.09999999962747,
+        "trends_ms": 281.29999999981374,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 12.399999999906868,
+          "reqStart": 2188,
+          "respStart": 17.09999999962747,
+          "end": 17.09999999962747,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 65.59999999962747,
+          "reqStart": 2241.1999999997206,
+          "respStart": 69.89999999990687,
+          "end": 69.89999999990687,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 92.89999999990687,
+          "reqStart": 2268.5,
+          "respStart": 100.5,
+          "end": 100.59999999962747,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 108,
+        "trends_ms": 167.10000000009313,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 3.2000000001862645,
+          "reqStart": 2535.899999999907,
+          "respStart": 10.300000000279397,
+          "end": 10.300000000279397,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 38.10000000009313,
+          "reqStart": 2570.7999999998137,
+          "respStart": 42.90000000037253,
+          "end": 42.90000000037253,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 61.8000000002794,
+          "reqStart": 2594.5,
+          "respStart": 68.20000000018626,
+          "end": 68.20000000018626,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 124.10000000009313,
+        "trends_ms": 187.39999999990687,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.700000000186265,
+          "reqStart": 2070,
+          "respStart": 11.899999999906868,
+          "end": 11.899999999906868,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 31.299999999813735,
+          "reqStart": 2092.5999999996275,
+          "respStart": 34.89999999990687,
+          "end": 34.89999999990687,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 67.89999999990687,
+          "reqStart": 2129.1999999997206,
+          "respStart": 73.5,
+          "end": 73.5,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 130.39999999990687,
+        "trends_ms": 179.79999999981374,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 52,
+          "reqStart": 2349.5,
+          "respStart": 56.39999999990687,
+          "end": 56.39999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 64.6999999997206,
+          "reqStart": 2362.1999999997206,
+          "respStart": 68.79999999981374,
+          "end": 68.79999999981374,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 84.39999999990687,
+          "reqStart": 2381.899999999907,
+          "respStart": 92.1999999997206,
+          "end": 92.1999999997206,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 147,
+        "trends_ms": 209.10000000009313,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.200000000186265,
+          "reqStart": 2222.4000000003725,
+          "respStart": 11.5,
+          "end": 11.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 71.5,
+          "reqStart": 2285.7000000001863,
+          "respStart": 74.10000000009313,
+          "end": 74.10000000009313,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 94.10000000009313,
+          "reqStart": 2308.3000000002794,
+          "respStart": 97.79999999981374,
+          "end": 97.79999999981374,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 102.79999999981374,
+        "trends_ms": 165.1999999997206,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 7.199999999720603,
+          "reqStart": 2481.100000000093,
+          "respStart": 11.199999999720603,
+          "end": 11.199999999720603,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 26.699999999720603,
+          "reqStart": 2500.600000000093,
+          "respStart": 30.699999999720603,
+          "end": 30.699999999720603,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 54.5,
+          "reqStart": 2528.4000000003725,
+          "respStart": 58,
+          "end": 58,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 125.60000000009313,
+        "trends_ms": 167.20000000018626,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.7000000001862645,
+          "reqStart": 2408,
+          "respStart": 8.700000000186265,
+          "end": 8.700000000186265,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 23.399999999906868,
+          "reqStart": 2429.6999999997206,
+          "respStart": 25.800000000279397,
+          "end": 25.800000000279397,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 58,
+          "reqStart": 2464.2999999998137,
+          "respStart": 61.700000000186265,
+          "end": 61.700000000186265,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 92.40000000037253,
+        "trends_ms": 159.40000000037253,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 6.900000000372529,
+          "reqStart": 2613.100000000093,
+          "respStart": 9.200000000186265,
+          "end": 9.200000000186265,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/settings",
+          "start": 21.300000000279397,
+          "reqStart": 2627.5,
+          "respStart": 23.90000000037253,
+          "end": 23.90000000037253,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 44.5,
+          "reqStart": 2650.6999999997206,
+          "respStart": 47.700000000186265,
+          "end": 47.700000000186265,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       }
+      ],
+      "D": [
+       {
+        "label": "D",
+        "rows_ms": 687.5,
+        "trends_ms": 908.6999999997206,
+        "nav": {
+         "respStart": 12.5,
+         "end": 44.6999999997206,
+         "domInteractive": 123.29999999981374,
+         "dcl": 450.60000000009313
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 109.29999999981374,
+          "end": 382.5,
+          "transfer": 138802
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 110.10000000009313,
+          "end": 371.6999999997206,
+          "transfer": 126012
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 110.1999999997206,
+          "end": 193.79999999981374,
+          "transfer": 15124
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 507.6999999997206,
+          "end": 548.5,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 531.6999999997206,
+          "reqStart": 544.7999999998137,
+          "respStart": 889.2999999998137,
+          "end": 901.8999999999069,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 140.9,
+           "db": 17.5,
+           "conn": 34.8,
+           "ser": 0,
+           "py": 88.6,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 533.8999999999069,
+          "reqStart": 533.8999999999069,
+          "respStart": 541.8999999999069,
+          "end": 541.8999999999069,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 535.6999999997206,
+          "reqStart": 535.6999999997206,
+          "respStart": 542.5,
+          "end": 542.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 536,
+          "reqStart": 545.8999999999069,
+          "respStart": 910.5,
+          "end": 924.5,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 118.5,
+           "db": 24.4,
+           "conn": 35.5,
+           "ser": 0,
+           "py": 58.5,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 576.3999999999069,
+          "reqStart": 576.3999999999069,
+          "respStart": 581.3999999999069,
+          "end": 581.3999999999069,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 576.6000000000931,
+          "reqStart": 583.8999999999069,
+          "respStart": 902.1000000000931,
+          "end": 914.6999999997206,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 64.1,
+           "db": 20.8,
+           "conn": 33.3,
+           "ser": 0,
+           "py": 10,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 638,
+          "reqStart": 638,
+          "respStart": 643.3999999999069,
+          "end": 643.3999999999069,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 746.6999999997206,
+        "trends_ms": 967.5,
+        "nav": {
+         "respStart": 8,
+         "end": 39.299999999813735,
+         "domInteractive": 127.89999999990687,
+         "dcl": 437.79999999981374
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 108.59999999962747,
+          "end": 387.5,
+          "transfer": 138802
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 108.79999999981374,
+          "end": 197.09999999962747,
+          "transfer": 15124
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 108.79999999981374,
+          "end": 375.5,
+          "transfer": 126012
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 497,
+          "end": 540.8999999999069,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 513.1999999997206,
+          "reqStart": 526.2999999998137,
+          "respStart": 874.7999999998137,
+          "end": 884.5999999996275,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 138.1,
+           "db": 16.1,
+           "conn": 34,
+           "ser": 0,
+           "py": 88,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 516.7999999998137,
+          "reqStart": 516.7999999998137,
+          "respStart": 526.6999999997206,
+          "end": 526.6999999997206,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 518.3999999999069,
+          "reqStart": 518.3999999999069,
+          "respStart": 527.8999999999069,
+          "end": 527.8999999999069,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 521.1999999997206,
+          "reqStart": 535.6999999997206,
+          "respStart": 884.7999999998137,
+          "end": 895.8999999999069,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 107,
+           "db": 22.6,
+           "conn": 35.8,
+           "ser": 0,
+           "py": 48.6,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 605.1999999997206,
+          "reqStart": 605.1999999997206,
+          "respStart": 610.3999999999069,
+          "end": 610.3999999999069,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 608.5999999996275,
+          "reqStart": 613.5,
+          "respStart": 897.0999999996275,
+          "end": 909.5999999996275,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 74.7,
+           "db": 23.3,
+           "conn": 36.5,
+           "ser": 0,
+           "py": 14.9,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 662.3999999999069,
+          "reqStart": 662.3999999999069,
+          "respStart": 668.5999999996275,
+          "end": 668.5999999996275,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 732,
+        "trends_ms": 1171.1000000000931,
+        "nav": {
+         "respStart": 10.400000000372529,
+         "end": 40.8000000002794,
+         "domInteractive": 152.90000000037253,
+         "dcl": 474.5
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 136.70000000018626,
+          "end": 411.5,
+          "transfer": 138802
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 137.60000000009313,
+          "end": 221.8000000002794,
+          "transfer": 15124
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 137.60000000009313,
+          "end": 398.20000000018626,
+          "transfer": 126012
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 481.10000000009313,
+          "end": 522.3000000002794,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 512.4000000003725,
+          "reqStart": 518.2000000001863,
+          "respStart": 860.2000000001863,
+          "end": 872.7000000001863,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 139.2,
+           "db": 16.7,
+           "conn": 35.7,
+           "ser": 0,
+           "py": 86.9,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 512.7000000001863,
+          "reqStart": 512.7000000001863,
+          "respStart": 519.2000000001863,
+          "end": 519.2000000001863,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 512.8000000002794,
+          "reqStart": 512.8000000002794,
+          "respStart": 522,
+          "end": 522,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 512.9000000003725,
+          "reqStart": 523.5,
+          "respStart": 877.6000000000931,
+          "end": 889,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 112.9,
+           "db": 21.3,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 57.8,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 529.7000000001863,
+          "reqStart": 529.7000000001863,
+          "respStart": 532.7000000001863,
+          "end": 532.7000000001863,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 529.9000000003725,
+          "reqStart": 540.5,
+          "respStart": 870,
+          "end": 880.5,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 64.5,
+           "db": 21.7,
+           "conn": 34.6,
+           "ser": 0,
+           "py": 8.2,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 607.1000000000931,
+          "reqStart": 607.1000000000931,
+          "respStart": 611.5,
+          "end": 611.5,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 763.1000000000931,
+        "trends_ms": 992.6999999997206,
+        "nav": {
+         "respStart": 9,
+         "end": 40.299999999813735,
+         "domInteractive": 156.1999999997206,
+         "dcl": 491.79999999981374
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 117.1999999997206,
+          "end": 401.5,
+          "transfer": 138801
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 123.6999999997206,
+          "end": 390.5,
+          "transfer": 126012
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 124.1999999997206,
+          "end": 211.79999999981374,
+          "transfer": 15124
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 551.1000000000931,
+          "end": 593.7999999998137,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 569.5,
+          "reqStart": 578.8999999999069,
+          "respStart": 915,
+          "end": 928.2999999998137,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 132.7,
+           "db": 16.2,
+           "conn": 34.6,
+           "ser": 0,
+           "py": 81.9,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 569.6999999997206,
+          "reqStart": 569.6999999997206,
+          "respStart": 574.7999999998137,
+          "end": 574.7999999998137,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 571.1999999997206,
+          "reqStart": 571.1999999997206,
+          "respStart": 576.1000000000931,
+          "end": 576.1000000000931,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 571.8999999999069,
+          "reqStart": 587.7999999998137,
+          "respStart": 932.6000000000931,
+          "end": 942.6000000000931,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 109,
+           "db": 22.1,
+           "conn": 33.1,
+           "ser": 0,
+           "py": 53.7,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 631.6000000000931,
+          "reqStart": 631.6000000000931,
+          "respStart": 639.3999999999069,
+          "end": 639.3999999999069,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 634.2999999998137,
+          "reqStart": 644,
+          "respStart": 925.3999999999069,
+          "end": 935.8999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 61.6,
+           "db": 21.6,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 6.1,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 689.5,
+          "reqStart": 689.5,
+          "respStart": 695.8999999999069,
+          "end": 695.8999999999069,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 708.7999999998137,
+        "trends_ms": 888.6000000000931,
+        "nav": {
+         "respStart": 8.200000000186265,
+         "end": 38.10000000009313,
+         "domInteractive": 127.89999999990687,
+         "dcl": 484.29999999981374
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 106.60000000009313,
+          "end": 380.39999999990687,
+          "transfer": 138802
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 108.29999999981374,
+          "end": 371.10000000009313,
+          "transfer": 126012
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 108.39999999990687,
+          "end": 192.29999999981374,
+          "transfer": 15124
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 544.6000000000931,
+          "end": 588.1000000000931,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 559.5,
+          "reqStart": 565.6000000000931,
+          "respStart": 903.5,
+          "end": 919.2999999998137,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 135.2,
+           "db": 15.9,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 85.5,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 560.3999999999069,
+          "reqStart": 560.3999999999069,
+          "respStart": 565.8999999999069,
+          "end": 565.8999999999069,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 561.6000000000931,
+          "reqStart": 561.6000000000931,
+          "respStart": 566.2999999998137,
+          "end": 566.2999999998137,
+          "transfer": 320,
+          "body": 20,
+          "server": {}
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 562.7000000001863,
+          "reqStart": 567.3999999999069,
+          "respStart": 911.5,
+          "end": 928.1000000000931,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 102.7,
+           "db": 22.1,
+           "conn": 34.7,
+           "ser": 0,
+           "py": 45.9,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 584,
+          "reqStart": 584,
+          "respStart": 590,
+          "end": 590,
+          "transfer": 1637,
+          "body": 1337,
+          "server": {}
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 586.6000000000931,
+          "reqStart": 590.8999999999069,
+          "respStart": 919.5,
+          "end": 937.1000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 69.1,
+           "db": 20.3,
+           "conn": 33.4,
+           "ser": 0,
+           "py": 15.3,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 640.7000000001863,
+          "reqStart": 640.7000000001863,
+          "respStart": 645.3999999999069,
+          "end": 645.3999999999069,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {}
+         }
+        ]
+       }
+      ],
+      "E": [
+       {
+        "label": "E",
+        "detail_ms": 481.39999999990687,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 73.89999999990687,
+          "reqStart": 5842.5,
+          "respStart": 6172,
+          "end": 460.6999999997206,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 127.9,
+           "db": 53,
+           "conn": 68,
+           "ser": 0,
+           "py": 6.9,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 488.60000000009313,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 89,
+          "reqStart": 2841.2999999998137,
+          "respStart": 3169,
+          "end": 472,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 126.1,
+           "db": 50.2,
+           "conn": 68.1,
+           "ser": 0,
+           "py": 7.8,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 505.5,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 94.10000000009313,
+          "reqStart": 2633.1999999997206,
+          "respStart": 2965.2999999998137,
+          "end": 486.79999999981374,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 130.5,
+           "db": 54,
+           "conn": 68.2,
+           "ser": 0,
+           "py": 8.2,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 503.20000000018626,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 90.39999999990687,
+          "reqStart": 2774.600000000093,
+          "respStart": 3116.8000000002794,
+          "end": 480.39999999990687,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 140.5,
+           "db": 61.5,
+           "conn": 69.2,
+           "ser": 0,
+           "py": 9.7,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 477.89999999990687,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 72.89999999990687,
+          "reqStart": 2887.7999999998137,
+          "respStart": 3219.5,
+          "end": 457.39999999990687,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 128.2,
+           "db": 49.5,
+           "conn": 70.3,
+           "ser": 0,
+           "py": 8.4,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "parse": {
+       "bytes": 101131,
+       "parse_ms_median": 0.8000000002793968
+      }
+     },
+     "server_leaderboard": {
+      "n": 1,
+      "app_ms": 279.65481199998976,
+      "db_ms": 152.62317399992753,
+      "conn_ms": 66.8570620000537,
+      "py_ms": 60.17457600000853,
+      "n_sql": 21,
+      "conns": 2,
+      "db_bytes": 1591771,
+      "resp_bytes": 102045
+     },
+     "server_by_path": {
+      "/api/auth/status": {
+       "n": 4,
+       "app_ms": 80.97146099999009,
+       "db_ms": 13.376189999689814,
+       "conns": 1,
+       "n_sql": 5,
+       "resp_bytes": 20
+      },
+      "/api/scenarios": {
+       "n": 7,
+       "app_ms": 106.96654599996691,
+       "db_ms": 22.104091000073822,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 2
+      },
+      "/api/health": {
+       "n": 3,
+       "app_ms": 79.0330710001399,
+       "db_ms": 2.746575000401208,
+       "conns": 1,
+       "n_sql": 1,
+       "resp_bytes": 338
+      },
+      "/api/auth/login": {
+       "n": 1,
+       "app_ms": 85.57499400012603,
+       "db_ms": 15.81901299960009,
+       "conns": 2,
+       "n_sql": 7,
+       "resp_bytes": 20
+      },
+      "/api/diagnostics": {
+       "n": 2,
+       "app_ms": 171.87504600042303,
+       "db_ms": 16.759118000209128,
+       "conns": 1,
+       "n_sql": 6,
+       "resp_bytes": 2
+      },
+      "/api/settings": {
+       "n": 3,
+       "app_ms": 67.4552020000192,
+       "db_ms": 26.345378000314668,
+       "conns": 1,
+       "n_sql": 10,
+       "resp_bytes": 1345
+      },
+      "/api/opportunity/watchlist": {
+       "n": 7,
+       "app_ms": 81.75776400003087,
+       "db_ms": 39.5598790000804,
+       "conns": 1,
+       "n_sql": 16,
+       "resp_bytes": 5851
+      },
+      "/api/strategy-policy": {
+       "n": 6,
+       "app_ms": 138.11852800017732,
+       "db_ms": 16.659659999731957,
+       "conns": 1,
+       "n_sql": 6,
+       "resp_bytes": 539
+      },
+      "/api/me/usage-summary": {
+       "n": 5,
+       "app_ms": 59.81906200031517,
+       "db_ms": 22.158386999763025,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 239
+      },
+      "/api/opportunity/scan": {
+       "n": 20,
+       "app_ms": 58.07823500026643,
+       "db_ms": 20.443615999283793,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 322
+      },
+      "/api/opportunity/leaderboard": {
+       "n": 1,
+       "app_ms": 279.65481199998976,
+       "db_ms": 152.62317399992753,
+       "conns": 2,
+       "n_sql": 21,
+       "resp_bytes": 102045
+      },
+      "/api/opportunity/leaderboard/AAA": {
+       "n": 5,
+       "app_ms": 128.24629199985793,
+       "db_ms": 53.00829799853091,
+       "conns": 2,
+       "n_sql": 20,
+       "resp_bytes": 13820
+      }
+     }
+    }
+   }
+  }
+ },
+ "variant": [
+  "prefetch",
+  "swr"
+ ]
+}

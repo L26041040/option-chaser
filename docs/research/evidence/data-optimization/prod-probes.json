@@ -1,0 +1,27 @@
+{
+ "_about": "Production 延遲探針（curl 經沙箱代理；只打靜態檔、/api/health（1 條 Neon 連線＋1 個 SELECT，無寫入）與不存在的 /api 路徑（404，不碰資料庫——本機以 psycopg.connect 計數確認：0 次連線））。數值＝time_starttransfer − time_appconnect（扣掉 TLS 握手）。沙箱看到的 CDN 節點是 cle1，函式在 iad1。",
+ "run_1_2026-12-21T16:10Z": {
+  "neon_last_active_before": "16:05:58Z（4 分鐘前，計算節點未睡）",
+  "health_first_ms": 2396, "health_warm_ms": [91, 106, 113, 100, 89, 92, 135, 90],
+  "static_ms": [253, 80, 142],
+  "reading": "第一個請求＝Vercel 冷啟動＋_ensure_schema（2 批 DDL）＋查詢；Neon 已醒"
+ },
+ "run_2_paired_2026-12-21T16:12Z": {
+  "static_median_ms": 35.3, "static_p25_p75": [33.1, 42.8],
+  "health_median_ms": 93.4, "health_p25_p75": [89.9, 96.7], "n_each": 15,
+  "reading": "暖機時健康檢查比靜態檔多約 58 ms＝cle1↔iad1 往返（約 10 ms）＋函式＋1 條 Neon 連線＋1 個 SELECT → 1 條連線＋1 個查詢約 ≤ 45 ms【實測差值】"
+ },
+ "run_3_cold_split_2026-12-21T16:25Z": {
+  "neon_last_active_before": "16:18:31Z（6.5 分鐘前 → 已睡；16:25:12Z 被這次喚醒，project updated_at 16:25:16Z）",
+  "api_404_cold_ms": 2064, "api_404_warm_ms": 97,
+  "health_after_warm_function_ms": [943, 106, 95], "api_404_after_ms": 80,
+  "reading": "Vercel Python 冷啟動（不碰資料庫）≈ 2.0 s；函式已暖、Neon 剛睡醒的第一個資料庫請求 ≈ 0.94 s（Neon 喚醒＋第一次 _ensure_schema＋查詢），再來就回到約 0.1 s"
+ },
+ "estimates": {
+  "vercel_cold_start_s": "≈ 2.0（1 次樣本）",
+  "neon_wake_plus_schema_s": "≈ 0.84（0.94 − 0.10；1 次樣本）",
+  "schema_ensure_on_cold_s": "≈ 0.3–0.4【推估】：run_1 冷啟動 2.40 s − 404 冷啟動 2.06 s",
+  "neon_wake_only_s": "≈ 0.4–0.5【推估】",
+  "local_import_api_index_s": "0.57（python -X importtime；fastapi＋pydantic 約 0.22）"
+ }
+}

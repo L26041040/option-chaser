@@ -1,0 +1,6356 @@
+{
+ "generated_at": "2026-12-21T16:29:25.819Z",
+ "reps": 5,
+ "servers": {
+  "tw-emulated-layer1": {
+   "startup": {
+    "seed": null,
+    "import_api_app_ms": 272.3,
+    "create_app_ms": 73.1,
+    "schema": {
+     "ensure_ms": 79.9585400000069,
+     "ensure_statements": 2,
+     "ensure_db_ms": 12.313912000081473,
+     "ensure_conns": 2
+    },
+    "process_to_ready_ms": 514.9,
+    "delay": {
+     "stmt": 1.5,
+     "connect": 30,
+     "api": 200
+    }
+   },
+   "profiles": {
+    "tw": {
+     "summary": {
+      "B": {
+       "n": 5,
+       "rows_ms": 1079,
+       "trends_ms": 1100.6999999997206,
+       "api_calls": 4,
+       "leaderboard": {
+        "start_ms": 614.1999999997206,
+        "ttfb_ms": 425,
+        "download_ms": 28.899999999906868,
+        "end_ms": 1067.8999999999069,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {
+         "app": 220.1,
+         "db": 97.8,
+         "conn": 68,
+         "ser": 0,
+         "py": 54.3,
+         "n": 21,
+         "dbb": 1591771,
+         "conns": 2
+        }
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 2,
+         "end": 289,
+         "body": 20,
+         "app": 47.7
+        },
+        {
+         "name": "/api/settings",
+         "start": 292,
+         "end": 609,
+         "body": 1345,
+         "app": 109.5
+        },
+        {
+         "name": "/api/opportunity/scan",
+         "start": 293,
+         "end": 595,
+         "body": 322,
+         "app": 56.5
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 614,
+         "end": 1068,
+         "body": 102045,
+         "app": 220.1
+        }
+       ]
+      },
+      "C": {
+       "n": 10,
+       "rows_ms": 1055,
+       "trends_ms": 1070.3999999999069,
+       "api_calls": 4,
+       "leaderboard": {
+        "start_ms": 575,
+        "ttfb_ms": 441,
+        "download_ms": 29.799999999813735,
+        "end_ms": 1042,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {
+         "app": 237.2,
+         "db": 99.3,
+         "conn": 68,
+         "ser": 0,
+         "py": 61.4,
+         "n": 21,
+         "dbb": 1591771,
+         "conns": 2
+        }
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 4,
+         "end": 256,
+         "body": 20,
+         "app": 48.9
+        },
+        {
+         "name": "/api/settings",
+         "start": 260,
+         "end": 569,
+         "body": 1345,
+         "app": 103.8
+        },
+        {
+         "name": "/api/opportunity/scan",
+         "start": 260,
+         "end": 559,
+         "body": 322,
+         "app": 56.6
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 571,
+         "end": 1048,
+         "body": 102045,
+         "app": 243.9
+        }
+       ]
+      },
+      "D": {
+       "n": 5,
+       "rows_ms": 1500.2999999998137,
+       "trends_ms": 1520,
+       "api_calls": 7,
+       "leaderboard": {
+        "start_ms": 1010.7000000001863,
+        "ttfb_ms": 442.1999999997206,
+        "download_ms": 29.90000000037253,
+        "end_ms": 1482.1000000000931,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {
+         "app": 240,
+         "db": 100.5,
+         "conn": 67.5,
+         "ser": 0,
+         "py": 63.9,
+         "n": 21,
+         "dbb": 1591771,
+         "conns": 2
+        }
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 67,
+         "end": 396,
+         "body": 20,
+         "app": 123.9
+        },
+        {
+         "name": "/api/strategy-policy",
+         "start": 67,
+         "end": 408,
+         "body": 539,
+         "app": 93.5
+        },
+        {
+         "name": "/api/auth/status",
+         "start": 67,
+         "end": 657,
+         "body": 20,
+         "app": 45.6
+        },
+        {
+         "name": "/api/scenarios",
+         "start": 67,
+         "end": 410,
+         "body": 2,
+         "app": 61.8
+        },
+        {
+         "name": "/api/settings",
+         "start": 660,
+         "end": 969,
+         "body": 1345,
+         "app": 102.8
+        },
+        {
+         "name": "/api/opportunity/scan",
+         "start": 660,
+         "end": 961,
+         "body": 322,
+         "app": 55.1
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 973,
+         "end": 1412,
+         "body": 102045,
+         "app": 206.2
+        }
+       ]
+      },
+      "E": {
+       "n": 5,
+       "detail_ms": 377.5,
+       "api": [
+        {
+         "name": "/api/opportunity/leaderboard/AAA",
+         "start": 39,
+         "end": 369,
+         "body": 13820,
+         "server": {
+          "app": 120.8,
+          "db": 47.7,
+          "conn": 66.3,
+          "ser": 0,
+          "py": 6.7,
+          "n": 20,
+          "dbb": 58968,
+          "conns": 2
+         }
+        }
+       ]
+      },
+      "parse": {
+       "bytes": 101131,
+       "parse_ms_median": 0.3000000002793968
+      }
+     },
+     "raw": {
+      "profile": "tw",
+      "B": [
+       {
+        "label": "B",
+        "rows_ms": 1067.1000000000931,
+        "trends_ms": 1104.1000000000931,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 2.8000000002793968,
+          "reqStart": 3550.2999999998137,
+          "respStart": 284.70000000018626,
+          "end": 287.8000000002794,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 49.2,
+           "db": 13.9,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 1.8,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 290.40000000037253,
+          "reqStart": 3837.899999999907,
+          "respStart": 598.1000000000931,
+          "end": 601.1000000000931,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 103.7,
+           "db": 22.7,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 47.4,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 290.70000000018626,
+          "reqStart": 3838,
+          "respStart": 589.8000000002794,
+          "end": 593,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 55.9,
+           "db": 19.2,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 2.8,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 609.3000000002794,
+          "reqStart": 4156.899999999907,
+          "respStart": 1020.1000000000931,
+          "end": 1050.4000000003725,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 207.8,
+           "db": 90.9,
+           "conn": 67.2,
+           "ser": 0,
+           "py": 49.7,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 1082.3999999999069,
+        "trends_ms": 1100.6999999997206,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 2.1000000000931323,
+          "reqStart": 2031,
+          "respStart": 282.29999999981374,
+          "end": 285.39999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 48.4,
+           "db": 12.6,
+           "conn": 33.7,
+           "ser": 0,
+           "py": 2.1,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 287.5,
+          "reqStart": 2313.6999999997206,
+          "respStart": 602.3999999999069,
+          "end": 605.2999999998137,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 107.9,
+           "db": 25,
+           "conn": 34.7,
+           "ser": 0,
+           "py": 48.1,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 287.6999999997206,
+          "reqStart": 2313.899999999907,
+          "respStart": 593.5,
+          "end": 595.5,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.2,
+           "db": 20,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 2.5,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 609.1999999997206,
+          "reqStart": 2635.100000000093,
+          "respStart": 1042.6000000000931,
+          "end": 1071.1999999997206,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 229.6,
+           "db": 100,
+           "conn": 66.9,
+           "ser": 0,
+           "py": 62.7,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 1106.3999999999069,
+        "trends_ms": 1123.7000000001863,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.6000000000931323,
+          "reqStart": 2033.9000000003725,
+          "respStart": 291.70000000018626,
+          "end": 293.8000000002794,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 53.1,
+           "db": 14.3,
+           "conn": 36,
+           "ser": 0,
+           "py": 2.8,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 297.20000000018626,
+          "reqStart": 2329.5,
+          "respStart": 616.7000000001863,
+          "end": 619.8999999999069,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 111.3,
+           "db": 25.1,
+           "conn": 38.2,
+           "ser": 0,
+           "py": 48,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 297.39999999990687,
+          "reqStart": 2329.600000000093,
+          "respStart": 607,
+          "end": 610.1000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.7,
+           "db": 20.6,
+           "conn": 33.2,
+           "ser": 0,
+           "py": 2.9,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 622.7000000001863,
+          "reqStart": 2654.5,
+          "respStart": 1069.1000000000931,
+          "end": 1098.1000000000931,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 243.8,
+           "db": 104.5,
+           "conn": 68.3,
+           "ser": 0,
+           "py": 71,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 1075.2000000001863,
+        "trends_ms": 1087.5,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 2,
+          "reqStart": 2014.6000000000931,
+          "respStart": 285.5,
+          "end": 287.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 49.3,
+           "db": 13.1,
+           "conn": 34.3,
+           "ser": 0,
+           "py": 2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 290.5,
+          "reqStart": 2303.2000000001863,
+          "respStart": 613.1000000000931,
+          "end": 616.2000000001863,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 114.9,
+           "db": 26.9,
+           "conn": 34.4,
+           "ser": 0,
+           "py": 53.7,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 290.70000000018626,
+          "reqStart": 2303.399999999907,
+          "respStart": 602.8999999999069,
+          "end": 604.8999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 64,
+           "db": 25.6,
+           "conn": 34.5,
+           "ser": 0,
+           "py": 3.8,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 619.8999999999069,
+          "reqStart": 2632.2999999998137,
+          "respStart": 1034.3000000002794,
+          "end": 1063.2000000001863,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 211.3,
+           "db": 92.8,
+           "conn": 68.2,
+           "ser": 0,
+           "py": 50.3,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 1079,
+        "trends_ms": 1099.1999999997206,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 2.1000000000931323,
+          "reqStart": 2015.5999999996275,
+          "respStart": 285.5,
+          "end": 289.29999999981374,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 47.7,
+           "db": 12,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 2.2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 292.1999999997206,
+          "reqStart": 2304.899999999907,
+          "respStart": 606.2999999998137,
+          "end": 609.3999999999069,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 109.5,
+           "db": 27.2,
+           "conn": 34.2,
+           "ser": 0,
+           "py": 48.1,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 292.5,
+          "reqStart": 2305,
+          "respStart": 592.8999999999069,
+          "end": 595,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.5,
+           "db": 19.7,
+           "conn": 33.3,
+           "ser": 0,
+           "py": 3.5,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 614.1999999997206,
+          "reqStart": 2629,
+          "respStart": 1039.1999999997206,
+          "end": 1067.8999999999069,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 220.1,
+           "db": 97.8,
+           "conn": 68,
+           "ser": 0,
+           "py": 54.3,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "C": [
+       {
+        "label": "C",
+        "rows_ms": 1032.1999999997206,
+        "trends_ms": 1046.2999999998137,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.8999999999068677,
+          "reqStart": 4684.5,
+          "respStart": 253.10000000009313,
+          "end": 256.29999999981374,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 49,
+           "db": 12.9,
+           "conn": 34,
+           "ser": 0,
+           "py": 2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 258.29999999981374,
+          "reqStart": 4940.699999999721,
+          "respStart": 566.7999999998137,
+          "end": 571.1999999997206,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 105.5,
+           "db": 24.6,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 47.3,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 258.5,
+          "reqStart": 4940.899999999907,
+          "respStart": 556.8999999999069,
+          "end": 558.8999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 55.5,
+           "db": 19.5,
+           "conn": 33,
+           "ser": 0,
+           "py": 3,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 574.8999999999069,
+          "reqStart": 5257,
+          "respStart": 993.6999999997206,
+          "end": 1023.1000000000931,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 215.6,
+           "db": 100.1,
+           "conn": 68,
+           "ser": 0,
+           "py": 47.5,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1086.1000000000931,
+        "trends_ms": 1110.1000000000931,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.5,
+          "reqStart": 5747.5999999996275,
+          "respStart": 257.5,
+          "end": 260.60000000009313,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 50.6,
+           "db": 12.7,
+           "conn": 36,
+           "ser": 0,
+           "py": 2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 262.70000000018626,
+          "reqStart": 6008.899999999907,
+          "respStart": 569.2000000001863,
+          "end": 572.5,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 103.4,
+           "db": 22.5,
+           "conn": 35.1,
+           "ser": 0,
+           "py": 45.8,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 263,
+          "reqStart": 6009.0999999996275,
+          "respStart": 561.1000000000931,
+          "end": 564.2000000001863,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 54.5,
+           "db": 19.3,
+           "conn": 32.9,
+           "ser": 0,
+           "py": 2.3,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 575.3999999999069,
+          "reqStart": 6321.299999999814,
+          "respStart": 1038.5,
+          "end": 1069.5,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 260.4,
+           "db": 92.9,
+           "conn": 69.6,
+           "ser": 0,
+           "py": 97.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1047.8999999999069,
+        "trends_ms": 1069.5,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.1999999997206032,
+          "reqStart": 3154.399999999907,
+          "respStart": 252.60000000009313,
+          "end": 255.60000000009313,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 48.3,
+           "db": 12.4,
+           "conn": 33.2,
+           "ser": 0,
+           "py": 2.8,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 257.60000000009313,
+          "reqStart": 3411,
+          "respStart": 568.3999999999069,
+          "end": 570.7999999998137,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 108,
+           "db": 24.4,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 50.1,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 257.79999999981374,
+          "reqStart": 3411.100000000093,
+          "respStart": 558.7999999998137,
+          "end": 562.2999999998137,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 57.9,
+           "db": 21,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 2.9,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 575,
+          "reqStart": 3728.399999999907,
+          "respStart": 1002.3999999999069,
+          "end": 1033.6000000000931,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 224.6,
+           "db": 99.8,
+           "conn": 68.2,
+           "ser": 0,
+           "py": 56.6,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1075.5,
+        "trends_ms": 1097.3999999999069,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.8000000002793968,
+          "reqStart": 4246.899999999907,
+          "respStart": 252.60000000009313,
+          "end": 256.10000000009313,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 48.6,
+           "db": 12.9,
+           "conn": 33.7,
+           "ser": 0,
+           "py": 2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 258.39999999990687,
+          "reqStart": 4504,
+          "respStart": 582.7000000001863,
+          "end": 586,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 121,
+           "db": 31.4,
+           "conn": 37.5,
+           "ser": 0,
+           "py": 52,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 258.70000000018626,
+          "reqStart": 4504.199999999721,
+          "respStart": 572.8000000002794,
+          "end": 576.2000000001863,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 64.4,
+           "db": 25.4,
+           "conn": 35,
+           "ser": 0,
+           "py": 4.1,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 589.2000000001863,
+          "reqStart": 4834.699999999721,
+          "respStart": 1030.2000000001863,
+          "end": 1063.8000000002794,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 237.2,
+           "db": 111.9,
+           "conn": 67.7,
+           "ser": 0,
+           "py": 57.6,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1037.6000000000931,
+        "trends_ms": 1053.7999999998137,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 2.2000000001862645,
+          "reqStart": 3180.7000000001863,
+          "respStart": 253.5,
+          "end": 256.60000000009313,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 48.9,
+           "db": 13.4,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 1.9,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 258.29999999981374,
+          "reqStart": 3436.9000000003725,
+          "respStart": 574.1000000000931,
+          "end": 577.1000000000931,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 113.7,
+           "db": 25,
+           "conn": 34.6,
+           "ser": 0,
+           "py": 54.1,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 258.60000000009313,
+          "reqStart": 3437.100000000093,
+          "respStart": 565.5,
+          "end": 568.7999999998137,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 63.7,
+           "db": 24.7,
+           "conn": 35.9,
+           "ser": 0,
+           "py": 3,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 579.7999999998137,
+          "reqStart": 3758.3000000002794,
+          "respStart": 1000.8999999999069,
+          "end": 1029.6000000000931,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 218.2,
+           "db": 92.2,
+           "conn": 69.3,
+           "ser": 0,
+           "py": 56.6,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1112,
+        "trends_ms": 1131.6000000000931,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 4.399999999906868,
+          "reqStart": 4264.9000000003725,
+          "respStart": 256.60000000009313,
+          "end": 258.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 49,
+           "db": 12.9,
+           "conn": 34,
+           "ser": 0,
+           "py": 2.1,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 260.60000000009313,
+          "reqStart": 4520.800000000279,
+          "respStart": 568.6999999997206,
+          "end": 571.5,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 104.1,
+           "db": 24.6,
+           "conn": 33.3,
+           "ser": 0,
+           "py": 46.1,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 260.89999999990687,
+          "reqStart": 4521,
+          "respStart": 559.6999999997206,
+          "end": 562.6999999997206,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 54.6,
+           "db": 18.7,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 2.4,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 575.5,
+          "reqStart": 4835.5,
+          "respStart": 1072.5,
+          "end": 1101.8999999999069,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 294.6,
+           "db": 99.3,
+           "conn": 66.6,
+           "ser": 0,
+           "py": 128.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1039,
+        "trends_ms": 1050.5999999996275,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.3999999999068677,
+          "reqStart": 3116.5,
+          "respStart": 253.79999999981374,
+          "end": 256.59999999962747,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 49.2,
+           "db": 14,
+           "conn": 33.4,
+           "ser": 0,
+           "py": 1.8,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 258,
+          "reqStart": 3373.2999999998137,
+          "respStart": 565.7999999998137,
+          "end": 568.6999999997206,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 104.6,
+           "db": 23.5,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 47.5,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 258.1999999997206,
+          "reqStart": 3373.399999999907,
+          "respStart": 557.7999999998137,
+          "end": 559.5999999996275,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 55.9,
+           "db": 19.9,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 2.5,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 571.1999999997206,
+          "reqStart": 3686.399999999907,
+          "respStart": 992.5999999996275,
+          "end": 1021.1999999997206,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 218.5,
+           "db": 87.6,
+           "conn": 69.6,
+           "ser": 0,
+           "py": 61.4,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1055,
+        "trends_ms": 1073.7000000001863,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.2000000001862645,
+          "reqStart": 4186.200000000186,
+          "respStart": 254.79999999981374,
+          "end": 259.39999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 48.6,
+           "db": 12,
+           "conn": 34.8,
+           "ser": 0,
+           "py": 1.8,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 261.20000000018626,
+          "reqStart": 4443.5,
+          "respStart": 566,
+          "end": 568.8999999999069,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 102.2,
+           "db": 23,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 45.4,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 261.39999999990687,
+          "reqStart": 4443.600000000093,
+          "respStart": 558,
+          "end": 560.2000000001863,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 54.4,
+           "db": 18.1,
+           "conn": 33.7,
+           "ser": 0,
+           "py": 2.7,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 571.2000000001863,
+          "reqStart": 4753.5,
+          "respStart": 1013.2000000001863,
+          "end": 1042,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 239.3,
+           "db": 105.1,
+           "conn": 67.1,
+           "ser": 0,
+           "py": 67,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1024.7999999998137,
+        "trends_ms": 1036.3999999999069,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 1.8999999999068677,
+          "reqStart": 3129.6999999997206,
+          "respStart": 253.89999999990687,
+          "end": 257,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 49.7,
+           "db": 13.3,
+           "conn": 34,
+           "ser": 0,
+           "py": 2.4,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 258.60000000009313,
+          "reqStart": 3386.2999999998137,
+          "respStart": 568.8999999999069,
+          "end": 571.8999999999069,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 107.4,
+           "db": 23.4,
+           "conn": 33,
+           "ser": 0,
+           "py": 51,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 258.89999999990687,
+          "reqStart": 3386.399999999907,
+          "respStart": 558.7000000001863,
+          "end": 561.7999999998137,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 58.3,
+           "db": 21,
+           "conn": 33.7,
+           "ser": 0,
+           "py": 3.6,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 574.2000000001863,
+          "reqStart": 3702.7999999998137,
+          "respStart": 988.7000000001863,
+          "end": 1018.5,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 210.6,
+           "db": 92.5,
+           "conn": 67.6,
+           "ser": 0,
+           "py": 50.6,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1056.6000000000931,
+        "trends_ms": 1070.3999999999069,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 3.7000000001862645,
+          "reqStart": 4181.199999999721,
+          "respStart": 254.10000000009313,
+          "end": 256.10000000009313,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 48.9,
+           "db": 14,
+           "conn": 33.1,
+           "ser": 0,
+           "py": 1.8,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 259.70000000018626,
+          "reqStart": 4437.199999999721,
+          "respStart": 566.2000000001863,
+          "end": 569.2000000001863,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 103.8,
+           "db": 23.9,
+           "conn": 32.9,
+           "ser": 0,
+           "py": 47.1,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 259.89999999990687,
+          "reqStart": 4437.5999999996275,
+          "respStart": 557.3999999999069,
+          "end": 559.2999999998137,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.6,
+           "db": 20.9,
+           "conn": 33,
+           "ser": 0,
+           "py": 2.7,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 571.2999999998137,
+          "reqStart": 4749.0999999996275,
+          "respStart": 1018.2000000001863,
+          "end": 1048.2999999998137,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 243.9,
+           "db": 88.6,
+           "conn": 67.4,
+           "ser": 0,
+           "py": 88,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "D": [
+       {
+        "label": "D",
+        "rows_ms": 1506.5,
+        "trends_ms": 1535,
+        "nav": {
+         "respStart": 4.899999999906868,
+         "end": 37,
+         "domInteractive": 61,
+         "dcl": 63.39999999990687
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 54.60000000009313,
+          "end": 54.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 54.799999999813735,
+          "end": 54.799999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 54.89999999990687,
+          "end": 54.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 63.799999999813735,
+          "end": 63.799999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 64.10000000009313,
+          "end": 64.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 64.1999999997206,
+          "end": 64.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 64.29999999981374,
+          "end": 64.29999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 64.39999999990687,
+          "end": 64.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 64.60000000009313,
+          "end": 64.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 64.60000000009313,
+          "end": 64.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 64.6999999997206,
+          "end": 64.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 64.79999999981374,
+          "end": 64.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 64.89999999990687,
+          "end": 64.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 65,
+          "end": 65,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 65.10000000009313,
+          "end": 65.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 65.1999999997206,
+          "end": 65.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 65.29999999981374,
+          "end": 65.29999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 65.39999999990687,
+          "end": 65.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 65.5,
+          "end": 65.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 65.5,
+          "end": 65.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 65.6999999997206,
+          "end": 65.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 66.5,
+          "end": 66.5,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 89.79999999981374,
+          "end": 124.39999999990687,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 97.79999999981374,
+          "reqStart": 103.6999999997206,
+          "respStart": 436.10000000009313,
+          "end": 439.29999999981374,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 130.4,
+           "db": 12.4,
+           "conn": 33,
+           "ser": 0,
+           "py": 85,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 98,
+          "reqStart": 103.89999999990687,
+          "respStart": 445.6999999997206,
+          "end": 454.39999999990687,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 100.7,
+           "db": 16.3,
+           "conn": 34.6,
+           "ser": 0,
+           "py": 49.8,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 98.10000000009313,
+          "reqStart": 438.10000000009313,
+          "respStart": 709.5,
+          "end": 712.7999999998137,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 53.9,
+           "db": 14.7,
+           "conn": 36.1,
+           "ser": 0,
+           "py": 3,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 98.1999999997206,
+          "reqStart": 107.1999999997206,
+          "respStart": 454.10000000009313,
+          "end": 459.29999999981374,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 67.6,
+           "db": 20.4,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 13.4,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 715.1000000000931,
+          "reqStart": 716,
+          "respStart": 1024.8999999999069,
+          "end": 1028.1999999997206,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 106.4,
+           "db": 24.6,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 47.9,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 715.3999999999069,
+          "reqStart": 716.6000000000931,
+          "respStart": 1016,
+          "end": 1019.6999999997206,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56,
+           "db": 19.2,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 2.9,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 1031.6000000000931,
+          "reqStart": 1032.5,
+          "respStart": 1465.6999999997206,
+          "end": 1495.8999999999069,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 231.4,
+           "db": 100,
+           "conn": 67.5,
+           "ser": 0,
+           "py": 63.9,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 1519.8000000002794,
+        "trends_ms": 1540.2000000001863,
+        "nav": {
+         "respStart": 5.600000000093132,
+         "end": 34.700000000186265,
+         "domInteractive": 51.60000000009313,
+         "dcl": 55.10000000009313
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 44.10000000009313,
+          "end": 44.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 44.3000000002794,
+          "end": 44.3000000002794,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 44.5,
+          "end": 44.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 55.40000000037253,
+          "end": 55.40000000037253,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 55.8000000002794,
+          "end": 55.8000000002794,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 55.90000000037253,
+          "end": 55.90000000037253,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56,
+          "end": 56,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56,
+          "end": 56,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56,
+          "end": 56,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.10000000009313,
+          "end": 56.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.200000000186265,
+          "end": 56.200000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.200000000186265,
+          "end": 56.200000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.200000000186265,
+          "end": 56.200000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.40000000037253,
+          "end": 56.40000000037253,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.5,
+          "end": 56.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.5,
+          "end": 56.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.60000000009313,
+          "end": 56.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.700000000186265,
+          "end": 56.700000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.700000000186265,
+          "end": 56.700000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.8000000002794,
+          "end": 56.8000000002794,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 56.90000000037253,
+          "end": 56.90000000037253,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 57.5,
+          "end": 57.5,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 76.5,
+          "end": 110.10000000009313,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 79.90000000037253,
+          "reqStart": 81.70000000018626,
+          "respStart": 422.10000000009313,
+          "end": 424.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 138.7,
+           "db": 13.3,
+           "conn": 35.4,
+           "ser": 0,
+           "py": 90.1,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 80.10000000009313,
+          "reqStart": 81.8000000002794,
+          "respStart": 432.20000000018626,
+          "end": 441.3000000002794,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 107.2,
+           "db": 17.7,
+           "conn": 35.6,
+           "ser": 0,
+           "py": 53.8,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 80.10000000009313,
+          "reqStart": 424.3000000002794,
+          "respStart": 696.4000000003725,
+          "end": 700.1000000000931,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 53.3,
+           "db": 15.7,
+           "conn": 34.6,
+           "ser": 0,
+           "py": 3,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 80.20000000018626,
+          "reqStart": 83.90000000037253,
+          "respStart": 440.3000000002794,
+          "end": 443.70000000018626,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 70.6,
+           "db": 21.6,
+           "conn": 34.7,
+           "ser": 0,
+           "py": 14.3,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 703.2000000001863,
+          "reqStart": 704.6000000000931,
+          "respStart": 1018.2000000001863,
+          "end": 1021.3000000002794,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 112.1,
+           "db": 25.4,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 53.2,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 703.7000000001863,
+          "reqStart": 704.8000000002794,
+          "respStart": 1009.3000000002794,
+          "end": 1012.5,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 62.2,
+           "db": 21.6,
+           "conn": 36.9,
+           "ser": 0,
+           "py": 3.7,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 1025.1000000000931,
+          "reqStart": 1026,
+          "respStart": 1477,
+          "end": 1506.9000000003725,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 248.9,
+           "db": 112.3,
+           "conn": 68.9,
+           "ser": 0,
+           "py": 67.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 1495.7000000001863,
+        "trends_ms": 1517,
+        "nav": {
+         "respStart": 5.600000000093132,
+         "end": 34.799999999813735,
+         "domInteractive": 48.89999999990687,
+         "dcl": 51
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 44.200000000186265,
+          "end": 44.200000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 44.299999999813735,
+          "end": 44.299999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 44.39999999990687,
+          "end": 44.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 51.200000000186265,
+          "end": 51.200000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 51.60000000009313,
+          "end": 51.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 51.700000000186265,
+          "end": 51.700000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 51.799999999813735,
+          "end": 51.799999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 51.799999999813735,
+          "end": 51.799999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 51.89999999990687,
+          "end": 51.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 51.89999999990687,
+          "end": 51.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52,
+          "end": 52,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52,
+          "end": 52,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52.10000000009313,
+          "end": 52.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52.10000000009313,
+          "end": 52.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52.200000000186265,
+          "end": 52.200000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52.200000000186265,
+          "end": 52.200000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52.299999999813735,
+          "end": 52.299999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52.299999999813735,
+          "end": 52.299999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52.39999999990687,
+          "end": 52.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52.5,
+          "end": 52.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 52.60000000009313,
+          "end": 52.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 53.200000000186265,
+          "end": 53.200000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 65.79999999981374,
+          "end": 103.70000000018626,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 77.20000000018626,
+          "reqStart": 78.39999999990687,
+          "respStart": 415.89999999990687,
+          "end": 419.70000000018626,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 135.3,
+           "db": 12.7,
+           "conn": 34.5,
+           "ser": 0,
+           "py": 88,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 77.39999999990687,
+          "reqStart": 78.60000000009313,
+          "respStart": 425.39999999990687,
+          "end": 428.39999999990687,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 104.3,
+           "db": 17,
+           "conn": 35.6,
+           "ser": 0,
+           "py": 51.8,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 77.39999999990687,
+          "reqStart": 418.39999999990687,
+          "respStart": 686.1000000000931,
+          "end": 689.2999999998137,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 50.6,
+           "db": 14,
+           "conn": 34.4,
+           "ser": 0,
+           "py": 2.2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 77.60000000009313,
+          "reqStart": 78.70000000018626,
+          "respStart": 433.20000000018626,
+          "end": 435,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 68.7,
+           "db": 19.9,
+           "conn": 35.4,
+           "ser": 0,
+           "py": 13.4,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 692.2000000001863,
+          "reqStart": 693.2000000001863,
+          "respStart": 1004.2000000001863,
+          "end": 1007.5,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 109,
+           "db": 24.1,
+           "conn": 34.7,
+           "ser": 0,
+           "py": 50.1,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 692.5,
+          "reqStart": 693.2000000001863,
+          "respStart": 995.7999999998137,
+          "end": 998.7999999998137,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 58.5,
+           "db": 20.2,
+           "conn": 35.6,
+           "ser": 0,
+           "py": 2.7,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 1010.7000000001863,
+          "reqStart": 1011.6000000000931,
+          "respStart": 1452.8999999999069,
+          "end": 1482.1000000000931,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 240,
+           "db": 100.5,
+           "conn": 66.4,
+           "ser": 0,
+           "py": 73.1,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 1500.2999999998137,
+        "trends_ms": 1520,
+        "nav": {
+         "respStart": 3.8999999999068677,
+         "end": 35.09999999962747,
+         "domInteractive": 47.09999999962747,
+         "dcl": 49
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 42.299999999813735,
+          "end": 42.299999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 42.5,
+          "end": 42.5,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 42.59999999962747,
+          "end": 42.59999999962747,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49.1999999997206,
+          "end": 49.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49.39999999990687,
+          "end": 49.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49.5,
+          "end": 49.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49.59999999962747,
+          "end": 49.59999999962747,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49.6999999997206,
+          "end": 49.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49.799999999813735,
+          "end": 49.799999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49.799999999813735,
+          "end": 49.799999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49.799999999813735,
+          "end": 49.799999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49.89999999990687,
+          "end": 49.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 50,
+          "end": 50,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 50,
+          "end": 50,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 50.09999999962747,
+          "end": 50.09999999962747,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 50.09999999962747,
+          "end": 50.09999999962747,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 50.1999999997206,
+          "end": 50.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 50.1999999997206,
+          "end": 50.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 50.299999999813735,
+          "end": 50.299999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 50.39999999990687,
+          "end": 50.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 50.39999999990687,
+          "end": 50.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 51,
+          "end": 51,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 61.5,
+          "end": 96.79999999981374,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 68.5,
+          "reqStart": 70,
+          "respStart": 406.09999999962747,
+          "end": 409.59999999962747,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 134.1,
+           "db": 12.8,
+           "conn": 34.5,
+           "ser": 0,
+           "py": 86.8,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 68.6999999997206,
+          "reqStart": 70,
+          "respStart": 423.09999999962747,
+          "end": 424.79999999981374,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 109.9,
+           "db": 16.7,
+           "conn": 34.4,
+           "ser": 0,
+           "py": 58.7,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 68.6999999997206,
+          "reqStart": 408.1999999997206,
+          "respStart": 676.1999999997206,
+          "end": 678.0999999996275,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 51,
+           "db": 14.3,
+           "conn": 34.7,
+           "ser": 0,
+           "py": 2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 68.79999999981374,
+          "reqStart": 70,
+          "respStart": 414.29999999981374,
+          "end": 416.09999999962747,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 59.8,
+           "db": 18.9,
+           "conn": 35.4,
+           "ser": 0,
+           "py": 5.5,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 681.0999999996275,
+          "reqStart": 682.2999999998137,
+          "respStart": 999.5,
+          "end": 1002.5999999996275,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 115,
+           "db": 30.7,
+           "conn": 34.8,
+           "ser": 0,
+           "py": 49.4,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 681.3999999999069,
+          "reqStart": 682.3999999999069,
+          "respStart": 986.5,
+          "end": 989.5,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 59.4,
+           "db": 22.9,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 2.6,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 1006.2999999998137,
+          "reqStart": 1007.0999999996275,
+          "respStart": 1451,
+          "end": 1481.0999999996275,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 242,
+           "db": 111.3,
+           "conn": 69.2,
+           "ser": 0,
+           "py": 61.5,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 1423.7999999998137,
+        "trends_ms": 1451.6000000000931,
+        "nav": {
+         "respStart": 3.3999999999068677,
+         "end": 34.39999999990687,
+         "domInteractive": 45.60000000009313,
+         "dcl": 47.39999999990687
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 41.299999999813735,
+          "end": 41.299999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 41.5,
+          "end": 41.5,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 41.5,
+          "end": 41.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 47.700000000186265,
+          "end": 47.700000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48,
+          "end": 48,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.10000000009313,
+          "end": 48.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.200000000186265,
+          "end": 48.200000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.299999999813735,
+          "end": 48.299999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.299999999813735,
+          "end": 48.299999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.39999999990687,
+          "end": 48.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.39999999990687,
+          "end": 48.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.39999999990687,
+          "end": 48.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.5,
+          "end": 48.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.60000000009313,
+          "end": 48.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.60000000009313,
+          "end": 48.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.700000000186265,
+          "end": 48.700000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.700000000186265,
+          "end": 48.700000000186265,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.799999999813735,
+          "end": 48.799999999813735,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.89999999990687,
+          "end": 48.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 48.89999999990687,
+          "end": 48.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 49,
+          "end": 49,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 49.5,
+          "end": 49.5,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 61.89999999990687,
+          "end": 95.70000000018626,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 66.60000000009313,
+          "reqStart": 67.70000000018626,
+          "respStart": 393.39999999990687,
+          "end": 395.70000000018626,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 123.9,
+           "db": 11.8,
+           "conn": 33,
+           "ser": 0,
+           "py": 79.1,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/strategy-policy",
+          "start": 66.89999999990687,
+          "reqStart": 67.79999999981374,
+          "respStart": 401.29999999981374,
+          "end": 408.29999999981374,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 93.5,
+           "db": 14,
+           "conn": 33.1,
+           "ser": 0,
+           "py": 46.3,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 66.89999999990687,
+          "reqStart": 395.39999999990687,
+          "respStart": 655.3999999999069,
+          "end": 657.1000000000931,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 45.6,
+           "db": 11.3,
+           "conn": 32.8,
+           "ser": 0,
+           "py": 1.6,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 67,
+          "reqStart": 67.79999999981374,
+          "respStart": 408.10000000009313,
+          "end": 410.20000000018626,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 61.8,
+           "db": 17.9,
+           "conn": 32.9,
+           "ser": 0,
+           "py": 10.9,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 659.7999999998137,
+          "reqStart": 661,
+          "respStart": 965.6000000000931,
+          "end": 968.6000000000931,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 102.8,
+           "db": 23,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 46.4,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 660.1000000000931,
+          "reqStart": 661.1000000000931,
+          "respStart": 957.6000000000931,
+          "end": 960.6000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 55.1,
+           "db": 18.6,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 2.8,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 973.2999999998137,
+          "reqStart": 974,
+          "respStart": 1382.5,
+          "end": 1411.8999999999069,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 206.2,
+           "db": 90.1,
+           "conn": 66.3,
+           "ser": 0,
+           "py": 49.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "E": [
+       {
+        "label": "E",
+        "detail_ms": 399,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 46.39999999990687,
+          "reqStart": 6932.5,
+          "respStart": 7264.199999999721,
+          "end": 387.5,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 129.5,
+           "db": 51,
+           "conn": 70.8,
+           "ser": 0,
+           "py": 7.8,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 410.60000000009313,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 57.8000000002794,
+          "reqStart": 5415.199999999721,
+          "respStart": 5749.799999999814,
+          "end": 398.39999999990687,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 132.2,
+           "db": 54.9,
+           "conn": 68.7,
+           "ser": 0,
+           "py": 8.6,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 366.8000000002794,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 24.90000000037253,
+          "reqStart": 5423.9000000003725,
+          "respStart": 5748.200000000186,
+          "end": 358.70000000018626,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 122.6,
+           "db": 48.4,
+           "conn": 67.8,
+           "ser": 0,
+           "py": 6.4,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 374,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 34.5,
+          "reqStart": 5297.600000000093,
+          "respStart": 5622.700000000186,
+          "end": 365.10000000009313,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 122.8,
+           "db": 47.1,
+           "conn": 67.2,
+           "ser": 0,
+           "py": 8.5,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 377.5,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 38.89999999990687,
+          "reqStart": 5295.699999999721,
+          "respStart": 5618.399999999907,
+          "end": 368.6999999997206,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 120.8,
+           "db": 47.7,
+           "conn": 66.3,
+           "ser": 0,
+           "py": 6.7,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "parse": {
+       "bytes": 101131,
+       "parse_ms_median": 0.3000000002793968
+      }
+     },
+     "server_leaderboard": {
+      "n": 21,
+      "app_ms": 229.58670100024392,
+      "db_ms": 99.27939200133551,
+      "conn_ms": 67.7034850000382,
+      "py_ms": 61.35298899971531,
+      "n_sql": 21,
+      "conns": 2,
+      "db_bytes": 1591771,
+      "resp_bytes": 102045
+     },
+     "server_by_path": {
+      "/api/auth/status": {
+       "n": 28,
+       "app_ms": 50.12249899982635,
+       "db_ms": 12.94138599996586,
+       "conns": 1,
+       "n_sql": 5,
+       "resp_bytes": 20
+      },
+      "/api/strategy-policy": {
+       "n": 7,
+       "app_ms": 104.33813700001338,
+       "db_ms": 16.73631799985742,
+       "conns": 1,
+       "n_sql": 6,
+       "resp_bytes": 539
+      },
+      "/api/scenarios": {
+       "n": 7,
+       "app_ms": 66.20554099981746,
+       "db_ms": 19.87734099930094,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 2
+      },
+      "/api/health": {
+       "n": 3,
+       "app_ms": 50.54049499995017,
+       "db_ms": 3.375632999905065,
+       "conns": 1,
+       "n_sql": 1,
+       "resp_bytes": 338
+      },
+      "/api/auth/login": {
+       "n": 1,
+       "app_ms": 92.67358900024192,
+       "db_ms": 17.888864001179172,
+       "conns": 2,
+       "n_sql": 7,
+       "resp_bytes": 20
+      },
+      "/api/settings": {
+       "n": 22,
+       "app_ms": 107.37227299978258,
+       "db_ms": 24.622661000194057,
+       "conns": 1,
+       "n_sql": 10,
+       "resp_bytes": 1345
+      },
+      "/api/opportunity/watchlist": {
+       "n": 7,
+       "app_ms": 82.63755600000877,
+       "db_ms": 40.659860999312514,
+       "conns": 1,
+       "n_sql": 16,
+       "resp_bytes": 5851
+      },
+      "/api/me/usage-summary": {
+       "n": 5,
+       "app_ms": 98.96443799971166,
+       "db_ms": 20.64676400004828,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 239
+      },
+      "/api/opportunity/scan": {
+       "n": 20,
+       "app_ms": 56.63871199976711,
+       "db_ms": 20.199032000164152,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 322
+      },
+      "/api/opportunity/leaderboard": {
+       "n": 21,
+       "app_ms": 229.58670100024392,
+       "db_ms": 99.27939200133551,
+       "conns": 2,
+       "n_sql": 21,
+       "resp_bytes": 102045
+      },
+      "/api/opportunity/leaderboard/AAA": {
+       "n": 5,
+       "app_ms": 122.8448310002932,
+       "db_ms": 48.44089700100085,
+       "conns": 2,
+       "n_sql": 20,
+       "resp_bytes": 13820
+      }
+     }
+    },
+    "tw-mobile": {
+     "summary": {
+      "B": {
+       "n": 5,
+       "rows_ms": 1230.6000000000931,
+       "trends_ms": 1280.8000000002794,
+       "api_calls": 4,
+       "leaderboard": {
+        "start_ms": 645.2000000001863,
+        "ttfb_ms": 430.29999999981374,
+        "download_ms": 85.29999999981374,
+        "end_ms": 1172.8000000002794,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {
+         "app": 226.3,
+         "db": 100.2,
+         "conn": 67.3,
+         "ser": 0,
+         "py": 53.8,
+         "n": 21,
+         "dbb": 1591771,
+         "conns": 2
+        }
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 8,
+         "end": 277,
+         "body": 20,
+         "app": 59.8
+        },
+        {
+         "name": "/api/settings",
+         "start": 289,
+         "end": 616,
+         "body": 1345,
+         "app": 119.9
+        },
+        {
+         "name": "/api/opportunity/scan",
+         "start": 290,
+         "end": 600,
+         "body": 322,
+         "app": 59.9
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 645,
+         "end": 1160,
+         "body": 102045,
+         "app": 226.3
+        }
+       ]
+      },
+      "C": {
+       "n": 10,
+       "rows_ms": 1188.6000000000931,
+       "trends_ms": 1252.7000000001863,
+       "api_calls": 4,
+       "leaderboard": {
+        "start_ms": 617.3999999999069,
+        "ttfb_ms": 435.10000000009313,
+        "download_ms": 85.5,
+        "end_ms": 1134,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {
+         "app": 231.8,
+         "db": 98,
+         "conn": 68.1,
+         "ser": 0,
+         "py": 59.8,
+         "n": 21,
+         "dbb": 1591771,
+         "conns": 2
+        }
+       },
+       "waterfall": [
+        {
+         "name": "/api/auth/status",
+         "start": 10,
+         "end": 271,
+         "body": 20,
+         "app": 55.1
+        },
+        {
+         "name": "/api/settings",
+         "start": 288,
+         "end": 603,
+         "body": 1345,
+         "app": 107.1
+        },
+        {
+         "name": "/api/opportunity/scan",
+         "start": 291,
+         "end": 594,
+         "body": 322,
+         "app": 56.9
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 623,
+         "end": 1120,
+         "body": 102045,
+         "app": 209.2
+        }
+       ]
+      },
+      "D": {
+       "n": 5,
+       "rows_ms": 1562.2999999998137,
+       "trends_ms": 1682,
+       "api_calls": 7,
+       "leaderboard": {
+        "start_ms": 961.8999999999069,
+        "ttfb_ms": 426.5,
+        "download_ms": 84.70000000018626,
+        "end_ms": 1481.7999999998137,
+        "body_bytes": 102045,
+        "transfer_bytes": 102345,
+        "server": {
+         "app": 222.3,
+         "db": 100.6,
+         "conn": 67.3,
+         "ser": 0,
+         "py": 60,
+         "n": 21,
+         "dbb": 1591771,
+         "conns": 2
+        }
+       },
+       "waterfall": [
+        {
+         "name": "/api/strategy-policy",
+         "start": 226,
+         "end": 582,
+         "body": 539,
+         "app": 147.7
+        },
+        {
+         "name": "/api/auth/status",
+         "start": 228,
+         "end": 566,
+         "body": 20,
+         "app": 88.4
+        },
+        {
+         "name": "/api/auth/status",
+         "start": 228,
+         "end": 914,
+         "body": 20,
+         "app": 129.6
+        },
+        {
+         "name": "/api/scenarios",
+         "start": 229,
+         "end": 581,
+         "body": 2,
+         "app": 57
+        },
+        {
+         "name": "/api/settings",
+         "start": 611,
+         "end": 932,
+         "body": 1345,
+         "app": 106.3
+        },
+        {
+         "name": "/api/opportunity/scan",
+         "start": 612,
+         "end": 925,
+         "body": 322,
+         "app": 57.1
+        },
+        {
+         "name": "/api/opportunity/leaderboard",
+         "start": 967,
+         "end": 1477,
+         "body": 102045,
+         "app": 222.1
+        }
+       ]
+      },
+      "E": {
+       "n": 5,
+       "detail_ms": 447,
+       "api": [
+        {
+         "name": "/api/opportunity/leaderboard/AAA",
+         "start": 85,
+         "end": 430,
+         "body": 13820,
+         "server": {
+          "app": 128.8,
+          "db": 54.2,
+          "conn": 67.3,
+          "ser": 0,
+          "py": 7.3,
+          "n": 20,
+          "dbb": 58968,
+          "conns": 2
+         }
+        }
+       ]
+      },
+      "parse": {
+       "bytes": 101131,
+       "parse_ms_median": 1.2000000001862645
+      }
+     },
+     "raw": {
+      "profile": "tw-mobile",
+      "B": [
+       {
+        "label": "B",
+        "rows_ms": 1273.7999999998137,
+        "trends_ms": 1423.2999999998137,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 24.5,
+          "reqStart": 3616.399999999907,
+          "respStart": 286,
+          "end": 289,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 57.8,
+           "db": 12.7,
+           "conn": 33.7,
+           "ser": 0,
+           "py": 11.4,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 328.6999999997206,
+          "reqStart": 3921,
+          "respStart": 638.6000000000931,
+          "end": 641.6999999997206,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 105.6,
+           "db": 25,
+           "conn": 33.4,
+           "ser": 0,
+           "py": 47.2,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 330.1999999997206,
+          "reqStart": 3921.6999999997206,
+          "respStart": 628.3999999999069,
+          "end": 631.6000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.2,
+           "db": 20.3,
+           "conn": 32.9,
+           "ser": 0,
+           "py": 2.9,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 684.5,
+          "reqStart": 4277,
+          "respStart": 1106,
+          "end": 1189.5,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 217.2,
+           "db": 100.2,
+           "conn": 67.3,
+           "ser": 0,
+           "py": 49.7,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 1288.7999999998137,
+        "trends_ms": 1371.6000000000931,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.799999999813735,
+          "reqStart": 2177.8000000002794,
+          "respStart": 270.39999999990687,
+          "end": 274.10000000009313,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 59.3,
+           "db": 12.6,
+           "conn": 35.3,
+           "ser": 0,
+           "py": 11.4,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 283.70000000018626,
+          "reqStart": 2452.600000000093,
+          "respStart": 608.6000000000931,
+          "end": 614.1000000000931,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 121.3,
+           "db": 29.9,
+           "conn": 34.8,
+           "ser": 0,
+           "py": 56.7,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 285.29999999981374,
+          "reqStart": 2453.899999999907,
+          "respStart": 598.6000000000931,
+          "end": 601.8999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 68.4,
+           "db": 28.8,
+           "conn": 34.8,
+           "ser": 0,
+           "py": 4.8,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 668.1000000000931,
+          "reqStart": 2838.7000000001863,
+          "respStart": 1144,
+          "end": 1232.2999999998137,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 270.3,
+           "db": 149.3,
+           "conn": 67.3,
+           "ser": 0,
+           "py": 53.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 1158.7000000001863,
+        "trends_ms": 1204.1000000000931,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 14.5,
+          "reqStart": 2038.2999999998137,
+          "respStart": 271.20000000018626,
+          "end": 274.20000000018626,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 46.5,
+           "db": 11.8,
+           "conn": 33,
+           "ser": 0,
+           "py": 1.7,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 283.10000000009313,
+          "reqStart": 2306.7999999998137,
+          "respStart": 593.8999999999069,
+          "end": 596.7000000001863,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 107.9,
+           "db": 25.1,
+           "conn": 34.6,
+           "ser": 0,
+           "py": 48.2,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 284.79999999981374,
+          "reqStart": 2309,
+          "respStart": 585.8999999999069,
+          "end": 588.3999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.5,
+           "db": 20,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 2.6,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 622.3999999999069,
+          "reqStart": 2647,
+          "respStart": 1032.1000000000931,
+          "end": 1117.3999999999069,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 205.8,
+           "db": 89.7,
+           "conn": 68.3,
+           "ser": 0,
+           "py": 47.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 1230.6000000000931,
+        "trends_ms": 1280.8000000002794,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 3.2000000001862645,
+          "reqStart": 2102.1999999997206,
+          "respStart": 256.3000000002794,
+          "end": 258.20000000018626,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 46.6,
+           "db": 11.9,
+           "conn": 33,
+           "ser": 0,
+           "py": 1.7,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 268.70000000018626,
+          "reqStart": 2368.1999999997206,
+          "respStart": 578.3000000002794,
+          "end": 582.7000000001863,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 106.2,
+           "db": 24.5,
+           "conn": 33.2,
+           "ser": 0,
+           "py": 48.5,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 268.8000000002794,
+          "reqStart": 2368.399999999907,
+          "respStart": 568.1000000000931,
+          "end": 570.1000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 57,
+           "db": 20.1,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 3,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 605,
+          "reqStart": 2704.2999999998137,
+          "respStart": 1086.3000000002794,
+          "end": 1172.8000000002794,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 278.5,
+           "db": 154.6,
+           "conn": 67,
+           "ser": 0,
+           "py": 56.9,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "B",
+        "rows_ms": 1198.8999999999069,
+        "trends_ms": 1276.3999999999069,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 7.7999999998137355,
+          "reqStart": 2079.899999999907,
+          "respStart": 272.79999999981374,
+          "end": 277.20000000018626,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 59.8,
+           "db": 13.2,
+           "conn": 34.7,
+           "ser": 0,
+           "py": 11.8,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 288.5,
+          "reqStart": 2358.399999999907,
+          "respStart": 611.6000000000931,
+          "end": 615.8999999999069,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 119.9,
+           "db": 31.2,
+           "conn": 34.8,
+           "ser": 0,
+           "py": 54,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 289.89999999990687,
+          "reqStart": 2359.899999999907,
+          "respStart": 598.1000000000931,
+          "end": 600.2999999998137,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 59.9,
+           "db": 21.3,
+           "conn": 35.3,
+           "ser": 0,
+           "py": 3.3,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 645.2000000001863,
+          "reqStart": 2715.399999999907,
+          "respStart": 1075.5,
+          "end": 1159.7999999998137,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 226.3,
+           "db": 97.9,
+           "conn": 67.9,
+           "ser": 0,
+           "py": 60.6,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "C": [
+       {
+        "label": "C",
+        "rows_ms": 1194.2999999998137,
+        "trends_ms": 1269.8999999999069,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.699999999720603,
+          "reqStart": 5130,
+          "respStart": 260.39999999990687,
+          "end": 263.39999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 48.2,
+           "db": 13,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 1.8,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 272.10000000009313,
+          "reqStart": 5393.199999999721,
+          "respStart": 581.1999999997206,
+          "end": 585,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 106.5,
+           "db": 25.2,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 47.8,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 273.5,
+          "reqStart": 5394.600000000093,
+          "respStart": 572.5,
+          "end": 575.8999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 57.3,
+           "db": 20.6,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 2.9,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 623,
+          "reqStart": 5745.199999999721,
+          "respStart": 1049.6000000000931,
+          "end": 1134,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 222.9,
+           "db": 96.5,
+           "conn": 66.7,
+           "ser": 0,
+           "py": 59.7,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1188.6000000000931,
+        "trends_ms": 1244.1000000000931,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 6.600000000093132,
+          "reqStart": 6450.899999999907,
+          "respStart": 257.89999999990687,
+          "end": 260.89999999990687,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 47.8,
+           "db": 12.8,
+           "conn": 33.2,
+           "ser": 0,
+           "py": 1.9,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 272.10000000009313,
+          "reqStart": 6716.299999999814,
+          "respStart": 580.7000000001863,
+          "end": 585,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 104.7,
+           "db": 23.2,
+           "conn": 34.8,
+           "ser": 0,
+           "py": 46.8,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 273.29999999981374,
+          "reqStart": 6716.899999999907,
+          "respStart": 572.2000000001863,
+          "end": 575.1000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 55,
+           "db": 18.9,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 2.6,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 619.1000000000931,
+          "reqStart": 7062.899999999907,
+          "respStart": 1056.7999999998137,
+          "end": 1141.6000000000931,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 234.9,
+           "db": 105.8,
+           "conn": 67.6,
+           "ser": 0,
+           "py": 61.4,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1183.2999999998137,
+        "trends_ms": 1254,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 7.7000000001862645,
+          "reqStart": 3622.3000000002794,
+          "respStart": 264,
+          "end": 267.29999999981374,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 52.1,
+           "db": 14.8,
+           "conn": 34.8,
+           "ser": 0,
+           "py": 2.5,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 275.79999999981374,
+          "reqStart": 3890.8000000002794,
+          "respStart": 584.7000000001863,
+          "end": 588.6000000000931,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 104.8,
+           "db": 23.5,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 47.8,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 276,
+          "reqStart": 3891,
+          "respStart": 575.7999999998137,
+          "end": 577.8999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.3,
+           "db": 19.7,
+           "conn": 33.3,
+           "ser": 0,
+           "py": 3.2,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 610.7000000001863,
+          "reqStart": 4225.200000000186,
+          "respStart": 1049.5,
+          "end": 1135.2000000001863,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 235.8,
+           "db": 106.2,
+           "conn": 68.8,
+           "ser": 0,
+           "py": 60.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1203.2000000001863,
+        "trends_ms": 1269.3999999999069,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.100000000093132,
+          "reqStart": 4929,
+          "respStart": 262,
+          "end": 265.20000000018626,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 50.6,
+           "db": 13.9,
+           "conn": 34.4,
+           "ser": 0,
+           "py": 2.3,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 276,
+          "reqStart": 5197,
+          "respStart": 583.3000000002794,
+          "end": 586.3999999999069,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 104.1,
+           "db": 24.2,
+           "conn": 33.4,
+           "ser": 0,
+           "py": 46.4,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 276.8000000002794,
+          "reqStart": 5198,
+          "respStart": 575.3000000002794,
+          "end": 578.6000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 55.8,
+           "db": 19.1,
+           "conn": 34,
+           "ser": 0,
+           "py": 2.8,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 601.5,
+          "reqStart": 5523.100000000093,
+          "respStart": 1052.6000000000931,
+          "end": 1139.7000000001863,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 247.2,
+           "db": 121.3,
+           "conn": 68.1,
+           "ser": 0,
+           "py": 57.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1136.5,
+        "trends_ms": 1179.9000000003725,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.700000000186265,
+          "reqStart": 3289.399999999907,
+          "respStart": 260.8000000002794,
+          "end": 262.70000000018626,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 49.2,
+           "db": 12.2,
+           "conn": 34.9,
+           "ser": 0,
+           "py": 2.2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 271,
+          "reqStart": 3551.600000000093,
+          "respStart": 576.9000000003725,
+          "end": 580.8000000002794,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 103.5,
+           "db": 23.5,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 46.4,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 271.8000000002794,
+          "reqStart": 3552.7000000001863,
+          "respStart": 568.9000000003725,
+          "end": 573,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 54.2,
+           "db": 18.2,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 2.4,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 597.3000000002794,
+          "reqStart": 3877.899999999907,
+          "respStart": 1012.9000000003725,
+          "end": 1098.6000000000931,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 212.9,
+           "db": 93.4,
+           "conn": 67.5,
+           "ser": 0,
+           "py": 52,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1216.5,
+        "trends_ms": 1273.5,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 6.399999999906868,
+          "reqStart": 4515.399999999907,
+          "respStart": 258.1999999997206,
+          "end": 260,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 48.1,
+           "db": 12.8,
+           "conn": 33.3,
+           "ser": 0,
+           "py": 2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 271.60000000009313,
+          "reqStart": 4788.100000000093,
+          "respStart": 590.2999999998137,
+          "end": 595.6000000000931,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 107.2,
+           "db": 23.3,
+           "conn": 34.7,
+           "ser": 0,
+           "py": 49.2,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 272.29999999981374,
+          "reqStart": 4789.700000000186,
+          "respStart": 581.3999999999069,
+          "end": 584.6000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.6,
+           "db": 19.6,
+           "conn": 34.3,
+           "ser": 0,
+           "py": 2.8,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 617.8999999999069,
+          "reqStart": 5127.5,
+          "respStart": 1055.1000000000931,
+          "end": 1148,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 233.2,
+           "db": 100.7,
+           "conn": 67.7,
+           "ser": 0,
+           "py": 64.7,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1183.3000000002794,
+        "trends_ms": 1252.7000000001863,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 10,
+          "reqStart": 3454.2999999998137,
+          "respStart": 268.20000000018626,
+          "end": 274.3000000002794,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 52.6,
+           "db": 15.7,
+           "conn": 34.4,
+           "ser": 0,
+           "py": 2.5,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 299.20000000018626,
+          "reqStart": 3742.5,
+          "respStart": 607,
+          "end": 610.1000000000931,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 103.9,
+           "db": 22.9,
+           "conn": 33.4,
+           "ser": 0,
+           "py": 47.7,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 304.3000000002794,
+          "reqStart": 3748.1999999997206,
+          "respStart": 598.8000000002794,
+          "end": 600.7000000001863,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 55.5,
+           "db": 19.2,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 2.5,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 617.3999999999069,
+          "reqStart": 4060.100000000093,
+          "respStart": 1044.6000000000931,
+          "end": 1129.2000000001863,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 223.1,
+           "db": 97.6,
+           "conn": 68.4,
+           "ser": 0,
+           "py": 57.1,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1173.1999999997206,
+        "trends_ms": 1214.8999999999069,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 8.699999999720603,
+          "reqStart": 4754.699999999721,
+          "respStart": 259.60000000009313,
+          "end": 262.6999999997206,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 47.7,
+           "db": 12.5,
+           "conn": 33.5,
+           "ser": 0,
+           "py": 1.7,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 276.79999999981374,
+          "reqStart": 5023.199999999721,
+          "respStart": 588,
+          "end": 591,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 107.6,
+           "db": 23.6,
+           "conn": 33.7,
+           "ser": 0,
+           "py": 50.3,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 278.6999999997206,
+          "reqStart": 5024.5,
+          "respStart": 579.5,
+          "end": 583.1000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 58.9,
+           "db": 20.9,
+           "conn": 34.5,
+           "ser": 0,
+           "py": 3.5,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 612.1000000000931,
+          "reqStart": 5358.299999999814,
+          "respStart": 1041.3999999999069,
+          "end": 1125.8999999999069,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 225.9,
+           "db": 98,
+           "conn": 68.1,
+           "ser": 0,
+           "py": 59.8,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1190.1999999997206,
+        "trends_ms": 1245.2999999998137,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 6.899999999906868,
+          "reqStart": 3420.5999999996275,
+          "respStart": 257.89999999990687,
+          "end": 261.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 48.4,
+           "db": 12.3,
+           "conn": 34.3,
+           "ser": 0,
+           "py": 1.9,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 270.5,
+          "reqStart": 3685,
+          "respStart": 579.7999999998137,
+          "end": 584.5,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 105.3,
+           "db": 23.3,
+           "conn": 33.7,
+           "ser": 0,
+           "py": 48.3,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 270.79999999981374,
+          "reqStart": 3685.1999999997206,
+          "respStart": 571,
+          "end": 574.5,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.7,
+           "db": 19.5,
+           "conn": 34.1,
+           "ser": 0,
+           "py": 3.1,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 601.6999999997206,
+          "reqStart": 4015.7999999998137,
+          "respStart": 1036.7999999998137,
+          "end": 1122.2999999998137,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 231.8,
+           "db": 94.8,
+           "conn": 70.5,
+           "ser": 0,
+           "py": 66.5,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "C",
+        "rows_ms": 1176.7999999998137,
+        "trends_ms": 1246.2999999998137,
+        "rows": 17,
+        "drawn": 17,
+        "api": [
+         {
+          "name": "/api/auth/status",
+          "start": 10,
+          "reqStart": 4713.699999999721,
+          "respStart": 268.5,
+          "end": 270.79999999981374,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 55.1,
+           "db": 16.9,
+           "conn": 35.7,
+           "ser": 0,
+           "py": 2.6,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 287.79999999981374,
+          "reqStart": 4991.699999999721,
+          "respStart": 599.8999999999069,
+          "end": 602.8999999999069,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 107.1,
+           "db": 23.9,
+           "conn": 34.5,
+           "ser": 0,
+           "py": 48.7,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 291.1999999997206,
+          "reqStart": 4995.0999999996275,
+          "respStart": 590.3999999999069,
+          "end": 593.7999999998137,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 56.9,
+           "db": 19.7,
+           "conn": 34.1,
+           "ser": 0,
+           "py": 3.2,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 623.2999999998137,
+          "reqStart": 5326.699999999721,
+          "respStart": 1035.1999999997206,
+          "end": 1119.6999999997206,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 209.2,
+           "db": 93.6,
+           "conn": 67.2,
+           "ser": 0,
+           "py": 48.3,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "D": [
+       {
+        "label": "D",
+        "rows_ms": 1648.3999999999069,
+        "trends_ms": 1754,
+        "nav": {
+         "respStart": 7,
+         "end": 35,
+         "domInteractive": 131.39999999990687,
+         "dcl": 146.3000000002794
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 105,
+          "end": 105,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 105.10000000009313,
+          "end": 105.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 105.3000000002794,
+          "end": 105.3000000002794,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 148.39999999990687,
+          "end": 148.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 150.3000000002794,
+          "end": 150.3000000002794,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 150.39999999990687,
+          "end": 150.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 150.5,
+          "end": 150.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 152.5,
+          "end": 152.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 153.20000000018626,
+          "end": 153.20000000018626,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 153.60000000009313,
+          "end": 153.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 153.8000000002794,
+          "end": 153.8000000002794,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 153.89999999990687,
+          "end": 153.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 155,
+          "end": 155,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 155,
+          "end": 155,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 156.20000000018626,
+          "end": 156.20000000018626,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 156.89999999990687,
+          "end": 156.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 157.39999999990687,
+          "end": 157.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 157.39999999990687,
+          "end": 157.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 158.3000000002794,
+          "end": 158.3000000002794,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 158.89999999990687,
+          "end": 158.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 159.39999999990687,
+          "end": 159.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 165.10000000009313,
+          "end": 165.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 191.10000000009313,
+          "end": 227.89999999990687,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 242.70000000018626,
+          "reqStart": 243.60000000009313,
+          "respStart": 590.8000000002794,
+          "end": 595.6000000000931,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 145.1,
+           "db": 14.8,
+           "conn": 33.4,
+           "ser": 0,
+           "py": 96.9,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 243,
+          "reqStart": 245.3000000002794,
+          "respStart": 573.3000000002794,
+          "end": 578.2000000001863,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 88,
+           "db": 12.2,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 42,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 244.20000000018626,
+          "reqStart": 578.3999999999069,
+          "respStart": 847.3999999999069,
+          "end": 849.2000000001863,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 53,
+           "db": 14.5,
+           "conn": 34.6,
+           "ser": 0,
+           "py": 3.9,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 245.20000000018626,
+          "reqStart": 246.39999999990687,
+          "respStart": 582.3999999999069,
+          "end": 591,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 57.7,
+           "db": 20.5,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 3.3,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 635.6000000000931,
+          "reqStart": 637,
+          "respStart": 968.7000000001863,
+          "end": 971.8999999999069,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 120,
+           "db": 29.8,
+           "conn": 34.3,
+           "ser": 0,
+           "py": 56,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 637.2000000001863,
+          "reqStart": 638.5,
+          "respStart": 954,
+          "end": 958.3999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 65.6,
+           "db": 24.3,
+           "conn": 37,
+           "ser": 0,
+           "py": 4.4,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 1053.2000000001863,
+          "reqStart": 1055.3000000002794,
+          "respStart": 1479.7000000001863,
+          "end": 1562.8000000002794,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 222.3,
+           "db": 100.6,
+           "conn": 67.1,
+           "ser": 0,
+           "py": 54.6,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 1491.1000000000931,
+        "trends_ms": 1575,
+        "nav": {
+         "respStart": 4.600000000093132,
+         "end": 35.60000000009313,
+         "domInteractive": 117.79999999981374,
+         "dcl": 126.5
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 66.79999999981374,
+          "end": 66.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 66.89999999990687,
+          "end": 66.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 67.60000000009313,
+          "end": 67.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 96.10000000009313,
+          "end": 96.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 97.60000000009313,
+          "end": 97.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 97.70000000018626,
+          "end": 97.70000000018626,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 97.79999999981374,
+          "end": 97.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 99.20000000018626,
+          "end": 99.20000000018626,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 99.29999999981374,
+          "end": 99.29999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 100.10000000009313,
+          "end": 100.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 100.5,
+          "end": 100.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 100.60000000009313,
+          "end": 100.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 100.70000000018626,
+          "end": 100.70000000018626,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 101.60000000009313,
+          "end": 101.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 101.70000000018626,
+          "end": 101.70000000018626,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 101.70000000018626,
+          "end": 101.70000000018626,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 101.79999999981374,
+          "end": 101.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 103.79999999981374,
+          "end": 103.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 104,
+          "end": 104,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 105.70000000018626,
+          "end": 105.70000000018626,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 106.70000000018626,
+          "end": 106.70000000018626,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 111.10000000009313,
+          "end": 111.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 172.60000000009313,
+          "end": 209,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 188.20000000018626,
+          "reqStart": 192,
+          "respStart": 552.7999999998137,
+          "end": 556.5,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 155.5,
+           "db": 17.2,
+           "conn": 34.3,
+           "ser": 0,
+           "py": 104.1,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 188.39999999990687,
+          "reqStart": 192.10000000009313,
+          "respStart": 531.3999999999069,
+          "end": 535.3999999999069,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 95.1,
+           "db": 13.5,
+           "conn": 34.7,
+           "ser": 0,
+           "py": 47,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 189.29999999981374,
+          "reqStart": 534,
+          "respStart": 884.2999999998137,
+          "end": 887.3999999999069,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 130.3,
+           "db": 13.7,
+           "conn": 33.2,
+           "ser": 0,
+           "py": 83.4,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 189.89999999990687,
+          "reqStart": 196.79999999981374,
+          "respStart": 541.1000000000931,
+          "end": 553.1000000000931,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 62.1,
+           "db": 21.1,
+           "conn": 35.2,
+           "ser": 0,
+           "py": 5.8,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 580.3999999999069,
+          "reqStart": 581.3999999999069,
+          "respStart": 894.2000000001863,
+          "end": 898.1000000000931,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 100.5,
+           "db": 23.7,
+           "conn": 34,
+           "ser": 0,
+           "py": 42.8,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 581.7999999998137,
+          "reqStart": 583.6000000000931,
+          "respStart": 902.2999999998137,
+          "end": 905.3999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 68.2,
+           "db": 20.2,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 14.4,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 921.3999999999069,
+          "reqStart": 922.5,
+          "respStart": 1344.6000000000931,
+          "end": 1431.2999999998137,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 219.7,
+           "db": 94.5,
+           "conn": 67.3,
+           "ser": 0,
+           "py": 57.9,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 1589.2999999998137,
+        "trends_ms": 1705.6000000000931,
+        "nav": {
+         "respStart": 5.100000000093132,
+         "end": 37.39999999990687,
+         "domInteractive": 126,
+         "dcl": 136
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 92.60000000009313,
+          "end": 92.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 93.5,
+          "end": 93.5,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 94,
+          "end": 94,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 137.10000000009313,
+          "end": 137.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 138,
+          "end": 138,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 138.10000000009313,
+          "end": 138.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 139,
+          "end": 139,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 139.10000000009313,
+          "end": 139.10000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 139.6999999997206,
+          "end": 139.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 140,
+          "end": 140,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 140,
+          "end": 140,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 140.39999999990687,
+          "end": 140.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 140.5,
+          "end": 140.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 140.60000000009313,
+          "end": 140.60000000009313,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 141.5,
+          "end": 141.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 141.79999999981374,
+          "end": 141.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 142.1999999997206,
+          "end": 142.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 142.29999999981374,
+          "end": 142.29999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 142.39999999990687,
+          "end": 142.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 143.1999999997206,
+          "end": 143.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 143.39999999990687,
+          "end": 143.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 147,
+          "end": 147,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 187.1999999997206,
+          "end": 221.10000000009313,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 217.1999999997206,
+          "reqStart": 219,
+          "respStart": 568.6000000000931,
+          "end": 572.3999999999069,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 147,
+           "db": 15.8,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 97.6,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 217.5,
+          "reqStart": 219.10000000009313,
+          "respStart": 550.3999999999069,
+          "end": 551.6000000000931,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 88.7,
+           "db": 12.5,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 42.7,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 217.60000000009313,
+          "reqStart": 551.6999999997206,
+          "respStart": 889.1000000000931,
+          "end": 891.1999999997206,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 127,
+           "db": 11.6,
+           "conn": 33.2,
+           "ser": 0,
+           "py": 82.2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 217.6999999997206,
+          "reqStart": 224.1999999997206,
+          "respStart": 558.7999999998137,
+          "end": 562.6000000000931,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 57.2,
+           "db": 18.5,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 5,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 562,
+          "reqStart": 563.3999999999069,
+          "respStart": 906.1000000000931,
+          "end": 910.5,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 105.1,
+           "db": 22.2,
+           "conn": 33.7,
+           "ser": 0,
+           "py": 49.2,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 565.6999999997206,
+          "reqStart": 572.6999999997206,
+          "respStart": 898.2999999998137,
+          "end": 901.1000000000931,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 57.9,
+           "db": 18.7,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 5.4,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 961.8999999999069,
+          "reqStart": 962.8999999999069,
+          "respStart": 1411.6999999997206,
+          "end": 1497.6999999997206,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 246.3,
+           "db": 108,
+           "conn": 67,
+           "ser": 0,
+           "py": 71.2,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 1562.2999999998137,
+        "trends_ms": 1682,
+        "nav": {
+         "respStart": 4.899999999906868,
+         "end": 35.59999999962747,
+         "domInteractive": 104.6999999997206,
+         "dcl": 119.09999999962747
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 73.6999999997206,
+          "end": 73.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 73.89999999990687,
+          "end": 73.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 74.59999999962747,
+          "end": 74.59999999962747,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 121.6999999997206,
+          "end": 121.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 123.79999999981374,
+          "end": 123.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 124.39999999990687,
+          "end": 124.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 124.5,
+          "end": 124.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 125.59999999962747,
+          "end": 125.59999999962747,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 125.6999999997206,
+          "end": 125.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 126.6999999997206,
+          "end": 126.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 127.6999999997206,
+          "end": 127.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 127.79999999981374,
+          "end": 127.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 128.6999999997206,
+          "end": 128.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 129.1999999997206,
+          "end": 129.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 129.79999999981374,
+          "end": 129.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 130.39999999990687,
+          "end": 130.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 130.39999999990687,
+          "end": 130.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 131.1999999997206,
+          "end": 131.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 131.29999999981374,
+          "end": 131.29999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 132.1999999997206,
+          "end": 132.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 132.6999999997206,
+          "end": 132.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 137.6999999997206,
+          "end": 137.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 174.5,
+          "end": 212.1999999997206,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 213.39999999990687,
+          "reqStart": 214.09999999962747,
+          "respStart": 552,
+          "end": 560.5999999996275,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 136.2,
+           "db": 14.4,
+           "conn": 34.3,
+           "ser": 0,
+           "py": 87.5,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 214.6999999997206,
+          "reqStart": 215.5,
+          "respStart": 544.5999999996275,
+          "end": 547.7999999998137,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 87.5,
+           "db": 12,
+           "conn": 33.3,
+           "ser": 0,
+           "py": 42.2,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 215.79999999981374,
+          "reqStart": 546.5999999996275,
+          "respStart": 892.8999999999069,
+          "end": 896,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 129.8,
+           "db": 12.9,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 83.1,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 217.09999999962747,
+          "reqStart": 217.89999999990687,
+          "respStart": 560.0999999996275,
+          "end": 563.2999999998137,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 64.3,
+           "db": 19.3,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 11.1,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 553,
+          "reqStart": 554.2999999998137,
+          "respStart": 909.0999999996275,
+          "end": 912,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 106.9,
+           "db": 23.3,
+           "conn": 35.5,
+           "ser": 0,
+           "py": 48.1,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 553.2999999998137,
+          "reqStart": 560.8999999999069,
+          "respStart": 900.7999999998137,
+          "end": 902.7999999998137,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 57.4,
+           "db": 18.8,
+           "conn": 33.4,
+           "ser": 0,
+           "py": 5.2,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 960.3999999999069,
+          "reqStart": 962.1999999997206,
+          "respStart": 1397.0999999996275,
+          "end": 1481.7999999998137,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 232.7,
+           "db": 103.6,
+           "conn": 67.4,
+           "ser": 0,
+           "py": 61.7,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "D",
+        "rows_ms": 1528.2999999998137,
+        "trends_ms": 1601.2999999998137,
+        "nav": {
+         "respStart": 4,
+         "end": 34.6999999997206,
+         "domInteractive": 141,
+         "dcl": 154
+        },
+        "assets": [
+         {
+          "name": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:w",
+          "start": 111.1999999997206,
+          "end": 111.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-DPX20fyA.js",
+          "start": 111.1999999997206,
+          "end": 111.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "/assets/index-CCxqN6wx.css",
+          "start": 111.29999999981374,
+          "end": 111.29999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 155.6999999997206,
+          "end": 155.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 157,
+          "end": 157,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 158,
+          "end": 158,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 158.39999999990687,
+          "end": 158.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 158.39999999990687,
+          "end": 158.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 158.5,
+          "end": 158.5,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 159.29999999981374,
+          "end": 159.29999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 159.39999999990687,
+          "end": 159.39999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 159.89999999990687,
+          "end": 159.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 159.89999999990687,
+          "end": 159.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 160,
+          "end": 160,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 161.09999999962747,
+          "end": 161.09999999962747,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 161.1999999997206,
+          "end": 161.1999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 161.6999999997206,
+          "end": 161.6999999997206,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 161.79999999981374,
+          "end": 161.79999999981374,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 161.89999999990687,
+          "end": 161.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 162,
+          "end": 162,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2woh",
+          "start": 162.89999999990687,
+          "end": 162.89999999990687,
+          "transfer": 0
+         },
+         {
+          "name": "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcs",
+          "start": 166.5,
+          "end": 166.5,
+          "transfer": 0
+         },
+         {
+          "name": "/favicon.ico",
+          "start": 195,
+          "end": 230.1999999997206,
+          "transfer": 1174
+         }
+        ],
+        "api": [
+         {
+          "name": "/api/strategy-policy",
+          "start": 225.59999999962747,
+          "reqStart": 229.39999999990687,
+          "respStart": 580.5,
+          "end": 581.7999999998137,
+          "transfer": 839,
+          "body": 539,
+          "server": {
+           "app": 147.7,
+           "db": 16.1,
+           "conn": 34,
+           "ser": 0,
+           "py": 97.6,
+           "n": 6,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 228.09999999962747,
+          "reqStart": 229.59999999962747,
+          "respStart": 562.1999999997206,
+          "end": 565.8999999999069,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 88.4,
+           "db": 12.4,
+           "conn": 33.9,
+           "ser": 0,
+           "py": 42.1,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/auth/status",
+          "start": 228.29999999981374,
+          "reqStart": 566.1999999997206,
+          "respStart": 910.5999999996275,
+          "end": 913.5,
+          "transfer": 320,
+          "body": 20,
+          "server": {
+           "app": 129.6,
+           "db": 12.9,
+           "conn": 34.5,
+           "ser": 0,
+           "py": 82.3,
+           "n": 5,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/scenarios",
+          "start": 229.29999999981374,
+          "reqStart": 231.29999999981374,
+          "respStart": 570.6999999997206,
+          "end": 581,
+          "transfer": 302,
+          "body": 2,
+          "server": {
+           "app": 57,
+           "db": 18.8,
+           "conn": 33.6,
+           "ser": 0,
+           "py": 4.5,
+           "n": 8,
+           "dbb": 77,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/settings",
+          "start": 611.2999999998137,
+          "reqStart": 612.2999999998137,
+          "respStart": 927.8999999999069,
+          "end": 931.5999999996275,
+          "transfer": 1645,
+          "body": 1345,
+          "server": {
+           "app": 106.3,
+           "db": 24.6,
+           "conn": 33.8,
+           "ser": 0,
+           "py": 47.9,
+           "n": 10,
+           "dbb": 655,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/scan",
+          "start": 612.3999999999069,
+          "reqStart": 613,
+          "respStart": 918.5999999996275,
+          "end": 924.8999999999069,
+          "transfer": 622,
+          "body": 322,
+          "server": {
+           "app": 57.1,
+           "db": 18.6,
+           "conn": 33.1,
+           "ser": 0,
+           "py": 5.4,
+           "n": 8,
+           "dbb": 87,
+           "conns": 1
+          }
+         },
+         {
+          "name": "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10",
+          "start": 967.0999999996275,
+          "reqStart": 968,
+          "respStart": 1392.8999999999069,
+          "end": 1476.6999999997206,
+          "transfer": 102345,
+          "body": 102045,
+          "server": {
+           "app": 222.1,
+           "db": 94.5,
+           "conn": 67.5,
+           "ser": 0,
+           "py": 60,
+           "n": 21,
+           "dbb": 1591771,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "E": [
+       {
+        "label": "E",
+        "detail_ms": 474.39999999990687,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 102.60000000009313,
+          "reqStart": 7803.899999999907,
+          "respStart": 8137.799999999814,
+          "end": 451.29999999981374,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 131.6,
+           "db": 54.9,
+           "conn": 68.4,
+           "ser": 0,
+           "py": 8.4,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 440,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 86.1999999997206,
+          "reqStart": 6287.800000000279,
+          "respStart": 6609.800000000279,
+          "end": 421.60000000009313,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 120.1,
+           "db": 46.8,
+           "conn": 66.5,
+           "ser": 0,
+           "py": 6.8,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 473.29999999981374,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 104.79999999981374,
+          "reqStart": 5918.600000000093,
+          "respStart": 6246.299999999814,
+          "end": 447.10000000009313,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 125.8,
+           "db": 51.6,
+           "conn": 67.6,
+           "ser": 0,
+           "py": 6.6,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 426.3000000002794,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 69.20000000018626,
+          "reqStart": 6073.399999999907,
+          "respStart": 6401,
+          "end": 410.60000000009313,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 124.5,
+           "db": 49.3,
+           "conn": 67.6,
+           "ser": 0,
+           "py": 7.6,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       },
+       {
+        "label": "E",
+        "detail_ms": 447,
+        "api": [
+         {
+          "name": "/api/opportunity/leaderboard/AAA?family=vertical-spread",
+          "start": 84.89999999990687,
+          "reqStart": 6047.0999999996275,
+          "respStart": 6377.899999999907,
+          "end": 429.8000000002794,
+          "transfer": 14120,
+          "body": 13820,
+          "server": {
+           "app": 128.8,
+           "db": 54.2,
+           "conn": 67.3,
+           "ser": 0,
+           "py": 7.3,
+           "n": 20,
+           "dbb": 58968,
+           "conns": 2
+          }
+         }
+        ]
+       }
+      ],
+      "parse": {
+       "bytes": 101131,
+       "parse_ms_median": 1.2000000001862645
+      }
+     },
+     "server_leaderboard": {
+      "n": 21,
+      "app_ms": 226.33337999968717,
+      "db_ms": 100.16184800042538,
+      "conn_ms": 67.51447599981475,
+      "py_ms": 59.682436999992206,
+      "n_sql": 21,
+      "conns": 2,
+      "db_bytes": 1591771,
+      "resp_bytes": 102045
+     },
+     "server_by_path": {
+      "/api/auth/status": {
+       "n": 28,
+       "app_ms": 57.83658500013189,
+       "db_ms": 12.744080000175018,
+       "conns": 1,
+       "n_sql": 5,
+       "resp_bytes": 20
+      },
+      "/api/scenarios": {
+       "n": 7,
+       "app_ms": 57.66429000004791,
+       "db_ms": 18.827041000804456,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 2
+      },
+      "/api/health": {
+       "n": 3,
+       "app_ms": 77.30077299993354,
+       "db_ms": 2.760088000286487,
+       "conns": 1,
+       "n_sql": 1,
+       "resp_bytes": 338
+      },
+      "/api/auth/login": {
+       "n": 1,
+       "app_ms": 85.63536500014379,
+       "db_ms": 14.866369000174018,
+       "conns": 2,
+       "n_sql": 7,
+       "resp_bytes": 20
+      },
+      "/api/diagnostics": {
+       "n": 2,
+       "app_ms": 169.877630999963,
+       "db_ms": 14.730353999766521,
+       "conns": 1,
+       "n_sql": 6,
+       "resp_bytes": 2
+      },
+      "/api/settings": {
+       "n": 22,
+       "app_ms": 106.34121499970206,
+       "db_ms": 23.93544399910752,
+       "conns": 1,
+       "n_sql": 10,
+       "resp_bytes": 1345
+      },
+      "/api/opportunity/watchlist": {
+       "n": 7,
+       "app_ms": 78.14676799989684,
+       "db_ms": 38.28007600031924,
+       "conns": 1,
+       "n_sql": 16,
+       "resp_bytes": 5851
+      },
+      "/api/strategy-policy": {
+       "n": 6,
+       "app_ms": 147.01250600001003,
+       "db_ms": 15.809880000233534,
+       "conns": 1,
+       "n_sql": 6,
+       "resp_bytes": 539
+      },
+      "/api/me/usage-summary": {
+       "n": 5,
+       "app_ms": 92.79947699997138,
+       "db_ms": 20.15999999957785,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 239
+      },
+      "/api/opportunity/scan": {
+       "n": 20,
+       "app_ms": 57.01413699989644,
+       "db_ms": 19.74565000000439,
+       "conns": 1,
+       "n_sql": 8,
+       "resp_bytes": 322
+      },
+      "/api/opportunity/leaderboard": {
+       "n": 21,
+       "app_ms": 226.33337999968717,
+       "db_ms": 100.16184800042538,
+       "conns": 2,
+       "n_sql": 21,
+       "resp_bytes": 102045
+      },
+      "/api/opportunity/leaderboard/AAA": {
+       "n": 5,
+       "app_ms": 125.77665800017712,
+       "db_ms": 51.60067400220214,
+       "conns": 2,
+       "n_sql": 20,
+       "resp_bytes": 13820
+      }
+     }
+    }
+   }
+  }
+ },
+ "variant": [
+  "baseline"
+ ]
+}
