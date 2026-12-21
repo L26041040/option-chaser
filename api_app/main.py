@@ -49,7 +49,7 @@ from . import abuse_control, consensus_cache, data_lifecycle, main_account, oppo
 from . import market_session, quote_quality, scan, scan_wake, status_catalogue
 from . import (job_runs, leaderboard, opportunity_analysis, refresh_rules,
                strategy_policy, watchlist)
-from . import opportunity_search, search_universe
+from . import opportunity_search, price_quote, search_universe
 from .analyst_source import AnalystSource
 from . import (anonymous_lifecycle, chain_backoff, diagnostics, metrics,
               ops_alerts, providers, superuser, vendor_fuse)
@@ -1047,6 +1047,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                    opportunity_analysis.DEFAULT_POLICY,
                refresh_run_group_limit: int = REFRESH_RUN_GROUP_LIMIT,
                analysis_deadline_seconds: float | None = ANALYSIS_DEADLINE_SECONDS,
+               split_check: Callable[[str], Sequence] | None = None,
                cboe_fetch: FetchChain | None = None,
                chain_backoff_default: timedelta = chain_backoff.DEFAULT_BACKOFF,
                lean_chain_fetch: bool | None = None,
@@ -2703,6 +2704,40 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return {"processed": processed, "queued": len(queue),
                 "stopped_reason": stopped_reason}
 
+    def _split_events(symbol: str) -> Sequence:
+        """D6 的分割日曆確認（只在現價疑似分割時才呼叫）。測試注入 `split_check`；沒注入時，真實分析師來源
+        用 Yahoo 的小型 chart 查詢，測試資料來源沒有上游＝不查。回 `SplitEvent` 序列。"""
+        if split_check is not None:
+            return split_check(symbol)
+        if analyst_source is None or analyst_source.is_fixture:
+            return ()
+        from option_chaser.consensus import SplitEvent
+        from option_chaser.data import yahoo_options
+        return tuple(SplitEvent(symbol=symbol, effective_on=d, ratio=r)
+                     for d, r in yahoo_options.fetch_recent_splits(symbol))
+
+    def _chain_quote(symbol: str, item: dict, snap) -> tuple[dict | None, bool]:
+        """V3.5（#481）：現價取自這次選擇權頁面（與選擇權行情同一個請求、同一批——解耦後不再靠分析師更新
+        順手帶回股價）。回 `(報價紀錄, 是否確認共識日之後發生分割)`。疑似分割（現價相對共識時股價跳動超過
+        1.4 倍）才發分割日曆查詢確認；查不到＝沒有證據，不聲稱沒有分割也不聲稱有。"""
+        price = price_quote.positive_price(snap.spot)
+        at = _parse_iso(snap.spot_as_of)
+        if price is None or at is None:
+            return None, False
+        try:
+            as_of = date.fromisoformat(item["as_of"]) if item.get("as_of") else None
+        except (TypeError, ValueError):
+            as_of = None
+        splits: Sequence = ()
+        if price_quote.suspected_split(price_quote.positive_price(item.get("price")), price):
+            try:
+                splits = tuple(_split_events(symbol))
+            except Exception:  # noqa: BLE001 — 確認失敗＝沒有證據；不阻擋分析
+                _logger.warning("split check failed for %s", symbol, exc_info=True)
+        rec = price_quote.chain_quote_record(price, at, consensus_as_of=as_of, splits=splits,
+                                             today=ny_today())
+        return rec, bool(rec and rec["split_basis_mismatch"])
+
     def _analyze_core(db, symbol: str, item: dict,
                       prev: OpportunityAnalysisRecord | None, td: str,
                       policy: opportunity_analysis.AnalysisPolicy
@@ -2746,6 +2781,15 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     opportunity_analysis.failure_record(
                         prev, symbol=symbol, trading_day=td, now=now, error=message,
                         policy=policy))
+        chain_quote, split_hit = _chain_quote(symbol, item, snap)
+        if split_hit:
+            # D6：共識是分割前的基準、現價是分割後的——不計算基準不一致的報酬；保留上一份有效結果與它的原始時間，
+            # 並安排這一檔必要的分析師資料補更新（只補它，共用既有預算、冷卻與重試）。
+            message = ("分割基準不一致：共識資料早於這次分割，已安排這一檔的分析師資料補更新；"
+                       "更新成功前不計算報酬，沿用上一份結果")
+            return ({"status": opportunity_analysis.FAILED, "error": message, "split_refresh": True},
+                    opportunity_analysis.failure_record(
+                        prev, symbol=symbol, trading_day=td, now=now, error=message, policy=policy))
         try:
             view, _snapshot = _analyze(
                 scenario_id=f"opportunity-analysis:{symbol}", symbol=symbol,
@@ -2794,6 +2838,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             "target_published_median": item.get("median_published_on"),
             "spot_time": view_meta.get("spot_as_of"),
             "option_quote_time": view_meta.get("option_quote_time")}
+        result["quote"] = chain_quote          # 這份結果用的現價與時間（同一次抓取，與選擇權行情同批）
         # 算這份結果時啟用的策略類型：之後全域政策新增了類型，這份結果就是「待重新分析」。
         result["enabled_families"] = list(enabled)
         # V3.1-T11（#432）：選取規則版本與到期日依據（目標月份、12 個月錨點、實際基準到期日、天數差）。
@@ -6383,9 +6428,33 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                          "updated_at": now_iso})
         return _scan_response(run.scan_id, message=message)
 
+    def _request_split_refresh(run: ScanRun, symbol: str) -> None:
+        """D6：把這一檔排進「刷新行情」掃描的分析師資料補更新名單（只有 quotes 模式；其餘模式的分析師資料
+        本來就是這一輪新抓的）。同一檔不會重複排入；補更新交給既有的分析師批次（預算、冷卻、重試照舊）。"""
+        if _scan_mode(run) != "quotes":
+            return
+
+        def mutate(v):
+            lst = v.setdefault("split_refresh", [])
+            if symbol not in lst:
+                lst.append(symbol)
+            v.setdefault("split_refresh_since", _iso(_now_dt()))
+            v["work"].setdefault("analyst", {})["done"] = False
+        _save_v32(run.scan_id, mutate)
+
     def _scan_analyst_batch(run: ScanRun) -> dict:
         db = _db()
         symbols = _scan_analyst_symbols(run)
+        refresh_since = _parse_iso(run.analyst_since)
+        if _scan_mode(run) == "quotes" and symbols:
+            # 只留還需要打上游的：沒有任何已保存共識的（初始化），或剛確認分割的（補更新，起點＝排入時間，
+            # 補更新成功後同一輪不會再抓第二次）。
+            v = run.v32 or {}
+            split_set = set(v.get("split_refresh") or [])
+            have_data = db.latest_consensus_snapshots(symbols, source=analyst_source.name)
+            symbols = [s for s in symbols if s in split_set or s not in have_data]
+            if split_set:
+                refresh_since = _parse_iso(v.get("split_refresh_since")) or refresh_since
         if not symbols:
             # `quotes`：每一檔都已有保存的共識——分析師資料工作直接完成，0 次上游、不開 job_run。
             def mutate_done(v):
@@ -6401,7 +6470,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                         scan.make_block(scan.DAILY_CPU, info["resume_at"], msg))
             return _scan_settle(run, message=msg)
         job = started
-        since = _parse_iso(run.analyst_since)
+        since = refresh_since
         try:
             with job_runs.activate(job):
                 result = _refresh_consensus(
@@ -6568,6 +6637,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                   "attempts": item.attempts + 1, "error": outcome.get("error")}
                         rec_dict = {"status": opportunity_analysis.FAILED,
                                     "error": outcome.get("error"), "attempted_at": now_s}
+                        if outcome.get("split_refresh"):
+                            _request_split_refresh(run, item.symbol)
                     # V3.2：每檔算完就發布（結果列、共識指標與這一檔的掃描進度在同一個交易）；沒有暫存區。
                     with db.transaction():
                         if rec_dict is not None:

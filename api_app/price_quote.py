@@ -126,3 +126,34 @@ def upside_fields(quote: dict | None, mean: Decimal | None, today: date) -> dict
         return out
     out["target_upside_reason"] = reason
     return out
+
+
+# V3.5（#481 D6）：選擇權頁面帶回的現價（`chain_quote_record`）與共識資料日之後可能發生的分割。
+# 解耦後共識不再每次刷新都重抓，所以「共識日之後才分割」要另外偵測：現價相對共識時的股價跳動
+# 超過這個倍數（任一方向）才發一次小型分割日曆查詢確認——平常 0 個額外請求。1.4 倍＝比 3:2（1.5）
+# 小一點，正常的單月波動極少超過；偵測到的是「疑似」，確認靠分割日曆，不靠價格猜測。
+SPLIT_SUSPECT_RATIO = Decimal("1.4")
+
+
+def suspected_split(old: Decimal | None, new: Decimal | None) -> bool:
+    """現價相對共識時的股價是否跳動到「可能是分割」的程度；任何一個不是有效股價就是 False。"""
+    if old is None or new is None or old <= 0 or new <= 0:
+        return False
+    ratio = new / old
+    return ratio >= SPLIT_SUSPECT_RATIO or ratio <= 1 / SPLIT_SUSPECT_RATIO
+
+
+def chain_quote_record(price: Decimal | None, at: datetime | None, *, consensus_as_of: date | None,
+                       splits: Iterable[SplitEvent], today: date) -> dict | None:
+    """選擇權頁面帶回的現價 → 與共識快照同形狀的報價紀錄（`upside_fields` 直接吃）。
+    `split_basis_mismatch`：共識資料日之後、報價日之前（含）有分割＝共識是舊基準、現價是新基準。
+    沒有合法股價或沒有可靠時間 → `None`（不拿抓取時間冒充報價時間）。"""
+    if price is None or positive_price(price) is None or at is None:
+        return None
+    local = at.astimezone(_NY)
+    on = local.date()
+    kind = "close" if on < today or local.time() >= _SESSION_CLOSE else "intraday"
+    mismatch = (consensus_as_of is not None
+                and any(consensus_as_of < s.effective_on <= on for s in splits))
+    return {"price": str(price), "at": at.astimezone(timezone.utc).isoformat(),
+            "date": on.isoformat(), "kind": kind, "split_basis_mismatch": mismatch}

@@ -87,3 +87,71 @@ def test_an_initialization_that_failed_enters_cooldown_instead_of_retrying_every
         env.drive(QUOTES)                              # 同一個冷卻期內再按「刷新行情」
     assert second.analyst.get("COST", 0) == 0          # 失敗進冷卻：不重打上游
     assert sum(second.analyst.values()) == 0           # 其餘已有共識的標的：分析師請求仍為 0
+
+
+# ---------- 現價取自選擇權頁面（同批一致）與股票分割（D6） ----------
+
+import dataclasses
+from datetime import date
+
+from option_chaser.consensus import SplitEvent
+from tests._scan_env import BOARD
+
+FAMILY = "vertical-spread"
+
+
+def _board_entry(env: Env, symbol: str) -> dict:
+    board = env.client.get(f"{BOARD}?families={FAMILY}").json()
+    for section in ("watch", "picks"):
+        for e in board[section]["boards"][FAMILY]["entries"]:
+            if e["symbol"] == symbol:
+                return e
+    raise AssertionError(f"{symbol} not on the board")
+
+
+def _with_spot(env: Env, price: float, at: str) -> None:
+    env.chain = dataclasses.replace(env.chain, spot=price, spot_as_of=at)
+
+
+def test_the_displayed_price_comes_from_the_same_option_page_as_the_strategy_result():
+    env = Env(watch=["MSFT"], consensus_refresh_symbol_cap=CAP)
+    env.drive(QUOTES)                                  # 初始化共識（分析師資料帶的股價：2026-09-25 收盤 100.00）
+    env.now += timedelta(days=3)                       # 週四；共識沒有再更新
+    _with_spot(env, 104.0, "2026-10-01T14:30:00+00:00")
+    env.drive(QUOTES)
+    entry = _board_entry(env, "AAPL")
+    quote = env.published()["AAPL"].result["quote"]
+    assert quote["price"] == "104.0" and quote["date"] == "2026-10-01"
+    consensus = entry["consensus"]
+    assert consensus["price"] == 104.0 and consensus["price_date"] == "2026-10-01"
+    assert consensus["target_upside_reason"] is None        # 現價夠新、沒有分割：照常算目標漲跌幅
+    assert consensus["target_upside_pct"] is not None
+
+
+def test_a_split_after_the_consensus_date_schedules_one_analyst_refresh_and_never_computes_a_mismatched_return():
+    checked: list[str] = []
+
+    def split_check(symbol):
+        checked.append(symbol)
+        # 只有 AAPL 在共識日（2026-09-28）之後、報價日（2026-10-08）之前分割
+        return [SplitEvent(symbol=symbol, effective_on=date(2026, 10, 5), ratio=2)] if symbol == "AAPL" else []
+
+    env = Env(watch=["MSFT"], consensus_refresh_symbol_cap=CAP, split_check=split_check)
+    env.drive(QUOTES)
+    before = env.published()["AAPL"]
+    env.now += timedelta(days=10)
+    _with_spot(env, 250.0, "2026-10-08T14:30:00+00:00")     # 相對共識時 100.00 的股價跳動 2.5 倍＝疑似分割
+    with env.spy.window() as w:
+        out = env.drive(QUOTES)
+    last = out[-1]
+    # 補更新：只有 AAPL，剛好一次；其餘已有共識的標的 0 次
+    assert dict(w.analyst) == {"AAPL": 1}
+    assert last["scan"]["status"] in ("complete", "partial")
+    # 不計算基準不一致的報酬：沿用上一份有效結果與它的原始時間
+    after = env.published()["AAPL"]
+    assert after.result == before.result and after.computed_at == before.computed_at
+    assert "分割基準不一致" in (after.error or "")
+    # 沒有分割的標的照常用新現價算；「疑似但查無分割」不擋（GOOGL 價格 440 相對 250 也算疑似，分割日曆回空）
+    assert env.published()["GOOGL"].result["quote"]["price"] == "250.0"
+    assert sorted(set(checked)) == sorted({"AAPL", "GOOGL", "MSFT"} & set(checked))
+    assert checked.count("AAPL") == 1                       # 同一檔不重複確認

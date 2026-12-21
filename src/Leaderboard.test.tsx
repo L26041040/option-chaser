@@ -832,3 +832,43 @@ describe("手機收合卡片（方案 C，UX-02／#475）：收合只留快速�
     expect(row.querySelector(".lb-trend-panel, .is-panel")).toBeNull();
   });
 });
+
+// ---------- V3.5-UX-01（#482）：展開內容底部的收合箭頭（桌面表格與手機收合卡片兩種版面都有） ----------
+
+describe.each([["桌面表格", true], ["手機收合卡片", false]] as const)("展開區底部收合箭頭：%s", (_name, wide) => {
+  beforeEach(() => stubWide(wide));
+
+  it("只在展開時出現；只有箭頭、沒有說明文字；讀屏器名稱含標的代號", async () => {
+    stub(withDetail({}));
+    const { region } = renderBoard([FULL]);
+    const row = within(region).getByRole("listitem");
+    expect(within(row).queryByRole("button", { name: /回到這一檔/ })).toBeNull();      // 收合時沒有
+    await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
+    await within(row).findByRole("region", { name: "AAA 展開明細" });
+    const bottom = row.querySelector<HTMLButtonElement>(".lb-collapse-btn")!;
+    expect(bottom).not.toBeNull();
+    expect(bottom).toHaveAccessibleName(/^收合 AAA 的.*策略與分析師資料（回到這一檔）$/);
+    expect(bottom.textContent).toBe("");                                              // 沒有可見說明文字
+    expect(bottom.closest(".lb-detail")!.lastElementChild).toBe(bottom.parentElement); // 在展開內容的最底部
+  });
+
+  it("按下去：收合這一檔、視窗定位回這一檔的列首、焦點回到這一檔的展開鈕，不影響別檔", async () => {
+    stub(withDetail({}));
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const { region } = renderBoard([FULL, { ...FULL, symbol: "BBB", name: "Bee" }]);
+    const rows = within(region).getAllByRole("listitem");
+    await userEvent.click(within(rows[0]).getByRole("button", { name: /展開 AAA/ }));
+    await userEvent.click(within(rows[1]).getByRole("button", { name: /展開 BBB/ }));
+    await within(rows[0]).findByRole("region", { name: "AAA 展開明細" });
+    await userEvent.click(rows[0].querySelector<HTMLButtonElement>(".lb-collapse-btn")!);
+    const toggle = within(rows[0]).getByRole("button", { name: /展開 AAA/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(rows[0].querySelector(".lb-collapse-btn")).toBeNull();                     // 收合後箭頭消失
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toBe(rows[0]);                             // 定位到「這一檔」那一列
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(toggle).toHaveFocus();
+    expect(rows[1].querySelector(".lb-toggle")).toHaveAttribute("aria-expanded", "true");
+  });
+});

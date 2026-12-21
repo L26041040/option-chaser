@@ -1275,3 +1275,54 @@ test("截圖：分析師頁手機與桌面實際渲染（Owner 視覺驗收）",
 });
 
 
+
+// V3.5-UX-01（#482）：展開內容最底部的收合箭頭——真瀏覽器操作（手機 iPhone 與桌面各跑一次）。
+// 證據截圖（需要時）：EVIDENCE_DIR=docs/research/evidence/v35/ux-01 npx playwright test e2e/opportunity.spec.ts -g 底部收合
+test("底部收合箭頭：展開後捲到底、按箭頭 → 收合這一檔並定位回它的列首，不被頂欄遮住、不跳到別檔", async ({ page }, testInfo) => {
+  await routeBase(page, "superuser");
+  await page.goto("/#/opportunity");
+  const picks = picksOf(page);
+  await expect(picks).toBeVisible();
+  const rows = picks.locator(".lb-row");
+  const symbols = await rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.symbol!));
+  const symbol = symbols[symbols.length - 1];                           // 最後一檔：上面還有別檔，才看得出有沒有跳錯
+  const row = picks.locator(`.lb-row[data-symbol="${symbol}"]`);
+  const shot = async (name: string) => {
+    const dir = process.env.EVIDENCE_DIR;
+    if (dir) await page.screenshot({ path: `${dir}/${testInfo.project.name}-${name}.png`, fullPage: false });
+  };
+
+  const collapsedH = (await row.locator(".lb-head").boundingBox())!.height;
+  await toggleRow(row, symbol);
+  const bottom = row.locator(".lb-collapse-btn");
+  await expect(bottom).toBeVisible();
+  await expect(bottom).toHaveAccessibleName(new RegExp(`^收合 ${symbol} .*（回到這一檔）$`));
+  expect(await bottom.textContent()).toBe("");                          // 沒有可見說明文字
+  const hit = (await bottom.boundingBox())!;
+  expect(hit.width).toBeGreaterThanOrEqual(44);
+  expect(hit.height).toBeGreaterThanOrEqual(44);
+  await bottom.scrollIntoViewIfNeeded();
+  await shot("1-expanded-bottom-arrow");
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(0);                                    // 確實是捲到下面才按的
+
+  await bottom.click();
+  await expect(row.locator(".lb-toggle")).toHaveAttribute("aria-expanded", "false");
+  await expect(row.locator(".lb-collapse-btn")).toHaveCount(0);
+  // 視窗定位回「這一檔」：列首在頂欄下方、整列在視窗內；沒有跳回排行榜頂部或別檔
+  // 固定頂欄：桌面是 `.topbar`（68 px，sticky）；手機的分析師頁沒有固定頂欄（頁首跟著頁面捲動）＝0。
+  const barLoc = page.locator(".topbar:visible");
+  const bar = (await barLoc.count()) > 0 ? await barLoc.first().boundingBox() : null;
+  const barBottom = bar ? bar.y + bar.height : 0;
+  await expect.poll(async () => (await row.boundingBox())!.y, { timeout: 3000 })
+    .toBeGreaterThanOrEqual(barBottom - 1);
+  const box = (await row.boundingBox())!;
+  const vh = page.viewportSize()!.height;
+  expect(box.y + box.height).toBeLessThanOrEqual(vh);                  // 整列在視窗內（最後一檔下面沒有更多內容時，
+                                                                         // 瀏覽器無法再往上捲，所以不要求貼在視窗最上緣）
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0); // 沒有跳回頁面頂端
+  await expect(row.locator(".lb-toggle")).toBeFocused();
+  expect((await row.locator(".lb-head").boundingBox())!.height).toBeCloseTo(collapsedH, 0); // 收合卡片高度不變
+  await shot("2-collapsed-positioned");
+  await noHorizontalScroll(page);
+});

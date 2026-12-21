@@ -39,6 +39,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Callable, Iterable, Sequence
 from urllib.parse import quote
 
@@ -47,7 +48,7 @@ from ..symbols import canonical_symbol, yahoo_symbol
 from ..timeframe import select_expiries, tradable_expiries
 from .quote_time import reliable_time
 from .snapshot import snapshot_today
-from .yahoo_analyst import Transport, YahooClient, YahooError
+from .yahoo_analyst import Transport, YahooClient, YahooError, parse_chart
 from .yf import map_rows
 
 SOURCE = "yahoo"
@@ -269,3 +270,22 @@ def fetch_chain(symbol: str, *, anchors: Iterable[date] | None = None,
     if baseline_only and anchors:
         return _shared_client().fetch_chain(symbol, anchors=anchors, baseline_only=True)
     return _shared_client().fetch_chain(symbol, anchors=anchors)
+
+
+# V3.5（#481 D6）：分割偵測用的小型查詢——只有「現價相對共識時的股價跳動疑似分割」時才發出（平常 0 個請求）。
+# 一年期月線＋分割事件（回應約 2 KB）；回 `(生效日, 比例)`，由呼叫端換成 `SplitEvent`。
+RECENT_SPLITS_URL = ("https://query2.finance.yahoo.com/v8/finance/chart/{symbol}"
+                     "?range=1y&interval=1mo&events=splits")
+
+
+def fetch_recent_splits(symbol: str) -> tuple[tuple[date, "Decimal"], ...]:
+    """同一個 instance 共用的 cookie＋crumb client（與選擇權抓取同一個）。失敗丟 `FetchError`，呼叫端把
+    「無法確認」當作沒有證據，不假裝沒有分割。"""
+    client = _shared_client()._client
+    try:
+        body = client.get_with_crumb(
+            RECENT_SPLITS_URL.format(symbol=quote(yahoo_symbol(canonical_symbol(symbol)))), "分割日曆")
+        splits, _closes = parse_chart(body)
+    except YahooError as e:
+        raise FetchError(f"Yahoo 分割日曆查詢失敗（{symbol}）：{e}") from e
+    return tuple((s.effective_on, s.ratio) for s in splits)

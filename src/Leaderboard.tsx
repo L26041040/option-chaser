@@ -13,7 +13,7 @@
  * 單檔狀態（V3.2 #443，後端判定）：只有「策略與已發布共識同版本」的列有名次；策略為上一版、尚未分析的照常
  * 顯示、不給名次，狀態行寫明原因。只讀排行榜 API（不打上游），不重新計算任何損益。
  */
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { formatLegs, type LeaderboardBoard, type LeaderboardEntry, type RowTrend } from "./api";
 import { costAndMaxLoss } from "./contractUnits";
@@ -159,6 +159,18 @@ function EntryRow({
   // 股票、它裡面的「其他策略」「資料品質」展開狀態都不會被收掉。
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  // V3.5-UX-01（#482）：展開內容底部的收合箭頭。收合後把視窗定位回這一檔（頂欄不遮住：`.lb-row` 的
+  // `scroll-margin-top`），鍵盤焦點回到這一檔的展開鈕（底部箭頭收合後就消失了）。
+  const rowRef = useRef<HTMLLIElement>(null);
+  const [returnToRow, setReturnToRow] = useState(false);
+  useEffect(() => {
+    if (!returnToRow || open) return;
+    const row = rowRef.current;
+    row?.scrollIntoView?.({ block: "start" });
+    row?.querySelector<HTMLElement>(".lb-toggle")?.focus({ preventScroll: true });
+    setReturnToRow(false);
+  }, [returnToRow, open]);
+  const collapseFromBottom = () => { setOpen(false); setReturnToRow(true); };
   // 桌面表格版面（≥ 1240px）：資訊與操作都在列上；更窄（手機、平板）：漸進式揭露（UX-02／#475 方案 C）——收合只留
   // 快速比較要用的資訊，其餘移到展開區。同一份資料、同一組元件，只是排法不同。
   const wide = useWide();
@@ -176,7 +188,7 @@ function EntryRow({
   const prTitle = c ? prSentence(c.percentile, c.status) : undefined;
   if (!wide) {
     return (
-      <li className={`lb-row lb-state-${entry.state ?? "consistent"}${open ? " is-open" : ""}`}
+      <li ref={rowRef} className={`lb-row lb-state-${entry.state ?? "consistent"}${open ? " is-open" : ""}`}
           data-symbol={entry.symbol} data-row-key={rowKey} data-state={entry.state ?? "consistent"}>
         {/* 收合只有三塊：第一列（名次、代號、排序用的策略數值、PR、展開箭頭）、第二列（現價 → 平均目標價、漲跌幅、
             分歧率）、64 px 迷你走勢圖。關注、存成劇本、到期日、策略描述、成本、備註與詳細狀態都在展開區。 */}
@@ -250,13 +262,15 @@ function EntryRow({
           <div id={panelId} className="lb-detail">
             <BestStrategySection entry={entry} actions={actions} notes={notes} />
             <OpportunityDetail entry={entry} family={family} actions={actions} />
+            <CollapseBottom symbol={entry.symbol} family={family} controls={panelId}
+                            onCollapse={collapseFromBottom} />
           </div>
         )}
       </li>
     );
   }
   return (
-    <li className={`lb-row lb-state-${entry.state ?? "consistent"}${open ? " is-open" : ""}`}
+    <li ref={rowRef} className={`lb-row lb-state-${entry.state ?? "consistent"}${open ? " is-open" : ""}`}
         data-symbol={entry.symbol} data-row-key={rowKey} data-state={entry.state ?? "consistent"}>
       {/* 整列可點展開：展開按鈕是蓋在整列底下的透明按鈕（`.lb-toggle`），文字格不接收點擊（穿透到按鈕）；
           圖與操作按鈕在它上面、自己接收操作——所以在圖上滑動、按「加入關注」「存成劇本」都不會展開這一列，
@@ -330,6 +344,8 @@ function EntryRow({
       {open && (
         <div id={panelId} className="lb-detail">
           <OpportunityDetail entry={entry} family={family} actions={actions} />
+          <CollapseBottom symbol={entry.symbol} family={family} controls={panelId}
+                          onCollapse={collapseFromBottom} />
         </div>
       )}
     </li>
@@ -382,5 +398,23 @@ function BestStrategySection({ entry, actions, notes }: {
         </div>
       )}
     </section>
+  );
+}
+
+/** V3.5-UX-01（#482）：展開內容最底部的向上收合箭頭——只有圖示、沒有說明文字（讀屏器名稱含標的代號與策略類型）。
+ *  熱區 44×44（不小於既有展開箭頭）。只在展開時出現（呼叫端放在 `open &&` 裡）。 */
+function CollapseBottom({ symbol, family, controls, onCollapse }: {
+  symbol: string; family: string; controls: string; onCollapse: () => void;
+}) {
+  return (
+    <div className="lb-collapse-bottom">
+      <button type="button" className="lb-collapse-btn" aria-controls={controls} aria-expanded="true"
+              aria-label={`收合 ${symbol} 的${BOARD_LABELS[family] ?? family}策略與分析師資料（回到這一檔）`}
+              onClick={onCollapse}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4 10l4-4 4 4" />
+        </svg>
+      </button>
+    </div>
   );
 }

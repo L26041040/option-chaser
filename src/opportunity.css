@@ -225,6 +225,18 @@
 
 /* ---- 展開明細 ---- */
 .lb-detail { background: var(--card-hover); border-top: 1px solid var(--line); padding: 8px 14px 14px; }
+/* V3.5-UX-01（#482）：展開內容底部的收合箭頭。`.lb-row` 的 scroll-margin-top 讓「收合後定位到這一檔」不被固定頂欄
+   （桌面 68 px、手機頂欄更矮）遮住。 */
+.lb-row { scroll-margin-top: 76px; }
+.lb-collapse-bottom { display: flex; justify-content: center; padding-top: 10px; }
+.lb-collapse-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border-radius: 22px; cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); color: var(--mute);
+}
+.lb-collapse-btn svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lb-collapse-btn:hover { background: var(--card-hover); }
+.lb-collapse-btn:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 .lb-detail-loading { margin: 8px 0; }
 .lb-detail-body { display: flex; flex-direction: column; gap: 14px; }
 .lb-updating { margin: 0; padding: 6px 10px; border-radius: var(--radius); background: var(--acc-soft); color: var(--ink-2); }
