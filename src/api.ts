@@ -531,6 +531,13 @@ export interface FamilyEligibility {
   reason: string | null;
 }
 
+/** V3.5（#483）：劇本列上某一類策略的最佳達標報酬與狀態。 */
+export interface FamilyReturn {
+  state: "ok" | "not_selected" | "not_calculated" | "no_qualifying";
+  return: number | null;
+  strategy: string | null;
+}
+
 /**
  * 依 key 查出候選的完整內容（T09／#191，取代過去容器裡的內嵌字典）。
  * 舊 schema（沒有 `candidate_pool`，或 key 不在裡面）一律回傳 `null`——
@@ -784,6 +791,9 @@ export interface ScenarioSummary {
    * （不是假造一份「全部可選」）。
    */
   family_eligibility: Record<string, FamilyEligibility> | null;
+  /** V3.5（#483）：每個啟用的策略類型各自的最佳達標報酬與狀態（加性；沒有這個欄位＝舊後端）。取自已存的每類最佳
+   *  策略，不重算；`not_selected`／`not_calculated`／`no_qualifying` 時 `return` 是 `null`，不填 0。 */
+  family_returns?: Record<string, FamilyReturn>;
   /**
    * V3.1-T12（#433）：從機會存成時保存的原始推薦（唯讀、永久保存；重新分析或修改劇本都不覆蓋）。
    * `null`＝一般建立的劇本。後端沒帶時視為 `null`（舊版回應）。
