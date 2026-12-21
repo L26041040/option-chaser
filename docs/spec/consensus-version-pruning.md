@@ -1,4 +1,4 @@
-# 共識版本修剪（V3.5 FINAL-B5／#463，P4）
+# 共識版本修剪（FINAL-B5／#463，P4；隨 V3.4 發布）
 
 > ✅ **DB-03（#471，Epic #468；回報#190）已修好審查發現的兩個切 `delete` 前置缺口**（PRE-RELEASE-DB-AUDIT-001，`docs/research/pre-release-db-audit.md` §4、§9）：
 > ①冷啟動 legacy 回填不再讓刪掉的版本復活（只補比該檔最新版本更新的鏡像列）；②V3 相容鏡像 `consensus_snapshots` 納入同一次修剪，**每檔每個來源只留最新一列**（Owner 裁決：方案 B）。
