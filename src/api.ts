@@ -2790,13 +2790,17 @@ export function getScanState(signal?: AbortSignal): Promise<ScanStateResponse> {
   return request<ScanStateResponse>("/api/opportunity/scan", { signal });
 }
 
-/** 「刷新全部」：開一個新掃描（新 id、完整範圍）並處理第一批。`abandonScanId`：先放棄那個
- *  未完成的掃描（使用者已確認）。已有未完成掃描時後端回 409（`stage: scan_open`）。 */
+/** V3.5（#481）掃描模式：`quotes`＝「刷新行情」（用已保存的共識，只更新股價與選擇權行情、重算策略）；
+ *  `analyst`＝「分析師資料更新」（更新共識與入選，不抓選擇權行情）；`full`＝V3.4 以前的「一律重抓」。 */
+export type ScanMode = "quotes" | "analyst" | "full";
+
+/** 「刷新行情」（預設）或「分析師資料更新」：開一個新掃描（新 id）並處理第一批。`abandonScanId`：先放棄
+ *  那個未完成的掃描（使用者已確認）。已有未完成掃描時後端回 409（`stage: scan_open`）。 */
 export function startScan(
-  scope: "all" | "watch", abandonScanId?: string, signal?: AbortSignal,
+  scope: "all" | "watch", abandonScanId?: string, signal?: AbortSignal, mode: ScanMode = "quotes",
 ): Promise<ScanBatchResponse> {
   return request<ScanBatchResponse>("/api/opportunity/scan", {
-    ...POST_JSON({ scope, ...(abandonScanId ? { abandon_scan_id: abandonScanId } : {}) }),
+    ...POST_JSON({ scope, mode, ...(abandonScanId ? { abandon_scan_id: abandonScanId } : {}) }),
     signal,
   });
 }

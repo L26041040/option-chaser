@@ -452,10 +452,10 @@ test("掃描設定面板（UX-02／#475）：頁首只有兩顆主要操作；�
   await page.goto("/#/opportunity");
   await expect(picksOf(page)).toBeVisible();
   const head = page.getByRole("banner", { name: "分析師頁首" });
-  expect(await head.getByRole("button").allTextContents()).toEqual(["掃描設定", "刷新全部"]);
+  expect(await head.getByRole("button").allTextContents()).toEqual(["掃描設定", "刷新行情"]);
   await expect(page.getByRole("combobox", { name: "排序方式" })).toHaveCount(0);   // 收合時沒有常駐的排序下拉
   // 兩顆主要操作的點擊範圍 ≥ 44×44。
-  for (const name of ["掃描設定", "刷新全部"]) {
+  for (const name of ["掃描設定", "刷新行情"]) {
     const box = (await head.getByRole("button", { name: new RegExp(name) }).boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -593,7 +593,7 @@ test("分析師資料（進階）：預設收起不讀共識；打開後更新�
 
 // ---- 手動全量掃描（V3.1-T8／#425；V3.2 #443 逐檔發布）----
 
-test("刷新全部：進頁 0 次掃描 POST；已發布成果有變才重讀排行榜、展開中的列不被收掉", async ({ page }) => {
+test("刷新行情：進頁 0 次掃描 POST；已發布成果有變才重讀排行榜、展開中的列不被收掉", async ({ page }) => {
   const hits = await routeBase(page, "superuser");
   const done = scanView({
     status: "complete", step: "done", step_number: 5, step_label: "已發布", can_continue: false,
@@ -626,7 +626,7 @@ test("刷新全部：進頁 0 次掃描 POST；已發布成果有變才重讀排
   await toggleRow(picksOf(page).locator('li[data-symbol="AAA"]'), "AAA");
   await expect(picksOf(page).getByRole("region", { name: "AAA 展開明細" })).toBeVisible();
 
-  await page.getByRole("button", { name: "刷新全部", exact: true }).click();
+  await page.getByRole("button", { name: "刷新行情", exact: true }).click();
   await expect.poll(() => posts.length).toBe(4);
   // 進度區：兩條進度、三個數字。
   const panel = page.getByRole("region", { name: "掃描進度" });
@@ -677,9 +677,9 @@ test("中斷：依工作分開說明原因與可恢復時間，不自動繼續�
   await expect(panel).toContainText("分析師資料：分析師資料今日上游上限已用完，台灣時間 9/29 00:00 後可繼續");
   await expect(panel).toContainText("已發布的成果都保留，已完成的不重抓");
   await expect(panel).toContainText("程式內量測，非 Vercel 計費用量");
-  // UX-02（#475）：「刷新全部」在頁首（全頁唯一），有未完成的掃描時停用並寫出原因；進度卡內沒有。
-  await expect(panel.getByRole("button", { name: "刷新全部", exact: true })).toHaveCount(0);
-  const refreshAll = page.getByRole("button", { name: "刷新全部", exact: true });
+  // UX-02（#475）：「刷新行情」在頁首（全頁唯一），有未完成的掃描時停用並寫出原因；進度卡內沒有。
+  await expect(panel.getByRole("button", { name: "刷新行情", exact: true })).toHaveCount(0);
+  const refreshAll = page.getByRole("button", { name: "刷新行情", exact: true });
   await expect(refreshAll).toBeDisabled();
   await expect(page.locator(".opp-refresh-why")).toContainText("有未完成的掃描");
   await page.waitForTimeout(600);
@@ -693,7 +693,7 @@ test("中斷：依工作分開說明原因與可恢復時間，不自動繼續�
   expect(posts).toHaveLength(1);                                     // 又被擋下：不再送
 });
 
-test("休市：「刷新全部」先提醒；先不要＝0 次 POST，仍要開始才送出", async ({ page }) => {
+test("休市：「刷新行情」先提醒；先不要＝0 次 POST，仍要開始才送出", async ({ page }) => {
   await routeBase(page, "superuser");
   const posts: unknown[] = [];
   await page.route("**/api/opportunity/scan", (route) => {
@@ -704,14 +704,14 @@ test("休市：「刷新全部」先提醒；先不要＝0 次 POST，仍要開�
     return route.fulfill({ json: { ...IDLE_SCAN, market_open: false } });
   });
   await page.goto("/#/opportunity");
-  await page.getByRole("button", { name: "刷新全部", exact: true }).click();
+  await page.getByRole("button", { name: "刷新行情", exact: true }).click();
   const dialog = page.getByRole("alertdialog", { name: "休市提醒" });
   await expect(dialog).toContainText("美股目前休市");
   await noHorizontalScroll(page);
   await dialog.getByRole("button", { name: "先不要" }).click();
   await page.waitForTimeout(300);
   expect(posts).toHaveLength(0);
-  await page.getByRole("button", { name: "刷新全部", exact: true }).click();
+  await page.getByRole("button", { name: "刷新行情", exact: true }).click();
   await page.getByRole("alertdialog", { name: "休市提醒" })
     .getByRole("button", { name: "仍要開始" }).click();
   await expect.poll(() => posts.length).toBe(1);

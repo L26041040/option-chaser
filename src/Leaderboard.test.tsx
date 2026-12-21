@@ -195,7 +195,7 @@ describe("單檔狀態（V3.2 #443）：照常顯示、狀態行寫明原因", (
       consensus: consensus as unknown as LeaderboardEntry["consensus"] }]);
     const row = within(region).getByRole("listitem");
     expect(row).toHaveTextContent("分析師資料（2026-12-01）尚未發布");
-    expect(row).toHaveTextContent("完成下一次「刷新全部」後才會出現");
+    expect(row).toHaveTextContent("完成下一次「刷新行情」後才會出現");
     expect(row.querySelector(".lb-c-cons .lb-c-disp")).toHaveTextContent("—");
     expect(row.querySelector(".lb-c-cons .lb-c-n")).toHaveTextContent("—");
     expect(row.querySelector(".lb-c-target")).toHaveTextContent("—");

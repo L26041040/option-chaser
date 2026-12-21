@@ -2,7 +2,7 @@
  * 分析師頁（V3-05／#414；V3.2 #444 依已採認設計稿重構；UX-01／#474 使用者可見名稱由「機會」改為「分析師」，
  * 路由與內部名稱不變；UX-02／#475 極簡頁首。畫面規格：`docs/spec/options-scanner/analysts-ux.md`）。
  *
- * 版面由上到下：頁首（只有「掃描設定」「刷新全部」兩顆主要操作）→〔掃描設定面板，預設收合〕→ 掃描進度區 →
+ * 版面由上到下：頁首（只有「掃描設定」「刷新行情」兩顆主要操作）→〔掃描設定面板，預設收合〕→ 掃描進度區 →
  * 排行榜（一張卡：標題列有「名詞說明」與唯讀摘要；兩個群組「我的關注」「系統推薦」，各自排名、不混排；桌面有表頭）
  * → 一句免責說明 → 分析師資料（進階，收合）。
  *
@@ -10,9 +10,9 @@
  *   「掃描設定」面板裡（點選即存並重排已發布的結果，不啟動掃描）。
  * - 掃描逐檔發布（V3.2 #443）：每批回應之後、已發布成果有變就重讀排行榜（只讀資料庫、0 上游）；
  *   重讀時保留展開的股票、它裡面的展開狀態、策略類型、排序與閱讀位置（以展開列或畫面最上方那一列為錨點）。
- * - 沒有任何自動更新行情：資料只由使用者手動操作更新（加入關注時算一次、頁首「刷新全部」）；
+ * - 沒有任何自動更新行情：資料只由使用者手動操作更新（加入關注時算一次、頁首「刷新行情」）；
  *   進頁、改設定、排序只讀已保存的結果。
- * - 既有功能都在：加入／移出關注（展開後）、關注清單管理與刷新我的關注（「我的關注」標題右側）、分析師資料
+ * - 既有功能都在：加入／移出關注（展開後）、關注清單管理與刷新關注行情（「我的關注」標題右側）、分析師資料
  *   （進階，頁尾）、放棄掃描（掃描進度區）、方向近期切換提示（列的狀態行）。
  *
  * 權限維持現狀：只有 Super User／Super Admin 能進（其他角色導回首頁）。
@@ -164,18 +164,19 @@ export default function OpportunityPage({
   // V3.1-T0（#430）：沒有任何自動更新行情。排行榜只在進入頁面、改類型／排序／分頁、使用者明確操作
   // （加入／移出關注、更新資料）、以及掃描逐檔發布（V3.2）之後讀一次——只讀資料庫，不打上游。
 
-  // 分析師資料（進階）：只在展開時讀共識清單。
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  // V3.5（#481 D7）：「分析師資料更新」收進掃描設定面板（頁尾的「分析師資料（進階）」已移除）——
+  // 面板展開時才讀共識清單。
   const [consensus, setConsensus] = useState<Load<OpportunityConsensusResponse> | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(() => opportunitySettingsRequested(window.location.hash));
   useEffect(() => {
-    if (!allowed || !advancedOpen) return;
+    if (!allowed || !settingsOpen) return;
     const controller = new AbortController();
     getOpportunityConsensus(controller.signal)
       .then((data) => setConsensus({ state: "ok", data }))
       .catch((e) => !controller.signal.aborted
         && setConsensus({ state: "error", message: errorMessage(e) }));
     return () => controller.abort();
-  }, [allowed, advancedOpen, version]);
+  }, [allowed, settingsOpen, version]);
 
   const data = board.state === "ok" ? board.data : null;
   const watchSet = useMemo(() => new Set(data?.watch.symbols ?? []), [data]);
@@ -184,7 +185,6 @@ export default function OpportunityPage({
   const [glossary, setGlossary] = useState(false);
   const [managing, setManaging] = useState(false);
   // 掃描設定面板：預設收合；唯一例外是舊設定連結 `#/settings/opportunity`（D3）——進頁就展開。
-  const [settingsOpen, setSettingsOpen] = useState(() => opportunitySettingsRequested(window.location.hash));
   useEffect(() => {
     // 舊連結只負責「進頁並展開」：之後網址改成分析師頁本身，重新整理或回上一頁不會一直重開面板。
     if (opportunitySettingsRequested(window.location.hash)) {
@@ -242,6 +242,25 @@ export default function OpportunityPage({
     setSort(id);
     persist({ sort: id });
   };
+  // 掃描設定內的「分析師資料更新」區（D7：全頁唯一的分析師資料更新入口）：上次更新與進度、手動更新（啟動
+  // 「分析師資料更新」掃描，不抓選擇權行情）、單檔失敗重試與詳細錯誤。
+  const scanOpen = scan.load.state === "ok" && scan.load.data.scan !== null;
+  const analystUpdate = (
+    <div className="scan-settings-analyst" aria-label="分析師資料更新" hidden={!settingsOpen}>
+      {consensus?.state === "loading" || (settingsOpen && consensus === null)
+        ? <p className="caption">載入中……</p> : null}
+      {consensus?.state === "error" && (
+        <div className="notice error" role="alert">{consensus.message}</div>
+      )}
+      {consensus?.state === "ok" && consensus.data.source.configured && (
+        <AnalystUpdatePanel
+          consensus={consensus.data} onUpdated={refresh}
+          onStartUpdate={() => scan.start("all", "analyst")}
+          updateDisabledReason={scanOpen || scan.driving
+            ? "目前有未完成的更新：請先在上方繼續或放棄它。" : null} />
+      )}
+    </div>
+  );
   const sortOptions = data?.sort_options ?? [{ id: "return", label: "股價達標時的策略報酬（高→低）" }];
   const sortLabel = sortOptions.find((o) => o.id === (sort ?? "return"))?.label ?? "";
   const prMin = data?.thresholds ? prInputFromPercentileMax(data.thresholds.percentile_max) : null;
@@ -254,7 +273,7 @@ export default function OpportunityPage({
             <a className="nav-back" href="#/">‹ 劇本庫</a>
             <h1 className="toolbar-title">分析師</h1>
           </div>
-          {/* 頁首只有兩顆主要操作：掃描設定（開／關同一顆）與刷新全部（全頁唯一）。 */}
+          {/* 頁首只有兩顆主要操作：掃描設定（開／關同一顆）與刷新行情（全頁唯一）。 */}
           <div className="opp-head-actions">
             <button type="button" className="pbtn line opp-settings-btn" aria-expanded={settingsOpen}
                     aria-controls={SCAN_SETTINGS_ID} onClick={() => setSettingsOpen((v) => !v)}>
@@ -300,6 +319,8 @@ export default function OpportunityPage({
                                    family={shownFamily} families={enabledFamilies} onFamily={selectFamily}
                                    sort={sort ?? "return"} onSort={selectSort} />
       )}
+      {/* V3.5（#481 D7）：分析師資料更新跟著掃描設定面板一起展開／收合，全頁唯一的更新入口。 */}
+      {analystUpdate}
 
       <ScanPanel scan={scan} />
 
@@ -364,18 +385,6 @@ export default function OpportunityPage({
         <p className="caption lb-note">{RETURN_DISCLAIMER} {data.scope_note}。</p>
       )}
 
-      <details className="card lb-advanced"
-               onToggle={(e) => setAdvancedOpen((e.target as HTMLDetailsElement).open)}>
-        <summary>分析師資料（進階）</summary>
-        {consensus?.state === "loading" || (advancedOpen && consensus === null)
-          ? <p className="caption">載入中……</p> : null}
-        {consensus?.state === "error" && (
-          <div className="notice error" role="alert">{consensus.message}</div>
-        )}
-        {consensus?.state === "ok" && consensus.data.source.configured && (
-          <AnalystUpdatePanel consensus={consensus.data} onUpdated={refresh} />
-        )}
-      </details>
     </div>
   );
 }

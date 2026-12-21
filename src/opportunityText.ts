@@ -126,7 +126,7 @@ export function statusSentence(e: LeaderboardEntry): string {
 }
 
 export function unpublishedText(asOf: string): string {
-  return `分析師資料（${asOf}）尚未發布：完成下一次「刷新全部」後才會出現`;
+  return `分析師資料（${asOf}）尚未發布：完成下一次「刷新行情」後才會出現`;
 }
 
 /** 原計算目標價（策略實際依據的目標價）；結果沒保存就照實說未記錄，不以目前共識補上。 */

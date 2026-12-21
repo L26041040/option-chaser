@@ -257,15 +257,15 @@ describe("機會頁：打開就是排行榜", () => {
 describe("極簡頁首與掃描設定面板（UX-02／#475）", () => {
   const head = () => screen.getByRole("banner", { name: "分析師頁首" });
 
-  it("頁首主要操作只有「掃描設定」「刷新全部」；沒有常駐的策略類型切換或排序下拉", async () => {
+  it("頁首主要操作只有「掃描設定」「刷新行情」；沒有常駐的策略類型切換或排序下拉", async () => {
     await renderReady();
     expect(within(head()).getAllByRole("button").map((b) => b.textContent))
-      .toEqual(["掃描設定", "刷新全部"]);
+      .toEqual(["掃描設定", "刷新行情"]);
     // 面板關著時，頁面上（含隱藏的面板內容以外）沒有任何策略類型或排序控制項。
     expect(screen.queryByRole("radiogroup", { name: "策略類型（單選）" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "排序方式" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "策略類型" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "刷新全部" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "刷新行情" })).toHaveLength(1);
   });
 
   it("面板預設收合；同一顆按鈕開關（aria-expanded），展開時六項設定都在", async () => {
@@ -326,9 +326,9 @@ describe("極簡頁首與掃描設定面板（UX-02／#475）", () => {
     expect(summary.querySelector("button, select, input")).toBeNull();
   });
 
-  it("「刷新全部」只有掃描狀態允許才能按；停用時把原因寫出來", async () => {
+  it("「刷新行情」只有掃描狀態允許才能按；停用時把原因寫出來", async () => {
     await renderReady();
-    expect(await screen.findByRole("button", { name: "刷新全部" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "刷新行情" })).toBeEnabled();
     expect(document.querySelector(".opp-refresh-why")).toBeNull();
   });
 
@@ -575,10 +575,12 @@ describe("操作", () => {
       .toContain("limit=20"));
   });
 
-  it("分析師資料（進階）收在頁尾，預設不展開、不讀共識清單", async () => {
+  it("分析師資料更新在掃描設定內：頁尾沒有「分析師資料（進階）」，面板收合時不讀共識清單", async () => {
     const { spy } = await renderReady();
-    expect(screen.getByText("分析師資料（進階）")).toBeInTheDocument();
+    expect(screen.queryByText("分析師資料（進階）")).toBeNull();      // D7：頁尾區塊已移除
     expect(calls(spy, "/api/opportunity/consensus")).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: /掃描設定/ }));
+    await waitFor(() => expect(calls(spy, "/api/opportunity/consensus").length).toBeGreaterThan(0));
   });
 
   it("Normal：導回首頁、不讀排行榜", async () => {

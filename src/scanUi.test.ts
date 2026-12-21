@@ -52,7 +52,7 @@ describe("scanUi 文案", () => {
       "步驟 3/5　取得選擇權資料並計算策略：已處理 2／4 檔（有效分析 1／3）");
   });
 
-  it("「繼續上次掃描（已完成 N／M）」與「刷新全部」是不同的動作", () => {
+  it("「繼續上次掃描（已完成 N／M）」與「刷新行情」是不同的動作", () => {
     expect(continueLabel(scanView())).toBe("繼續上次掃描（已完成 2／5）");
     expect(continueLabel(scanView({ step: "options" }))).toBe("繼續上次掃描（已完成 2／4）");
   });

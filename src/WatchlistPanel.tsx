@@ -28,7 +28,7 @@ export function watchStatus(
   const c = item.consensus;
   if (!c || c.status === "no_data") {
     return item.in_refresh_scope
-      ? { text: `${statusLabel("no_data")}：請按「刷新我的關注」更新`, tone: "pending" }
+      ? { text: `${statusLabel("no_data")}：請按「刷新關注行情」更新`, tone: "pending" }
       : { text: "不在每日更新範圍", tone: "error" };
   }
   if (c.status === "source_error") {
@@ -191,7 +191,7 @@ export default function WatchlistPanel({
             ))}
           </ul>
         )}
-        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入時會算一次選擇權策略；之後要更新，按「刷新我的關注」或「刷新全部」。</p>
+        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入時會算一次選擇權策略；之後要更新，按「刷新關注行情」或「刷新行情」。</p>
       </form>}
 
       {error && <div className="notice error" role="alert">{error}</div>}

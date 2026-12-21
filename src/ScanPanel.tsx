@@ -5,10 +5,10 @@
  * 已發布的成果立即顯示在排行榜上，不必等整輪走完。這裡只呈現使用者需要的：兩條進度（分析師資料、選擇權
  * 分析）、三個數字（已發布成果、尚待處理、今日額度）、中斷原因與可繼續時間（兩種工作各自）、一顆主按鈕。
  *
- * 兩個動作不同：「刷新全部」開新掃描（可能重抓一切）；「繼續上次掃描」只處理剩下的，已完成的股票
+ * 兩個動作不同：「刷新行情」開新掃描（可能重抓一切）；「繼續上次掃描」只處理剩下的，已完成的股票
  * 0 次重抓。放棄未完成的掃描要二次確認（只停止剩餘工作，已發布的成果保留）。
  *
- * UX-02（#475）：「刷新全部」搬到頁首（全頁只有一顆，見 `RefreshAllButton`／`ClosedMarketConfirm`）；這裡只留進度、
+ * UX-02（#475）：「刷新行情」搬到頁首（全頁只有一顆，見 `RefreshAllButton`／`ClosedMarketConfirm`）；這裡只留進度、
  * 狀態與掃描中才出現的暫停／繼續／放棄。
  *
  * V3.4-A（#452）：**手動啟動，不代表手動維持。** 開始後由後端背景任務持續進行（離開頁面、關閉瀏覽器都繼續），
@@ -140,7 +140,7 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
       : []);
 
   const note = open === null
-    ? (last !== null ? "要再更新請按「刷新全部」；系統不會自己開新的掃描。" : null)
+    ? (last !== null ? "要再更新請按「刷新行情」；系統不會自己開新的掃描。" : null)
     : legacy
       ? "這是先前版本留下的掃描：按「繼續」會一次轉換，已完成的不重抓，之後改由背景接續。"
       : open.converted_from
@@ -250,7 +250,7 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
 }
 
 /**
- * 頁首的「刷新全部」（UX-02／#475；全頁只有這一顆）。停用時把原因寫在按鈕下面（`aria-describedby`）。
+ * 頁首的「刷新行情」（UX-02／#475；全頁只有這一顆）。停用時把原因寫在按鈕下面（`aria-describedby`）。
  * 休市先提醒（只提醒，仍可繼續）：`onClosedMarket` 通知頁面顯示 `ClosedMarketConfirm`；`market_open`
  * 看不出來時不打擾。
  */
@@ -268,11 +268,11 @@ export function RefreshAllButton({ scan, onClosedMarket, describedBy }: {
               if (data === null) return;
               if (data.market_open === false) onClosedMarket();
               else scan.start("all");
-            }}>刷新全部</button>
+            }}>刷新行情</button>
   );
 }
 
-/** 「刷新全部」停用的原因（沒有停用就不顯示）。 */
+/** 「刷新行情」停用的原因（沒有停用就不顯示）。 */
 export function RefreshAllReason({ scan, id }: { scan: UseScan; id: string }) {
   const { load, driving } = scan;
   const reason = load.state === "ok" ? refreshAllBlockReason(load.data, driving) : null;
@@ -280,7 +280,7 @@ export function RefreshAllReason({ scan, id }: { scan: UseScan; id: string }) {
   return <p id={id} className="caption opp-refresh-why" role="note">{reason}</p>;
 }
 
-/** 休市提醒：只提醒，仍可繼續（從頁首「刷新全部」開始時）。 */
+/** 休市提醒：只提醒，仍可繼續（從頁首「刷新行情」開始時）。 */
 export function ClosedMarketConfirm({ onStart, onCancel }: { onStart: () => void; onCancel: () => void }) {
   return (
     <div className="notice warn scan-confirm" role="alertdialog" aria-label="休市提醒">
@@ -301,6 +301,6 @@ export function WatchScanButton({ scan }: { scan: UseScan }) {
   return (
     <button type="button" className="pbtn sm line"
             title={load.data.scan !== null ? "已有未完成的掃描，請先繼續或放棄" : undefined}
-            disabled={disabled} onClick={() => scan.start("watch")}>刷新我的關注</button>
+            disabled={disabled} onClick={() => scan.start("watch")}>刷新關注行情</button>
   );
 }
