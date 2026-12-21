@@ -21,6 +21,6 @@
 |---|---|---|
 | **[`pre-release-db-audit.md`](pre-release-db-audit.md)** | **2026-12-16** | 發布前資料庫總體審查：P0＝0；P1＝3（#463 修剪的版本冷啟動復活、V3 相容鏡像無上限、排行榜每次 7.15 MB＋掃描時每 10 秒重讀＝看 1 小時 2.58 GB）；#467 可交付但修剪維持 dry-run；證據 [`evidence/pre-release-db-audit/`](evidence/pre-release-db-audit/README.md) |
 | **[`pre-release-db-fix.md`](pre-release-db-fix.md)** | **2026-12-17** | 發布前資料庫修復（Epic #468：DB-01～DB-04）施工與量測：排行榜 7.29 → 3.54 MB（SQL 19 → 16）、掃描中重讀 360 → ≤ 61 次／小時、修剪後冷啟動 11→3→3、鏡像每檔 1 列（每週 334 → 35.7 MB）、掃描紀錄 180 天；區分實測／模型，附剩餘風險；證據 `evidence/pre-release-db-fix/` |
-
 | **[`v35-extraction-baseline.md`](v35-extraction-baseline.md)** | **2026-12-21** | V3.5-PERF-01（#480）資料更新成本與時間帳：完整掃描 ≈ 90% 的請求與時間是重抓 503 檔分析師資料、選擇權階段只涉及入選＋關注 9.5–18.3%；選擇權第一頁已帶回與 chart 逐值相同的現價（3／3）→ 不需另一條股價管線；解耦後【推估】牆鐘 −92～−95%、請求 −84～−91%；候選 C1–C7（縮短間隔／劇本精簡抓取只交證據）；實測／推估／未驗證分開；證據 `evidence/v35/perf-baseline/` |
+
 相關規格與票：`docs/spec/options-scanner/`（Consensus Gate）、#389（Opportunity Scanner 規格，§12 條款風險）、#397（Yahoo 逐券商抓取）、#436（原始事件保存，外部前置阻塞）。
