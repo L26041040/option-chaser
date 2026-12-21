@@ -2704,6 +2704,8 @@ export interface ScanMetrics {
 }
 
 export interface ScanView {
+  /** V3.5（#481）：這個掃描的模式——`quotes`＝刷新行情、`analyst`＝分析師資料更新、`full`＝舊的一律重抓。 */
+  mode?: "quotes" | "analyst" | "full";
   scan_id: string;
   scope: "all" | "watch";
   status: ScanStatus;
