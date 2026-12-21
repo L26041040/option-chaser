@@ -808,6 +808,29 @@ def _origin_modified(sc: Scenario) -> bool:
             or list(normalize_families(sc.strategies)) != list(saved.get("strategies") or []))
 
 
+def _family_returns(sc: Scenario, per_family: dict | None, enabled: Sequence[str] | None, *,
+                    has_result: bool, stale: bool) -> dict:
+    """V3.5（#483，D9–D11）：每個啟用的策略類型各自的最佳達標報酬與狀態——**直接取自已存的每類最佳策略**
+    （`per_family`，每次分析都保存），不重抓、不重算，也不拿另一類的結果或 0 填補。狀態四選一：
+    `ok`（有最佳策略，帶 `return`）／`not_selected`（這個劇本沒選這一類）／`not_calculated`（還沒算過、
+    參數已改過待重算，或舊結果沒有每類資料——不自動重算）／`no_qualifying`（有算過、這一類沒有合格策略）。
+    「計算失敗」不在這裡：失敗不會留下結果列，畫面照舊用重新整理當下的錯誤訊息。"""
+    families = list(enabled) if enabled is not None else sorted(set(STRATEGY_FAMILY.values()))
+    selected = set(normalize_families(sc.strategies)) if sc.strategies else set()
+    out: dict = {}
+    for fam in families:
+        if fam not in selected:
+            out[fam] = {"state": "not_selected", "return": None, "strategy": None}
+        elif stale or not has_result or per_family is None:
+            out[fam] = {"state": "not_calculated", "return": None, "strategy": None}
+        elif fam in per_family and per_family[fam]:
+            c = per_family[fam]
+            out[fam] = {"state": "ok", "return": c.get("baseline_return"), "strategy": c.get("strategy")}
+        else:
+            out[fam] = {"state": "no_qualifying", "return": None, "strategy": None}
+    return out
+
+
 def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
               best_return: float | None,
               representative_candidate: dict | None,
@@ -815,7 +838,8 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
               family_eligibility: dict | None = None,
               enabled: Sequence[str] | None = None,
               analysis_state: str | None = None,
-              previous_result: dict | None = None) -> dict:
+              previous_result: dict | None = None,
+              per_family: dict | None = None) -> dict:
     """劇本在清單上的那一列。建立、列出、刷新三處共用同一個組裝函式——
     形狀只要差一個欄位，客戶端就得為同一個東西維護兩種型別。
 
@@ -839,7 +863,10 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
     row = {**_scenario_json(sc), **_timing_json(sc, today),
            "latest_analyzed_at": analyzed_at, "best_return": best_return,
            "representative_candidate": representative_candidate,
-           "spot": spot, "family_eligibility": family_eligibility}
+           "spot": spot, "family_eligibility": family_eligibility,
+           # V3.5（#483）：兩類策略各自的最佳達標報酬與狀態（加性；既有欄位與「兩類取高」的冠軍不變）。
+           "family_returns": _family_returns(sc, per_family, enabled, has_result=analyzed_at is not None,
+                                             stale=analysis_state == refresh_rules.STALE_PARAMS)}
     if analysis_state is not None:
         # V3.1-T0（#430）：這份列的結果相對目前設定的狀態（current／stale_params／
         # missing）。`stale_params` 時 headline 欄位已被清成 None，舊結果只放在
@@ -880,8 +907,9 @@ def _policy_filtered(latest: ResultRecord | ResultSummary | None,
             rep, best = None, None
         else:
             best = latest.best_return
+    kept_pf = ({f: c for f, c in per_family.items() if f in on} if per_family else per_family)
     return {"best_return": best, "representative_candidate": rep,
-            "family_eligibility": elig_out}
+            "family_eligibility": elig_out, "per_family": kept_pf}
 
 
 def _summary_of(latest: ResultRecord | ResultSummary | None,
@@ -898,7 +926,8 @@ def _summary_of(latest: ResultRecord | ResultSummary | None,
                latest.representative_candidate if latest else None,
            "spot": latest.spot if latest else None,
            "family_eligibility":
-               latest.family_eligibility if latest else None}
+               latest.family_eligibility if latest else None,
+           "per_family": latest.per_family if latest else None}
     if latest is not None and enabled is not None:
         out.update(_policy_filtered(latest, enabled))
     return out
@@ -930,7 +959,7 @@ def _card(sc: Scenario, today: date, latest: ResultRecord | ResultSummary | None
                     "representative_candidate": summary["representative_candidate"],
                     "inputs": refresh_rules.previous_inputs(resolved, requested)}
         summary = {**summary, "best_return": None, "representative_candidate": None,
-                   "family_eligibility": None}
+                   "family_eligibility": None, "per_family": None}
     return _row_json(sc, today, enabled=enabled, analysis_state=state,
                      previous_result=previous, **summary)
 
@@ -4250,7 +4279,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             # 形狀——讀取時依全域策略政策過濾（V3.1-T1／#421）。
             family_eligibility=({f: v for f, v in family_elig.items() if f in enabled}
                                 if family_elig else family_elig),
-            enabled=enabled, analysis_state=refresh_rules.CURRENT)
+            enabled=enabled, analysis_state=refresh_rules.CURRENT,
+            per_family=({f: c for f, c in per_family.items() if f in enabled}
+                        if per_family else per_family))
 
     # ---------- 補齊（auto_fill）保護與每日 CPU 預算（V3.1-T0／#430） ----------
 

@@ -319,15 +319,19 @@ export default function CreateForm({
   const [month, setMonth] = useState("");
   const [best, setBest] = useState("");
   const [worst, setWorst] = useState("");
-  // T10（#227）：勾選狀態同樣沒有預設值——空陣列起手，使用者自己選。
-  const [families, setFamilies] = useState<string[]>([]);
+  // V3.5（#483 D：新建劇本策略類型預設全選）：`null`＝使用者還沒動過勾選＝目前啟用的類型全部勾選
+  // （跟著全域策略政策走，不寫死）；使用者動過之後就是他自己的選擇，可以全部取消。編輯既有劇本時
+  // 載入它已存的選擇，**不改寫**既有劇本。
+  const [picked, setPicked] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const monthLabelId = useId();
   const familyLabelId = useId();
 
   function toggleFamily(code: string) {
-    setFamilies((prev) =>
-      prev.includes(code) ? prev.filter((f) => f !== code) : [...prev, code]);
+    setPicked((prev) => {
+      const current = prev ?? allFamilyCodes;
+      return current.includes(code) ? current.filter((f) => f !== code) : [...current, code];
+    });
   }
 
   // REPAIR-06（#243，OD-04）：全選——單一操作，已全選時再觸發同一個
@@ -344,6 +348,8 @@ export default function CreateForm({
   const enabledFamilies = useEnabledFamilies();
   const FAMILY_OPTIONS = ALL_FAMILY_LABELS.filter((opt) => enabledFamilies.includes(opt.code));
   const allFamilyCodes = FAMILY_OPTIONS.map((opt) => opt.code);
+  const families = picked ?? allFamilyCodes;
+  const setFamilies = (next: string[]) => setPicked(next);
   const allFamiliesSelected =
     allFamilyCodes.every((code) => families.includes(code));
 
@@ -362,7 +368,7 @@ export default function CreateForm({
       setMonth("");
       setBest("");
       setWorst("");
-      setFamilies([]);
+      setPicked(null);
       return;
     }
     setSymbol(editing.symbol);
@@ -370,7 +376,7 @@ export default function CreateForm({
     setMonth(editing.target_month);
     setBest(str(editing.best_price));
     setWorst(str(editing.worst_price));
-    setFamilies(editing.strategies.filter((f) => enabledFamilies.includes(f)));
+    setPicked(editing.strategies.filter((f) => enabledFamilies.includes(f)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
 
@@ -397,7 +403,7 @@ export default function CreateForm({
       setMonth("");
       setBest("");
       setWorst("");
-      setFamilies([]);
+      setPicked(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
