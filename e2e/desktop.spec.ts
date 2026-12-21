@@ -1855,10 +1855,10 @@ test("桌面版：建立劇本一個 family 都沒勾就送出，擋在前端並
   await page.getByLabel("目標年月").click();
   await page.getByLabel("年份").fill("2028");
   await page.getByRole("button", { name: "5 月" }).click();
-  await expect(page.getByRole("checkbox", { name: "Call / Put" }))
-    .not.toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Vertical Spread" }))
-    .not.toBeChecked();
+  // V3.5（#483）：新建劇本預設全選；取消全選後才會擋下送出。
+  await expect(page.getByRole("checkbox", { name: "Call / Put" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Vertical Spread" })).toBeChecked();
+  await page.getByRole("button", { name: "取消全選" }).click();
   // V3.1（#421）：Butterfly 全站停用，建立表單沒有它。
   await expect(page.getByRole("checkbox", { name: "Butterfly" })).toHaveCount(0);
 
@@ -1957,10 +1957,8 @@ test("桌面版：全選一次勾起全部啟用的 family，已全選時再點�
   await page.getByRole("button", { name: "＋ 建立劇本" }).click();
   // `exact: true`：Playwright 對按鈕名稱是子字串比對，「全選」是
   // 「取消全選」的子字串，不指定 exact 會連後者一起比對到。
-  await expect(page.getByRole("button", { name: "全選", exact: true }))
-    .toBeVisible();
-
-  await page.getByRole("button", { name: "全選", exact: true }).click();
+  // V3.5（#483）：開啟時就是全選——按鈕文案是「取消全選」、兩個 checkbox 都已勾起。
+  await expect(page.getByRole("button", { name: "取消全選" })).toBeVisible();
   for (const label of ["Call / Put", "Vertical Spread"]) {
     await expect(page.getByRole("checkbox", { name: label })).toBeChecked();
   }

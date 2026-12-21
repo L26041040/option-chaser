@@ -566,28 +566,22 @@ test("Normal：導覽沒有分析師入口；直接打網址導回首頁、不�
 
 // ---------- 分析師資料（進階）：既有的更新與重試流程（LIVE-T3／#398）收在頁尾 ----------
 
-test("分析師資料（進階）：預設收起不讀共識；打開後更新依 remaining 自動續跑到完", async ({ page }) => {
+test("分析師資料更新在掃描設定內（V3.5 #481 D7）：頁尾沒有進階區塊；打開面板才讀共識；按更新＝啟動 analyst 掃描", async ({ page }) => {
   const hits = await routeBase(page, "superuser");
-  const bodies: unknown[] = [];
-  await page.route("**/api/opportunity/consensus/update", (route) => {
-    bodies.push(route.request().postDataJSON());
-    return route.fulfill({ json: bodies.length === 1
-      ? refreshUpdate
-      : { ...refreshUpdate, remaining: [],
-          progress: { ...refreshUpdate.progress, done: 56, failed: 1, pending: 0 } } });
-  });
   await page.goto("/#/opportunity");
   await expect(card(page)).toBeVisible();
   expect(hits.consensus).toBe(0);
+  await expect(page.getByText("分析師資料（進階）")).toHaveCount(0);           // 頁尾區塊已移除
 
-  await page.getByText("分析師資料（進階）").click();
+  await page.getByRole("button", { name: /掃描設定/ }).click();
   const panel = page.getByRole("region", { name: "分析師資料" });
   await expect(panel.getByRole("list", { name: "資料狀態" })
     .getByRole("listitem", { name: "今日更新" })).toContainText("已完成 24／57 檔、失敗 1 檔");
+  expect(hits.consensus).toBeGreaterThan(0);
+  const before = hits.scanPosts.length;
   await panel.getByRole("button", { name: "更新分析師資料" }).click();
-  await expect(panel.getByText("更新完成：已完成 56／57 檔、失敗 1 檔")).toBeVisible();
-  // 第二次（續跑）帶回第一次回應的 `run_since`（V3.1-T0／#430：同一輪手動「全部」）。
-  expect(bodies).toEqual([{}, { since: refreshUpdate.run_since }]);
+  await expect.poll(() => hits.scanPosts.length).toBe(before + 1);
+  expect(hits.scanPosts.at(-1)).toEqual({ scope: "all", mode: "analyst" });  // 全頁唯一的更新入口：開 analyst 掃描
   await noHorizontalScroll(page);
 });
 
@@ -645,7 +639,7 @@ test("刷新行情：進頁 0 次掃描 POST；已發布成果有變才重讀排
   await expect.poll(() => hits.leaderboard.length).toBe(3);          // 掃描走完：立即重讀一次，把合併的成果一起帶上
   await expect(panel).toContainText("掃描完成");
   await expect(picksOf(page).locator('li[data-symbol="AAA"]')).toHaveClass(/is-open/);
-  expect(posts).toEqual([{ scope: "all" }, { scan_id: "s1" }, { scan_id: "s1" }, { scan_id: "s1" }]);
+  expect(posts).toEqual([{ scope: "all", mode: "quotes" }, { scan_id: "s1" }, { scan_id: "s1" }, { scan_id: "s1" }]);
   await noHorizontalScroll(page);
 });
 
@@ -715,7 +709,7 @@ test("休市：「刷新行情」先提醒；先不要＝0 次 POST，仍要開�
   await page.getByRole("alertdialog", { name: "休市提醒" })
     .getByRole("button", { name: "仍要開始" }).click();
   await expect.poll(() => posts.length).toBe(1);
-  expect(posts).toEqual([{ scope: "all" }]);
+  expect(posts).toEqual([{ scope: "all", mode: "quotes" }]);
 });
 
 // V3.5／FINAL-C1（#464）：手機排行榜列有明確可辨識的展開／收合箭頭——可見、點得到、不干擾列上操作、不撐高列。
