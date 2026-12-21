@@ -1,0 +1,40 @@
+import os, time, pytest, psycopg
+from test_api_refresh import _client, _create, load_snapshot, FIX
+from api_app.storage.postgres import PostgresStorage
+URL = os.environ["OC_TEST_DATABASE_URL"]
+
+def _fresh():
+    st = PostgresStorage(URL); st._ensure_schema()
+    with psycopg.connect(URL, autocommit=True) as conn:
+        conn.execute("TRUNCATE scenarios, results, current_results, snapshots, events, diagnostics, "
+                     "owner_settings, owners, browser_identities RESTART IDENTITY CASCADE")
+    return st
+
+def _run(deadline, sleep, shape):
+    calls = {"n": 0}
+    def flaky_fetch(symbol):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return load_snapshot(FIX)
+        time.sleep(sleep)
+        return load_snapshot(FIX)
+    c = _client(fetch=flaky_fetch, storage=_fresh(), analysis_deadline_seconds=deadline)
+    warm = _create(c)
+    sc = warm if shape == "old" else None
+    w = c.post(f"/api/scenarios/{warm['id']}/refresh")
+    assert w.status_code == 200, w.text
+    if sc is None:
+        sc = _create(c)
+    return w.status_code, c.post(f"/api/scenarios/{sc['id']}/refresh").status_code
+
+@pytest.mark.parametrize("i", range(1, 6))
+def test_pg_old_shape_fast_machine(i):
+    w, r = _run(1.0, 1.5, "old"); print("PGREPRO old", w, r); assert r == 200
+
+@pytest.mark.parametrize("i", range(1, 11))
+def test_pg_patched_shape_fast_machine(i):
+    w, r = _run(1.0, 1.5, "new"); print("PGREPRO new", w, r); assert r == 200
+
+@pytest.mark.parametrize("i", range(1, 4))
+def test_pg_patched_shape_real_deadline(i):
+    w, r = _run(0.1, 0.3, "new"); print("PGREPRO real-deadline new", w, r); assert r == 200
