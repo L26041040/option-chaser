@@ -22,7 +22,6 @@ const board = contract("opportunity_leaderboard_sample.json");
 const boardDetail = contract("opportunity_leaderboard_detail_sample.json");
 const sampleRow = contract("scenario_row_sample.json");
 const refreshStatus = contract("opportunity_consensus_status_sample.json");
-const refreshUpdate = contract("opportunity_consensus_update_sample.json");
 // V3.1（#421）：Butterfly 全站停用，排行榜只剩全域政策啟用的兩個類型。
 const ALL = ["single-leg", "vertical-spread"];
 
