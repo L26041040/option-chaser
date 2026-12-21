@@ -395,6 +395,10 @@ class ScanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     scope: str = Field(default="all", pattern="^(all|watch)$")
+    # V3.5-PERF-02（#481）：`full`＝V3.4 以前的行為（一律重抓分析師資料）；`quotes`＝「刷新行情」（用已保存的
+    # 共識，只補沒有共識的標的，其餘 0 次分析師上游請求）；`analyst`＝「分析師資料更新」（更新共識與入選，
+    # 不抓選擇權行情）。API 預設維持 `full`（向下相容）；新版畫面送 `quotes`／`analyst`。
+    mode: str = Field(default="full", pattern="^(full|quotes|analyst)$")
     scan_id: str | None = Field(default=None, max_length=64)
     abandon_scan_id: str | None = Field(default=None, max_length=64)
 
@@ -5458,6 +5462,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 failed += 1
         return {"total": len(symbols), "done": done, "failed": failed}
 
+    def _scan_mode(run: ScanRun) -> str:
+        return ((run.v32 or {}).get("mode")) or "full"
+
+    def _scan_analyst_symbols(run: ScanRun) -> list[str]:
+        """這個掃描**要打分析師上游**的標的：`full`／`analyst`＝整個範圍；`quotes`＝只有初始化名單（沒有
+        任何已保存共識者）加上分割補更新名單（#481 D5／D6）。已有共識的標的不在裡面＝0 次分析師請求。"""
+        if _scan_mode(run) != "quotes":
+            return _scan_symbols(run)
+        v = run.v32 or {}
+        return list(dict.fromkeys([*(v.get("init_symbols") or []), *(v.get("split_refresh") or [])]))
+
     def _scan_symbols(run: ScanRun) -> list[str]:
         """分析師資料步驟的範圍：完整掃描＝現有更新範圍；關注掃描＝這位使用者的我的關注。"""
         universe = _consensus_update_universe()
@@ -5479,7 +5494,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 for i in items if i.status != scan.FILTERED]
 
     def _scan_metrics(run: ScanRun, items: Sequence[ScanItem]) -> dict:
-        progress = _analyst_progress(_scan_symbols(run), run.analyst_since)
+        progress = _analyst_progress(_scan_analyst_symbols(run), run.analyst_since)
         m = scan.compute_metrics(
             analyst_total=progress["total"], analyst_done=progress["done"],
             analyst_failed=progress["failed"], items=_item_rows(items, run.frozen_scope),
@@ -5584,10 +5599,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 est_cost=scan.estimate_cost(prev.cpu_seconds if prev else None))
             entry = scan.v2_entry(cand, mean=d.get("mean"), month=d.get("target_month"),
                                   enabled=enabled, snapshot_id=latest[s].snapshot_id)
+            queued = selected and _scan_mode(run) != "analyst"   # 分析師資料更新不啟動選擇權抓取（D5）
             new_items.append(ScanItem(
                 scan_id=run.scan_id, symbol=s,
-                status=scan.PENDING if selected else scan.FILTERED,
-                origin=cand.origin if selected else "filtered",
+                status=scan.PENDING if queued else scan.FILTERED,
+                origin=cand.origin if queued else "filtered",
                 position=len(have) + n, updated_at=now, entry=entry))
         # 一批一個交易：這一批每一檔「發布共識指標＋記下篩選結果」一起成功或一起不發生（比逐檔更強）；
         # 失敗就整批不留痕跡，下一次對帳重做（冪等）。
@@ -5624,7 +5640,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         cooling = scan.cooling_items(rows, now_iso)
         v2 = run.v32 is not None
         view: dict = {
-            "scan_id": run.scan_id, "scope": run.scope, "status": scan.public_status(run.status),
+            "scan_id": run.scan_id, "scope": run.scope, "mode": _scan_mode(run),
+            "status": scan.public_status(run.status),
             "step": run.step, "step_number": scan.STEP_NUMBER.get(run.step), "steps_total": 5,
             "step_label": scan.STEP_LABELS.get(run.step),
             "started_at": run.started_at, "updated_at": run.updated_at,
@@ -6224,11 +6241,19 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             run = ScanRun(
                 scan_id=uuid.uuid4().hex, scope=body.scope, owner_id=owner_id,
                 owner_role=role, started_at=_iso(now), updated_at=_iso(now),
-                step=scan.STEP_ANALYST, status=scan.RUNNING_V2, analyst_since=_iso(now),
+                step=scan.STEP_ANALYST, status=scan.RUNNING_V2,
+                # `quotes`：起點設在紀元——「已成功更新過」的標的都算這一輪已完成，不重抓（#481）。
+                analyst_since=(scan.QUOTES_SINCE if body.mode == "quotes" else _iso(now)),
                 budget_day=job_runs.budget_day(ny_today()),
-                v32={"v": 2, "gate": _scan_gate_snapshot(owner_id, body.scope),
+                v32={"v": 2, "mode": body.mode, "gate": _scan_gate_snapshot(owner_id, body.scope),
                      "work": {"analyst": {"done": False, "block": None},
                               "options": {"block": None}, "last": None}})
+            if body.mode == "quotes":
+                # 初始化名單：範圍內**完全沒有已保存共識**的標的（「缺資料才補齊」，只補一次；失敗進既有冷卻）。
+                # 其餘標的這一輪對分析師上游的請求為 0。
+                have_data = _db().latest_consensus_snapshots(
+                    _scan_symbols(run), source=analyst_source.name)
+                run.v32["init_symbols"] = [s for s in _scan_symbols(run) if s not in have_data]
             if not db.create_scan_run(run):                   # 並行：另一個人剛開了
                 raise HTTPException(status_code=409, detail={
                     "stage": "scan_open", "message": "已經有一個未完成的掃描",
@@ -6360,7 +6385,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     def _scan_analyst_batch(run: ScanRun) -> dict:
         db = _db()
-        symbols = _scan_symbols(run)
+        symbols = _scan_analyst_symbols(run)
+        if not symbols:
+            # `quotes`：每一檔都已有保存的共識——分析師資料工作直接完成，0 次上游、不開 job_run。
+            def mutate_done(v):
+                v["work"].setdefault("analyst", {})["done"] = True
+            _save_v32(run.scan_id, mutate_done)
+            return _scan_settle(run)
         started = _job_gate.start("consensus_refresh", "manual_all", scope="scan",
                                   scan_run_id=run.scan_id)
         if isinstance(started, job_runs.Refusal):
