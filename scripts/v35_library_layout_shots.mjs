@@ -56,8 +56,10 @@ for (const w of [360, 375, 390]) {                       // 手機三個寬度�
   await page.click("#th-call button"); result.sort.call_desc_again = await order();
   const states = await page.$$eval("#d-body tr", (rows) => rows.map((r) => r.innerText.replace(/\s+/g, " ")));
   result.stateTexts = { has未選擇: states.some((s) => s.includes("未選擇")), has尚未計算: states.some((s) => s.includes("尚未計算")),
-                        has無合格策略: states.some((s) => s.includes("無合格策略")), has計算失敗: states.some((s) => s.includes("計算失敗")),
-                        anyZero: states.some((s) => /(^|\s)0(\.0)?%/.test(s)) };
+                        has無合格策略: states.some((s) => s.includes("無合格策略")), has待重算: states.some((s) => s.includes("待重算")),
+                        has舊資料: states.some((s) => s.includes("舊資料")), has已過期: states.some((s) => s.includes("已過期")),
+                        has刷新失敗: states.some((s) => s.includes("刷新失敗")), anyZero: states.some((s) => /(^|\s)0(\.0)?%/.test(s)) };
+  result.maxFlagsPerRow = await page.$$eval("#d-body tr", (rows) => Math.max(...rows.map((r) => r.querySelectorAll(".flag").length)));
   await ctx.close();
 }
 await browser.close();
