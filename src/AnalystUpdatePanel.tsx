@@ -24,7 +24,9 @@ import type { MetricHelpKey } from "./metricHelp";
 
 import {
   getConsensusRefreshStatus,
+  putAnalystAutoUpdate,
   updateConsensus,
+  type AnalystAutoUpdate,
   type ConsensusRefreshStatusResponse,
   type ConsensusRefreshSymbol,
   type OpportunityConsensusResponse,
@@ -44,6 +46,7 @@ import {
   type DataPhase,
   type RetryContext,
 } from "./consensusUpdate";
+import { formatInstant } from "./dataTimes";
 
 type StatusLoad =
   | { state: "loading" }
@@ -199,6 +202,7 @@ export default function AnalystUpdatePanel({
       <p className="caption">
         今天已成功的股票不會重抓；失敗的會在冷卻後重試。全站共用，多人同時按也不會重複抓。
       </p>
+      {consensus.auto_update && <AutoUpdate initial={consensus.auto_update} />}
       <MetricHelpRow metrics={["rateLimitPause", "rotatingUpdate"]} />
       {failed.length > 0 && (
         <ul className="opp-list" aria-label="更新失敗的股票">
@@ -217,6 +221,51 @@ export default function AnalystUpdatePanel({
         </ul>
       )}
     </section>
+  );
+}
+
+/** 自動更新排程（#481）：全站共用一份頻率，只有 Super Admin 能改；沒啟用排程的環境照實說。 */
+function AutoUpdate({ initial }: { initial: AnalystAutoUpdate }) {
+  const [auto, setAuto] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setAuto(initial), [initial]);
+
+  async function change(frequency: string) {
+    setSaving(true);
+    setError(null);
+    try {
+      setAuto(await putAnalystAutoUpdate(frequency));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const label = auto.options.find((o) => o.id === auto.frequency)?.label ?? auto.frequency;
+  const upcoming = !auto.enabled ? "此環境尚未啟用自動更新（需管理者授權）。"
+    : auto.frequency === "off" ? "已關閉，只在手動更新時更新。"
+      : auto.next_due_at ? `下次預計：${formatInstant(auto.next_due_at)}（依排程檢查時間執行）`
+        : "還沒有成功更新過，下次排程檢查時會執行。";
+  return (
+    <fieldset className="analyst-auto">
+      <legend>自動更新</legend>
+      {auto.can_edit ? (
+        <label className="analyst-auto-field">
+          <span>更新頻率</span>
+          <select value={auto.frequency} disabled={saving}
+                  onChange={(e) => void change(e.target.value)}>
+            {auto.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </label>
+      ) : <p>{label}<span className="caption">（由管理者設定）</span></p>}
+      {auto.last_success_at && (
+        <p className="caption">上次成功更新：{formatInstant(auto.last_success_at)}</p>
+      )}
+      <p className="caption">{upcoming}</p>
+      {error && <div className="notice error" role="alert">{error}</div>}
+    </fieldset>
   );
 }
 

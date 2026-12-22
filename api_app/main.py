@@ -45,7 +45,8 @@ from option_chaser.symbols import canonical_symbol
 from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
-from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
+from . import (abuse_control, analyst_auto_update, consensus_cache, data_lifecycle,
+               main_account, opportunity_settings)
 from . import market_session, quote_quality, scan, scan_wake, status_catalogue
 from . import (job_runs, leaderboard, opportunity_analysis, refresh_rules,
                strategy_policy, watchlist)
@@ -401,6 +402,13 @@ class ScanRequest(BaseModel):
     mode: str = Field(default="full", pattern="^(full|quotes|analyst)$")
     scan_id: str | None = Field(default=None, max_length=64)
     abandon_scan_id: str | None = Field(default=None, max_length=64)
+
+
+class AnalystAutoUpdateRequest(BaseModel):
+    """`PUT /api/opportunity/analyst-auto-update`（#481）：分析師資料自動更新頻率（全站一份）。"""
+    model_config = ConfigDict(extra="forbid")
+
+    frequency: str = Field(min_length=1, max_length=16)
 
 
 class WatchlistAddRequest(BaseModel):
@@ -5172,12 +5180,24 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         stored = _db().get_settings(owner=identity_resolver())
         opportunity = _opp_effective(
             stored.opportunity_search if stored else None)
-        return consensus_cache.consensus_view(
+        view = consensus_cache.consensus_view(
             _db(), analyst_source, opportunity, ny_today(),
             rules=_effective_consensus_rules,
             target_month_rule=_effective_target_month_rule,
             refresh_symbols=(_consensus_update_universe()
                              if analyst_source is not None else None))
+        return {**view, "auto_update": _auto_update_view()}
+
+    @app.put("/api/opportunity/analyst-auto-update")
+    def set_analyst_auto_update(body: AnalystAutoUpdateRequest) -> dict:
+        """分析師資料自動更新頻率（全站共用的排程，只有 Super Admin 能改；比照全域策略管理）。"""
+        _require_opportunity_role()
+        superuser.require_role(superuser.Role.SUPERADMIN)
+        if body.frequency not in analyst_auto_update.FREQUENCIES:
+            raise HTTPException(status_code=400, detail=f"不認得的更新頻率：{body.frequency}")
+        _db().set_system_setting(analyst_auto_update.SETTING_KEY, {"frequency": body.frequency},
+                                 now=_iso(_now_dt()))
+        return _auto_update_view()
 
     # ---------- 我的關注（V3-02／#411） ----------
 
@@ -5717,6 +5737,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         v2 = run.v32 is not None
         view: dict = {
             "scan_id": run.scan_id, "scope": run.scope, "mode": _scan_mode(run),
+            "trigger": "auto" if _is_auto_scan(run) else "manual",
             "status": scan.public_status(run.status),
             "step": run.step, "step_number": scan.STEP_NUMBER.get(run.step), "steps_total": 5,
             "step_label": scan.STEP_LABELS.get(run.step),
@@ -6091,7 +6112,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 fresh = _db().get_scan_run(run.scan_id)
                 results.append({"scan_id": run.scan_id, "rearmed": True,
                                 **_scan_advance(run.scan_id, int(_bg_of(fresh).get("seq") or 0))})
-            return {"ok": True, "scans": results}
+            # 分析師資料自動更新（#481）：沿用這個排程，不另加排程項目。
+            return {"ok": True, "scans": results, "auto_update": _analyst_auto_tick()}
         finally:
             _system_job.reset(token)
 
@@ -6273,8 +6295,102 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return {"scan": _scan_view(run), "last_published": _scan_view(last),
                 "budget": _scan_budget(),
                 "market_open": market_session.market_open(_now_dt()),
-                "can_start": run is None and analyst_source is not None,
+                # 系統自動更新不擋手動「刷新行情」（伺服器收到後讓它讓路）。
+                "can_start": (run is None or _is_auto_scan(run)) and analyst_source is not None,
                 "source": _analyst_source_view()}
+
+    # ---- 分析師資料自動更新（#481）：到期時由 `scan-watchdog` 以系統身分開一個 `analyst` 掃描 ----
+
+    def _new_scan_run(*, owner_id: str, role: str, scope: str, mode: str, trigger: str) -> ScanRun:
+        """新掃描的初始形狀（手動與自動共用）。`quotes`：分析師起點設在紀元——「已成功更新過」的標的
+        都算這一輪已完成，不重抓（#481）。"""
+        now = _now_dt()
+        return ScanRun(
+            scan_id=uuid.uuid4().hex, scope=scope, owner_id=owner_id, owner_role=role,
+            started_at=_iso(now), updated_at=_iso(now),
+            step=scan.STEP_ANALYST, status=scan.RUNNING_V2,
+            analyst_since=(scan.QUOTES_SINCE if mode == "quotes" else _iso(now)),
+            budget_day=job_runs.budget_day(ny_today()),
+            v32={"v": 2, "mode": mode, "trigger": trigger,
+                 "gate": _scan_gate_snapshot(owner_id, scope),
+                 "work": {"analyst": {"done": False, "block": None},
+                          "options": {"block": None}, "last": None}})
+
+    def _is_auto_scan(run: ScanRun) -> bool:
+        return (run.v32 or {}).get("trigger") == "auto"
+
+    def _auto_update_state() -> dict:
+        return dict((_db().get_system_setting(analyst_auto_update.STATE_KEY) or {}).get("value") or {})
+
+    def _save_auto_update_state(**changes) -> None:
+        state = {**_auto_update_state(), **changes}
+        _db().set_system_setting(analyst_auto_update.STATE_KEY, state, now=_iso(_now_dt()))
+
+    def _auto_update_frequency() -> str:
+        stored = _db().get_system_setting(analyst_auto_update.SETTING_KEY)
+        return analyst_auto_update.frequency_of(None if stored is None else stored.get("value"))
+
+    def _auto_run_stranded(run: ScanRun) -> bool:
+        """系統自己開的掃描停在只有人能讓它繼續的狀態（重試用盡／停滯）超過一天。使用者暫停的不算。"""
+        if not _is_auto_scan(run) or run.status != scan.INTERRUPTED_V2:
+            return False
+        bg = _bg_of(run)
+        if (bg.get("paused") or bg.get("retry_at")
+                or run.interrupt_reason in scan_wake.AUTO_RESUME_REASONS):
+            return False
+        updated = _parse_iso(run.updated_at)
+        return updated is not None and _now_dt() - updated >= analyst_auto_update.MIN_RETRY_GAP
+
+    def _record_analyst_update(run: ScanRun) -> None:
+        """一輪涵蓋全範圍的分析師資料更新（手動或自動）走完且至少九成成功＝週期重新起算。"""
+        progress = _analyst_progress(_scan_analyst_symbols(run), run.analyst_since)
+        if analyst_auto_update.succeeded(progress["total"], progress["done"]):
+            _save_auto_update_state(last_success_at=_iso(_now_dt()), scan_id=run.scan_id)
+
+    def _analyst_auto_tick() -> dict:
+        """到期判定＋重複保護＋建立掃描。建立之後完全走 V3.4 的背景續跑（預算、冷卻、有上限的重試）。
+        0 上游的早退：未啟用、頻率關閉、沒有 Queue、已有未完成掃描、未到期、一天內剛試過。"""
+        if not analyst_auto_update.enabled():
+            return {"result": "disabled"}
+        frequency = _auto_update_frequency()
+        if frequency == analyst_auto_update.OFF:
+            return {"result": "off"}
+        if not _wake.enabled:                      # 沒有人會繼續推進：不建立一個會卡住手動操作的掃描
+            return {"result": "background_unavailable"}
+        db = _db()
+        open_runs = db.open_scan_runs()
+        if any(not _auto_run_stranded(run) for run in open_runs):
+            return {"result": "scan_open"}
+        for run in open_runs:                      # 卡住的自動掃描收掉（已發布的保留），不讓它永遠擋住
+            _abandon_run(run)
+        state = _auto_update_state()
+        now = _now_dt()
+        if not analyst_auto_update.due(frequency, _parse_iso(state.get("last_success_at")), now):
+            return {"result": "not_due"}
+        last_try = _parse_iso(state.get("last_attempt_at"))
+        if last_try is not None and now - last_try < analyst_auto_update.MIN_RETRY_GAP:
+            return {"result": "recently_attempted"}
+        run = _new_scan_run(owner_id=analyst_auto_update.SYSTEM_OWNER, role="superuser",
+                            scope="all", mode="analyst", trigger="auto")
+        if not db.create_scan_run(run):            # 並行：剛好有人開了手動掃描
+            return {"result": "scan_open"}
+        _save_auto_update_state(last_attempt_at=_iso(now))
+        _bg_arm(run.scan_id, delay=scan_wake.NEXT_BATCH_DELAY, keep_background=True)
+        fresh = db.get_scan_run(run.scan_id)
+        out = _scan_advance(run.scan_id, int(_bg_of(fresh).get("seq") or 0))
+        return {"result": "started", "scan_id": run.scan_id, "advance": out.get("result")}
+
+    def _auto_update_view() -> dict:
+        frequency = _auto_update_frequency()
+        state = _auto_update_state()
+        last = _parse_iso(state.get("last_success_at"))
+        upcoming = analyst_auto_update.next_due_at(frequency, last)
+        return {"enabled": analyst_auto_update.enabled(), "frequency": frequency,
+                "options": [{"id": f, "label": analyst_auto_update.LABELS[f]}
+                            for f in analyst_auto_update.FREQUENCIES],
+                "last_success_at": state.get("last_success_at"),
+                "next_due_at": None if upcoming is None else _iso(upcoming),
+                "can_edit": superuser.current_role() >= superuser.Role.SUPERADMIN}
 
     def _abandon_run(target: ScanRun) -> None:
         """放棄一個未完成的掃描：**只停止剩餘工作**，已發布的共識與策略全部保留、不撤回。V3.1 形狀的先
@@ -6305,25 +6421,20 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     raise HTTPException(status_code=404, detail="找不到可以放棄的未完成掃描")
                 _abandon_run(target)
             current = _scan_current(convert=True)
+            if current is not None and body.mode == "quotes" and _is_auto_scan(current):
+                # 手動「刷新行情」優先：系統自動發起的分析師資料更新讓路（已發布的共識保留；這一輪不算
+                # 成功，之後的排程檢查至少隔一天再補跑）。只有 `quotes`——分析師更新之間互斥，避免重抓。
+                _abandon_run(current)
+                current = None
             if current is not None:
                 raise HTTPException(status_code=409, detail={
                     "stage": "scan_open",
                     "message": "已經有一個未完成的掃描：請繼續它，或放棄後重新刷新全部",
                     "scan": _scan_view(current)})
-            now = _now_dt()
             role = "superadmin" if superuser.current_role() >= superuser.Role.SUPERADMIN \
                 else "superuser"
-            owner_id = identity_resolver()
-            run = ScanRun(
-                scan_id=uuid.uuid4().hex, scope=body.scope, owner_id=owner_id,
-                owner_role=role, started_at=_iso(now), updated_at=_iso(now),
-                step=scan.STEP_ANALYST, status=scan.RUNNING_V2,
-                # `quotes`：起點設在紀元——「已成功更新過」的標的都算這一輪已完成，不重抓（#481）。
-                analyst_since=(scan.QUOTES_SINCE if body.mode == "quotes" else _iso(now)),
-                budget_day=job_runs.budget_day(ny_today()),
-                v32={"v": 2, "mode": body.mode, "gate": _scan_gate_snapshot(owner_id, body.scope),
-                     "work": {"analyst": {"done": False, "block": None},
-                              "options": {"block": None}, "last": None}})
+            run = _new_scan_run(owner_id=identity_resolver(), role=role, scope=body.scope,
+                                mode=body.mode, trigger="manual")
             if body.mode == "quotes":
                 # 初始化名單：範圍內**完全沒有已保存共識**的標的（「缺資料才補齊」，只補一次；失敗進既有冷卻）。
                 # 其餘標的這一輪對分析師上游的請求為 0。
@@ -6437,11 +6548,16 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if not analyst_pending and not pending:
             status = scan.finished_status(metrics, rows)
             updated = sum(1 for r in rows if r["status"] == scan.DONE and scan.is_valid(r["result_state"]))
-            db.update_scan_run(run.scan_id, {
+            applied = db.update_scan_run(run.scan_id, {
                 "status": status, "step": scan.STEP_DONE,
                 "metrics": {**metrics, "updated": updated, "reused": len(rows) - updated},
-                "published_at": _iso(now), "finished_at": _iso(now), "updated_at": _iso(now),
+                # `published_at`＝「這次掃描發布了行情結果」。分析師資料更新（`analyst`）不發布任何策略，
+                # 不能取代排行榜頂部／掃描面板上一次行情刷新的結果標示（#481），只記 `finished_at`。
+                "published_at": None if _scan_mode(run) == "analyst" else _iso(now),
+                "finished_at": _iso(now), "updated_at": _iso(now),
                 "interrupt_reason": None, "resume_at": None})
+            if applied and _scan_mode(run) in ("analyst", "full") and run.scope == "all":
+                _record_analyst_update(run)
             return _scan_response(run.scan_id)
         nxt = scan.next_work(
             analyst_pending=analyst_pending, options_ready=bool(ready),

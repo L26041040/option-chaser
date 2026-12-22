@@ -51,7 +51,7 @@ export function budgetExhaustedText(b: ScanBudget, auto = false): string | null 
 export function refreshAllBlockReason(data: ScanStateResponse, driving: boolean): string | null {
   if (!data.source.configured) return "尚未設定分析師資料來源，無法掃描。";
   if (driving) return "掃描進行中，完成或暫停後才能開始新的掃描。";
-  if (data.scan !== null) {
+  if (data.scan !== null && data.scan.trigger !== "auto") {
     return "有未完成的掃描：請先在下方「掃描進度」繼續或放棄，才能開始新的掃描。";
   }
   if (data.budget.over_budget) {

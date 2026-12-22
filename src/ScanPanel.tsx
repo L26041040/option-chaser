@@ -140,7 +140,9 @@ export default function ScanPanel({ scan }: { scan: UseScan }) {
       : []);
 
   const note = open === null
-    ? (last !== null ? "要再更新請按「刷新行情」；系統不會自己開新的掃描。" : null)
+    ? (last !== null ? "要再更新行情請按「刷新行情」；行情不會自動更新。" : null)
+    : open.trigger === "auto"
+      ? "系統依排程更新分析師資料中；按「刷新行情」會先停止這次更新。"
     : legacy
       ? "這是先前版本留下的掃描：按「繼續」會一次轉換，已完成的不重抓，之後改由背景接續。"
       : open.converted_from
@@ -297,10 +299,11 @@ export function ClosedMarketConfirm({ onStart, onCancel }: { onStart: () => void
 export function WatchScanButton({ scan }: { scan: UseScan }) {
   const { load, driving } = scan;
   if (load.state !== "ok" || !load.data.source.configured) return null;
-  const disabled = driving || load.data.scan !== null || load.data.budget.over_budget;
+  const blocking = load.data.scan !== null && load.data.scan.trigger !== "auto";   // 自動更新會讓路
+  const disabled = driving || blocking || load.data.budget.over_budget;
   return (
     <button type="button" className="pbtn sm line"
-            title={load.data.scan !== null ? "已有未完成的掃描，請先繼續或放棄" : undefined}
+            title={blocking ? "已有未完成的掃描，請先繼續或放棄" : undefined}
             disabled={disabled} onClick={() => scan.start("watch")}>刷新關注行情</button>
   );
 }

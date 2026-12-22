@@ -43,6 +43,12 @@
 .scan-settings .settings-actions { display: flex; align-items: center; gap: 12px; }
 .scan-settings .settings-actions .pbtn { min-height: 44px; padding: 0 28px; }
 .scan-settings-dirty { color: var(--warn-text); font-size: 14px; font-weight: 600; }
+/* 分析師資料自動更新（#481）：收在「分析師資料」卡片裡，手機熱區 ≥ 44px。 */
+.analyst-auto { margin: 12px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.analyst-auto legend { padding: 0; font-weight: 600; }
+.analyst-auto p { margin: 6px 0 0; }
+.analyst-auto-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
+.analyst-auto-field select { min-height: 44px; min-width: 140px; }
 
 /* ---- 排行榜標題列：名詞說明（不是設定）＋唯讀摘要 ---- */
 .lb-card-head { display: flex; align-items: center; gap: 8px; padding: 8px 6px 0 14px; }

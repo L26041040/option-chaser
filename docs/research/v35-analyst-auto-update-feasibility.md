@@ -29,20 +29,30 @@
 | 問題 | 結論 | 等級 |
 |---|---|---|
 | Vercel Hobby 排程限制 | 現有 5 個排程項目（`vercel.json`：暖快取、清理匿名使用者、每日摘要、`scan-watchdog` 每天 2 次）都在跑。本輪**兩次文件搜尋都沒有查到 Hobby 的排程數量上限與最小間隔的明文**；已知每小時以下的排程需 Pro、Cron Jobs 被標為 legacy（見 `v3.5-refresh-decoupling.md` §0） | **【未驗證】** |
-| 需要新增排程嗎 | **不需要**：沿用 `scan-watchdog`（每天 2 次）檢查 `analyst_auto_update.due()`；到期且沒有未完成掃描時才建立 `mode=analyst` 的掃描。**零新增排程項目** | 【設計】 |
+| 需要新增排程嗎 | **不需要**：沿用 `scan-watchdog`（每天 2 次）檢查 `analyst_auto_update.due()`；到期且沒有未完成掃描時才建立 `mode=analyst` 的掃描。**零新增排程項目**（已接線，見 §4） | 【程式】 |
 | 能否沿用 Queue 與看門狗 | 能：掃描的背景續跑、暫停／續跑、錯誤重試（5／15／45 分）、7 天停滯上限、`OC_SCAN_BACKGROUND=off` 總開關都已存在；分析師資料更新就是 `mode=analyst` 的同一種掃描 | 【程式】 |
 | 失敗／錯過排程 | 看門狗每天 2 次，到期後最晚延遲約 12 小時；中途失敗沿用有上限的自動重試與冷卻；整輪失敗不重設「上次成功」計時（`due()` 只看成功），下一次看門狗再試 | 【設計＋既有機制】 |
 | 多種更新任務同時存在 | 全站同時至多一個未完成掃描（既有規則）；自動更新到期時若有人正在刷新行情，這一次跳過、下一次看門狗再檢查；兩者共用每日 CPU 預算與上游保護 | 【程式】 |
-| 系統身分 | 看門狗沒有使用者身分；建立掃描需要一個系統擁有者（`owner_id`／角色）的決定——**尚未設計**，屬於接線時要補的一塊 | 【未做】 |
+| 系統身分 | 固定的系統擁有者 `system:analyst-auto-update`（見 §4） | 【程式】 |
 
-## 4. 已施工與未施工
+## 4. 施工狀態（DATA-OPTIMIZATION-IMPLEMENTATION-001，Owner 採認：每月一次、沿用看門狗與 Queue）
 
-- **已施工**：`api_app/analyst_auto_update.py`——頻率值解析（讀不懂＝關閉）與 `due()`／`next_due_at()` 純函式，預設 `off`，**沒有接任何排程**；測試 `tests/test_analyst_auto_update.py`。
-- **未施工（等 Owner 裁決）**：看門狗接線（建立系統身分的 `mode=analyst` 掃描）、設定畫面的頻率選擇與「下次預計更新」、Production 啟用。**Production 沒有任何自動更新被啟動。**
-- 掃描設定內「分析師資料更新」區目前提供：上次更新狀態、手動更新（啟動 `mode=analyst` 掃描）、單檔失敗重試與詳細錯誤；頻率選擇尚未出現在畫面上（避免畫面上有一個不會動的選項）。
+| 項目 | 做法 |
+|---|---|
+| 排程 | 沿用 `scan-watchdog`（每天 2 次），**零新增排程項目**；回應的 `auto_update.result` 寫明這次做了什麼（`started`／`not_due`／`scan_open`／`recently_attempted`／`off`／`disabled`／`background_unavailable`） |
+| 系統身分 | 掃描掛在固定的 `system:analyst-auto-update`（不是任何使用者；`trigger=auto`） |
+| 到期判定 | 距上次**成功**更新滿 7／30 天；成功＝全範圍掃描走完且至少九成股票抓到（手動與自動都算） |
+| 重複保護 | 已有任何未完成掃描就不開新的（全站唯一未完成掃描的既有規則）；兩次自動嘗試至少隔 24 小時 |
+| 失敗與續跑 | 沿用 V3.4 背景續跑、預算、冷卻與有上限的重試；重試用盡／停滯超過 24 小時的**自動**掃描由下一次排程收掉（已發布的保留），不讓它永遠擋住；使用者暫停的不動 |
+| 與手動刷新協調 | 共用每日 CPU 預算與上游保護；手動「刷新行情」優先——停止自動更新後立刻開始；手動分析師更新與自動更新互斥（避免重抓） |
+| 結果標示 | 分析師資料更新不取代排行榜的行情刷新結果標示（`published_at` 只給行情結果） |
+| 頻率設定 | 全站一份（`system_settings`），Super Admin 可改（每週／每月／關閉），掃描設定的「分析師資料」區顯示頻率、上次成功與下次預計 |
+| 啟用開關 | 環境變數 `ANALYST_AUTO_UPDATE`（`on`／`1`／`true`／`yes`）。**沒設＝不啟用**：部署本身不會讓它跑起來，Production 啟用須 Owner 另行授權 |
+
+測試：`tests/test_analyst_auto_update.py`（純函式）、`tests/test_analyst_auto_update_wiring.py`（接線行為，記憶體後端、零網路）。
+**未驗證**：Vercel 上看門狗實際觸發與 Queue 投遞（需部署後由 Owner 啟用開關觀察）。
 
 ## 5. 待 Owner 裁決
 
-1. 預設頻率：每月一次（建議，與 D3、D4 一致）或每週一次（需先採認資料清理）。
-2. 是否採認「看門狗接線＋系統身分」的設計後再施工（本輪不啟用 Production 排程）。
-3. 若要每週：是否同時採認 `CONSENSUS_VERSION_PRUNE`／`SCAN_RECORD_PRUNE` 的實際清理（D4 目前維持 `dry_run`）。
+1. 何時在 Production 設定 `ANALYST_AUTO_UPDATE=on`（啟用）。
+2. 頻率若改每週：依 §2，清理旗標目前是 `dry_run`、版本資料會持續成長（DATA-OPT D4 已決定保留全部版本、以去重控制容量，#494）。

@@ -4547,6 +4547,21 @@ def test_only_one_scan_can_be_open_at_a_time(storage):
     assert storage.open_scan_run().scan_id == "d"
 
 
+def test_an_abandoned_scan_is_terminal_and_cannot_be_revived_by_a_late_writer(storage):
+    """V3.5（#481）：背景那一批正在跑的時候掃描被放棄（使用者按放棄，或手動刷新讓系統自動更新讓路）——
+    晚到的結算不得把它寫回進行中或寫成完成；非狀態欄位（喚醒排程清理）照舊可寫。"""
+    storage.create_scan_run(_scan("a", status="running_v2"))
+    storage.update_scan_run("a", {"status": "abandoned"})
+    assert storage.update_scan_run("a", {"status": "running_v2"}) is False
+    assert storage.update_scan_run("a", {"status": "complete", "published_at": "2026-12-03T16:00:00Z",
+                                         "metrics": {"updated": 1}}) is False
+    got = storage.get_scan_run("a")
+    assert (got.status, got.published_at, got.metrics) == ("abandoned", None, None)
+    assert storage.update_scan_run("a", {"v32": {"bg": {"next_wake_at": None}}}) is True
+    assert storage.get_scan_run("a").v32 == {"bg": {"next_wake_at": None}}
+    assert storage.create_scan_run(_scan("b", status="running_v2")) is True   # 不佔住「未完成」名額
+
+
 def test_latest_published_scan_is_the_newest_published_one(storage):
     storage.create_scan_run(_scan("a", status="complete", published_at="2026-12-01T10:00:00Z"))
     storage.create_scan_run(_scan("b", status="partial", published_at="2026-12-02T10:00:00Z",

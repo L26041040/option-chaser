@@ -1852,7 +1852,8 @@ class Storage(Protocol):
         """最近一次發布（`complete`／`partial`，有 `published_at`）的掃描。"""
 
     def update_scan_run(self, scan_id: str, fields: dict) -> bool:
-        """更新掃描的欄位（`status`／`step`／`metrics`…）；找不到回 `False`。"""
+        """更新掃描的欄位（`status`／`step`／`metrics`…）；找不到回 `False`。`abandoned` 是終態：帶 `status` 的
+        更新對已放棄的掃描一律不生效、回 `False`（晚到的結算不得把它寫回進行中，#481）。"""
 
     def put_scan_items(self, scan_id: str, items: "list[ScanItem]") -> None:
         """凍結入選名單時一次寫入全部項目（已存在的 (scan, symbol, step) 不覆蓋）。"""

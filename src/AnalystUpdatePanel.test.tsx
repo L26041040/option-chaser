@@ -40,10 +40,12 @@ function mockApi({
   status = [{ status: 200, body: STATUS }] as Reply[],
   update = [{ status: 200, body: { ...UPDATE, remaining: [] } }] as Reply[],
   consensus = [CONSENSUS] as OpportunityConsensusResponse[],
+  autoUpdate = [] as Reply[],
 } = {}) {
   let u = 0;
   let s = 0;
   let c = 0;
+  let a = 0;
   const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const path = String(url);
     if (path.startsWith("/api/auth/status")) return res(200, { role });
@@ -61,6 +63,10 @@ function mockApi({
     if (path.startsWith("/api/opportunity/watchlist")) {
       return res(200, { items: [], limit: 30,
                         source: { configured: true, name: "x", is_fixture: false } });
+    }
+    if (path.startsWith("/api/opportunity/analyst-auto-update")) {
+      const r = autoUpdate[Math.min(a++, autoUpdate.length - 1)];
+      return res(r.status, r.body);
     }
     if (path.startsWith("/api/opportunity/consensus/status")) {
       const r = status[Math.min(s++, status.length - 1)];
@@ -392,5 +398,54 @@ describe("資料狀態：掃描股票範圍（V2-01／#404）", () => {
     const { panel } = await renderPanel({ consensus: [sp500] });
     expect(fact(panel, "掃描股票範圍"))
       .toHaveTextContent("S&P 500 成分股（版本 2026-11-08）");
+  });
+});
+
+describe("自動更新排程（#481）", () => {
+  const auto = (over: Partial<NonNullable<OpportunityConsensusResponse["auto_update"]>> = {}) => ({
+    enabled: true, frequency: "monthly" as const, can_edit: false,
+    options: [{ id: "weekly", label: "每週一次" }, { id: "monthly", label: "每月一次" },
+              { id: "off", label: "關閉" }],
+    last_success_at: "2026-09-01T00:00:00Z", next_due_at: "2026-10-01T00:00:00Z", ...over,
+  });
+  const withAuto = (over = {}) => [{ ...CONSENSUS, auto_update: auto(over) }];
+
+  it("非 Super Admin 只能看：目前頻率、上次成功與下次預計", async () => {
+    const { panel } = await renderPanel({ consensus: withAuto() });
+    const block = within(panel).getByRole("group", { name: "自動更新" });
+    expect(block).toHaveTextContent("每月一次");
+    expect(block).toHaveTextContent(/上次成功更新/);
+    expect(block).toHaveTextContent(/下次預計/);
+    expect(within(block).queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("此環境沒啟用排程時照實說，不顯示下次預計", async () => {
+    const { panel } = await renderPanel({ consensus: withAuto({ enabled: false }) });
+    const block = within(panel).getByRole("group", { name: "自動更新" });
+    expect(block).toHaveTextContent("此環境尚未啟用自動更新");
+    expect(block).not.toHaveTextContent(/下次預計/);
+  });
+
+  it("舊後端沒有這個欄位就不顯示", async () => {
+    const { panel } = await renderPanel();
+    expect(within(panel).queryByRole("group", { name: "自動更新" })).not.toBeInTheDocument();
+  });
+
+  it("Super Admin 改頻率：送出、換成回應的值；被拒絕時照實顯示並還原", async () => {
+    const { panel, spy } = await renderPanel({
+      consensus: withAuto({ can_edit: true }),
+      autoUpdate: [{ status: 200, body: auto({ can_edit: true, frequency: "weekly" }) },
+                   { status: 401, body: { detail: "unauthorized" } }],
+    });
+    const block = within(panel).getByRole("group", { name: "自動更新" });
+    const select = within(block).getByRole("combobox", { name: "更新頻率" });
+    await userEvent.selectOptions(select, "weekly");
+    await waitFor(() => expect(select).toHaveValue("weekly"));
+    const put = spy.mock.calls.find(([u]) => String(u) === "/api/opportunity/analyst-auto-update");
+    expect(put?.[1]?.method).toBe("PUT");
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ frequency: "weekly" });
+    await userEvent.selectOptions(select, "off");
+    await within(block).findByRole("alert");
+    expect(select).toHaveValue("weekly");
   });
 });

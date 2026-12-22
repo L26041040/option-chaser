@@ -1149,8 +1149,8 @@ class MemoryStorage:
     def update_scan_run(self, scan_id, fields):
         with self._scan_lock:
             run = self._scan_runs.get(scan_id)
-            if run is None:
-                return False
+            if run is None or (run.status == "abandoned" and "status" in fields):
+                return False                      # 「已放棄」是終態（見 Postgres 版同一條規則）
             self._scan_runs[scan_id] = dataclasses.replace(run, **fields)
             return True
 

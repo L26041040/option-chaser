@@ -2536,9 +2536,11 @@ class PostgresStorage:
             sets.append(f"{k} = %s")
             args.append(Jsonb(v) if k in ("metrics", "frozen_scope", "frozen_consensus", "v32")
                         and v is not None else v)
+        # 「已放棄」是終態（#481）：晚到的結算不得把它寫回進行中；只有非狀態欄位（例如清掉喚醒排程）可寫。
+        guard = " AND status <> 'abandoned'" if "status" in fields else ""
         with self._connect() as conn:
             cur = conn.execute(
-                f"UPDATE scan_runs SET {', '.join(sets)} WHERE scan_id = %s",
+                f"UPDATE scan_runs SET {', '.join(sets)} WHERE scan_id = %s{guard}",
                 (*args, scan_id))
             return cur.rowcount > 0
 

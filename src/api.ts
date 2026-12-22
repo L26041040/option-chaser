@@ -1447,6 +1447,19 @@ export interface OpportunityConsensusResponse {
   rules: { rules_version: string; provisional: boolean } & Record<string, unknown>;
   items: ConsensusItem[];
   message?: string;
+  /** 分析師資料自動更新的排程（#481）；舊後端沒有。 */
+  auto_update?: AnalystAutoUpdate;
+}
+
+export interface AnalystAutoUpdate {
+  /** 此環境有沒有啟用排程（正式環境要另行授權）。 */
+  enabled: boolean;
+  frequency: "weekly" | "monthly" | "off";
+  options: { id: string; label: string }[];
+  last_success_at: string | null;
+  next_due_at: string | null;
+  /** 只有 Super Admin 能改頻率。 */
+  can_edit: boolean;
 }
 
 export type ConsensusStatus =
@@ -1874,6 +1887,14 @@ export function putStrategyPolicy(enabled: string[]): Promise<StrategyPolicy> {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ enabled }),
+  });
+}
+
+export function putAnalystAutoUpdate(frequency: string): Promise<AnalystAutoUpdate> {
+  return request<AnalystAutoUpdate>("/api/opportunity/analyst-auto-update", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ frequency }),
   });
 }
 
@@ -2706,6 +2727,8 @@ export interface ScanMetrics {
 export interface ScanView {
   /** V3.5（#481）：這個掃描的模式——`quotes`＝刷新行情、`analyst`＝分析師資料更新、`full`＝舊的一律重抓。 */
   mode?: "quotes" | "analyst" | "full";
+  /** 誰發起的：`auto`＝系統依排程的分析師資料更新（手動「刷新行情」會讓它讓路）。舊後端沒有這欄。 */
+  trigger?: "auto" | "manual";
   scan_id: string;
   scope: "all" | "watch";
   status: ScanStatus;

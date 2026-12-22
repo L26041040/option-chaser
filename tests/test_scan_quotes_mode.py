@@ -155,3 +155,20 @@ def test_a_split_after_the_consensus_date_schedules_one_analyst_refresh_and_neve
     assert env.published()["GOOGL"].result["quote"]["price"] == "250.0"
     assert sorted(set(checked)) == sorted({"AAPL", "GOOGL", "MSFT"} & set(checked))
     assert checked.count("AAPL") == 1                       # 同一檔不重複確認
+
+
+def test_an_analyst_update_does_not_replace_the_last_market_refresh_banner():
+    """分析師資料更新不發布任何策略：排行榜頂部與掃描面板的「上一次結果」仍是上一次行情刷新的那一次。"""
+    env = Env(watch=["MSFT"], consensus_refresh_symbol_cap=CAP)
+    first = _last(env.drive(QUOTES))["scan"]
+    env.now += timedelta(minutes=5)
+    assert _last(env.drive(ANALYST))["scan"]["mode"] == "analyst"
+    state = env.state()
+    assert state["last_published"]["scan_id"] == first["scan_id"]
+    assert env.board()["scan"]["scan_id"] == first["scan_id"]
+
+
+def test_a_first_ever_analyst_update_leaves_no_published_banner():
+    env = Env(watch=["MSFT"], consensus_refresh_symbol_cap=CAP)
+    env.drive(ANALYST)
+    assert env.state()["last_published"] is None and env.board()["scan"] is None
