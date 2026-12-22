@@ -2548,7 +2548,7 @@ describe("分析師頁（OS-05／#394；UX-01／#474 改名）：路由、導覽
     expect(tab).toHaveAttribute("href", "#/opportunity");
     expect(tab).toHaveAttribute("aria-current", "page");
 
-    const board = await screen.findByRole("region", { name: "系統推薦：Spread" });
+    const board = await screen.findByRole("region", { name: "系統推薦：Call / Put" });
     // UX-02（#475）：手機收合卡片上沒有存成劇本；展開後在「最佳策略」區塊裡（桌面表格版面才在列上）。
     const aaa = within(board).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
     expect(within(aaa).queryByRole("button", { name: /存成劇本$/ })).toBeNull();
@@ -2563,7 +2563,7 @@ describe("分析師頁（OS-05／#394；UX-01／#474 改名）：路由、導覽
     await waitFor(() => expect(saveCall()).toHaveLength(1));
     const best = (leaderboardSample as { picks: { boards: Record<string, {
       entries: { best: { symbol: string; family: string; candidate_key: string } | null }[] }> } })
-      .picks.boards["vertical-spread"].entries[0].best!;
+      .picks.boards["single-leg"].entries[0].best!;
     // V3.3-B（#448）：連同使用者看到的那一份結果的版本識別一起送（展開明細回的 computed_at／strategy_snapshot_id）。
     const saved = JSON.parse(String(saveCall()[0][1]?.body));
     expect(saved).toMatchObject({

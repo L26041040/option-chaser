@@ -54,6 +54,15 @@
 .lb-card-head { display: flex; align-items: center; gap: 8px; padding: 8px 6px 0 14px; }
 .lb-card-title { margin: 0; flex-grow: 1; font-size: 17px; line-height: 1.3; letter-spacing: 0; }
 .lb-summary { margin: 0; padding: 0 14px 10px; font-size: 12.5px; }
+/* ---- 排序控制（#495）：分段鈕沿用劇本庫的樣式，熱區 ≥ 44px ---- */
+.lb-sort { padding: 8px 14px 0; }
+.lb-sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lb-sort .seg { display: flex; flex: 1 1 220px; max-width: 420px; }
+.lb-sort .seg button { flex: 1; min-height: 44px; white-space: nowrap; }
+.lb-sort .seg button.on { color: var(--acc-text); }
+.lb-sort-metric { margin-left: auto; }
+.lb-sort-metric select { min-height: 44px; width: auto; }
+.lb-sort .lb-summary { padding: 6px 0 10px; }
 .lb-card .lb-glossary { margin: 0 14px 10px; }
 
 /* ---- 策略類型切換、名詞說明 ---- */

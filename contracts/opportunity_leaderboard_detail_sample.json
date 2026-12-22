@@ -972,6 +972,1760 @@
       }
     }
   ],
+  "by_family": {
+    "single-leg": {
+      "rows": [
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|106|2027-09-17",
+          "legs": [
+            {
+              "strike": 106.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 5.6,
+          "max_loss_per_contract": 560.0,
+          "target_return": 1.5000000000000002,
+          "breakeven": 111.6,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C058",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 106.0,
+                "expiry": "2027-09-17",
+                "bid": 5.46,
+                "ask": 5.6,
+                "premium": 5.6,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 5.6,
+            "cost_per_contract": 560.0,
+            "breakeven": 111.6,
+            "target_price": 120.0,
+            "value_per_share": 14.0,
+            "value_per_contract": 1400.0,
+            "pnl_per_share": 8.4,
+            "pnl_per_contract": 840.0,
+            "return": 1.5000000000000002,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|103|2027-09-17",
+          "legs": [
+            {
+              "strike": 103.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 6.81,
+          "max_loss_per_contract": 681.0,
+          "target_return": 1.49632892804699,
+          "breakeven": 109.81,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C056",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 103.0,
+                "expiry": "2027-09-17",
+                "bid": 6.64,
+                "ask": 6.81,
+                "premium": 6.81,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 6.81,
+            "cost_per_contract": 681.0,
+            "breakeven": 109.81,
+            "target_price": 120.0,
+            "value_per_share": 17.0,
+            "value_per_contract": 1700.0,
+            "pnl_per_share": 10.190000000000001,
+            "pnl_per_contract": 1019.0000000000001,
+            "return": 1.49632892804699,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|100|2027-09-17",
+          "legs": [
+            {
+              "strike": 100.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 8.21,
+          "max_loss_per_contract": 821.0000000000001,
+          "target_return": 1.4360535931790497,
+          "breakeven": 108.21000000000001,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C054",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 100.0,
+                "expiry": "2027-09-17",
+                "bid": 8.01,
+                "ask": 8.21,
+                "premium": 8.21,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 8.21,
+            "cost_per_contract": 821.0000000000001,
+            "breakeven": 108.21000000000001,
+            "target_price": 120.0,
+            "value_per_share": 20.0,
+            "value_per_contract": 2000.0,
+            "pnl_per_share": 11.79,
+            "pnl_per_contract": 1179.0,
+            "return": 1.4360535931790497,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|109|2027-09-17",
+          "legs": [
+            {
+              "strike": 109.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 4.57,
+          "max_loss_per_contract": 457.0,
+          "target_return": 1.4070021881838073,
+          "breakeven": 113.57,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C060",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 109.0,
+                "expiry": "2027-09-17",
+                "bid": 4.45,
+                "ask": 4.57,
+                "premium": 4.57,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 4.57,
+            "cost_per_contract": 457.0,
+            "breakeven": 113.57,
+            "target_price": 120.0,
+            "value_per_share": 11.0,
+            "value_per_contract": 1100.0,
+            "pnl_per_share": 6.43,
+            "pnl_per_contract": 643.0,
+            "return": 1.4070021881838073,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|97|2027-09-17",
+          "legs": [
+            {
+              "strike": 97.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 9.81,
+          "max_loss_per_contract": 981.0,
+          "target_return": 1.344546381243629,
+          "breakeven": 106.81,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C052",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 97.0,
+                "expiry": "2027-09-17",
+                "bid": 9.56,
+                "ask": 9.81,
+                "premium": 9.81,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 9.81,
+            "cost_per_contract": 981.0,
+            "breakeven": 106.81,
+            "target_price": 120.0,
+            "value_per_share": 23.0,
+            "value_per_contract": 2300.0,
+            "pnl_per_share": 13.19,
+            "pnl_per_contract": 1319.0,
+            "return": 1.344546381243629,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|94|2027-09-17",
+          "legs": [
+            {
+              "strike": 94.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 11.6,
+          "max_loss_per_contract": 1160.0,
+          "target_return": 1.2413793103448276,
+          "breakeven": 105.6,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C050",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 94.0,
+                "expiry": "2027-09-17",
+                "bid": 11.3,
+                "ask": 11.6,
+                "premium": 11.6,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 11.6,
+            "cost_per_contract": 1160.0,
+            "breakeven": 105.6,
+            "target_price": 120.0,
+            "value_per_share": 26.0,
+            "value_per_contract": 2600.0,
+            "pnl_per_share": 14.4,
+            "pnl_per_contract": 1440.0,
+            "return": 1.2413793103448276,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|112|2027-09-17",
+          "legs": [
+            {
+              "strike": 112.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 3.69,
+          "max_loss_per_contract": 369.0,
+          "target_return": 1.1680216802168024,
+          "breakeven": 115.69,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C062",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 112.0,
+                "expiry": "2027-09-17",
+                "bid": 3.59,
+                "ask": 3.69,
+                "premium": 3.69,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 3.69,
+            "cost_per_contract": 369.0,
+            "breakeven": 115.69,
+            "target_price": 120.0,
+            "value_per_share": 8.0,
+            "value_per_contract": 800.0,
+            "pnl_per_share": 4.3100000000000005,
+            "pnl_per_contract": 431.00000000000006,
+            "return": 1.1680216802168024,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|91|2027-09-17",
+          "legs": [
+            {
+              "strike": 91.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 13.6,
+          "max_loss_per_contract": 1360.0,
+          "target_return": 1.1323529411764706,
+          "breakeven": 104.6,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C048",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 91.0,
+                "expiry": "2027-09-17",
+                "bid": 13.23,
+                "ask": 13.6,
+                "premium": 13.6,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 13.6,
+            "cost_per_contract": 1360.0,
+            "breakeven": 104.6,
+            "target_price": 120.0,
+            "value_per_share": 29.0,
+            "value_per_contract": 2900.0,
+            "pnl_per_share": 15.4,
+            "pnl_per_contract": 1540.0,
+            "return": 1.1323529411764706,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|88|2027-09-17",
+          "legs": [
+            {
+              "strike": 88.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 15.78,
+          "max_loss_per_contract": 1578.0,
+          "target_return": 1.0278833967046894,
+          "breakeven": 103.78,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C046",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 88.0,
+                "expiry": "2027-09-17",
+                "bid": 15.35,
+                "ask": 15.78,
+                "premium": 15.78,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 15.78,
+            "cost_per_contract": 1578.0,
+            "breakeven": 103.78,
+            "target_price": 120.0,
+            "value_per_share": 32.0,
+            "value_per_contract": 3200.0,
+            "pnl_per_share": 16.22,
+            "pnl_per_contract": 1622.0,
+            "return": 1.0278833967046894,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "single-leg",
+          "subtype": "long-call",
+          "candidate_key": "long-call|85|2027-09-17",
+          "legs": [
+            {
+              "strike": 85.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 18.14,
+          "max_loss_per_contract": 1814.0,
+          "target_return": 0.9294377067254685,
+          "breakeven": 103.14,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C044",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 85.0,
+                "expiry": "2027-09-17",
+                "bid": 17.62,
+                "ask": 18.14,
+                "premium": 18.14,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 18.14,
+            "cost_per_contract": 1814.0,
+            "breakeven": 103.14,
+            "target_price": 120.0,
+            "value_per_share": 35.0,
+            "value_per_contract": 3500.0,
+            "pnl_per_share": 16.86,
+            "pnl_per_contract": 1686.0,
+            "return": 0.9294377067254685,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "single-leg"
+            ]
+          }
+        }
+      ],
+      "kept": 10,
+      "family_status": null
+    },
+    "vertical-spread": {
+      "rows": [
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|112|115|2027-09-17",
+          "legs": [
+            {
+              "strike": 112.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 115.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 0.81,
+          "max_loss_per_contract": 81.0,
+          "target_return": 2.7037037037037033,
+          "breakeven": 112.81,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C062",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 112.0,
+                "expiry": "2027-09-17",
+                "bid": 3.59,
+                "ask": 3.69,
+                "premium": 3.69,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C064",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 115.0,
+                "expiry": "2027-09-17",
+                "bid": 2.88,
+                "ask": 2.96,
+                "premium": 2.88,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 0.81,
+            "cost_per_contract": 81.0,
+            "breakeven": 112.81,
+            "target_price": 120.0,
+            "value_per_share": 3.0,
+            "value_per_contract": 300.0,
+            "pnl_per_share": 2.19,
+            "pnl_per_contract": 219.0,
+            "return": 2.7037037037037033,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|109|115|2027-09-17",
+          "legs": [
+            {
+              "strike": 109.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 115.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 1.6900000000000004,
+          "max_loss_per_contract": 169.00000000000003,
+          "target_return": 2.5502958579881647,
+          "breakeven": 110.69,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C060",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 109.0,
+                "expiry": "2027-09-17",
+                "bid": 4.45,
+                "ask": 4.57,
+                "premium": 4.57,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C064",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 115.0,
+                "expiry": "2027-09-17",
+                "bid": 2.88,
+                "ask": 2.96,
+                "premium": 2.88,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 1.6900000000000004,
+            "cost_per_contract": 169.00000000000003,
+            "breakeven": 110.69,
+            "target_price": 120.0,
+            "value_per_share": 6.0,
+            "value_per_contract": 600.0,
+            "pnl_per_share": 4.31,
+            "pnl_per_contract": 430.99999999999994,
+            "return": 2.5502958579881647,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|106|115|2027-09-17",
+          "legs": [
+            {
+              "strike": 106.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 115.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 2.7199999999999998,
+          "max_loss_per_contract": 272.0,
+          "target_return": 2.308823529411765,
+          "breakeven": 108.72,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C058",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 106.0,
+                "expiry": "2027-09-17",
+                "bid": 5.46,
+                "ask": 5.6,
+                "premium": 5.6,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C064",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 115.0,
+                "expiry": "2027-09-17",
+                "bid": 2.88,
+                "ask": 2.96,
+                "premium": 2.88,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 2.7199999999999998,
+            "cost_per_contract": 272.0,
+            "breakeven": 108.72,
+            "target_price": 120.0,
+            "value_per_share": 9.0,
+            "value_per_contract": 900.0,
+            "pnl_per_share": 6.28,
+            "pnl_per_contract": 628.0,
+            "return": 2.308823529411765,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|109|112|2027-09-17",
+          "legs": [
+            {
+              "strike": 109.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 112.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 0.9800000000000004,
+          "max_loss_per_contract": 98.00000000000004,
+          "target_return": 2.061224489795917,
+          "breakeven": 109.98,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C060",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 109.0,
+                "expiry": "2027-09-17",
+                "bid": 4.45,
+                "ask": 4.57,
+                "premium": 4.57,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C062",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 112.0,
+                "expiry": "2027-09-17",
+                "bid": 3.59,
+                "ask": 3.69,
+                "premium": 3.59,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 0.9800000000000004,
+            "cost_per_contract": 98.00000000000004,
+            "breakeven": 109.98,
+            "target_price": 120.0,
+            "value_per_share": 3.0,
+            "value_per_contract": 300.0,
+            "pnl_per_share": 2.0199999999999996,
+            "pnl_per_contract": 201.99999999999994,
+            "return": 2.061224489795917,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|103|115|2027-09-17",
+          "legs": [
+            {
+              "strike": 103.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 115.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 3.9299999999999997,
+          "max_loss_per_contract": 393.0,
+          "target_return": 2.053435114503817,
+          "breakeven": 106.93,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C056",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 103.0,
+                "expiry": "2027-09-17",
+                "bid": 6.64,
+                "ask": 6.81,
+                "premium": 6.81,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C064",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 115.0,
+                "expiry": "2027-09-17",
+                "bid": 2.88,
+                "ask": 2.96,
+                "premium": 2.88,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 3.9299999999999997,
+            "cost_per_contract": 393.0,
+            "breakeven": 106.93,
+            "target_price": 120.0,
+            "value_per_share": 12.0,
+            "value_per_contract": 1200.0,
+            "pnl_per_share": 8.07,
+            "pnl_per_contract": 807.0,
+            "return": 2.053435114503817,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|106|112|2027-09-17",
+          "legs": [
+            {
+              "strike": 106.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 112.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 2.01,
+          "max_loss_per_contract": 200.99999999999997,
+          "target_return": 1.985074626865672,
+          "breakeven": 108.01,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C058",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 106.0,
+                "expiry": "2027-09-17",
+                "bid": 5.46,
+                "ask": 5.6,
+                "premium": 5.6,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C062",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 112.0,
+                "expiry": "2027-09-17",
+                "bid": 3.59,
+                "ask": 3.69,
+                "premium": 3.59,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 2.01,
+            "cost_per_contract": 200.99999999999997,
+            "breakeven": 108.01,
+            "target_price": 120.0,
+            "value_per_share": 6.0,
+            "value_per_contract": 600.0,
+            "pnl_per_share": 3.99,
+            "pnl_per_contract": 399.0,
+            "return": 1.985074626865672,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|100|115|2027-09-17",
+          "legs": [
+            {
+              "strike": 100.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 115.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 5.330000000000001,
+          "max_loss_per_contract": 533.0000000000001,
+          "target_return": 1.8142589118198869,
+          "breakeven": 105.33,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C054",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 100.0,
+                "expiry": "2027-09-17",
+                "bid": 8.01,
+                "ask": 8.21,
+                "premium": 8.21,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C064",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 115.0,
+                "expiry": "2027-09-17",
+                "bid": 2.88,
+                "ask": 2.96,
+                "premium": 2.88,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 5.330000000000001,
+            "cost_per_contract": 533.0000000000001,
+            "breakeven": 105.33,
+            "target_price": 120.0,
+            "value_per_share": 15.0,
+            "value_per_contract": 1500.0,
+            "pnl_per_share": 9.669999999999998,
+            "pnl_per_contract": 966.9999999999998,
+            "return": 1.8142589118198869,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|103|112|2027-09-17",
+          "legs": [
+            {
+              "strike": 103.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 112.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 3.2199999999999998,
+          "max_loss_per_contract": 322.0,
+          "target_return": 1.7950310559006213,
+          "breakeven": 106.22,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C056",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 103.0,
+                "expiry": "2027-09-17",
+                "bid": 6.64,
+                "ask": 6.81,
+                "premium": 6.81,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C062",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 112.0,
+                "expiry": "2027-09-17",
+                "bid": 3.59,
+                "ask": 3.69,
+                "premium": 3.59,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 3.2199999999999998,
+            "cost_per_contract": 322.0,
+            "breakeven": 106.22,
+            "target_price": 120.0,
+            "value_per_share": 9.0,
+            "value_per_contract": 900.0,
+            "pnl_per_share": 5.78,
+            "pnl_per_contract": 578.0,
+            "return": 1.7950310559006213,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|106|109|2027-09-17",
+          "legs": [
+            {
+              "strike": 106.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 109.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 1.1499999999999995,
+          "max_loss_per_contract": 114.99999999999994,
+          "target_return": 1.6086956521739142,
+          "breakeven": 107.15,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C058",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 106.0,
+                "expiry": "2027-09-17",
+                "bid": 5.46,
+                "ask": 5.6,
+                "premium": 5.6,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C060",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 109.0,
+                "expiry": "2027-09-17",
+                "bid": 4.45,
+                "ask": 4.57,
+                "premium": 4.45,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 1.1499999999999995,
+            "cost_per_contract": 114.99999999999994,
+            "breakeven": 107.15,
+            "target_price": 120.0,
+            "value_per_share": 3.0,
+            "value_per_contract": 300.0,
+            "pnl_per_share": 1.8500000000000005,
+            "pnl_per_contract": 185.00000000000006,
+            "return": 1.6086956521739142,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        },
+        {
+          "symbol": "AAA",
+          "family": "vertical-spread",
+          "subtype": "bull-call-spread",
+          "candidate_key": "bull-call-spread|97|115|2027-09-17",
+          "legs": [
+            {
+              "strike": 97.0,
+              "option_type": "call",
+              "side": "buy",
+              "quantity": 1
+            },
+            {
+              "strike": 115.0,
+              "option_type": "call",
+              "side": "sell",
+              "quantity": 1
+            }
+          ],
+          "expiry": "2027-09-17",
+          "target_month": "2027-09",
+          "anchor": "2027-09-17",
+          "gap_days": 0,
+          "buffer_days": 0,
+          "entry_cost": 6.930000000000001,
+          "max_loss_per_contract": 693.0000000000001,
+          "target_return": 1.5974025974025974,
+          "breakeven": 103.93,
+          "consensus": {
+            "mean": 120.0,
+            "n_analysts": 7,
+            "dispersion": 0.09001028747788695,
+            "percentile": 0.13636363636363635,
+            "as_of": "2026-09-28",
+            "coverage": "partial",
+            "price": 100.0,
+            "price_date": "2026-09-25",
+            "price_at": "2026-09-25T20:00:01+00:00",
+            "price_kind": "close",
+            "target_upside_pct": 20.0,
+            "target_upside_reason": null,
+            "status": "ok",
+            "history_points": 44,
+            "snapshot_id": "5a1f34284122d9097c3c4e061b9857eb",
+            "unpublished_as_of": null
+          },
+          "verify": {
+            "multiplier": 100,
+            "legs": [
+              {
+                "contract_symbol": "XYZ20261218C052",
+                "side": "buy",
+                "option_type": "call",
+                "strike": 97.0,
+                "expiry": "2027-09-17",
+                "bid": 9.56,
+                "ask": 9.81,
+                "premium": 9.81,
+                "quantity": 1,
+                "last_trade_time": null
+              },
+              {
+                "contract_symbol": "XYZ20261218C064",
+                "side": "sell",
+                "option_type": "call",
+                "strike": 115.0,
+                "expiry": "2027-09-17",
+                "bid": 2.88,
+                "ask": 2.96,
+                "premium": 2.88,
+                "quantity": 1,
+                "last_trade_time": null
+              }
+            ],
+            "quote_check": "passed",
+            "quality_flags": [],
+            "cost_per_share": 6.930000000000001,
+            "cost_per_contract": 693.0000000000001,
+            "breakeven": 103.93,
+            "target_price": 120.0,
+            "value_per_share": 18.0,
+            "value_per_contract": 1800.0,
+            "pnl_per_share": 11.07,
+            "pnl_per_contract": 1107.0,
+            "return": 1.5974025974025974,
+            "note": "條件收益率＝股價到期時剛好等於平均目標價的情況"
+          },
+          "scenario": {
+            "symbol": "AAA",
+            "target_price": 120.0,
+            "target_month": "2027-09",
+            "strategies": [
+              "vertical-spread"
+            ]
+          }
+        }
+      ],
+      "kept": 10,
+      "family_status": null
+    }
+  },
   "shown": 10,
   "kept": 10,
   "scope_note": "引擎在唯一基準到期日（離 12 個月錨點最近的掛牌到期日）已分析的合格策略（只列報酬大於 0 的），不是全市場無限制窮舉",

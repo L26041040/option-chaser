@@ -11,7 +11,7 @@
  * 版本一致（#448／#449）：明細只在與主列同一版本時當成最新；不同版本明講「資料更新中」並停用存成劇本；較舊的回應、
  * 不是這一檔這個策略類型的回應一律丟掉。前端只格式化，不寫任何成本、收益率、損益兩平公式。
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   ApiError,
@@ -111,16 +111,20 @@ export default function OpportunityDetail({ entry, family, actions }: {
   const [othersOpen, setOthersOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [reloads, setReloads] = useState(0);                 // 存成劇本被 409 擋下時重讀
+  // 明細一次帶回全部啟用類型，換排序類型不重讀（請求帶的類型只是後端契約要的一個值）。
+  const familyRef = useRef(family);
+  familyRef.current = family;
   // 這一檔的版本識別（已發布共識、策略依據、完成時間、狀態）變了＝要重讀明細。
   const versionKey = [entry.published_snapshot_id, entry.strategy_snapshot_id, entry.computed_at,
                       entry.state, entry.status].join("|");
   useEffect(() => {
     const controller = new AbortController();
-    getLeaderboardDetail(entry.symbol, family, controller.signal)
+    const asked = familyRef.current;
+    getLeaderboardDetail(entry.symbol, asked, controller.signal)
       .then((d) => {
         // V3.3-B（#448）：較舊的回應晚到、或回來的不是這一檔這個策略類型，一律丟掉，不蓋掉畫面也不混用。
         if (controller.signal.aborted) return;
-        if (d.symbol !== entry.symbol || d.family !== family) {
+        if (d.symbol !== entry.symbol || d.family !== asked) {
           setDetail((prev) => (prev.s === "ready" ? prev
             : { s: "error", m: "展開明細與這一檔不一致，請重新整理頁面" }));
           return;
@@ -134,19 +138,22 @@ export default function OpportunityDetail({ entry, family, actions }: {
           : { s: "error", m: e instanceof Error ? e.message : "載入失敗" }));
       });
     return () => controller.abort();
-  }, [entry.symbol, family, versionKey, reloads]);
+  }, [entry.symbol, versionKey, reloads]);
 
   if (detail.s === "loading") return <p className="caption lb-detail-loading">載入中……</p>;
   if (detail.s === "error") return <div className="notice error" role="alert">{detail.m}</div>;
   const d = detail.d;
-  const best = d.rows[0] ?? null;
-  const others = d.rows.slice(1);
+  // 這次請求的類型用頂層欄位；換成另一類（沒有重讀）用同一次回應帶回的 `by_family`。
+  const block = d.family === family ? d : d.by_family?.[family];
+  const rows = block?.rows ?? [];
+  const best = rows[0] ?? null;
+  const others = rows.slice(1);
   const hint = qualityHint(entry, d);
   // 主列（排行榜）與這份明細是不是同一個版本：不是就在重讀中——內容照舊顯示、但明講「更新中」，
   // 並且先不讓存成劇本（不存到使用者沒看到的版本）。版本識別三個都要比：策略結果（computed_at、
   // strategy_snapshot_id）與**已發布共識版本**（published_snapshot_id）——列上的 Trend Chart 與這份券商明細
   // 都綁已發布共識版本，兩邊不同版就不混用（V3.3-RELEASE-001）。
-  const updating = d.symbol !== entry.symbol || d.family !== family
+  const updating = d.symbol !== entry.symbol || block === undefined
     || (d.computed_at ?? null) !== (entry.computed_at ?? null)
     || (d.strategy_snapshot_id ?? null) !== (entry.strategy_snapshot_id ?? null)
     || (d.published_snapshot_id ?? null) !== (entry.published_snapshot_id ?? null);
@@ -173,7 +180,7 @@ export default function OpportunityDetail({ entry, family, actions }: {
         </Collapsible>
         <Collapsible id={`q-${entry.symbol}`} label="資料品質與詳細時間" hint={hint}
                      open={qualityOpen} onToggle={() => setQualityOpen((v) => !v)}>
-          <QualityList entry={entry} d={d} best={best} />
+          <QualityList entry={entry} d={d} best={best} familyStatus={block?.family_status} />
         </Collapsible>
       </div>
     </div>
@@ -357,8 +364,9 @@ export function qualityHint(entry: LeaderboardEntry, d: LeaderboardDetail): stri
   return recency;
 }
 
-function QualityList({ entry, d, best }: {
+function QualityList({ entry, d, best, familyStatus }: {
   entry: LeaderboardEntry; d: LeaderboardDetail; best: OpportunityRow | null;
+  familyStatus: LeaderboardDetail["family_status"];
 }) {
   const c = d.consensus;
   const rows: { k: string; v: string; warn?: boolean }[] = [
@@ -376,9 +384,9 @@ function QualityList({ entry, d, best }: {
     ...timeRows(d.times).map((r) => ({ k: r.label, v: r.value })),
   ];
   // 沒有最佳策略時的獨立原因與後端說明（機會頁不再有最佳策略區塊，原因放在資料品質區；列的狀態行有一句話版）。
-  if (d.family_status) {
+  if (familyStatus) {
     rows.push({ k: "沒有最佳策略的原因",
-      v: `${statusSentence({ ...entry, family_status: d.family_status })}${d.family_status.message ? `：${d.family_status.message}` : ""}`,
+      v: `${statusSentence({ ...entry, family_status: familyStatus })}${familyStatus.message ? `：${familyStatus.message}` : ""}`,
       warn: true });
   } else if (d.no_candidates?.message) {
     rows.push({ k: "沒有最佳策略的原因", v: d.no_candidates.message, warn: true });

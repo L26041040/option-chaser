@@ -152,12 +152,10 @@ describe("掃描面板：進頁只讀、不自動開始", () => {
 
   it("改類型、排序只重讀排行榜，不碰掃描（0 次掃描 POST、掃描狀態不再重讀）", async () => {
     const { log } = await renderReady();
-    // UX-02（#475）：策略類型單選在頁首「掃描設定」面板裡（預設收合，同一顆按鈕開關）。
-    await userEvent.click(screen.getByRole("button", { name: /掃描設定/ }));
-    const settings = within(screen.getByRole("region", { name: "掃描設定" }));
-    await userEvent.click(settings.getByRole("radio", { name: "Call / Put" }));   // 單選切換
-    await userEvent.selectOptions(settings.getByRole("combobox", { name: "排序方式" }),
-                                  BOARD.sort_options[1].id);
+    // #495：排序依據的策略類型與指標在排行榜上。
+    const sorter = within(screen.getByRole("group", { name: "排序依據的策略類型" }));
+    await userEvent.click(sorter.getByRole("button", { name: /Spread/ }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "排序指標" }), "cost");
     await tick();
     expect(log.scanPosts).toHaveLength(0);
     expect(log.scanGets).toBe(1);

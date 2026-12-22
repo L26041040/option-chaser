@@ -64,7 +64,12 @@ function mockPage() {
                         opportunity_search: { strategies: ["single-leg", "vertical-spread"],
                                               sort: "return" } });
     }
-    if (u.startsWith("/api/opportunity/leaderboard/")) return res(200, boardDetailSample);
+    if (u.startsWith("/api/opportunity/leaderboard/")) {
+      // 後端回的是被請求的那一類（連同它自己的候選列）。
+      const family = new URL(u, "http://x").searchParams.get("family")!;
+      const block = (boardDetailSample.by_family as Record<string, object>)[family];
+      return res(200, { ...boardDetailSample, ...block, family });
+    }
     if (u.startsWith("/api/opportunity/leaderboard")) return res(200, boardSample);
     if (u.startsWith("/api/opportunity/watchlist")) {
       return res(200, { items: [], limit: 30, source: boardSample.source });
@@ -88,7 +93,7 @@ describe("機會頁（V3-05／#414）：只用定稿名稱", () => {
     mockPage();
     const user = userEvent.setup();
     const { container } = render(<OpportunityPage onSaveAsScenario={vi.fn()} />);
-    const board = await screen.findByRole("region", { name: "系統推薦：Spread" });
+    const board = await screen.findByRole("region", { name: "系統推薦：Call / Put" });
     await user.click(within(board).getByRole("button", { name: /展開 AAA/ }));
     const detail = await within(board).findByRole("region", { name: "AAA 展開明細" });
     // 資料品質與其他策略預設收合：把兩個收合區都打開，確認裡面也沒有舊名稱。
@@ -97,7 +102,7 @@ describe("機會頁（V3-05／#414）：只用定稿名稱", () => {
 
     const text = visibleText(container);
     expectNoOldNames(text);
-    for (const name of ["我的關注", "系統推薦", "策略類型", "條件收益率", "每口成本", "分歧率",
+    for (const name of ["我的關注", "系統推薦", "達標報酬", "條件收益率", "每口成本", "分歧率",
                         "PR", "個別券商目標價", "共識趨勢", "最佳策略"]) {
       expect(text).toContain(name);
     }
@@ -140,8 +145,7 @@ const SETTINGS: SettingsView = {
 describe("掃描設定面板：只用 #405 定稿名稱（UX-02／#475 起在分析師頁）", () => {
   it("沒有任何舊名稱，新名稱都在", () => {
     const { container } = render(
-      <OpportunitySearchSettings view={SETTINGS} open onSaved={() => {}} family="vertical-spread"
-        families={["single-leg", "vertical-spread"]} onFamily={() => {}} sort="return" onSort={() => {}} />);
+      <OpportunitySearchSettings view={SETTINGS} open onSaved={() => {}} />);
     const text = visibleText(container);
     expectNoOldNames(text);
     for (const name of ["掃描股票範圍", "歷史共識排名門檻", "PR ≥", "分析師分歧率上限（%）"]) {

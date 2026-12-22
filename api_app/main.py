@@ -5337,7 +5337,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     @app.get("/api/opportunity/leaderboard")
     def opportunity_leaderboard(families: str | None = None, sort: str | None = None,
-                                offset: int = 0,
+                                direction: str | None = None, offset: int = 0,
                                 limit: int = leaderboard.DEFAULT_PAGE) -> dict:
         """機會頁排行榜：我的關注與系統推薦兩區，每個勾選的策略類型一張獨立
         排行榜。只讀背景分析存好的結果與共識快取——**不打上游**。`offset`／
@@ -5352,9 +5352,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         sort_key = sort or opportunity["sort"]
         if sort_key not in opportunity_settings.SORTS:
             raise HTTPException(status_code=400, detail=f"不認得的排序：{sort_key}")
+        if direction is not None and direction not in opportunity_search.DIRECTIONS:
+            raise HTTPException(status_code=400, detail=f"不認得的排序方向：{direction}")
+        direction = direction or opportunity_search.DEFAULT_DIRECTIONS[sort_key]
         offset = max(0, offset)
         limit = max(1, min(limit, leaderboard.MAX_PAGE))
-        base = {"families": picked, "sort": sort_key,
+        base = {"families": picked, "sort": sort_key, "direction": direction,
                 "sort_options": opportunity_settings.sort_options(),
                 "scope_note": "每檔股票只列該策略類型的最佳策略；展開可看引擎已分析的其他合格策略"}
         if analyst_source is None:
@@ -5388,7 +5391,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             scheduled = {*_default_recommended_among(db, list(items), latest, states, today),
                          *db.opportunity_watch_symbols()}
         common = dict(records=records, items=items, trading_day=td, now_iso=_iso(_now_dt()),
-                      sort=sort_key, names=watchlist.NAMES,
+                      sort=sort_key, direction=direction, names=watchlist.NAMES,
                       policy=opportunity_analysis_policy, scheduled=scheduled,
                       enabled=_enabled_families())
         picks_full = leaderboard.boards(pick_symbols, picked, **common,
@@ -5471,8 +5474,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
     def save_opportunity_as_scenario(req: SaveOpportunityScenarioRequest) -> dict:
         """V3.1-T12（#433）：把排行榜上被點的那一列存成劇本，**直接保留原始推薦與計算依據**。
 
-        0 次上游請求、0 次重新計算：讀已發布的機會分析記錄、原樣複製那一列；劇本參數就是那一列
-        的參數（只帶這一列的策略類型）。建立走一般建立的同一套規則（額度、目標月份、策略政策）。
+        0 次上游請求、0 次重新計算：讀已發布的機會分析記錄、原樣複製那一列；目標價與月份就是那一列
+        的參數，策略類型帶全部已啟用的（V3.5 D2）。建立走一般建立的同一套規則（額度、目標月份、策略政策）。
         建立後**不自動補齊**——完整計算機分析只在使用者主動「重新整理」時才跑。"""
         _require_opportunity_role()
         canonical = canonical_symbol(req.symbol)
@@ -5492,8 +5495,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if changed:
             raise HTTPException(status_code=409, detail={
                 "stage": "recommendation_changed", "message": RECOMMENDATION_CHANGED_MESSAGE})
-        origin = opportunity_search.scenario_origin(rec, row, saved_at=now_utc_iso())
-        return _create_scenario(CreateScenarioRequest(**row["scenario"]), origin=origin)
+        # V3.5（D2）：預設帶全部已啟用策略類型；目標價與月份仍是被點那一列的，原始推薦原樣保存。
+        strategies = normalize_families(_enabled_families())
+        origin = opportunity_search.scenario_origin(rec, row, saved_at=now_utc_iso(),
+                                                    strategies=list(strategies))
+        return _create_scenario(
+            CreateScenarioRequest(**{**row["scenario"], "strategies": list(strategies)}),
+            origin=origin)
 
     def _mark_newer_consensus(items: dict, latest: dict, opportunity: dict, today, *,
                               states: Mapping[str, ConsensusRefreshState] | None = None) -> None:

@@ -2,7 +2,8 @@
  * 機會頁 e2e（V3-05／#414；V3.2 #444；V3.3 #449 依 Owner 裁決精簡）。手機（iPhone）與桌面（Desktop）兩個 project
  * 都跑這一份（`playwright.config.ts`）。API 全部以 route 攔截回 `contracts/` 的後端樣本——不打任何真實後端。
  *
- * 釘住：一張排行榜卡（我的關注在上、系統推薦在下、桌面一組表頭）；策略類型單選（預設 Spread）；一列回答
+ * 釘住：一張排行榜卡（我的關注在上、系統推薦在下、桌面一組表頭）；排序在排行榜上（#495：兩類策略任選一類，
+ * 預設 Call / Put 報酬由高到低，只記本機、只重讀排行榜）；一列回答
  * 股價／共識／策略三個問題、列上直接有 60 個月 Trend Chart、加入關注與存成劇本（不展開就有、操作不會誤觸展開）、
  * 沒有最大損失；手機上下排列、桌面左右並排且互不重疊；第一層展開以券商資料為主，其他策略、資料品質預設收合、
  * 整條可點；機會頁沒有各腿驗算表與五步算式；逐檔發布時已發布成果有變才重讀排行榜、展開中的列不被收掉；
@@ -34,10 +35,11 @@ async function noHorizontalScroll(page: Page) {
 
 /** 排行榜只回勾選的類型（後端同一行為）。 */
 function boardFor(url: string, base = board) {
-  const fam = new URL(url).searchParams.get("families")?.split(",") ?? ALL;
+  const q = new URL(url).searchParams;
+  const fam = q.get("families")?.split(",") ?? ALL;
   const pick = (boards: Record<string, unknown>) =>
     Object.fromEntries(fam.map((f) => [f, boards[f]]));
-  return { ...base, families: fam,
+  return { ...base, families: fam, sort: q.get("sort") ?? "return", direction: q.get("direction") ?? "desc",
            watch: { ...base.watch, boards: pick(base.watch.boards) },
            picks: { ...base.picks, boards: pick(base.picks.boards) } };
 }
@@ -74,9 +76,19 @@ const batch = (scan: unknown, over: Record<string, unknown> = {}) =>
      done: false, ...over });
 
 async function routeBase(page: Page, role: "normal" | "superuser" | "superadmin",
-                         base = board): Promise<Hits> {
+                         base = board,
+                         /** 這台裝置存過的排序類型；`null`＝第一次使用（沒有任何偏好）。 */
+                         seedFamily: string | null = "vertical-spread"): Promise<Hits> {
   const hits: Hits = { search: 0, leaderboard: [], settingsPut: [], watchPost: [], consensus: 0,
                        scanGets: 0, scanPosts: [] };
+  if (seedFamily) {
+    await page.addInitScript((family) => {
+      if (window.localStorage.getItem("oc_sort_v1:main:analysts") !== null) return;
+      window.localStorage.setItem("oc_sort_account", "main");
+      window.localStorage.setItem("oc_sort_v1:main:analysts",
+        JSON.stringify({ family, metric: "return", direction: "desc" }));
+    }, seedFamily);
+  }
   await page.route("**/api/scenarios", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/scenarios/refresh-run", (route) =>
     route.fulfill({ json: { results: [], remaining: [] } }));
@@ -124,8 +136,11 @@ async function routeBase(page: Page, role: "normal" | "superuser" | "superadmin"
     hits.leaderboard.push(route.request().url());
     return route.fulfill({ json: boardFor(route.request().url(), base) });
   });
-  await page.route("**/api/opportunity/leaderboard/*", (route) =>
-    route.fulfill({ json: boardDetail }));
+  await page.route("**/api/opportunity/leaderboard/*", (route) => {
+    // 後端回的是被請求的那一類（連同它自己的候選列）。
+    const family = new URL(route.request().url()).searchParams.get("family") ?? "vertical-spread";
+    return route.fulfill({ json: { ...boardDetail, ...(boardDetail.by_family?.[family] ?? {}), family } });
+  });
   await page.route("**/api/opportunity/watchlist", (route) => {
     if (route.request().method() === "POST") hits.watchPost.push(route.request().postDataJSON());
     return route.fulfill({ status: route.request().method() === "POST" ? 201 : 200, json: {
@@ -206,6 +221,7 @@ async function openScanSettings(page: Page) {
 }
 
 const card = (page: Page) => page.getByRole("region", { name: "分析師排行榜" });
+const sortBy = (page: Page) => page.getByRole("group", { name: "排序依據的策略類型" });
 const picksOf = (page: Page) => page.getByRole("region", { name: "系統推薦：Spread" });
 const watchOf = (page: Page) => page.getByRole("region", { name: "我的關注：Spread" });
 
@@ -258,11 +274,9 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
     await expect(card(page).locator(".lb-colhead")).toBeHidden();
   }
 
-  // 策略類型單選（在「掃描設定」面板裡，預設收合）：預設 Spread，只有一張清單。
+  // 排序控制在排行榜上（不在掃描設定裡）：依這台裝置存的 Spread，只有一張清單。
   await expect(page.getByRole("button", { name: /掃描設定/ })).toHaveAttribute("aria-expanded", "false");
-  const settings = await openScanSettings(page);
-  const seg = settings.getByRole("radiogroup", { name: "策略類型（單選）" });
-  await expect(seg.getByRole("radio", { name: "Spread" })).toBeChecked();
+  await expect(sortBy(page).getByRole("button", { name: /Spread/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("region", { name: "系統推薦：Call / Put" })).toHaveCount(0);
   expect(hits.leaderboard.at(-1)).toContain("families=vertical-spread");
 
@@ -427,21 +441,39 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   expect(hits.search).toBe(0);
 });
 
-test("切換策略類型：單選、只請求選到的那一種、存回設定，整頁換成另一種", async ({ page }) => {
-  const hits = await routeBase(page, "superuser");
+test("排序（#495）：第一次使用是 Call / Put 由高到低；點另一類改排序、再點切換升降冪；只重讀排行榜", async ({ page }) => {
+  const hits = await routeBase(page, "superuser", board, null);
   await page.goto("/#/opportunity");
-  await expect(picksOf(page)).toBeVisible();
-  await expect(page.getByRole("checkbox")).toHaveCount(0);                       // 不是複選
-  await expect(page.getByRole("button", { name: "Butterfly" })).toHaveCount(0);   // 全站停用
-  await expect(page.getByRole("radio", { name: "Butterfly" })).toHaveCount(0);
-  const settings = await openScanSettings(page);
-  await settings.getByRole("radiogroup", { name: "策略類型（單選）" }).getByRole("radio", { name: "Call / Put" }).click();
   await expect(page.getByRole("region", { name: "系統推薦：Call / Put" })).toBeVisible();
-  await expect(picksOf(page)).toHaveCount(0);
-  expect(hits.leaderboard.at(-1)).toContain("families=single-leg");
-  expect(hits.leaderboard.at(-1)).not.toContain("vertical-spread");
-  await expect.poll(() => hits.settingsPut.length).toBe(1);
-  expect((hits.settingsPut[0] as any).opportunity_search).toEqual({ strategies: ["single-leg"] });
+  const last = () => new URL(hits.leaderboard.at(-1)!).searchParams;
+  expect([last().get("families"), last().get("sort"), last().get("direction")])
+    .toEqual(["single-leg", "return", "desc"]);
+  await expect(card(page).locator(".lb-summary")).toHaveText("依 Call / Put 的達標報酬由高到低排序");
+
+  await sortBy(page).getByRole("button", { name: /Spread/ }).click();
+  await expect(picksOf(page)).toBeVisible();
+  await expect.poll(() => last().get("families")).toBe("vertical-spread");
+  await sortBy(page).getByRole("button", { name: /Spread/ }).click();
+  await expect.poll(() => last().get("direction")).toBe("asc");
+  await card(page).getByRole("combobox", { name: "排序指標" }).selectOption("cost");
+  await expect.poll(() => [last().get("sort"), last().get("direction")].join()).toBe("cost,asc");
+  await expect(card(page).locator(".lb-summary")).toHaveText("依 Spread 的每口成本由低到高排序");
+
+  // 解耦：0 次掃描、0 次設定寫入、0 次上游類請求。
+  expect(hits.scanPosts).toHaveLength(0);
+  expect(hits.settingsPut).toHaveLength(0);
+  expect(hits.search).toBe(0);
+  expect(hits.consensus).toBe(0);
+  // 排序控制的熱區 ≥ 44px。
+  for (const el of await sortBy(page).getByRole("button").all()) {
+    expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  // 重新整理：沿用本機偏好，第一個請求就是它。
+  const before = hits.leaderboard.length;
+  await page.reload();
+  await expect(picksOf(page)).toBeVisible();
+  expect(new URL(hits.leaderboard[before]).search)
+    .toContain("families=vertical-spread&sort=cost&direction=asc");
   await noHorizontalScroll(page);
 });
 
@@ -452,7 +484,7 @@ test("掃描設定面板（UX-02／#475）：頁首只有兩顆主要操作；�
   await expect(picksOf(page)).toBeVisible();
   const head = page.getByRole("banner", { name: "分析師頁首" });
   expect(await head.getByRole("button").allTextContents()).toEqual(["掃描設定", "刷新行情"]);
-  await expect(page.getByRole("combobox", { name: "排序方式" })).toHaveCount(0);   // 收合時沒有常駐的排序下拉
+  await expect(head.getByRole("combobox")).toHaveCount(0);                          // 排序不在頁首
   // 兩顆主要操作的點擊範圍 ≥ 44×44。
   for (const name of ["掃描設定", "刷新行情"]) {
     const box = (await head.getByRole("button", { name: new RegExp(name) }).boundingBox())!;
@@ -1041,9 +1073,8 @@ for (const width of [360, 375, 390]) {
         await noHorizontalScroll(page);
       };
       await check("收益率");
-      const settings = await openScanSettings(page);
       for (const [id, label] of [["cost", "投入成本"], ["max_loss", "最大損失"]] as const) {
-        await settings.getByRole("combobox", { name: "排序方式" }).selectOption(id);
+        await card(page).getByRole("combobox", { name: "排序指標" }).selectOption(id);
         await expect(row.locator(".lbc-metric")).toContainText(id === "cost" ? "每口" : "最大損失");
         await check(label);
       }
@@ -1055,7 +1086,7 @@ for (const width of [360, 375, 390]) {
       test.skip(isDesktop(), "手機專屬");
       await routeBase(page, "superuser");
       await openDirect(page);
-      const settings = await openScanSettings(page);
+      await openScanSettings(page);
       await noHorizontalScroll(page);
       const out = await page.evaluate(() => {
         const w = window.innerWidth;
@@ -1071,10 +1102,6 @@ for (const width of [360, 375, 390]) {
         return over;
       });
       expect(out, `溢出的元素：${out.join("；")}`).toEqual([]);
-      // 策略類型（單選）的標籤、切換鈕、說明上下排，不擠在同一行。
-      const seg = settings.getByRole("radiogroup", { name: "策略類型（單選）" });
-      const label = settings.getByText("策略類型（單選）", { exact: true });
-      expect((await seg.boundingBox())!.y).toBeGreaterThan((await label.boundingBox())!.y + 8);
     });
   });
 }

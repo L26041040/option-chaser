@@ -96,6 +96,9 @@ export function anchorGapShort(row: { gap_days?: number | null }): string {
 
 /** 沒有最佳策略時，那一檔狀態行的一句話。 */
 export function statusSentence(e: LeaderboardEntry): string {
+  if (e.not_computed && (e.status === "done" || e.status === "no_candidates")) {
+    return "這個策略類型尚未計算：下次分析後才會有";
+  }
   if (e.family_status && (e.status === "done" || e.status === "no_candidates")) {
     return FAMILY_STATUS_TEXT[e.family_status.code]?.sentence ?? e.family_status.message;
   }
@@ -182,6 +185,7 @@ export function sortMetric(
 export function noStrategyShort(e: LeaderboardEntry): string {
   if (e.consensus?.unpublished_as_of) return "尚未發布";
   if (e.state === "stale_strategy") return "待重新分析";
+  if (e.not_computed && (e.status === "done" || e.status === "no_candidates")) return "尚未計算";
   if (e.family_status && (e.status === "done" || e.status === "no_candidates")) {
     switch (e.family_status.code) {
       case "direction_unclear": return "方向不明";

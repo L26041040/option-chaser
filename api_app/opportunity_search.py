@@ -214,7 +214,7 @@ def published_row(rec, *, family: str, candidate_key: str) -> dict | None:
                 None)
 
 
-def scenario_origin(rec, row: dict, *, saved_at: str) -> dict:
+def scenario_origin(rec, row: dict, *, saved_at: str, strategies: list[str]) -> dict:
     """V3.1-T12（#433）：存成劇本時保存的原始推薦——`published_row()` 取出的那一列原樣保存。
 
     零額外上游請求、零重新計算：所有數字都是記錄裡已存的那一列（與排行榜顯示的同一份），
@@ -229,7 +229,10 @@ def scenario_origin(rec, row: dict, *, saved_at: str) -> dict:
         "saved_at": saved_at,
         "recommendation": {k: v for k, v in row.items() if k != "scenario"},
         # 保存當時的劇本條件（判斷「劇本條件已修改」用；原始推薦本身永遠不改）。
-        "scenario": {k: row["scenario"][k] for k in ("target_price", "target_month", "strategies")},
+        # 策略類型記**實際存下的那一組**（V3.5 D2：全部已啟用），不是被點那一列的類型——否則剛存好就被標成
+        # 「劇本條件已修改」。被點的那一個策略在 `recommendation`。
+        "scenario": {**{k: row["scenario"][k] for k in ("target_price", "target_month")},
+                     "strategies": strategies},
         "consensus_snapshot_id": rec.consensus_snapshot_id,
         "selection_rule": rec.result.get("selection_rule"),
         "expiry_selection": rec.result.get("expiry_selection"),
@@ -435,6 +438,12 @@ _SORT_KEYS = {
 }
 
 
-def sort_rows(rows: list[dict], sort: str) -> list[dict]:
-    """依既有欄位排序；同值依 (symbol, family) 保持決定性。"""
-    return sorted(rows, key=lambda r: (_SORT_KEYS[sort](r), r["symbol"], r["family"]))
+# 每個排序指標的預設方向（也是 `_SORT_KEYS` 本身的方向）：報酬高→低，成本與最大損失低→高。
+DIRECTIONS = ("asc", "desc")
+DEFAULT_DIRECTIONS = {"return": "desc", "cost": "asc", "max_loss": "asc"}
+
+
+def sort_rows(rows: list[dict], sort: str, direction: str | None = None) -> list[dict]:
+    """依既有欄位排序；`direction` 不給就是該指標的預設方向。同值一律依 (symbol, family) 保持決定性。"""
+    sign = 1 if (direction or DEFAULT_DIRECTIONS[sort]) == DEFAULT_DIRECTIONS[sort] else -1
+    return sorted(rows, key=lambda r: (sign * _SORT_KEYS[sort](r), r["symbol"], r["family"]))

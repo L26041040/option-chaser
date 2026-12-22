@@ -2559,12 +2559,26 @@ export interface DirectionInfo {
   flipped: boolean;
 }
 
+/** 一檔股票在一個策略類型下的結果。 */
+export interface FamilyView {
+  best: OpportunityRow | null;
+  partial_best?: OpportunityRow | null;
+  kept: number;
+  result_state?: string;
+  valid_completion: boolean;
+  family_status?: FamilyStatus | null;
+  /** 有結果、但當時根本沒算這一類（舊結果）：只在這種情形出現。 */
+  not_computed?: boolean;
+}
+
 export type LeaderboardEntry = {
   symbol: string;
   name: string | null;
   status: AnalysisStatus;
   /** 該策略類型的最佳策略；沒有結果時 `null`。 */
   best: OpportunityRow | null;
+  /** V3.5（#495）：全部啟用類型各自的結果（同一筆分析記錄）。 */
+  by_family?: Record<string, FamilyView>;
   /** V3.1-T13（#434）：部分完成時已算完的最佳策略（只供查看，**不排名**）。 */
   partial_best?: OpportunityRow | null;
   /** 引擎在基準到期日保留的合格候選數。 */
@@ -2587,6 +2601,8 @@ export type LeaderboardEntry = {
   other_section: { picks_rank?: Record<string, number>; watched?: boolean } | null;
   /** 這個策略類型沒有最佳策略的獨立原因（有最佳策略時 `null`）。 */
   family_status?: FamilyStatus | null;
+  /** 同 `FamilyView.not_computed`（這張排行榜所屬那一類）。 */
+  not_computed?: boolean;
   direction?: DirectionInfo | null;
 } & SingleState;
 
@@ -2637,6 +2653,7 @@ export interface RowTrend {
 export interface LeaderboardResponse {
   families: string[];
   sort: string;
+  direction?: "asc" | "desc";
   sort_options: { id: string; label: string }[];
   scope_note: string;
   source: { configured: boolean; name: string | null; is_fixture: boolean };
@@ -2659,6 +2676,8 @@ export type LeaderboardDetail = {
   family: string;
   status: AnalysisStatus;
   rows: OpportunityRow[];
+  /** V3.5（#495）：全部啟用類型的合格候選（同一次讀取）。 */
+  by_family?: Record<string, { rows: OpportunityRow[]; kept: number; family_status?: FamilyStatus | null }>;
   shown: number;
   kept: number;
   scope_note: string;
@@ -2687,12 +2706,13 @@ export type LeaderboardDetail = {
 } & SingleState;
 
 export function getLeaderboard(
-  params: { families?: string[]; sort?: string; offset?: number; limit?: number },
+  params: { families?: string[]; sort?: string; direction?: string; offset?: number; limit?: number },
   signal?: AbortSignal,
 ): Promise<LeaderboardResponse> {
   const q = new URLSearchParams();
   if (params.families) q.set("families", params.families.join(","));
   if (params.sort) q.set("sort", params.sort);
+  if (params.direction) q.set("direction", params.direction);
   if (params.offset !== undefined) q.set("offset", String(params.offset));
   if (params.limit !== undefined) q.set("limit", String(params.limit));
   const qs = q.toString();

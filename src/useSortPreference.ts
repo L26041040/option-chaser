@@ -8,7 +8,9 @@
 import { useEffect, useState } from "react";
 
 import { getAuthStatusCached, subscribeAuthStatus } from "./fetchCache";
-import { DEFAULT_SORT, type SortPage, type SortPreference } from "./sortPreference";
+import {
+  DEFAULT_SORT, defaultDirection, type SortMetric, type SortPage, type SortPreference,
+} from "./sortPreference";
 import { type Role } from "./superuser";
 
 type Account = "main" | "device";
@@ -34,17 +36,20 @@ function writeStorage(key: string, value: string): void {
   }
 }
 
-function load(key: string): SortPreference {
+const isMetric = (v: unknown): v is SortMetric => v === "return" || v === "cost" || v === "max_loss";
+
+/** 本機存過的合法偏好；沒有（或壞掉）＝`null`。 */
+function load(key: string): SortPreference | null {
   const raw = readStorage(key);
-  if (raw === null) return DEFAULT_SORT;
+  if (raw === null) return null;
   try {
     const v = JSON.parse(raw) as SortPreference;
     const valid = (v.family === "single-leg" || v.family === "vertical-spread")
-      && (v.metric === "return" || v.metric === "cost" || v.metric === "max_loss")
+      && isMetric(v.metric)
       && (v.direction === "asc" || v.direction === "desc");
-    return valid ? { family: v.family, metric: v.metric, direction: v.direction } : DEFAULT_SORT;
+    return valid ? { family: v.family, metric: v.metric, direction: v.direction } : null;
   } catch {
-    return DEFAULT_SORT;
+    return null;
   }
 }
 
@@ -76,11 +81,16 @@ function useAccountBucket(): Account {
   return account;
 }
 
+/**
+ * `compatMetric`（D1）：帳號設定裡以前存過的排序指標——只在本機沒有偏好時當初值，不寫回任何地方。
+ * 第三個回傳值＝本機已有偏好（呼叫端據此決定要不要等設定讀回來才發第一個請求）。
+ */
 export function useSortPreference(
-  page: SortPage,
-): [SortPreference, (next: SortPreference) => void] {
+  page: SortPage, compatMetric?: string,
+): [SortPreference, (next: SortPreference) => void, boolean] {
   const key = storageKey(useAccountBucket(), page);
-  const [state, setState] = useState(() => ({ key, value: load(key) }));
+  const [state, setState] = useState<{ key: string; value: SortPreference | null }>(
+    () => ({ key, value: load(key) }));
   // 帳號確認後換了一把 key：同一次 render 就換成那把 key 的偏好，不先畫一幀舊順序。
   if (state.key !== key) setState({ key, value: load(key) });
 
@@ -88,5 +98,8 @@ export function useSortPreference(
     setState({ key, value: next });
     writeStorage(key, JSON.stringify(next));
   };
-  return [state.value, set];
+  const initial: SortPreference = isMetric(compatMetric)
+    ? { family: DEFAULT_SORT.family, metric: compatMetric, direction: defaultDirection(compatMetric) }
+    : DEFAULT_SORT;
+  return [state.value ?? initial, set, state.value !== null];
 }
