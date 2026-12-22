@@ -7,7 +7,7 @@
 // `ocscanresume`、行程內網路閘擋掉一切對外連線、固定測試資料、每次抓鏈等 CHAIN_DELAY 秒、
 // 「進度停了多久算離開頁面」縮短到 STALE_SECONDS 秒）。
 //
-// 流程（桌面 viewport）：SU 登入 → 加入 5 檔關注 → 「刷新我的關注」→ 做到一半**關掉頁面**（伺服器那一批還在跑）
+// 流程（桌面 viewport）：SU 登入 → 加入 5 檔關注 → 「刷新關注行情」→ 做到一半**關掉頁面**（伺服器那一批還在跑）
 // → 重新開頁面：看到「已中斷」→ 在對方那一批還沒做完時按「繼續上次掃描」（拿不到執行鎖：必須維持「已中斷」並寫明
 // 原因、不能停在沒人驅動的「進行中」）→ 對方做完後再按「繼續」→ 再離開一次、再繼續 → 走完。
 // 全程的斷言：已完成的分析師資料與選擇權鏈**每一檔只抓一次**（0 重抓）、被擋的對外連線 0。
@@ -174,7 +174,7 @@ async function main() {
 
     // ---- 第 1 輪：開始 → 離開頁面 ----
     await openOpportunity(page);
-    await page.getByRole("button", { name: "刷新我的關注" }).click();
+    await page.getByRole("button", { name: "刷新關注行情" }).click();
     // 等第一批分析師資料發布、第一個選擇權批次開始（那一批要 ~6 秒），就關掉頁面
     await waitScan(page, (s) => s.scan?.published?.consensus >= 2, "第一批共識已發布");
     await page.waitForTimeout(700);

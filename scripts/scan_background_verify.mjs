@@ -7,7 +7,7 @@
 // 固定測試資料；用 `InMemoryWake` 當 Queue 的替身、一條背景執行緒扮演 Vercel 的推送消費端——到期就呼叫
 // `GET /api/cron/scan-wake`，**不經過任何瀏覽器**）。
 //
-// 流程：SU 登入 → 加入 5 檔關注 → 「刷新我的關注」→ 畫面顯示「背景掃描中」→ 按「暫停」（之後沒有任何進度、任何上游請求）
+// 流程：SU 登入 → 加入 5 檔關注 → 「刷新關注行情」→ 畫面顯示「背景掃描中」→ 按「暫停」（之後沒有任何進度、任何上游請求）
 // → 「繼續上次掃描」→ **關閉整個瀏覽器** → 只用資料庫（唯一真相）觀察：掃描自己走完，且分好幾次喚醒 → 開一個全新的
 // 瀏覽器重新登入：看到「掃描完成」與成果。斷言：分析師資料與選擇權鏈每一檔只抓一次（暫停／繼續／換瀏覽器都 0 重抓）、
 // 被擋的對外連線 0。
@@ -194,7 +194,7 @@ async function main() {
 
     // ---- 開始：背景任務接手 ----
     await openOpportunity(page);
-    await page.getByRole("button", { name: "刷新我的關注" }).click();
+    await page.getByRole("button", { name: "刷新關注行情" }).click();
     const started = await waitScan(page, (s) => s.scan?.driver === "background", "背景任務接手", 20000);
     check("開始後掃描由背景任務接手（driver=background、phase=背景掃描中）",
           started.scan.driver === "background" && started.scan.phase === "background_running", started.scan.phase);
