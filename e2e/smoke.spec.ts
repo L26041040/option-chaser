@@ -71,6 +71,23 @@ function candOf(v: typeof view, key: string): SampleCandidate {
   return v.candidate_pool[key];
 }
 
+/**
+ * V3.5（#483）：清單上的數字取自 `family_returns`（真後端一定與 `best_return` 一致）。覆寫
+ * `best_return` 的假資料在這裡同步放進 Call / Put 欄。
+ */
+function withReturns<T extends Record<string, unknown>>(row: T) {
+  const best = row.best_return as number | null | undefined;
+  return {
+    ...row,
+    family_returns: {
+      "single-leg": best === null || best === undefined
+        ? { state: "not_calculated", return: null, strategy: null }
+        : { state: "ok", return: best, strategy: "long-call" },
+      "vertical-spread": { state: "not_selected", return: null, strategy: null },
+    },
+  };
+}
+
 test.beforeEach(async ({ page }) => {
   // V3 起開站就打劇本清單。E2E 沒有後端，預設回空清單；需要劇本的
   // 測試自己覆寫這條路由。
@@ -97,7 +114,7 @@ test.beforeEach(async ({ page }) => {
 
 /** 劇本清單列：形狀取自前後端共用的契約樣本，只覆寫測試在意的欄位。 */
 function libraryRow(overrides: Record<string, unknown> = {}) {
-  return {
+  return withReturns({
     ...sampleRow,
     id: "s1", symbol: "XYZ",
     target_price: view.params.target_price,
@@ -105,7 +122,7 @@ function libraryRow(overrides: Record<string, unknown> = {}) {
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 5.67,
     target_anchor: "2026-09-18", days_to_anchor: 45,
     ...overrides,
-  };
+  });
 }
 
 /** V8（#56）：原始資料查看區的假回應——不必跟 `sample` 的候選欄位對齊，
@@ -487,12 +504,12 @@ test("Crossover Boundary（#116；SW-12／#342 起主畫面精簡）：手機 vi
 });
 
 test("劇本庫：建立 → 出現在清單 → 封存後消失（V3／#51）", async ({ page }) => {
-  const created = {
+  const created = withReturns({
     ...sampleRow,
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: null, best_return: null,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
   // 這條路由要蓋掉 beforeEach 的空清單版本，因此得處理 GET 與 POST 兩種。
   await page.route("**/api/scenarios", (route) =>
     route.request().method() === "POST"
@@ -530,9 +547,8 @@ test("劇本庫：建立 → 出現在清單 → 封存後消失（V3／#51）",
   // 頁面下方的 V1 遺留區塊也有 "TLT" 字樣，因此鎖定清單裡那一張卡。
   const card = page.getByRole("listitem").filter({ hasText: "2028-05" });
   await expect(card.getByText("TLT", { exact: true })).toBeVisible();
-  await expect(page.getByText("653 天")).toBeVisible();
-  // 還沒分析過：收益率是「—」、資料時間說尚未分析，而不是假的 0%
-  await expect(page.getByText("尚未分析")).toBeVisible();
+  // 還沒分析過：報酬格說「尚未計算」，而不是假的 0%（V3.5／#483）
+  await expect(card.getByText("尚未計算")).toBeVisible();
 
   await page.getByRole("button", { name: "封存 TLT 2028-05" }).click();
   await expect(page.getByRole("listitem")).toHaveCount(0);
@@ -541,12 +557,12 @@ test("劇本庫：建立 → 出現在清單 → 封存後消失（V3／#51）",
 
 test("Phase A2：建立成功後表單自動收合、新卡片被捲入視窗並取得焦點（手機版）",
      async ({ page }) => {
-  const created = {
+  const created = withReturns({
     ...sampleRow,
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: null, best_return: null,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
   await page.route("**/api/scenarios", (route) =>
     route.request().method() === "POST"
       ? route.fulfill({ status: 201, json: created })
@@ -819,17 +835,17 @@ test("功能列捲動時仍釘在頂部、而且按得到（V3／#51 驗收第 1
 
 /* ---------- V4（#52）：刷新、進度、失敗指引 ---------- */
 
-const pendingRow = {
+const pendingRow = withReturns({
   ...sampleRow,
   id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
   latest_analyzed_at: null, best_return: null,
   target_anchor: "2028-05-19", days_to_anchor: 653,
-};
+});
 
 /** 刷新成功後的同一列：有收益率、資料時間是剛剛。 */
 function refreshedRow() {
-  return { ...pendingRow, best_return: 2.5,
-           latest_analyzed_at: new Date().toISOString() };
+  return withReturns({ ...pendingRow, best_return: 2.5,
+           latest_analyzed_at: new Date().toISOString() });
 }
 
 test("按「重新整理」（刷新全部）：進度 → 卡片換成新數字（V4／#52，T08／#196，#416）", async ({ page }) => {
@@ -893,11 +909,11 @@ test("PC-05（#202）：鎖定卡片點下去路由不變——手機版", async
 
 test("2026-08-26 真機驗收：Refresh Run 逐張完成、逐張立即可用——手機版",
   async ({ page }) => {
-  const rowFor = (id: string, symbol: string) => ({
+  const rowFor = (id: string, symbol: string) => (withReturns({
     ...sampleRow, id, symbol, target_price: 120, target_month: "2028-05",
     target_anchor: "2028-05-19", days_to_anchor: 653,
     latest_analyzed_at: null, best_return: null,
-  });
+  }));
   const rows = [rowFor("a", "AAA"), rowFor("b", "BBB"), rowFor("c", "CCC")];
 
   await page.route("**/api/scenarios", (route) =>
@@ -913,8 +929,8 @@ test("2026-08-26 真機驗收：Refresh Run 逐張完成、逐張立即可用—
     if (ids.length === 3) {
       return route.fulfill({ json: {
         results: [{ scenario_id: "a", ok: true,
-          row: { ...rows[0], best_return: 1,
-                 latest_analyzed_at: new Date().toISOString() } }],
+          row: withReturns({ ...rows[0], best_return: 1,
+                 latest_analyzed_at: new Date().toISOString() }) }],
         remaining: ["b", "c"],
       } });
     }
@@ -927,8 +943,8 @@ test("2026-08-26 真機驗收：Refresh Run 逐張完成、逐張立即可用—
     }
     return route.fulfill({ json: {
       results: [{ scenario_id: "c", ok: true,
-        row: { ...rows[2], best_return: 0.25,
-               latest_analyzed_at: new Date().toISOString() } }],
+        row: withReturns({ ...rows[2], best_return: 0.25,
+               latest_analyzed_at: new Date().toISOString() }) }],
       remaining: [],
     } });
   });
@@ -959,11 +975,11 @@ test("2026-08-26 真機驗收：Refresh Run 逐張完成、逐張立即可用—
 
 test("REPAIR-04／#241：批次呼叫本身整個失敗（504）時只有真的失敗的那個" +
   "劇本被標記，其餘不受連坐、正常落地——手機版", async ({ page }) => {
-  const rowFor = (id: string, symbol: string) => ({
+  const rowFor = (id: string, symbol: string) => (withReturns({
     ...sampleRow, id, symbol, target_price: 120, target_month: "2028-05",
     target_anchor: "2028-05-19", days_to_anchor: 653,
     latest_analyzed_at: null, best_return: null,
-  });
+  }));
   const rows = [rowFor("a", "AAA"), rowFor("b", "BBB"), rowFor("c", "CCC")];
 
   await page.route("**/api/scenarios", (route) =>
@@ -978,8 +994,8 @@ test("REPAIR-04／#241：批次呼叫本身整個失敗（504）時只有真的�
     if (body.scenario_ids.length === 3) {
       return route.fulfill({ json: {
         results: [{ scenario_id: "a", ok: true,
-          row: { ...rows[0], best_return: 1,
-                 latest_analyzed_at: new Date().toISOString() } }],
+          row: withReturns({ ...rows[0], best_return: 1,
+                 latest_analyzed_at: new Date().toISOString() }) }],
         remaining: ["b", "c"],
       } });
     }
@@ -989,8 +1005,8 @@ test("REPAIR-04／#241：批次呼叫本身整個失敗（504）時只有真的�
     route.fulfill({ status: 502, json: { detail: {
       stage: "fetch", message: "抓不到 BBB 的報價" } } }));
   await page.route("**/api/scenarios/c/refresh*", (route) =>
-    route.fulfill({ json: { ...rows[2], best_return: 0.25,
-      latest_analyzed_at: new Date().toISOString() } }));
+    route.fulfill({ json: withReturns({ ...rows[2], best_return: 0.25,
+      latest_analyzed_at: new Date().toISOString() }) }));
 
   await gotoThenRefreshAll(page);
 
@@ -1157,8 +1173,8 @@ test("Compact row 刷新失敗時，封存鈕不會疊在重試鈕上（code rev
 test("久未刷新的資料標成舊資料（V4／#52）", async ({ page }) => {
   const old = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
   await page.route("**/api/scenarios", (route) =>
-    route.fulfill({ json: [{ ...pendingRow, best_return: 1.0,
-                             latest_analyzed_at: old }] }));
+    route.fulfill({ json: [withReturns({ ...pendingRow, best_return: 1.0,
+                             latest_analyzed_at: old })] }));
   // 刷新一直失敗，所以卡片上留著的就是那份三天前的數字
   await page.route("**/api/scenarios/refresh-run", (route) =>
     route.fulfill({ json: { results: [{ scenario_id: "s1", ok: false,
@@ -1295,18 +1311,19 @@ test("V3.4-B（#453）手機：編輯、封存按鈕的實際點擊範圍 ≥ 44
     const icon = (await edit.locator("svg").boundingBox())!;
     expect(icon.width).toBeGreaterThanOrEqual(20);
     expect(icon.width).toBeLessThanOrEqual(24);
-    // 兩鈕不重疊、間距 ≥ 8px（編輯在上、封存在下），而且都在卡片範圍內
-    const gap = a.y - (e.y + e.height);
+    // 兩鈕不重疊、間距 ≥ 8px（編輯在左、封存在右，V3.5／#483），而且都在卡片範圍內
+    const gap = a.x - (e.x + e.width);
     expect(gap).toBeGreaterThanOrEqual(8);
     expect(e.y).toBeGreaterThanOrEqual(cardBox.y);
     expect(a.y + a.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 0.5);
-    // 卡片的文字讓出右欄：最後一列文字的右緣不超過按鈕的左緣
-    const tier3 = (await card.locator(".compact-tier3").boundingBox())!;
-    expect(tier3.x + tier3.width).toBeLessThanOrEqual(e.x + 1);
+    expect(a.x + a.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5);
+    // 第二列的報酬格讓出右側：右緣不超過編輯鈕的左緣
+    const spread = (await card.locator('[data-family="vertical-spread"]').boundingBox())!;
+    expect(spread.x + spread.width).toBeLessThanOrEqual(e.x + 1);
 
     // 點在兩鈕之間的空隙：不會穿透去打開劇本，頁面還在劇本庫
     const hashBefore = new URL(page.url()).hash;
-    await page.touchscreen.tap(e.x + e.width / 2, e.y + e.height + gap / 2);
+    await page.touchscreen.tap(e.x + e.width + gap / 2, e.y + e.height / 2);
     expect(new URL(page.url()).hash).toBe(hashBefore);
     await expect(page.getByRole("heading", { name: "劇本庫" })).toBeVisible();
 
@@ -1316,17 +1333,15 @@ test("V3.4-B（#453）手機：編輯、封存按鈕的實際點擊範圍 ≥ 44
     expect(new URL(page.url()).hash).toBe(hashBefore);
   });
 
-test("劇本庫卡片有概覽用的價格欄位：現價／最高／最低（QA 修正）",
-   async ({ page }) => {
-  // 有填區間的劇本：現價與最高／最低都要在卡片上讀得到，不必點進去
+test("劇本庫卡片有現價；最高／最低移到詳細頁（V3.5／#483）", async ({ page }) => {
   await page.route("**/api/scenarios", (route) => route.fulfill({
     json: [libraryRow({ spot: 82.11, best_price: 120, worst_price: 100 })] }));
   await page.goto("/");
 
   const card = page.getByRole("listitem").first();
   await expect(card.locator(".compact-spot")).toHaveText("$82.11");
-  await expect(card.locator(".compact-range")).toContainText("最低 $100.00");
-  await expect(card.locator(".compact-range")).toContainText("最高 $120.00");
+  await expect(card).not.toContainText("最高");
+  await expect(card).not.toContainText("最低");
 });
 
 test("沒填區間的劇本不會多出一列空的區間行（密度不被空資料吃掉）",
@@ -1340,30 +1355,23 @@ test("沒填區間的劇本不會多出一列空的區間行（密度不被空�
   await expect(card.locator(".compact-range")).toHaveCount(0);
 });
 
-test("Compact row 逐項齊全：spec §5 必要欄位一個都沒少（MVP-v2／#77、#82）",
-  async ({ page }) => {
-    await routeLibrary(page, libraryRow());
+test("Compact row 兩列：標的與價格劇本＋兩類報酬（V3.5／#483）", async ({ page }) => {
+  await routeLibrary(page, libraryRow());
 
-    await page.goto("/");
-    const card = page.getByRole("listitem").first();
-    await expect(card).toBeVisible();
+  await page.goto("/");
+  const card = page.getByRole("listitem").first();
+  await expect(card).toBeVisible();
 
-    // 標的／目標價／目標年月／燈號
-    await expect(card).toContainText("XYZ");
-    // SW-11（#341，Owner 真機驗收）：`libraryRow()` 預設是正常成功狀態
-    // （非過期、無刷新失敗）——這個狀態不再畫 `.signal-dot`，見
-    // `CompactScenarioList.tsx` 與其單元測試「只在真正需要注意的狀態
-    // 顯示」；「燈號」這個欄位本身沒有消失，只是正常態不需要額外 icon，
-    // 黃／紅燈仍會畫（`CompactScenarioList.test.tsx` 已覆蓋）。
-    await expect(card.locator(".signal-dot")).not.toBeAttached();
-    // 報酬率／策略／買賣履約價
-    await expect(card).toContainText("567.0%");
-    // 實際到期日／距到期天數／最後更新時間
-    await expect(card).toContainText("Exp");
-    await expect(card).toContainText("45 天");
-    // 封存入口仍在，不因為 compact 而消失。
-    await expect(card.getByRole("button", { name: /封存/ })).toBeAttached();
-  });
+  await expect(card).toContainText("XYZ");
+  await expect(card.locator(".compact-price-row")).toContainText("→");
+  await expect(card.locator(".signal-dot")).not.toBeAttached();
+  await expect(card.locator('[data-family="single-leg"]')).toContainText("567.0%");
+  await expect(card.locator('[data-family="vertical-spread"]')).toContainText("未選擇");
+  // 冠軍策略、到期日、天數在詳細頁，清單不再畫。
+  await expect(card).not.toContainText("Exp");
+  // 封存入口仍在，不因為 compact 而消失。
+  await expect(card.getByRole("button", { name: /封存/ })).toBeAttached();
+});
 
 test("返回劇本庫時停在原本捲動的位置，不必重新往下找（MVP-v2／#77、#83）",
   async ({ page }) => {
@@ -3220,41 +3228,14 @@ test("T16（#232）：Butterfly 詳細頁不出現「IV 相對位置」——即
   expect(ivCalls).toEqual([]);
 });
 
-test("OPTION-CHASER-CLOSEOUT-001：劇本庫卡片上 Butterfly champion 三腿" +
-     "完整顯示，不會被壓成看起來像舊的兩腿 Vertical Spread", async ({ page }) => {
+test("V3.5（#483）：劇本庫卡片不畫冠軍策略與履約價，那些在詳細頁", async ({ page }) => {
   await routeButterflyDetail(page);
   await page.goto("/#/");
 
   const card = page.getByRole("listitem").filter({ hasText: "XYZ" });
-  // OPTION-CHASER-CLOSEOUT-002：卡片改用緊湊格式（見下一條測試），
-  // 這裡改驗證「三腿的履約價都在」而不是逐字比對舊的完整格式字串
-  // ——三腿沒被靜默丟掉，這條測試原本要守的事依然成立。
-  await expect(card).toContainText("100");
-  await expect(card).toContainText("106");
-  await expect(card).toContainText("115");
-});
-
-test("OPTION-CHASER-CLOSEOUT-002：劇本庫卡片上 Butterfly champion 顯示緊湊格式" +
-     "「Butterfly 100 / 106 / 115」，不出現完整格式的買賣方向與口數",
-   async ({ page }) => {
-  await routeButterflyDetail(page);
-  await page.goto("/#/");
-
-  const card = page.getByRole("listitem").filter({ hasText: "XYZ" });
-  await expect(card).toContainText("Butterfly 100 / 106 / 115");
-  await expect(card).not.toContainText("Call Butterfly");
-  await expect(card).not.toContainText("2×106");
-
-  // 不換行、不增加卡片高度：這件事本身由既有 CSS
-  // （`.compact-strategy` 的 `white-space: nowrap` + `overflow:
-  // hidden` + `text-overflow: ellipsis`，本票未觸碰）結構性保證，
-  // 不隨這裡放的文字內容而改變——真正要驗證的是文字內容本身換成了
-  // 緊湊格式，上面兩條 `toContainText`／`not.toContainText` 已經做到。
-  // 手機卡片寬度足夠讓緊湊格式完整放下，這裡量卡片高度沒有被撐大，
-  // 對照展開一個一般 Vertical Spread 候選的既有卡片高度基準
-  // （#82／#108 既有測試已建立的密度規則）。
-  const cardBox = (await card.boundingBox())!;
-  expect(cardBox.height).toBeLessThan(120);
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("Butterfly");
+  await expect(card).not.toContainText("115");
 });
 
 /* ---------- T17（#234，Initial V2）：持平劇本（target_price == spot），
@@ -3304,12 +3285,12 @@ test("T17（#234）：建立持平劇本（目標價＝現價）全程不被拒�
    async ({ page }) => {
   const flatSpot = sampleCallFly.meta.spot;   // 100.0
   const flatView = flatMultiFamilyView();
-  const created = {
+  const created = withReturns({
     ...sampleRow, id: "s1", symbol: "XYZ",
     target_price: flatSpot, target_month: "2026-10",
     strategies: ["single-leg", "vertical-spread", "butterfly"],
     latest_analyzed_at: null, best_return: null,
-  };
+  });
 
   await page.route("**/api/scenarios", (route) =>
     route.request().method() === "POST"
@@ -3319,10 +3300,10 @@ test("T17（#234）：建立持平劇本（目標價＝現價）全程不被拒�
   // 分析完成的結果，不是留白。
   await page.route("**/api/scenarios/refresh-run", (route) =>
     route.fulfill({ json: {
-      results: [{ scenario_id: "s1", ok: true, row: {
+      results: [{ scenario_id: "s1", ok: true, row: withReturns({
         ...created, latest_analyzed_at: "2026-10-16T21:30:00-04:00",
         best_return: butterflyCand.baseline_return,
-      } }],
+      }) }],
       remaining: [],
     } }));
   await page.route("**/api/scenarios/s1", (route) =>
@@ -3509,211 +3490,90 @@ test("SW-09（#339）：手機垃圾桶在 375px 無水平捲動（之前四個�
   expect(trashOverflowX).toBe(false);
 });
 
-/* ---------- CLAUDE-MOBILE-CARD-OVERLAP-001：手機卡片策略 pill 不壓到 Exp 列 ---------- */
+/* ---------- V3.5（#483）：劇本庫雙策略並列，手機卡片兩列 ---------- */
 
-for (const width of [390, 375]) {
-  test(`手機版 ${width}px：策略 pill 自己一列，不與 Exp 列重疊（CLAUDE-MOBILE-CARD-OVERLAP-001）`,
-       async ({ page }) => {
-    await page.setViewportSize({ width, height: 844 });
-    const row = libraryRow({
-      symbol: "TSLA", best_return: 312.4, days_to_anchor: 806,
-      target_anchor: "2028-12-15", best_price: null, worst_price: null,
-      representative_candidate: {
-        strategy: "long-call", candidate_key: "long-call|900|2028-12-15",
-        legs: [{ option_type: "call", side: "buy", strike: 900, quantity: 1 }],
-        expiry: "2028-12-15", baseline_return: 312.4,
-      },
-    });
-    await routeLibrary(page, row);
-    await page.goto("/#/");
-
-    const card = page.getByRole("listitem").filter({ hasText: "TSLA" });
-    const pill = card.locator(".compact-strategy-pill");
-    const exp = card.locator(".compact-tier3");
-    await expect(pill).toContainText("Long Call");
-    await expect(exp).toContainText("Exp 2028-12-15");
-
-    const main = (await card.locator(".compact-main-row").boundingBox())!;
-    const p = (await pill.boundingBox())!;
-    const e = (await exp.boundingBox())!;
-    // pill 整顆在主列之下、Exp 列之上，而且跟 Exp 列之間留有明確間距
-    // （舊結構只有父層 1px gap，Chromium 也只量得到 1px；這裡要求 ≥3px）。
-    expect(p.y).toBeGreaterThanOrEqual(main.y + main.height - 0.5);
-    expect(e.y - (p.y + p.height)).toBeGreaterThanOrEqual(3);
-    // Exp 列沒有被截斷成刪節號（文字完整可讀）。
-    const clipped = await exp.evaluate((el) => el.scrollWidth > el.clientWidth);
-    expect(clipped).toBe(false);
-  });
+/** `null`＝Call / Put 無合格策略／Spread 未選擇。 */
+function dualRow(single: number | null, spread: number | null, extra: Record<string, unknown>) {
+  return {
+    ...libraryRow(extra),
+    family_returns: {
+      "single-leg": single === null
+        ? { state: "no_qualifying", return: null, strategy: null }
+        : { state: "ok", return: single, strategy: "long-call" },
+      "vertical-spread": spread === null
+        ? { state: "not_selected", return: null, strategy: null }
+        : { state: "ok", return: spread, strategy: "bull-call-spread" },
+    },
+  };
 }
 
-/* ---------- CLAUDE-MOBILE-CARD-VERTICAL-ROWS-001：手機卡片資訊一人一排 ---------- */
-
-/** 主列下方依序的資訊列（`.compact-range` 只在有填區間時出現，這裡不含）。 */
-const VERTICAL_ROWS = [
-  ".compact-main-row", ".compact-price-row", ".compact-target-time-row",
-  ".compact-strategy-row", ".compact-tier3",
-] as const;
-
-/** 跟 Owner 截圖同型的兩個真實案例：長 Long Call（TSLA）與 Bull Call Spread（TLT）。 */
-const VERTICAL_CASES = [
-  {
-    name: "Long Call（TSLA $355 → $1500）",
-    row: {
-      id: "s1", symbol: "TSLA", spot: 355, target_price: 1500, target_month: "2028-12",
-      best_return: 3.124, days_to_anchor: 806, target_anchor: "2028-12-15",
-      best_price: null, worst_price: null,
-      representative_candidate: {
-        strategy: "long-call", candidate_key: "long-call|900|2028-12-15",
-        legs: [{ option_type: "call", side: "buy", strike: 900, quantity: 1 }],
-        expiry: "2028-12-15", baseline_return: 3.124,
-      },
-    },
-    price: "$355.00 → $1500.00", strategy: "Long Call　買 900",
-  },
-  {
-    name: "Bull Call Spread（TLT $77.78 → $105.00）",
-    row: {
-      id: "s1", symbol: "TLT", spot: 77.78, target_price: 105, target_month: "2028-12",
-      best_return: 7.257, days_to_anchor: 806, target_anchor: "2028-12-15",
-      best_price: null, worst_price: null,
-      representative_candidate: {
-        strategy: "bull-call-spread", candidate_key: "bull-call-spread|80|95|2028-12-15",
-        legs: [{ option_type: "call", side: "buy", strike: 80, quantity: 1 },
-               { option_type: "call", side: "sell", strike: 95, quantity: 1 }],
-        expiry: "2028-12-15", baseline_return: 7.257,
-      },
-    },
-    price: "$77.78 → $105.00", strategy: "Bull Call Spread　買 80 / 賣 95",
-  },
+const DUAL_ROWS = [
+  // 刻意用長數字：五位數報酬、四位數股價。
+  dualRow(312.4, 5.5, { id: "s1", symbol: "TSLA", spot: 355, target_price: 1500 }),
+  dualRow(0.35, null, { id: "s2", symbol: "TLT", spot: 77.78, target_price: 105 }),
+  dualRow(null, 2.3, { id: "s3", symbol: "GOOGL", spot: 1234.56, target_price: 2500 }),
 ];
 
-for (const width of [375, 390]) {
-  for (const c of VERTICAL_CASES) {
-    test(`手機版 ${width}px ${c.name}：資訊一人一排、不重疊、原字級、不 ellipsis（CLAUDE-MOBILE-CARD-VERTICAL-ROWS-001）`,
-         async ({ page }) => {
+for (const width of [360, 375, 390]) {
+  test(`手機版 ${width}px：兩類報酬並列、不橫向溢出、數字不截斷、操作鈕 ≥ 44×44（#483）`,
+    async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
-      await routeLibrary(page, libraryRow(c.row));
-      await page.goto("/#/");
+      await page.route("**/api/scenarios", (route) => route.fulfill({ json: DUAL_ROWS }));
+      await page.goto("/");
+      const cards = page.locator("li.compact-card");
+      await expect(cards).toHaveCount(3);
 
-      const card = page.getByRole("listitem").filter({ hasText: c.row.symbol });
-      await expect(card.locator(".compact-price-row")).toHaveText(c.price);
-      await expect(card.locator(".compact-target-time-row")).toContainText("2028-12 · 還需 ");
-      await expect(card.locator(".compact-strategy-pill")).toHaveText(c.strategy);
-      await expect(card.locator(".compact-tier3")).toContainText("Exp 2028-12-15 · 806 天");
-
-      const rows = await card.evaluate((el, sels) => sels.map((sel) => {
-        const node = el.querySelector(sel) as HTMLElement;
-        const box = node.getBoundingClientRect();
-        // 單行文字元素：實際字級、文字是否被裁掉（ellipsis）。
-        const text = node.matches(".compact-strategy-row")
-          ? node.querySelector(".compact-strategy-pill") as HTMLElement : node;
-        return {
-          sel, top: box.top, bottom: box.bottom,
-          fontSize: getComputedStyle(text).fontSize,
-          clipped: text.scrollWidth > text.clientWidth,
-          inlineStyle: text.getAttribute("style"),
-        };
-      }), [...VERTICAL_ROWS]);
-
-      // 1. 由上而下依序排列、彼此不重疊。
-      for (let i = 1; i < rows.length; i++) {
-        expect(rows[i].top, `${rows[i].sel} 在 ${rows[i - 1].sel} 下方`)
-          .toBeGreaterThanOrEqual(rows[i - 1].bottom - 0.5);
-      }
-      // 2. 一般資料完整顯示：價格、目標時間、策略、Exp 都沒有被 ellipsis 裁掉。
-      for (const r of rows.slice(1)) expect(r.clipped, `${r.sel} 沒有被裁掉`).toBe(false);
-      // 3. 原字級、沒有任何動態縮字留下的 inline font-size。
-      const bySel = Object.fromEntries(rows.map((r) => [r.sel, r]));
-      expect(bySel[".compact-price-row"].fontSize).toBe("12px");
-      expect(bySel[".compact-target-time-row"].fontSize).toBe("12px");
-      expect(bySel[".compact-strategy-row"].fontSize).toBe("11px");
-      expect(bySel[".compact-tier3"].fontSize).toBe("12px");
-      for (const r of rows.slice(1)) expect(r.inlineStyle).toBeNull();
-
-      // 4. 編輯／刪除鈕留在卡片內、不蓋到任何一排的文字。
-      const overlaps = await card.evaluate((el, sels) => {
-        const icons = Array.from(el.querySelectorAll<HTMLElement>(".compact-actions .icon-button"))
-          .map((b) => b.getBoundingClientRect());
-        const cardBox = el.getBoundingClientRect();
-        const inside = icons.every((i) => i.left >= cardBox.left && i.right <= cardBox.right
-          && i.top >= cardBox.top && i.bottom <= cardBox.bottom);
-        const hits: string[] = [];
-        for (const sel of sels) {
-          const range = document.createRange();
-          range.selectNodeContents(el.querySelector(sel)!);
-          for (const t of Array.from(range.getClientRects())) {
-            if (icons.some((i) => t.left < i.right && t.right > i.left
-                                  && t.top < i.bottom && t.bottom > i.top)) hits.push(sel);
-          }
+      expect(await page.evaluate(() =>
+        document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+      for (const card of await cards.all()) {
+        const edit = (await card.getByRole("button", { name: /^編輯 / }).boundingBox())!;
+        const box = (await card.boundingBox())!;
+        // 卡片兩列（價格放不下時換行成三列）：不無限長高。
+        expect(box.height).toBeLessThanOrEqual(130);
+        expect(edit.width).toBeGreaterThanOrEqual(44);
+        expect(edit.height).toBeGreaterThanOrEqual(44);
+        const values = card.locator(".ret-value");
+        await expect(values).toHaveCount(2);
+        for (const value of await values.all()) {
+          expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+          const v = (await value.boundingBox())!;
+          expect(v.x + v.width).toBeLessThanOrEqual(edit.x + 1);
         }
-        return { iconCount: icons.length, inside, hits };
-      }, [...VERTICAL_ROWS]);
-      expect(overlaps.iconCount).toBe(2);
-      expect(overlaps.inside).toBe(true);
-      expect(overlaps.hits).toEqual([]);
+      }
+      for (const button of await page.getByRole("group", { name: "排序" }).getByRole("button").all()) {
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
     });
-  }
-
-  test(`手機版 ${width}px：多張卡片上下排列不互相重疊（CLAUDE-MOBILE-CARD-VERTICAL-ROWS-001）`,
-       async ({ page }) => {
-    await page.setViewportSize({ width, height: 844 });
-    const rows = VERTICAL_CASES.map((c, i) => libraryRow({ ...c.row, id: `s${i}` }));
-    await page.route("**/api/scenarios", (route) => route.fulfill({ json: rows }));
-    await page.route("**/api/scenarios/refresh-run", (route) => route.fulfill({ json: {
-      results: rows.map((r) => ({ scenario_id: r.id, ok: true, row: r })), remaining: [] } }));
-    await page.goto("/#/");
-
-    const cards = page.locator("li.compact-card");
-    await expect(cards).toHaveCount(2);
-    const a = (await cards.nth(0).boundingBox())!;
-    const b = (await cards.nth(1).boundingBox())!;
-    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 0.5);
-  });
 }
 
-for (const width of [375, 390]) {
-  test(`手機版 ${width}px：異常長的策略名稱才 ellipsis，仍是單行、不蓋到編輯鈕、卡片不無限長高（CLAUDE-MOBILE-CARD-VERTICAL-ROWS-001）`,
-       async ({ page }) => {
-    await page.setViewportSize({ width, height: 844 });
-    const normal = VERTICAL_CASES[1].row;
-    await routeLibrary(page, libraryRow({
-      ...normal,
-      representative_candidate: {
-        ...normal.representative_candidate,
-        strategy: "Extremely Long Hypothetical Strategy Name For Overflow",
-        legs: [{ option_type: "call", side: "buy", strike: 80, quantity: 1 },
-               { option_type: "call", side: "sell", strike: 95, quantity: 1 },
-               { option_type: "put", side: "sell", strike: 70, quantity: 1 },
-               { option_type: "put", side: "buy", strike: 60, quantity: 1 }],
-      },
-    }));
-    await page.goto("/#/");
-
-    const card = page.getByRole("listitem").filter({ hasText: "TLT" });
-    const pill = card.locator(".compact-strategy-pill");
-    await expect(pill).toContainText("Extremely Long");
-    const m = await card.evaluate((el) => {
-      const pillEl = el.querySelector(".compact-strategy-pill") as HTMLElement;
-      const p = pillEl.getBoundingClientRect();
-      const edit = el.querySelector(".compact-actions .icon-button")!.getBoundingClientRect();
-      return {
-        clipped: pillEl.scrollWidth > pillEl.clientWidth,
-        pillHeight: p.height,
-        hitsEdit: p.left < edit.right && p.right > edit.left && p.top < edit.bottom && p.bottom > edit.top,
-        gapToEdit: edit.left - p.right,
-        cardHeight: el.getBoundingClientRect().height,
-      };
-    });
-    expect(m.clipped).toBe(true);           // 最後手段：真的放不下才 ellipsis
-    expect(m.pillHeight).toBeLessThan(22);  // 仍是單行，不換行撐高
-    expect(m.hitsEdit).toBe(false);
-    expect(m.cardHeight).toBeLessThan(130); // 跟一般卡片（約 115px）同一個量級
+test("手機版：切換排序只重排已載入的清單，不打任何寫入請求、不重抓清單（#483）", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/")) {
+      requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    }
   });
-}
+  await page.route("**/api/scenarios", (route) => route.fulfill({ json: DUAL_ROWS }));
+  await page.goto("/");
+  const symbols = page.locator("li.compact-card .compact-symbol");
+  await expect(symbols).toHaveText(["TSLA", "TLT", "GOOGL"]);
+  await page.waitForLoadState("networkidle");
+  const before = requests.length;
+
+  await page.getByRole("button", { name: /^Spread 報酬/ }).tap();
+  await expect(symbols).toHaveText(["TSLA", "GOOGL", "TLT"]);
+  await page.getByRole("button", { name: /^Spread 報酬/ }).tap();
+  await expect(symbols).toHaveText(["GOOGL", "TSLA", "TLT"]);
+  expect(requests.slice(before)).toEqual([]);
+
+  // 偏好存在本機：重新整理後維持（D1）。
+  await page.reload();
+  await expect(symbols).toHaveText(["GOOGL", "TSLA", "TLT"]);
+});
 
 test("#416：開站、重新整理頁面、離開再返回都不打刷新端點；已保存的結果照常顯示", async ({ page }) => {
-  const saved = { ...pendingRow, best_return: 1.5,
-                  latest_analyzed_at: "2026-08-04T09:30:00+00:00" };
+  const saved = withReturns({ ...pendingRow, best_return: 1.5,
+                  latest_analyzed_at: "2026-08-04T09:30:00+00:00" });
   await page.route("**/api/scenarios", (route) => route.fulfill({ json: [saved] }));
   const refreshes: string[] = [];
   await page.route(/\/api\/scenarios\/(refresh-run|[^/]+\/refresh)/, (route) => {
@@ -3739,18 +3599,18 @@ test("#416：開站、重新整理頁面、離開再返回都不打刷新端點�
 
 test("V3.1-T0（#430）：編輯劇本儲存後不發任何刷新請求，列標成「參數已修改，待重新分析」、" +
      "舊 headline 不再當目前結果（手機版）", async ({ page }) => {
-  let current: any = { ...libraryRow({ id: "s1", symbol: "TLT" }),
+  let current: any = withReturns({ ...libraryRow({ id: "s1", symbol: "TLT" }),
                        strategies: ["vertical-spread"], best_return: 1.5,
-                       analysis_state: "current" };
+                       analysis_state: "current" });
   const refreshCalls: string[] = [];
   await page.route("**/api/scenarios", (route) => route.fulfill({ json: [current] }));
   await page.route("**/api/scenarios/s1", (route) => {
     if (route.request().method() === "PATCH") {
       // 後端只存設定：結果保留，但標成 stale_params、headline 清空。
-      current = { ...current, ...route.request().postDataJSON(), best_return: null,
+      current = withReturns({ ...current, ...route.request().postDataJSON(), best_return: null,
                   representative_candidate: null, analysis_state: "stale_params",
                   previous_result: { best_return: 1.5, representative_candidate: null,
-                                     inputs: null } };
+                                     inputs: null } });
     }
     return route.fulfill({ json: current });
   });
@@ -3765,7 +3625,7 @@ test("V3.1-T0（#430）：編輯劇本儲存後不發任何刷新請求，列標
   await page.getByRole("button", { name: "儲存變更" }).click();
 
   await expect(page.getByText("編輯劇本")).toHaveCount(0);
-  await expect(page.getByText("參數已修改，待重新分析")).toBeVisible();
+  await expect(page.getByText("待重算")).toBeVisible();
   await expect(page.getByText("150.0%")).toHaveCount(0);       // 舊 headline 不當目前結果
   await page.waitForTimeout(500);
   expect(refreshCalls).toEqual([]);                            // 0 次刷新請求

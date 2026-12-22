@@ -12,9 +12,6 @@ import {
   failureLabel,
   filterScenarios,
   formatDaysLeft,
-  formatRepresentativeExpiry,
-  formatRepresentativeLegs,
-  formatRepresentativeSummary,
   formatReturn,
   formatRunSummary,
   hasPriceRange,
@@ -46,6 +43,12 @@ function row(id: string, best_return: number | null): ScenarioSummary {
     created_at: `2026-08-0${id}T00:00:00+00:00`,
     latest_analyzed_at: best_return === null ? null : "2026-08-04T00:00:00+00:00",
     best_return,
+    // V3.5（#483）：清單排序取自每類最佳（預設 Call / Put 欄）。
+    family_returns: {
+      "single-leg": best_return === null
+        ? { state: "not_calculated", return: null, strategy: null }
+        : { state: "ok", return: best_return, strategy: "long-call" },
+    },
   };
 }
 
@@ -144,111 +147,6 @@ describe("卡片格式", () => {
     expect(formatDaysLeft(12)).toBe("12 天");
     expect(formatDaysLeft(0)).toBe("0 天");
     expect(formatDaysLeft(-5)).toBe("已過期 5 天");
-  });
-});
-
-describe("代表候選格式（MVP-v2／#77、#78）", () => {
-  it("價差寫成「買 X / 賣 Y」，買腿在前、賣腿在後", () => {
-    expect(formatRepresentativeLegs({
-      strategy: "bull-call-spread",
-      legs: [{ strike: 118, option_type: "call", side: "buy", quantity: 1 },
-            { strike: 122, option_type: "call", side: "sell", quantity: 1 }],
-      expiry: "2026-09-18", baseline_return: 1.5,
-    })).toBe("買 118 / 賣 122");
-  });
-
-  it("單腳只寫「買 X」，不憑空生出賣腿", () => {
-    expect(formatRepresentativeLegs({
-      strategy: "long-call",
-      legs: [{ strike: 118, option_type: "call", side: "buy", quantity: 1 }],
-      expiry: "2026-09-18", baseline_return: 0.3,
-    })).toBe("買 118");
-  });
-
-  // OPTION-CHASER-CLOSEOUT-001：舊版用 findLeg() 各抓一隻 buy／sell 腿，
-  // Butterfly champion（買／賣 2 口／買）的第二隻 buy 腿會被靜默丟掉，
-  // 印成「買 106 / 賣 109」——看起來像一組兩腿 Vertical Spread，但
-  // strategy 欄位其實已經正確是 call-fly。這裡直接鎖住三腿逐一列出、
-  // 中腿標出「2×」，證明卡片上的 legs 真的跟 strategy 來自同一個
-  // representative candidate。
-  it("Butterfly 三腿逐一列出，中腿標出口數，不會被壓成兩腿價差", () => {
-    expect(formatRepresentativeLegs({
-      strategy: "call-fly",
-      legs: [
-        { strike: 106, option_type: "call", side: "buy", quantity: 1 },
-        { strike: 109, option_type: "call", side: "sell", quantity: 2 },
-        { strike: 112, option_type: "call", side: "buy", quantity: 1 },
-      ],
-      expiry: "2026-09-18", baseline_return: 5.67,
-    })).toBe("買 106 / 賣 2×109 / 買 112");
-  });
-
-  it("沒有代表候選時說「—」，不是編一組假的候選", () => {
-    expect(formatRepresentativeLegs(null)).toBe("—");
-  });
-
-  // OPTION-CHASER-CLOSEOUT-002：卡片上「策略＋履約價」那句完整字串
-  // （`formatRepresentativeSummary()`）——Single-leg／Vertical Spread
-  // 沿用既有完整格式逐字不變；Butterfly 改用緊湊格式（只列履約價、
-  // 不帶買賣方向與口數、不分 call/put subtype），避免卡片固定寬度下
-  // 換行撐高。詳細頁不受影響，`formatRepresentativeLegs()` 本身這個
-  // 函式（見上方測試）維持原樣，只是不再是 Butterfly 卡片直接呼叫的
-  // 對象。
-  describe("formatRepresentativeSummary：卡片上的策略＋履約價完整字串", () => {
-    it("Vertical Spread 維持既有完整格式（策略名稱＋買賣履約價）", () => {
-      expect(formatRepresentativeSummary({
-        strategy: "bull-call-spread",
-        legs: [{ strike: 118, option_type: "call", side: "buy", quantity: 1 },
-              { strike: 122, option_type: "call", side: "sell", quantity: 1 }],
-        expiry: "2026-09-18", baseline_return: 1.5,
-      })).toBe("Bull Call Spread　買 118 / 賣 122");
-    });
-
-    it("Single-leg 維持既有完整格式", () => {
-      expect(formatRepresentativeSummary({
-        strategy: "long-call",
-        legs: [{ strike: 118, option_type: "call", side: "buy", quantity: 1 }],
-        expiry: "2026-09-18", baseline_return: 0.3,
-      })).toBe("Long Call　買 118");
-    });
-
-    it("Butterfly（call-fly）改用緊湊格式，只列履約價、不帶買賣方向與口數", () => {
-      expect(formatRepresentativeSummary({
-        strategy: "call-fly",
-        legs: [
-          { strike: 106, option_type: "call", side: "buy", quantity: 1 },
-          { strike: 109, option_type: "call", side: "sell", quantity: 2 },
-          { strike: 112, option_type: "call", side: "buy", quantity: 1 },
-        ],
-        expiry: "2026-09-18", baseline_return: 5.67,
-      })).toBe("Butterfly 106 / 109 / 112");
-    });
-
-    it("Butterfly（put-fly）同樣走緊湊格式，前綴不分 call/put", () => {
-      expect(formatRepresentativeSummary({
-        strategy: "put-fly",
-        legs: [
-          { strike: 90, option_type: "put", side: "buy", quantity: 1 },
-          { strike: 95, option_type: "put", side: "sell", quantity: 2 },
-          { strike: 100, option_type: "put", side: "buy", quantity: 1 },
-        ],
-        expiry: "2026-09-18", baseline_return: 3.2,
-      })).toBe("Butterfly 90 / 95 / 100");
-    });
-
-    it("沒有代表候選時說「—」", () => {
-      expect(formatRepresentativeSummary(null)).toBe("—");
-    });
-  });
-
-  it("實際到期日原樣顯示，沒有代表候選時說「—」", () => {
-    expect(formatRepresentativeExpiry({
-      strategy: "bull-call-spread",
-      legs: [{ strike: 118, option_type: "call", side: "buy", quantity: 1 },
-            { strike: 122, option_type: "call", side: "sell", quantity: 1 }],
-      expiry: "2026-09-18", baseline_return: 1.5,
-    })).toBe("2026-09-18");
-    expect(formatRepresentativeExpiry(null)).toBe("—");
   });
 });
 
@@ -403,7 +301,7 @@ describe("劇本庫卡片的價格欄位（QA 修正）", () => {
 });
 
 describe("更新中的劇本照樣參與排序（T08／#196 P1，取代 #136 partitionByLock）", () => {
-  it("正在更新的劇本用它上一輪的舊 best_return 正常排序，不獨立排到後面", () => {
+  it("正在更新的劇本用它上一輪的舊報酬正常排序，不獨立排到後面", () => {
     // B 正在更新、舊收益率 9.0 遠高於 A（0.5）——它照樣排在最前面，因為
     // `sortScenarios` 根本不知道、也不需要知道誰在更新中（P1：更新中
     // 只是徽章顯示，不是排序輸入）。

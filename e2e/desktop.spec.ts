@@ -24,12 +24,12 @@ const sampleRow = JSON.parse(
 );
 
 function libraryRow(overrides: Record<string, unknown> = {}) {
-  return {
+  return withReturns({
     ...sampleRow,
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 5.67,
     target_anchor: "2026-09-18", days_to_anchor: 45,
     ...overrides,
-  };
+  });
 }
 
 const rowA = libraryRow({ id: "s1", symbol: "XYZ" });
@@ -93,6 +93,23 @@ async function gotoThenRefreshAll(page: Page, url = "/") {
   const button = page.getByRole("button", { name: "重新整理" });
   await expect(button).toBeEnabled();
   await button.click();
+}
+
+/**
+ * V3.5（#483）：清單上的數字取自 `family_returns`（真後端一定與 `best_return` 一致）。覆寫
+ * `best_return` 的假資料在這裡同步放進 Call / Put 欄。
+ */
+function withReturns<T extends Record<string, unknown>>(row: T) {
+  const best = row.best_return as number | null | undefined;
+  return {
+    ...row,
+    family_returns: {
+      "single-leg": best === null || best === undefined
+        ? { state: "not_calculated", return: null, strategy: null }
+        : { state: "ok", return: best, strategy: "long-call" },
+      "vertical-spread": { state: "not_selected", return: null, strategy: null },
+    },
+  };
 }
 
 test("OG-02（#318）：點劇本進全寬詳細頁，劇本庫清單不再同時顯示——" +
@@ -674,8 +691,8 @@ test("2026-08-26 真機驗收：Refresh Run 逐張完成、逐張立即可用—
     if (ids.length === 3) {
       return route.fulfill({ json: {
         results: [{ scenario_id: "a", ok: true,
-          row: { ...rows[0], best_return: 1,
-                 latest_analyzed_at: new Date().toISOString() } }],
+          row: withReturns({ ...rows[0], best_return: 1,
+                 latest_analyzed_at: new Date().toISOString() }) }],
         remaining: ["b", "c"],
       } });
     }
@@ -688,8 +705,8 @@ test("2026-08-26 真機驗收：Refresh Run 逐張完成、逐張立即可用—
     }
     return route.fulfill({ json: {
       results: [{ scenario_id: "c", ok: true,
-        row: { ...rows[2], best_return: 0.25,
-               latest_analyzed_at: new Date().toISOString() } }],
+        row: withReturns({ ...rows[2], best_return: 0.25,
+               latest_analyzed_at: new Date().toISOString() }) }],
       remaining: [],
     } });
   });
@@ -733,8 +750,8 @@ test("REPAIR-04／#241：批次呼叫本身整個失敗（504）時只有真的�
     if (body.scenario_ids.length === 3) {
       return route.fulfill({ json: {
         results: [{ scenario_id: "a", ok: true,
-          row: { ...rows[0], best_return: 1,
-                 latest_analyzed_at: new Date().toISOString() } }],
+          row: withReturns({ ...rows[0], best_return: 1,
+                 latest_analyzed_at: new Date().toISOString() }) }],
         remaining: ["b", "c"],
       } });
     }
@@ -744,8 +761,8 @@ test("REPAIR-04／#241：批次呼叫本身整個失敗（504）時只有真的�
     route.fulfill({ status: 502, json: { detail: {
       stage: "fetch", message: "抓不到 BBB 的報價" } } }));
   await page.route("**/api/scenarios/c/refresh*", (route) =>
-    route.fulfill({ json: { ...rows[2], best_return: 0.25,
-      latest_analyzed_at: new Date().toISOString() } }));
+    route.fulfill({ json: withReturns({ ...rows[2], best_return: 0.25,
+      latest_analyzed_at: new Date().toISOString() }) }));
 
   await gotoThenRefreshAll(page);
 
@@ -929,21 +946,28 @@ test("OG-02（#318）：建立劇本／垃圾桶／設定入口在常駐頂欄�
 
 /* ---------- OG-03（#320）：桌面劇本庫 Markets 式資料表 ---------- */
 
-test("OG-03（#320）；SW-03（#334）起 8 欄：表格欄位齊全（標的／方向／" +
-     "現價 → 目標價／冠軍策略／劇本報酬／到期／狀態，" +
-     "「更新時間」併入「狀態」欄），且每一列仍是可點進詳細頁的完整" +
-     "連結。SW-12（#342）：淨成本走勢欄隨該功能整個退休一併移除", async ({ page }) => {
+test("V3.5（#483）：桌面表格欄位為 標的／現價 → 目標價／Call / Put 報酬／Spread 報酬／操作，" +
+     "欄位對齊、列高 58px、每一列仍是可點進詳細頁的完整連結", async ({ page }) => {
   await routeTwoScenarios(page);
   await page.goto("/");
 
   const head = page.locator(".lib-thead");
-  await expect(head).toContainText("標的");
-  await expect(head).toContainText("方向");
-  await expect(head).toContainText("現價 → 目標價");
-  await expect(head).toContainText("冠軍策略");
-  await expect(head).toContainText("劇本報酬");
-  await expect(head).toContainText("到期");
-  await expect(head).toContainText("狀態");
+  await expect(head.getByRole("columnheader")).toHaveText(
+    ["標的", "現價 → 目標價", /^Call \/ Put 報酬/, /^Spread 報酬/, "操作"]);
+  await expect(head).not.toContainText("冠軍策略");
+  await expect(head.getByRole("columnheader", { name: /Call \/ Put 報酬/ }))
+    .toHaveAttribute("aria-sort", "descending");
+
+  // 表頭的報酬欄與資料格右緣對齊；整頁不橫向溢出。
+  const row = page.locator("li.lib-row").first();
+  for (const [family, label] of [["single-leg", /Call \/ Put 報酬/], ["vertical-spread", /Spread 報酬/]] as const) {
+    const h = (await head.getByRole("columnheader", { name: label }).boundingBox())!;
+    const c = (await row.locator(`.lib-cell[data-family="${family}"]`).boundingBox())!;
+    expect(Math.abs(h.x + h.width - (c.x + c.width))).toBeLessThanOrEqual(2);
+  }
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(62);
+  expect(await page.evaluate(() =>
+    document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
   const xyzRow = page.locator(".compact-card").filter({ hasText: "XYZ" });
   await expect(xyzRow.getByRole("link", { name: /XYZ/ })).toHaveAttribute(
@@ -1985,12 +2009,12 @@ test("桌面版：全選一次勾起全部啟用的 family，已全選時再點�
 
 test("Phase A2：建立成功後表單自動收合、新卡片被捲入視窗並取得焦點（桌面版）",
      async ({ page }) => {
-  const created = {
+  const created = withReturns({
     ...sampleRow,
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: null, best_return: null,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
   await page.route("**/api/scenarios", (route) =>
     route.request().method() === "POST"
       ? route.fulfill({ status: 201, json: created })
@@ -2321,38 +2345,14 @@ test("T16（#232）：桌面版 Butterfly 三隻腿完整顯示、兩個損益�
   expect(ivCalls).toEqual([]);
 });
 
-test("OPTION-CHASER-CLOSEOUT-001：桌面版劇本庫卡片上 Butterfly champion " +
-     "三腿完整顯示，不會被壓成看起來像舊的兩腿 Vertical Spread", async ({ page }) => {
+test("V3.5（#483）：桌面版劇本庫列不畫冠軍策略與履約價，那些在詳細頁", async ({ page }) => {
   await routeButterflyDetailDesktop(page);
   await page.goto("/#/");
 
   const card = page.getByRole("link", { name: /XYZ/ });
-  // OPTION-CHASER-CLOSEOUT-002：卡片改用緊湊格式（見下一條測試），這裡
-  // 改驗證三腿的履約價都在，三腿沒被靜默丟掉這件事依然成立。
-  await expect(card).toContainText("100");
-  await expect(card).toContainText("106");
-  await expect(card).toContainText("115");
-});
-
-test("OPTION-CHASER-CLOSEOUT-002：桌面版劇本庫卡片上 Butterfly champion 顯示緊湊格式" +
-     "「Butterfly 100 / 106 / 115」，不出現完整格式的買賣方向與口數", async ({ page }) => {
-  await routeButterflyDetailDesktop(page);
-  await page.goto("/#/");
-
-  const card = page.getByRole("link", { name: /XYZ/ });
-  await expect(card).toContainText("Butterfly 100 / 106 / 115");
-  await expect(card).not.toContainText("Call Butterfly");
-  await expect(card).not.toContainText("2×106");
-
-  // 不換行、不增加卡片高度（見手機版 smoke.spec.ts 同名測試的完整
-  // 說明）：`.compact-strategy` 既有 CSS 結構性保證單行，這裡量卡片
-  // 高度沒有被撐大。桌面左側欄本身較窄（#108 既有密度設計），緊湊
-  // 格式在這個寬度下仍可能被 `text-overflow: ellipsis` 視覺裁切
-  // 尾端字元（既有機制，非本票新增；比裁切前的完整格式短得多，裁切
-  // 幅度已縮小），但不影響「不換行、不增加高度」——這正是 ellipsis
-  // 存在的目的。
-  const cardBox = (await card.boundingBox())!;
-  expect(cardBox.height).toBeLessThan(80);
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("Butterfly");
+  await expect(card).not.toContainText("115");
 });
 
 /* ---------- T17（#234，Initial V2）：持平劇本，桌面 viewport ---------- */
@@ -2396,12 +2396,12 @@ test("T17（#234）：桌面版建立持平劇本（目標價＝現價）全程�
    async ({ page }) => {
   const flatSpot = sampleCallFly.meta.spot;
   const flatView = flatMultiFamilyViewDesktop();
-  const created = {
+  const created = withReturns({
     ...sampleRow, id: "s1", symbol: "XYZ",
     target_price: flatSpot, target_month: "2026-10",
     strategies: ["single-leg", "vertical-spread", "butterfly"],
     latest_analyzed_at: null, best_return: null,
-  };
+  });
 
   await page.route("**/api/scenarios", (route) =>
     route.request().method() === "POST"
@@ -2409,10 +2409,10 @@ test("T17（#234）：桌面版建立持平劇本（目標價＝現價）全程�
       : route.fulfill({ json: [] }));
   await page.route("**/api/scenarios/refresh-run", (route) =>
     route.fulfill({ json: {
-      results: [{ scenario_id: "s1", ok: true, row: {
+      results: [{ scenario_id: "s1", ok: true, row: withReturns({
         ...created, latest_analyzed_at: "2026-10-16T21:30:00-04:00",
         best_return: butterflyCandDesktop.baseline_return,
-      } }],
+      }) }],
       remaining: [],
     } }));
   await page.route("**/api/scenarios/s1", (route) =>
@@ -2685,18 +2685,18 @@ test("SW-09（#339）：桌面設定頁／隱私頁在 1100px 斷點與 1100–1
 
 test("V3.1-T0（#430）：編輯劇本儲存後不發任何刷新請求，列標成「參數已修改，待重新分析」、" +
      "舊 headline 不再當目前結果（桌面版）", async ({ page }) => {
-  let current: any = { ...libraryRow({ id: "s1", symbol: "TLT" }),
+  let current: any = withReturns({ ...libraryRow({ id: "s1", symbol: "TLT" }),
                        strategies: ["vertical-spread"], best_return: 1.5,
-                       analysis_state: "current" };
+                       analysis_state: "current" });
   const refreshCalls: string[] = [];
   await page.route("**/api/scenarios", (route) => route.fulfill({ json: [current] }));
   await page.route("**/api/scenarios/s1", (route) => {
     if (route.request().method() === "PATCH") {
       // 後端只存設定：結果保留，但標成 stale_params、headline 清空。
-      current = { ...current, ...route.request().postDataJSON(), best_return: null,
+      current = withReturns({ ...current, ...route.request().postDataJSON(), best_return: null,
                   representative_candidate: null, analysis_state: "stale_params",
                   previous_result: { best_return: 1.5, representative_candidate: null,
-                                     inputs: null } };
+                                     inputs: null } });
     }
     return route.fulfill({ json: current });
   });
@@ -2711,7 +2711,7 @@ test("V3.1-T0（#430）：編輯劇本儲存後不發任何刷新請求，列標
   await page.getByRole("button", { name: "儲存變更" }).click();
 
   await expect(page.getByText("編輯劇本")).toHaveCount(0);
-  await expect(page.getByText("參數已修改，待重新分析")).toBeVisible();
+  await expect(page.getByText("待重算")).toBeVisible();
   await expect(page.getByText("150.0%")).toHaveCount(0);       // 舊 headline 不當目前結果
   await page.waitForTimeout(500);
   expect(refreshCalls).toEqual([]);                            // 0 次刷新請求

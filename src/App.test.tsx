@@ -140,13 +140,30 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/**
+ * V3.5（#483）：清單上的數字取自 `family_returns`。這些 fixture 只描述「這個劇本現在的報酬」
+ * （`best_return`），這裡把同一個數字放進 Call / Put 欄、Spread 欄標未選擇，斷言讀到的仍是同一個值。
+ */
+function withReturns<T extends Record<string, unknown>>(row: T) {
+  const best = row.best_return as number | null | undefined;
+  return {
+    ...row,
+    family_returns: {
+      "single-leg": best === null || best === undefined
+        ? { state: "not_calculated", return: null, strategy: null }
+        : { state: "ok", return: best, strategy: "long-call" },
+      "vertical-spread": { state: "not_selected", return: null, strategy: null },
+    },
+  };
+}
+
 describe("劇本庫（V3／#51）", () => {
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
 
   it("開站就載入劇本清單並畫成卡片", async () => {
     mockRoutes({
@@ -176,8 +193,8 @@ describe("劇本庫（V3／#51）", () => {
   });
 
   it("建立後新劇本立刻出現在清單上", async () => {
-    const created = { ...row, id: "s2", symbol: "SPY",
-                      latest_analyzed_at: null, best_return: null };
+    const created = withReturns({ ...row, id: "s2", symbol: "SPY",
+                      latest_analyzed_at: null, best_return: null });
     const spy = mockRoutes({
       "/api/scenarios": { json: async () => [] },
     });
@@ -187,7 +204,7 @@ describe("劇本庫（V3／#51）", () => {
       }
       if (url.endsWith("/refresh")) {
         // 建立後的刷新（P4：只刷新新建立的這一個）：這個標的目前抓不到
-        // 報價，因此卡片上的收益率仍是「—」——本測試要驗的正是那個。
+        // 報價，因此卡片上的報酬格仍是「尚未計算」——本測試要驗的正是那個。
         return { ok: false, status: 502,
                  json: async () => ({ detail: { stage: "fetch",
                                                 message: "抓不到報價" } }) };
@@ -204,8 +221,9 @@ describe("劇本庫（V3／#51）", () => {
     await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
     expect(await screen.findByText("SPY")).toBeInTheDocument();
-    // 還沒分析過 → 收益率欄位是「—」，不是 0%
-    expect(screen.getByText("—")).toBeInTheDocument();
+    // 還沒分析過 → 報酬格是「尚未計算」，不是 0%（V3.5／#483）
+    expect(screen.getByText("尚未計算")).toBeInTheDocument();
+    expect(screen.queryByText("0.0%")).not.toBeInTheDocument();
   });
 
   it("封存後卡片從清單消失", async () => {
@@ -259,12 +277,12 @@ describe("劇本庫（V3／#51）", () => {
 });
 
 describe("垃圾桶（TR6／#91）", () => {
-  const rowA = {
+  const rowA = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
   const rowB = { ...rowA, id: "s2", symbol: "SPY" };
 
   function mockLibraryAndArchive(
@@ -415,12 +433,12 @@ describe("垃圾桶（TR6／#91）", () => {
 });
 
 describe("樂觀封存的併發（V3／#51 檢視回饋）", () => {
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: null, best_return: null,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
 
   it("A 封存失敗回滾時，不會讓已成功封存的 B 復活", async () => {
     const rowB = { ...row, id: "s2", symbol: "SPY" };
@@ -475,11 +493,11 @@ async function renderThenRefreshAll() {
 
 describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
   const base = sampleRow as unknown as Record<string, unknown>;
-  const card = (id: string, symbol: string, extra: Record<string, unknown> = {}) => ({
+  const card = (id: string, symbol: string, extra: Record<string, unknown> = {}) => (withReturns({
     ...base, id, symbol, target_price: 120, target_month: "2028-05",
     target_anchor: "2028-05-19", days_to_anchor: 653,
     latest_analyzed_at: null, best_return: null, ...extra,
-  });
+  }));
 
   /**
    * 劇本庫的路由：GET 清單、POST 批次刷新（Refresh Run）。`refresh` 由
@@ -923,11 +941,11 @@ describe("刷新與進度（T08／#196，接上 Refresh Run）", () => {
 
 describe("過期劇本不再進入批次刷新（#68）", () => {
   const base = sampleRow as unknown as Record<string, unknown>;
-  const card = (id: string, symbol: string, extra: Record<string, unknown> = {}) => ({
+  const card = (id: string, symbol: string, extra: Record<string, unknown> = {}) => (withReturns({
     ...base, id, symbol, target_price: 120, target_month: "2020-01",
     target_anchor: "2020-01-17", days_to_anchor: -2000,
     latest_analyzed_at: null, best_return: null, ...extra,
-  });
+  }));
 
   function mockLibrary(
     rows: Record<string, unknown>[],
@@ -986,8 +1004,9 @@ describe("過期劇本不再進入批次刷新（#68）", () => {
       ok({}) as never);
     render(<App />);
 
-    expect(await screen.findByText("已過期，不再刷新")).toBeInTheDocument();
-    expect(screen.queryByText("尚未分析")).toBeInTheDocument();  // 沒分析過，兩件事並存
+    // V3.5（#483）：清單上是短標籤「已過期」，完整說明在 title。
+    expect(await screen.findByText("已過期")).toHaveAttribute("title", "已過期，不再刷新");
+    expect(screen.getByText("尚未計算")).toBeInTheDocument();  // 沒分析過，兩件事並存
   });
 
   it("建立劇本後刷新只帶新建立的那一個（P4），既有的過期劇本不會被排進去",
@@ -1034,11 +1053,11 @@ describe("過期劇本不再進入批次刷新（#68）", () => {
 
 describe("建立與刷新同時發生（V4／#52 檢視回饋）", () => {
   const base = sampleRow as unknown as Record<string, unknown>;
-  const card = (id: string, symbol: string, extra: Record<string, unknown> = {}) => ({
+  const card = (id: string, symbol: string, extra: Record<string, unknown> = {}) => (withReturns({
     ...base, id, symbol, target_price: 120, target_month: "2028-05",
     target_anchor: "2028-05-19", days_to_anchor: 653,
     latest_analyzed_at: null, best_return: null, ...extra,
-  });
+  }));
 
   it("建立劇本不會把建立期間刷新好的卡片打回未分析", async () => {
     // 建立的請求飛在半空中時，「刷新全部」那一輪（Refresh Run 只帶 s1）剛好把
@@ -1099,12 +1118,12 @@ describe("建立與刷新同時發生（V4／#52 檢視回饋）", () => {
 });
 
 describe("Phase A2：建立成功後自動收合表單、捲動並聚焦到新卡片", () => {
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
   const created = {
     ...row, id: "s2", symbol: "SPY", target_price: 700, target_month: "2028-05",
     latest_analyzed_at: null, best_return: null,
@@ -1205,12 +1224,12 @@ describe("Phase A2：建立成功後自動收合表單、捲動並聚焦到新�
 });
 
 describe("詳細頁刷新入口與劇本庫共用同一條佇列（#70）", () => {
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653, expired: false,
-  };
+  });
 
   afterEach(() => { window.location.hash = ""; });
 
@@ -1303,11 +1322,11 @@ describe("詳細頁刷新入口與劇本庫共用同一條佇列（#70）", () =
  */
 describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流", () => {
   const base = sampleRow as unknown as Record<string, unknown>;
-  const card = (id: string, symbol: string, extra: Record<string, unknown> = {}) => ({
+  const card = (id: string, symbol: string, extra: Record<string, unknown> = {}) => (withReturns({
     ...base, id, symbol, target_price: 120, target_month: "2028-05",
     target_anchor: "2028-05-19", days_to_anchor: 653,
     latest_analyzed_at: null, best_return: null, ...extra,
-  });
+  }));
 
   function runManualFlags(spy: ReturnType<typeof vi.fn>): boolean[] {
     return spy.mock.calls
@@ -1446,6 +1465,11 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
     best_price: 130, best_return: null, representative_candidate: null,
     analysis_state: "stale_params",
     previous_result: { best_return: 1.5, representative_candidate: null, inputs: null },
+    // 後端在 stale_params 時每類都回「尚未計算」（`_family_returns`），不帶舊數字。
+    family_returns: {
+      "single-leg": { state: "not_calculated", return: null, strategy: null },
+      "vertical-spread": { state: "not_calculated", return: null, strategy: null },
+    },
   };
   const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
   const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
@@ -1465,7 +1489,7 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
     await saveFirstEdit();
     expect(await screen.findByText("320.0%")).toBeInTheDocument();           // 新結果自動換上
     expect(refreshCalls).toEqual(["/api/scenarios/s1/refresh"]);             // 恰好一次（不是 manual、不是補齊）
-    expect(screen.queryByText("參數已修改，待重新分析")).not.toBeInTheDocument();
+    expect(screen.queryByText("待重算")).not.toBeInTheDocument();
   });
 
   it("儲存後、分析完成前：卡片標「更新中」、不顯示舊 headline，舊結果不冒充新參數的結果", async () => {
@@ -1497,7 +1521,7 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
     const { refreshCalls } = editEnv({ ...STALE }, async () => ok({}));
     render(<App />);
     await saveFirstEdit();
-    await screen.findByText("參數已修改，待重新分析");
+    expect(await screen.findByText("待重算")).toHaveAttribute("title", "參數已修改，待重新分析");
     expect(refreshCalls).toEqual([]);
   });
 
@@ -1538,7 +1562,7 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
     render(<App />);
     await saveFirstEdit();
     expect(await screen.findByText(/今日程式測得 CPU 預算已用完/)).toBeInTheDocument();
-    expect(screen.getByText("參數已修改，待重新分析")).toBeInTheDocument();     // 仍是待重新分析
+    expect(screen.getByText("待重算")).toBeInTheDocument();     // 仍是待重新分析
     expect(screen.queryByText("150.0%")).not.toBeInTheDocument();
     await tick();
     expect(refreshCalls).toHaveLength(1);                                   // 沒有在背後反覆重試
@@ -1546,12 +1570,12 @@ describe("PB-08（#300）：manual 旗標——真人操作與自動觸發分流
 });
 
 describe("清單 → 詳細頁（V5／#53）", () => {
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
 
   afterEach(() => {
     window.location.hash = "";
@@ -1598,12 +1622,12 @@ describe("清單 → 詳細頁（V5／#53）", () => {
 });
 
 describe("手機返回劇本庫還原捲動位置（MVP-v2／#77、#83）", () => {
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
 
   afterEach(() => {
     window.location.hash = "";
@@ -1682,18 +1706,18 @@ function stubDesktopViewport() {
 
 describe("桌面版頁面級導覽（OG-02／#318，取代 #72／#75 側欄常駐 " +
          "master/detail）", () => {
-  const rowA = {
+  const rowA = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
-  const rowB = {
+  });
+  const rowB = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s2", symbol: "SPY", target_price: 500, target_month: "2027-01",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 2.5,
     target_anchor: "2027-01-15", days_to_anchor: 200,
-  };
+  });
 
   afterEach(() => {
     window.location.hash = "";
@@ -1770,12 +1794,12 @@ describe("桌面版：主要操作入口收攏到工作區上方（#75，MVP-v2�
   // 入口（SW-04／#333 起見 `App.tsx` 手機首頁分支），#75 的工具列頂部
   // 入口自此縮限成桌面現狀——這裡的每個案例都先切到桌面寬度，斷言才
   // 對得上現在實際覆蓋的範圍。
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
 
   it("建立劇本表單預設收合，工具列上有明確的頂部入口，按下去才展開", async () => {
     stubDesktopViewport();
@@ -1914,12 +1938,12 @@ describe("桌面版：主要操作入口收攏到工作區上方（#75，MVP-v2�
 describe("手機版頂欄（OG-09／#319，取代 iOS Large Title 版式的 " +
         "`Toolbar`）：不重複顯示垃圾桶／設定入口——兩者已經在下方的 " +
         "`BottomNav` 各有一份", () => {
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
 
   it("頂欄只有品牌、（角色，若非 Normal User）、重新整理——沒有垃圾桶／" +
      "設定按鈕；底部導覽三個分頁都在，且能各自導向正確 hash（SW-04／" +
@@ -1952,12 +1976,12 @@ describe("手機版頂欄（OG-09／#319，取代 iOS Large Title 版式的 " +
 });
 
 describe("SW-04（#333，Seed Warm）：手機首頁只有一個建立入口，Dashboard 佔位整個移除", () => {
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
 
   it("整個手機首頁只有一顆「建立劇本」按鈕，標題列與底部導覽都不重複", async () => {
     mockRoutes({
@@ -2002,12 +2026,12 @@ describe("SW-04（#333，Seed Warm）：手機首頁只有一個建立入口，D
 
 describe("SW-10（#340）／PB-12（#302）：全站常駐頁尾；首頁 Beta 說明已移入" +
          "設定→免責聲明，不再常駐主流程", () => {
-  const row = {
+  const row = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
 
   afterEach(() => { window.location.hash = ""; });
 
@@ -2229,12 +2253,12 @@ describe("SW-10（#340）／PB-12（#302）：全站常駐頁尾；首頁 Beta �
 
 describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時同步，" +
          "無關互動不多打請求", () => {
-  const baseRow = {
+  const baseRow = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653,
-  };
+  });
   const secondRow = { ...baseRow, id: "s2", symbol: "SPY" };
 
   afterEach(() => {
@@ -2303,7 +2327,7 @@ describe("SW-13（PR #344 P2）：首頁 usage summary 在操作成功後即時�
         }
         state.best = state.refreshBest;
         const row = state.active.find((r) => r.id === id) ?? baseRow;
-        return ok({ ...row, best_return: state.refreshBest });
+        return ok(withReturns({ ...row, best_return: state.refreshBest }));
       }
       if (url.startsWith("/api/scenarios/")) {
         return ok(state.active.find((r) => r.id === id) ?? baseRow);
@@ -2470,11 +2494,11 @@ describe("分析師頁（OS-05／#394；UX-01／#474 改名）：路由、導覽
   const search = { ...(searchSample as unknown as Record<string, unknown>), remaining: [] };
 
   function opportunityBackend(role: "normal" | "superuser" | "superadmin") {
-    const created = {
+    const created = withReturns({
       ...(sampleRow as unknown as Record<string, unknown>),
       id: "opp-new", symbol: "AAA", target_price: 120, target_month: "2027-09",
       latest_analyzed_at: null, best_return: null,
-    };
+    });
     const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
     const spy = vi.fn(withRefreshRunBridge(async (url: string, init?: RequestInit) => {
       if (url === "/api/auth/status") return ok({ role });
@@ -2597,14 +2621,14 @@ describe("分析師頁（OS-05／#394；UX-01／#474 改名）：路由、導覽
  * 只讀已保存的資料。這裡逐一計數，證明 Owner 指定的只有兩種刷新來源。
  */
 describe("#416：只有「首次新增」與「刷新全部」會刷新", () => {
-  const saved = {
+  const saved = withReturns({
     ...(sampleRow as unknown as Record<string, unknown>),
     id: "s1", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.5,
     target_anchor: "2028-05-19", days_to_anchor: 653, expired: false,
-  };
-  const second = { ...saved, id: "s2", symbol: "SPY", best_return: 0.4 };
-  const expired = { ...saved, id: "s0", symbol: "IWM", expired: true, best_return: 0.1 };
+  });
+  const second = withReturns({ ...saved, id: "s2", symbol: "SPY", best_return: 0.4 });
+  const expired = withReturns({ ...saved, id: "s0", symbol: "IWM", expired: true, best_return: 0.1 });
 
   afterEach(() => { window.location.hash = ""; });
 
@@ -2613,8 +2637,8 @@ describe("#416：只有「首次新增」與「刷新全部」會刷新", () => 
     const spy = vi.fn(async (url: string, init?: RequestInit) => {
       const ok = (json: unknown, status = 200) => ({ ok: true, status, json: async () => json });
       if (url === "/api/scenarios" && init?.method === "POST") {
-        const created = { ...saved, id: "s9", symbol: "QQQ", latest_analyzed_at: null,
-                          best_return: null };
+        const created = withReturns({ ...saved, id: "s9", symbol: "QQQ", latest_analyzed_at: null,
+                          best_return: null });
         rows.push(created);
         return ok(created, 201);
       }

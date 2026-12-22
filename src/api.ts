@@ -103,13 +103,8 @@ export function legQuantityPrefix(leg: { quantity: number }): string {
 
 /**
  * 逐腿列出的候選身分字串——「買 118 / 賣 122」／Butterfly 的
- * 「買 106 / 賣 2×109 / 買 112」。`detail.ts::candidateTitle()`（詳細頁）
- * 與 `scenarios.ts::formatRepresentativeLegs()`（劇本庫卡片，
- * OPTION-CHASER-CLOSEOUT-001）原本各自寫一份逐字相同的
- * `.map().join(" / ")`，只是輸入型別不同（`CandidateLegs` 完整 `Leg`
- * vs `RepresentativeCandidateLeg` 精簡子集）——共通的只有 `side`／
- * `quantity`／`strike` 三個欄位，抽成這裡（`/code-review` Standards
- * 軸抓到，同一份邏輯不該有兩份程式碼）。
+ * 「買 106 / 賣 2×109 / 買 112」。詳細頁 `detail.ts::candidateTitle()` 用；
+ * 劇本庫清單 V3.5（#483）起不再畫策略與履約價。
  */
 export function formatLegs(
   legs: readonly { side: "buy" | "sell"; quantity: number; strike: number }[],
