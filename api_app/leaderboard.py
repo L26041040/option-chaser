@@ -162,7 +162,8 @@ def _family_view(rec: OpportunityAnalysisRecord | None, family: str, status: str
     # 有結果、但裡面根本沒有這一類（舊結果當時沒算）：只在這種情形多帶一個旗標，畫面寫「尚未計算」，
     # 不冒充「沒有合格策略」。
     families = (rec.result or {}).get("families") if rec is not None else None
-    missing = families is not None and family not in families
+    # 分析過但沒有任何列（方向不明確時 `families` 是空的）會帶著 `family_status`——那是算過，不是沒算。
+    missing = families is not None and family not in families and fam_status is None
     return {
         **({"not_computed": True} if missing else {}),
         "best": best,
