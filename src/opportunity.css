@@ -59,6 +59,10 @@
 .lb-sort .seg { display: flex; max-width: 420px; }
 .lb-sort .seg button { flex: 1; min-height: 44px; white-space: nowrap; }
 .lb-sort .seg button.on { color: var(--acc-text); }
+/* 其他合格策略裡的類型切換（#495／D4）：同一個 `.seg`，每段 ≥ 44px。 */
+.lb-others-fam { display: flex; max-width: 320px; margin-bottom: 8px; }
+.lb-others-fam button { flex: 1; min-height: 44px; white-space: nowrap; }
+.lb-others-fam button.on { color: var(--acc-text); }
 .lb-sort-metric { margin-left: auto; margin-right: 8px; display: flex; align-items: center; gap: 6px; }
 .lb-sort-metric-lab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (min-width: 1240px) {   /* 桌面照框架寫出「排序指標：」 */

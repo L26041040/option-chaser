@@ -1005,11 +1005,84 @@ async function openDirect(page: Page) {
   await expect(picksOf(page)).toBeVisible();
 }
 
+// ---------- #495／D4：「其他合格策略」自己的 Call / Put｜Spread 切換 ----------
+
+/** 切換只換那張表：不發任何請求、不寫本機偏好、不動排序與名次、不收別檔、不改最佳策略；存成劇本帶切到的那一類。 */
+async function checkOthersToggle(page: Page) {
+  const hits = await routeBase(page, "superuser");
+  const posted: any[] = [];
+  await page.route("**/api/opportunity/save-as-scenario", (route) => {
+    posted.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { ...sampleRow, id: "opp-new", origin: null } });
+  });
+  await openDirect(page);
+  const picks = picksOf(page);
+  const aaa = picks.locator('li[data-symbol="AAA"]');
+  const eee = picks.locator('li[data-symbol="EEE"]');
+  await toggleRow(eee, "EEE");
+  await toggleRow(aaa, "AAA");
+  await aaa.getByRole("button", { name: /其他合格策略/ }).click();
+  const group = aaa.getByRole("group", { name: "其他合格策略的策略類型" });
+  const table = aaa.getByRole("table", { name: "其他合格策略" });
+  const spread = group.getByRole("button", { name: "Spread" });
+  const calls = group.getByRole("button", { name: "Call / Put" });
+  await expect(spread).toHaveAttribute("aria-pressed", "true");
+  await expect(table).toContainText("Bull Call Spread");
+  for (const b of [spread, calls]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  const order = () => picks.locator("li[data-symbol]")
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-symbol")));
+  const state = async () => ({
+    order: await order(),
+    best: await aaa.getByRole("region", { name: "AAA 最佳策略" }).innerText(),
+    sorted: await page.evaluate(() => window.localStorage.getItem("oc_sort_v1:main:analysts")),
+    boards: hits.leaderboard.length, puts: hits.settingsPut.length, scans: hits.scanPosts.length,
+  });
+  const before = await state();
+  const requests: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/api/")) requests.push(r.url()); });
+
+  await calls.click();
+  await expect(calls).toHaveAttribute("aria-pressed", "true");
+  await expect(table).not.toContainText("Spread");
+  expect(await state()).toEqual(before);
+  expect(requests).toEqual([]);
+  // 別檔的展開狀態不變（列上的按鈕在前、底部收合箭頭在後，兩顆同名）。
+  await expect(eee.getByRole("button", { name: /收合 EEE/ }).first()).toHaveAttribute("aria-expanded", "true");
+  await noHorizontalScroll(page);
+  const clipped = await table.locator(".lb-other > *").evaluateAll((els) =>
+    (els as HTMLElement[]).filter((e) => e.offsetParent && e.scrollWidth - e.clientWidth > 0).length);
+  expect(clipped, "其他合格策略表格有欄位被截斷").toBe(0);
+  const shots = process.env.V35_SHOTS_DIR;                  // 只在要產生驗收截圖時設定
+  if (shots) await aaa.screenshot({ path: `${shots}/analyst-${page.viewportSize()!.width}-others-calls.png` });
+
+  await table.getByRole("button", { name: /存成劇本/ }).first().click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({
+    symbol: "AAA", family: "single-leg",
+    candidate_key: boardDetail.by_family["single-leg"].rows[1].candidate_key,
+    computed_at: boardDetail.computed_at, consensus_snapshot_id: boardDetail.strategy_snapshot_id });
+}
+
+test.describe("桌機 1280（#495／D4）", () => {
+  test.use(process.env.V35_SHOTS_DIR ? { deviceScaleFactor: 2 } : {});   // 給人看的截圖用 2 倍
+
+  test("其他合格策略切換類型只換那張表（0 請求、排序／名次／別檔展開不變）", async ({ page }) => {
+    test.skip(!isDesktop(), "手機三種寬度在下面各自量");
+    await checkOthersToggle(page);
+  });
+});
+
 // 手機三種寬度要用「真的那個寬度的 layout viewport」：mobile 模擬下 `page.setViewportSize()` 不會改 `innerWidth`，
 // 所以每個寬度各開一組測試、用 `test.use({ viewport })` 建立 context。
 for (const width of [360, 375, 390]) {
   test.describe(`手機 ${width}px（UX-02／#475 方案 C 實測）`, () => {
     test.use({ viewport: { width, height: 844 } });
+
+    test("其他合格策略切換類型只換那張表（0 請求、排序／名次／別檔展開不變）", async ({ page }) => {
+      test.skip(isDesktop(), "手機專屬");
+      await checkOthersToggle(page);
+    });
 
     test("收合卡片 151 px（±4）、迷你圖 64 px、不橫向捲動、畫面完整可見檔數", async ({ page }) => {
       test.skip(isDesktop(), "手機專屬");

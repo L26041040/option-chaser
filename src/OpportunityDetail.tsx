@@ -3,7 +3,7 @@
  * **以個別券商資料為主**，順序固定：
  *   1. 券商資料（直接呈現）：最低／平均／最高目標價、有效券商數、近期更新比例、完整個別券商表
  *      （前次／最新／發布日期，發布超過 90 天的列標示較舊）、Yahoo 共識對照；
- *   2. 其他合格策略（預設收合，整條可點）；
+ *   2. 其他合格策略（預設收合，整條可點；裡面可另外切 Call / Put｜Spread，只換這張表，V3.5／#495）；
  *   3. 資料品質與詳細時間（預設收合，整條可點；含 Trend Chart 的口徑說明與策略版本）。
  * 60 個月 Trend Chart 與最佳策略、加入關注、存成劇本都在排行榜列上（`Leaderboard.tsx`）。各腿 Bid／Ask 驗算表與
  * 五步收益率算式不再顯示在機會頁——後端的原始報價、驗算數值與版本依據照常保存與回傳（資料契約不刪）。
@@ -110,6 +110,8 @@ export default function OpportunityDetail({ entry, family, actions }: {
   const [detail, setDetail] = useState<Load>({ s: "loading" });
   const wide = useWide();                                 // 桌面（≥1240px）才有完整 Trend Chart 面板
   const [othersOpen, setOthersOpen] = useState(false);
+  // 「其他合格策略」看哪一類：沒選過就跟著排行榜的排序，選過就固定；只換這張表，不動排序、不重讀。
+  const [othersPicked, setOthersPicked] = useState<string | null>(null);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [reloads, setReloads] = useState(0);                 // 存成劇本被 409 擋下時重讀
   // 明細一次帶回全部啟用類型，換排序類型不重讀（請求帶的類型只是後端契約要的一個值）。
@@ -148,7 +150,13 @@ export default function OpportunityDetail({ entry, family, actions }: {
   const block = d.family === family ? d : d.by_family?.[family];
   const rows = block?.rows ?? [];
   const best = rows[0] ?? null;
-  const others = rows.slice(1);
+  const families = Object.keys(d.by_family ?? {});
+  const othersFamily = othersPicked ?? family;
+  const othersBlock = d.family === othersFamily ? d : d.by_family?.[othersFamily];
+  const others = othersBlock?.rows.slice(1) ?? [];
+  const othersEmpty = !othersBlock || entry.by_family?.[othersFamily]?.not_computed ? "這一類尚未計算。"
+    : othersBlock.rows.length === 0 && othersBlock.family_status ? `${othersBlock.family_status.label}。`
+      : "沒有其他合格策略。";
   const hint = qualityHint(entry, d);
   // 主列（排行榜）與這份明細是不是同一個版本：不是就在重讀中——內容照舊顯示、但明講「更新中」，
   // 並且先不讓存成劇本（不存到使用者沒看到的版本）。版本識別三個都要比：策略結果（computed_at、
@@ -174,9 +182,19 @@ export default function OpportunityDetail({ entry, family, actions }: {
       )}
       <div className="lb-detail-foot">
         <Collapsible id={`o-${entry.symbol}`} label="其他合格策略"
-                     meta={`${BOARD_LABELS[family] ?? family} · ${others.length} 組`} open={othersOpen}
+                     meta={`${BOARD_LABELS[othersFamily] ?? othersFamily} · ${others.length} 組`} open={othersOpen}
                      onToggle={() => setOthersOpen((v) => !v)}>
-          <OthersTable rows={others} actions={actions} version={version} busy={updating}
+          {families.length > 1 && (
+            <div className="seg lb-others-fam" role="group" aria-label="其他合格策略的策略類型">
+              {families.map((f) => (
+                <button key={f} type="button" className={f === othersFamily ? "on" : ""}
+                        aria-pressed={f === othersFamily} onClick={() => setOthersPicked(f)}>
+                  {BOARD_LABELS[f] ?? f}
+                </button>
+              ))}
+            </div>
+          )}
+          <OthersTable rows={others} empty={othersEmpty} actions={actions} version={version} busy={updating}
                        onStale={onStale} />
         </Collapsible>
         <Collapsible id={`q-${entry.symbol}`} label="資料品質與詳細時間" hint={hint}
@@ -317,11 +335,11 @@ function FirmsSection({ d }: { d: LeaderboardDetail }) {
 
 // ---------- 其他合格策略 ----------
 
-function OthersTable({ rows, actions, version, busy, onStale }: {
-  rows: OpportunityRow[]; actions: RowActions; version: SaveVersion; busy: boolean;
+function OthersTable({ rows, empty, actions, version, busy, onStale }: {
+  rows: OpportunityRow[]; empty: string; actions: RowActions; version: SaveVersion; busy: boolean;
   onStale: () => void;
 }) {
-  if (rows.length === 0) return <p className="caption">沒有其他合格策略。</p>;
+  if (rows.length === 0) return <p className="caption">{empty}</p>;
   return (
     <div className="lb-others" role="table" aria-label="其他合格策略">
       <div className="lb-other lb-other-head" role="row">
