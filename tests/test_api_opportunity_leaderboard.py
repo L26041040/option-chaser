@@ -20,6 +20,7 @@ from api_app import opportunity_analysis as oa
 from api_app.analyst_source import FixtureAnalystSource
 from api_app.main import create_app
 from api_app.storage.memory import MemoryStorage
+from option_chaser import service
 from option_chaser.data.snapshot import load_snapshot
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
 from tests._chain import load_long_dated
@@ -94,6 +95,30 @@ def test_reading_the_leaderboard_never_hits_upstream():
     _board(client)
     client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"})
     assert len(fetch.calls) == before
+
+
+def test_sorting_the_leaderboard_never_recalculates_strategies(monkeypatch):
+    """#495：切換排序類型／指標／方向只讀已保存的結果——引擎 0 次、上游 0 次。"""
+    engine_calls: list[str] = []
+    real = service.run_with_snapshot
+
+    def counted(*args, **kwargs):
+        engine_calls.append("run")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(service, "run_with_snapshot", counted)
+    client, _, fetch, _ = _app()
+    _ready(client)
+    assert engine_calls                       # 對照組：背景分析確實經過這個入口
+    computed, fetched = len(engine_calls), len(fetch.calls)
+
+    for family in ("single-leg", "vertical-spread"):
+        for sort in ("return", "cost", "max_loss"):
+            for direction in ("asc", "desc"):
+                _board(client, families=family, sort=sort, direction=direction)
+        assert client.get(f"{BOARD}/AAA", params={"family": family}).status_code == 200
+
+    assert (len(engine_calls), len(fetch.calls)) == (computed, fetched)
 
 
 def test_two_sections_and_one_board_per_selected_family():
