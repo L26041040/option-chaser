@@ -1211,6 +1211,9 @@ describe("兩段式補建（T11／#194，P3-a）——Legacy 家族冷 backfill 
   it("補建端點本身失敗，仍然重抓一次讓畫面反映最新狀態，不會卡在補建中",
      async () => {
     let getCalls = 0;
+    // 補建端點要等看到「補建中」之後才回應：秒回的假端點會讓這個中間畫面在機器忙時一閃就過。
+    let releaseBackfill = () => {};
+    const gate = new Promise<void>((resolve) => { releaseBackfill = resolve; });
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       if (url.startsWith("/api/auth/status")) {
         return { ok: true, status: 200,
@@ -1221,6 +1224,7 @@ describe("兩段式補建（T11／#194，P3-a）——Legacy 家族冷 backfill 
                  json: async () => ({ historical_iv_enabled: true }) } as Response;
       }
       if (url.includes("/iv-history/backfill")) {
+        await gate;
         return { ok: false, status: 500,
                  json: async () => ({ detail: "backfill 掛了" }) } as Response;
       }
@@ -1231,6 +1235,7 @@ describe("兩段式補建（T11／#194，P3-a）——Legacy 家族冷 backfill 
     render(<IvHistory scenarioId="s1" candidate={longCallCandidate()} />);
 
     await screen.findByText("歷史資料補建中……");
+    releaseBackfill();
     await waitFor(() =>
       expect(screen.queryByText("歷史資料補建中……")).not.toBeInTheDocument());
     expect(screen.getByText(LEG_LOADED)).toBeInTheDocument();
