@@ -66,3 +66,17 @@ def test_the_list_carries_family_returns_additively_and_the_champion_is_unchange
     # 既有欄位原樣存在
     for key in ("best_return", "representative_candidate", "family_eligibility", "analysis_state"):
         assert key in row
+
+
+def test_a_result_with_no_candidate_in_any_family_reads_as_computed_not_as_never_computed():
+    """分析跑完、兩類都沒有任何候選時存的是 `per_family=None`：重新讀清單要和刷新當下的回應一致
+    （「無合格策略」），不能變回「尚未計算」。舊紀錄（沒有 `family_eligibility`）照舊是「尚未計算」。"""
+    c = _client()
+    first = _create(c, strategies=["single-leg", "vertical-spread"])
+    spot = c.post(f"/api/scenarios/{first['id']}/refresh").json()["spot"]
+    flat = _create(c, strategies=["single-leg", "vertical-spread"], target_price=spot)
+    refreshed = c.post(f"/api/scenarios/{flat['id']}/refresh").json()
+    listed = next(r for r in c.get("/api/scenarios").json() if r["id"] == flat["id"])
+    assert refreshed["best_return"] is None and listed["best_return"] is None     # 情境：零候選
+    assert {v["state"] for v in refreshed["family_returns"].values()} == {"no_qualifying"}
+    assert listed["family_returns"] == refreshed["family_returns"]

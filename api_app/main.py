@@ -873,8 +873,12 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
            "representative_candidate": representative_candidate,
            "spot": spot, "family_eligibility": family_eligibility,
            # V3.5（#483）：兩類策略各自的最佳達標報酬與狀態（加性；既有欄位與「兩類取高」的冠軍不變）。
-           "family_returns": _family_returns(sc, per_family, enabled, has_result=analyzed_at is not None,
-                                             stale=analysis_state == refresh_rules.STALE_PARAMS)}
+           "family_returns": _family_returns(
+               sc,
+               # 分析跑完但零候選時存的是 `per_family=None`。`per_family` 欄位比 `family_eligibility` 早出現，
+               # 有後者就代表寫入端一定會寫前者：空值＝算過、沒有合格策略，不是舊紀錄的「沒算過」。
+               {} if per_family is None and best_return is None and family_eligibility is not None else per_family,
+               enabled, has_result=analyzed_at is not None, stale=analysis_state == refresh_rules.STALE_PARAMS)}
     if analysis_state is not None:
         # V3.1-T0（#430）：這份列的結果相對目前設定的狀態（current／stale_params／
         # missing）。`stale_params` 時 headline 欄位已被清成 None，舊結果只放在
