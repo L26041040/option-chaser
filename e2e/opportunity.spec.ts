@@ -1319,3 +1319,99 @@ test("底部收合箭頭：展開後捲到底、按箭頭 → 收合這一檔並
   await shot("2-collapsed-positioned");
   await noHorizontalScroll(page);
 });
+
+/* ---------- #496：「＋ 新增」一次點擊就能加關注 ---------- */
+
+/** 排行榜樣本換成指定的關注清單（每檔借樣本的第一列當內容）。 */
+function withWatch(symbols: string[]) {
+  const boards = Object.fromEntries(ALL.map((f) => {
+    const sampleEntry = board.picks.boards[f].entries[0];
+    const entries = symbols.map((s) => ({ ...sampleEntry, symbol: s, name: s }));
+    return [f, { entries, total: entries.length }];
+  }));
+  return { ...board, watch: { symbols, boards } };
+}
+
+async function routeWatch(page: Page, role: "superuser" | "superadmin") {
+  await routeBase(page, role);
+  const state = { symbols: [] as string[] };
+  const posts: string[] = [];
+  const listJson = () => ({
+    items: state.symbols.map((s) => ({ symbol: s, added_at: null, name: null, in_sp500: false,
+                                       in_refresh_scope: true, consensus: null })),
+    limit: 30, source: board.source });
+  // 後註冊的 route 優先：以下蓋過 `routeBase` 的靜態版本。
+  await page.route("**/api/opportunity/leaderboard?*", (route) =>
+    route.fulfill({ json: boardFor(route.request().url(), withWatch(state.symbols)) }));
+  await page.route("**/api/opportunity/watchlist", (route) => {
+    if (route.request().method() === "POST") {
+      const symbol = String(route.request().postDataJSON().symbol).toUpperCase();
+      posts.push(symbol);
+      state.symbols.push(symbol);
+      return route.fulfill({ status: 201, json: listJson() });
+    }
+    return route.fulfill({ json: listJson() });
+  });
+  await page.route("**/api/opportunity/watchlist/*", (route) => {
+    const symbol = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop()!);
+    state.symbols = state.symbols.filter((s) => s !== symbol);
+    return route.fulfill({ json: listJson() });
+  });
+  await page.route("**/api/opportunity/watchlist/suggest?*", (route) =>
+    route.fulfill({ json: { items: [{ symbol: "NVDA", name: "NVIDIA Corporation" }] } }));
+  return { posts, state };
+}
+
+for (const role of ["superuser", "superadmin"] as const) {
+  test(`#496 ${role}：零關注一次點擊開始輸入 → 搜尋加入 → 手動加入 → 移除；入口 ≥ 44×44、不橫向溢出`,
+    async ({ page }) => {
+      const { posts } = await routeWatch(page, role);
+      const widths = isDesktop() ? [1280] : [360, 375, 390];
+      await page.goto("/#/opportunity");
+      const watch = watchOf(page);
+      await expect(watch.getByText("尚未加入任何股票")).toBeVisible();
+      const entry = watch.getByRole("button", { name: "＋ 新增" });
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(entry).toBeVisible();
+        const box = (await entry.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        await noHorizontalScroll(page);
+      }
+
+      await entry.click();
+      const input = watch.getByLabel("股票代碼或公司名稱");
+      await expect(input).toBeFocused();
+      await input.fill("nv");
+      await watch.getByRole("button", { name: /NVDA/ }).first().click();
+      await expect(watch.getByRole("button", { name: "把 NVDA 移出我的關注" }).first()).toBeVisible();
+      await expect(watch.locator('li[data-symbol="NVDA"]')).toBeVisible();
+
+      // S&P 500 以外的代號：直接輸入、按「加入」。
+      await input.fill("shop");
+      await watch.getByRole("button", { name: "加入", exact: true }).click();
+      await expect(watch.locator('li[data-symbol="SHOP"]')).toBeVisible();
+      expect(posts).toEqual(["NVDA", "SHOP"]);
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 844 });
+        await noHorizontalScroll(page);
+      }
+
+      await watch.locator(".watch-chip", { hasText: "NVDA" }).click();
+      await expect(watch.locator('li[data-symbol="NVDA"]')).toHaveCount(0);
+      await expect(watch.locator('li[data-symbol="SHOP"]')).toBeVisible();
+
+      // 整條流程的熱區都 ≥ 44px：移除晶片與「加入」。
+      for (const target of [watch.locator(".watch-chip").first(),
+                            watch.getByRole("button", { name: "加入", exact: true })]) {
+        expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+
+      // 已有關注時，收起再開一樣是一次點擊。
+      await entry.click();
+      await expect(input).toHaveCount(0);
+      await entry.click();
+      await expect(input).toBeFocused();
+    });
+}

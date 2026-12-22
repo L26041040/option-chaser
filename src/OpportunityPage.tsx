@@ -364,10 +364,11 @@ export default function OpportunityPage({
           <Board sectionLabel="我的關注" family={shownFamily} board={data.watch.boards[shownFamily]}
                  trends={data.trends} thresholds={data.thresholds} sort={sort ?? "return"}
                  ranked note={`${data.watch.symbols.length} 檔 · 自己加入的股票`}
+                 emptyText="尚未加入任何股票"
                  headRight={(
                    <>
-                     <button type="button" className="pbtn sm line" aria-expanded={managing}
-                             onClick={() => setManaging((v) => !v)}>管理</button>
+                     <button type="button" className="pbtn sm line watch-add-entry" aria-expanded={managing}
+                             onClick={() => setManaging((v) => !v)}>＋ 新增</button>
                      <WatchScanButton scan={scan} />
                    </>
                  )}

@@ -92,6 +92,7 @@ export function ColumnHeads() {
 /** 一個群組（我的關注／系統推薦）：標題列＋清單。`headRight`：標題右側的操作；`children`：標題下的附加內容。 */
 export function Board({
   sectionLabel, family, board, actions, ranked, onMore, note, headRight, children, trends, sort = "return",
+  emptyText = "目前沒有股票。",
 }: {
   sectionLabel: string;
   family: string;
@@ -106,6 +107,8 @@ export function Board({
   ranked: boolean;
   onMore?: () => void;
   note?: string;
+  /** 這個群組一列都沒有時寫什麼。 */
+  emptyText?: string;
   headRight?: ReactNode;
   children?: ReactNode;
 }) {
@@ -121,7 +124,7 @@ export function Board({
       </div>
       {children}
       {entries.length === 0 ? (
-        <p className="caption lb-empty-group">目前沒有股票。</p>
+        <p className="caption lb-empty-group">{emptyText}</p>
       ) : (
         <ol className="lb-list">
           {entries.map((e) => {

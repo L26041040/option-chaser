@@ -557,13 +557,29 @@ describe("操作", () => {
     await waitFor(() => expect(screen.queryByText(/補齊中/)).not.toBeInTheDocument());
   });
 
-  it("新增股票：按「管理」再按「＋ 新增股票」才出現表單", async () => {
+  it("新增股票（#496）：標題列的「＋ 新增」一次點擊就能開始輸入，再按一次收起", async () => {
     await renderReady();
     const watch = screen.getByRole("region", { name: "我的關注：Spread" });
     expect(within(watch).queryByLabelText("股票代碼或公司名稱")).not.toBeInTheDocument();
-    await userEvent.click(within(watch).getByRole("button", { name: "管理" }));
-    await userEvent.click(await within(watch).findByRole("button", { name: "＋ 新增股票" }));
-    expect(within(watch).getByLabelText("股票代碼或公司名稱")).toBeInTheDocument();
+    const entry = within(watch).getByRole("button", { name: "＋ 新增" });
+    expect(entry).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(entry);
+    expect(within(watch).getByLabelText("股票代碼或公司名稱")).toHaveFocus();
+    expect(entry).toHaveAttribute("aria-expanded", "true");
+    // 不再需要第二次點擊，也沒有舊的兩層入口。
+    expect(within(watch).queryByRole("button", { name: "管理" })).not.toBeInTheDocument();
+    expect(within(watch).queryByRole("button", { name: "＋ 新增股票" })).not.toBeInTheDocument();
+    await userEvent.click(entry);
+    expect(within(watch).queryByLabelText("股票代碼或公司名稱")).not.toBeInTheDocument();
+  });
+
+  it("零關注（#496）：新增入口仍在，清單寫「尚未加入任何股票」", async () => {
+    const empty = { ...BOARD, watch: { symbols: [], boards: Object.fromEntries(
+      Object.keys(BOARD.watch.boards).map((f) => [f, { entries: [], total: 0 }])) } };
+    await renderReady({ board: empty as unknown as LeaderboardResponse });
+    const watch = screen.getByRole("region", { name: "我的關注：Spread" });
+    expect(within(watch).getByRole("button", { name: "＋ 新增" })).toBeInTheDocument();
+    expect(within(watch).getByText("尚未加入任何股票")).toBeInTheDocument();
   });
 
   it("顯示更多：要下一頁的系統推薦", async () => {

@@ -91,6 +91,11 @@
 .lb-group-title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; letter-spacing: 0; }
 .lb-group-note { font-size: 12px; }
 .lb-group-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+/* 「＋ 新增」與「刷新關注行情」：熱區 ≥ 44×44（#496）。 */
+.lb-group-right .pbtn { min-height: 44px; min-width: 44px; }
+/* 展開在「我的關注」群組裡的新增面板：內距與標題列對齊；「加入」同樣 ≥ 44px。 */
+.lb-group .watch-panel { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.lb-group .watch-add-row .pbtn { min-height: 44px; }
 .lb-group-head + .lb-list, .lb-empty-group { margin: 0; }
 .lb-empty-group { padding: 12px 14px; }
 .lb-list { list-style: none; margin: 0; padding: 0; }
