@@ -83,8 +83,12 @@ function mockApi({
       return res(200, { ...searchSample, remaining: [] });
     }
     if (path === "/api/opportunity/scan") {
-      return init?.method === "POST" ? res(200, { scan: null, done: true, message: null })
-                                      : res(404, { detail: "not mocked" });
+      // 真的後端每批回應一定帶 `budget`／`market_open`（面板讀 `budget.over_budget`）。
+      return init?.method === "POST"
+        ? res(200, { scan: null, done: true, message: null, stopped_reason: null, market_open: true,
+                     budget: { used: 0, budget: 300, over_budget: false, budget_day: "2026-09-28",
+                               resume_at: null, label: "程式內量測" } })
+        : res(404, { detail: "not mocked" });
     }
     return res(404, { detail: "not mocked" });
   });
@@ -427,7 +431,8 @@ describe("自動更新排程（#481）", () => {
   });
 
   it("舊後端沒有這個欄位就不顯示", async () => {
-    const { panel } = await renderPanel();
+    const { auto_update: _absent, ...old } = CONSENSUS;
+    const { panel } = await renderPanel({ consensus: [old] });
     expect(within(panel).queryByRole("group", { name: "自動更新" })).not.toBeInTheDocument();
   });
 

@@ -297,5 +297,26 @@
       "target_upside_pct": null,
       "target_upside_reason": "no_price"
     }
-  ]
+  ],
+  "auto_update": {
+    "enabled": false,
+    "frequency": "monthly",
+    "options": [
+      {
+        "id": "weekly",
+        "label": "每週一次"
+      },
+      {
+        "id": "monthly",
+        "label": "每月一次"
+      },
+      {
+        "id": "off",
+        "label": "關閉"
+      }
+    ],
+    "last_success_at": null,
+    "next_due_at": null,
+    "can_edit": false
+  }
 }
