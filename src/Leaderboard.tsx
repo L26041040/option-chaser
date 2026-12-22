@@ -15,7 +15,9 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { formatLegs, type LeaderboardBoard, type LeaderboardEntry, type RowTrend } from "./api";
+import {
+  formatLegs, type LeaderboardBoard, type LeaderboardEntry, type OpportunityRow, type RowTrend,
+} from "./api";
 import { costAndMaxLoss } from "./contractUnits";
 import { formatInstant } from "./dataTimes";
 import { strategyLabel } from "./detail";
@@ -23,9 +25,11 @@ import { prSentence } from "./dispersionRank";
 import { PrValue } from "./prColor";
 import OpportunityDetail, { SaveButton } from "./OpportunityDetail";
 import {
-  anchorGapShort, BOARD_LABELS, noStrategyShort, originalTargetText, sortMetric, statusSentence,
+  anchorGapShort, BOARD_LABELS, noStrategyShort, originalTargetText, statusSentence,
   unpublishedText, type RowActions,
 } from "./opportunityText";
+import { SortArrow } from "./LibraryReturns";
+import { nextSort, type ReturnFamily, type SortPreference } from "./sortPreference";
 import { MiniTrendChart, RowTrendChart, useWide, WatchStar } from "./RowTrend";
 import { formatReturn, money } from "./scenarios";
 import { UPSIDE_REASON_LABELS, UPSIDE_REASON_SHORT, upsideText } from "./targetUpside";
@@ -73,18 +77,64 @@ export function rowNotes(e: LeaderboardEntry): { text: string; tone: "warn" | "d
   return notes;
 }
 
-/** 桌面表頭（手機隱藏）：欄位順序與列一致（V3.3：多了「共識趨勢」與「操作」）；不用列的 class，樣式不互相牽動。 */
-export function ColumnHeads() {
+const familyLabel = (f: string) => BOARD_LABELS[f] ?? f;
+
+/** 排序指標是金額時，各策略欄位下面要寫的金額（每股值換成每口，同一套換算）。依報酬排序時沒有。 */
+function sortAmount(sort: string, row: OpportunityRow | null): { label: string; text: string } | null {
+  if (sort !== "cost" && sort !== "max_loss") return null;
+  const label = sort === "cost" ? "每口成本" : "最大損失";
+  if (!row) return { label, text: "—" };
+  const u = costAndMaxLoss(row);
+  return { label, text: money(sort === "cost" ? u.cost.perContract : u.maxLoss.perContract) };
+}
+
+/** 這一列在某一策略類型下的樣子：排行榜所屬那一類就是列本身，其他類型用同一筆分析記錄的 `by_family`。 */
+function familyEntry(entry: LeaderboardEntry, family: string, f: string): LeaderboardEntry {
+  if (f === family) return entry;
+  const v = entry.by_family?.[f];
+  return v
+    ? { ...entry, family_status: null, partial_best: null, ...v, not_computed: v.not_computed }
+    : { ...entry, best: null, partial_best: null, family_status: null, not_computed: true };
+}
+
+/** 結果是不是「現行版本」：版本不一致或部分完成的舊數字不標成漲色。排序那一類另看後端的排名資格。 */
+function isCurrent(e: LeaderboardEntry): boolean {
+  return e.status === "done" && (!e.state || e.state === "consistent" || e.state === "update_failed");
+}
+
+/**
+ * 桌面表頭（手機隱藏）：欄位順序與列一致。兩類達標報酬各一欄，標題就是排序鈕（點目前這一類切換升降冪）；
+ * 策略欄標明它寫的是排序那一類（D4）。
+ */
+export function ColumnHeads({ families, family, pref, onChange }: {
+  families: readonly string[];
+  /** 列上實際呈現的排序類型（新資料到之前可能還是前一個）。 */
+  family: string;
+  pref: SortPreference;
+  onChange: (next: SortPreference) => void;
+}) {
+  // 只在桌面表格版面渲染：窄版面的排序鈕在排行榜上方（`LeaderboardSort`），不能同時有兩組。
+  if (!useWide()) return null;
   return (
-    <div className="lb-colhead" aria-hidden="true">
-      <span>#</span>
-      <span>股票</span>
-      <span>現價 → 平均目標價 · 漲跌</span>
-      <span>分歧率 · PR · 券商</span>
-      <span>最佳策略 · 到期日</span>
-      <span className="is-right">收益率 · 每口成本</span>
-      <span>共識趨勢（60 個月）</span>
-      <span>操作</span>
+    <div className="lb-colhead">
+      <span aria-hidden="true">#</span>
+      <span aria-hidden="true">股票</span>
+      <span aria-hidden="true">現價 → 平均目標價 · 漲跌</span>
+      <span aria-hidden="true">分歧率 · PR · 券商</span>
+      <span aria-hidden="true">最佳策略（{familyLabel(family)}）· 到期日</span>
+      <div className="lb-colhead-returns" role="group" aria-label="排序依據的策略類型">
+        {(families as ReturnFamily[]).map((f) => {
+          const on = pref.family === f;
+          return (
+            <button key={f} type="button" className={on ? "on" : ""} aria-pressed={on}
+                    onClick={() => onChange(nextSort(pref, f))}>
+              {familyLabel(f)}{on && <> <SortArrow direction={pref.direction} /></>}
+            </button>
+          );
+        })}
+      </div>
+      <span aria-hidden="true">共識趨勢（60 個月）</span>
+      <span aria-hidden="true">操作</span>
     </div>
   );
 }
@@ -92,11 +142,13 @@ export function ColumnHeads() {
 /** 一個群組（我的關注／系統推薦）：標題列＋清單。`headRight`：標題右側的操作；`children`：標題下的附加內容。 */
 export function Board({
   sectionLabel, family, board, actions, ranked, onMore, note, headRight, children, trends, sort = "return",
-  emptyText = "目前沒有股票。",
+  emptyText = "目前沒有股票。", families,
 }: {
+  /** 全域政策啟用的策略類型：每一列並陳這幾類。 */
+  families?: readonly string[];
   sectionLabel: string;
   family: string;
-  /** 目前的排序方式（後端 sort id）：手機收合卡片第一列的策略數值跟著它走（`sortMetric`）。 */
+  /** 目前的排序指標（後端 sort id）：成本／最大損失時，各策略的金額寫在自己的報酬下面。 */
   sort?: string;
   board: LeaderboardBoard | undefined;
   actions: RowActions;
@@ -133,7 +185,8 @@ export function Board({
               <EntryRow key={`${sectionLabel}:${e.symbol}`} rowKey={`${sectionLabel}:${e.symbol}`}
                         entry={e} family={family}
                         rank={ranked && e.rank_eligible ? (board?.offset ?? 0) + rank : null}
-                        actions={actions} trend={trends?.[e.symbol]} sort={sort} />
+                        actions={actions} trend={trends?.[e.symbol]} sort={sort}
+                        shown={families ?? Object.keys(e.by_family ?? { [family]: true })} />
             );
           })}
         </ol>
@@ -148,8 +201,9 @@ export function Board({
 }
 
 function EntryRow({
-  entry, family, rank, actions, rowKey, trend, sort,
+  entry, family, rank, actions, rowKey, trend, sort, shown,
 }: {
+  shown: readonly string[];
   sort: string;
   rowKey: string;
   entry: LeaderboardEntry;
@@ -189,6 +243,16 @@ function EntryRow({
     ? null : c.dispersion * 100;
   const prOk = c !== null && c.status !== "insufficient_history" && c.percentile !== null;
   const prTitle = c ? prSentence(c.percentile, c.status) : undefined;
+  const cells = shown.map((f) => {
+    const e = familyEntry(entry, family, f);
+    const row = e.best;
+    const up = row !== null && (f === family ? eligible : isCurrent(e));
+    return { f, e, row, up, amount: sortAmount(sort, row) };
+  });
+  const hasAmount = sort === "cost" || sort === "max_loss";
+  // 兩類都沒有結果、而且是同一個原因（整檔計算失敗、尚未分析…）：手機第一列只寫一次。
+  const reasons = cells.map((x) => (x.row ? null : noStrategyShort(x.e)));
+  const oneReason = reasons[0] !== null && reasons.every((r) => r === reasons[0]) ? reasons[0] : null;
   if (!wide) {
     return (
       <li ref={rowRef} className={`lb-row lb-state-${entry.state ?? "consistent"}${open ? " is-open" : ""}`}
@@ -198,27 +262,30 @@ function EntryRow({
         <div className={`lb-head lb-head-c${best ? "" : " no-best"}`}>
           <button type="button" className="lb-toggle" aria-expanded={open}
                   aria-controls={panelId}
-                  aria-label={`${open ? "收合" : "展開"} ${entry.symbol} 的${BOARD_LABELS[family] ?? family}策略與分析師資料`}
+                  aria-label={`${open ? "收合" : "展開"} ${entry.symbol} 的策略與分析師資料`}
                   onClick={() => setOpen((v) => !v)}>
             <svg className="lb-chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M4 6l4 4 4-4" />
             </svg>
           </button>
-          <div className="lbc-row1">
+          <div className={`lbc-row1${hasAmount ? " has-amt" : ""}`}>
             <span className="lbc-rank">{rank ?? "–"}</span>
             <strong className="lbc-symbol">{entry.symbol}</strong>
             <span className={`lbc-metric${eligible && best ? " is-ranked" : ""}`}>
-              {best
-                ? (() => {
-                  const mt = sortMetric(sort, best);
-                  return (
-                    <>
-                      <span className="lbc-lab" data-short={mt.short !== mt.label ? mt.short : undefined}>{mt.label}</span>
-                      <strong className="lbc-metric-v">{mt.text}</strong>
-                    </>
-                  );
-                })()
-                : <strong className="lbc-metric-v is-short">{noStrategyShort(entry)}</strong>}
+              {oneReason !== null ? (
+                <strong className="lbc-metric-v is-short lbc-all">{oneReason}</strong>
+              ) : cells.map(({ f, e, row, up, amount }) => (
+                <span key={f} data-family={f}
+                      className={`lbc-cell${f === family ? " is-sort" : ""}${up ? " is-up" : ""}`}>
+                  <span className="lbc-lab">{familyLabel(f)}</span>
+                  <strong className={`lbc-metric-v${row ? "" : " is-short"}`}>
+                    {row ? formatReturn(row.target_return) : noStrategyShort(e)}
+                  </strong>
+                  {amount && (
+                    <span className="lbc-amt"><span className="sr-only">{amount.label} </span>{amount.text}</span>
+                  )}
+                </span>
+              ))}
             </span>
             <span className="lbc-pr" title={prTitle}>
               {/* 未發布／沒有有效 PR：數字位置的「—」是灰色（規格 §3.7「無有效 PR＝灰色」）。 */}
@@ -263,9 +330,9 @@ function EntryRow({
         </div>
         {open && (
           <div id={panelId} className="lb-detail">
-            <BestStrategySection entry={entry} actions={actions} notes={notes} />
+            <BestStrategySection entry={entry} actions={actions} notes={notes} cells={cells} />
             <OpportunityDetail entry={entry} family={family} actions={actions} />
-            <CollapseBottom symbol={entry.symbol} family={family} controls={panelId}
+            <CollapseBottom symbol={entry.symbol} controls={panelId}
                             onCollapse={collapseFromBottom} />
           </div>
         )}
@@ -281,7 +348,7 @@ function EntryRow({
       <div className={`lb-head${best ? "" : " no-best"}`}>
         <button type="button" className="lb-toggle" aria-expanded={open}
                 aria-controls={panelId}
-                aria-label={`${open ? "收合" : "展開"} ${entry.symbol} 的${BOARD_LABELS[family] ?? family}策略與分析師資料`}
+                aria-label={`${open ? "收合" : "展開"} ${entry.symbol} 的策略與分析師資料`}
                 onClick={() => setOpen((v) => !v)}>
           <svg className="lb-chev" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M4 6l4 4 4-4" />
@@ -291,10 +358,6 @@ function EntryRow({
         <span className="lb-c lb-c-stock">
           <strong className="lb-symbol">{entry.symbol}</strong>
           {entry.name && <span className="lb-name">{entry.name}</span>}
-        </span>
-        <span className={`lb-c lb-c-return${eligible ? " is-ranked" : ""}`}
-              aria-label="條件收益率（目標價成立時）">
-          {best ? formatReturn(best.target_return) : "—"}
         </span>
         <span className="lb-lab lb-lab-price" aria-hidden="true">股價</span>
         <span className="lb-c lb-c-price">
@@ -306,7 +369,6 @@ function EntryRow({
             {published && c ? (upsidePct === null ? "—" : upsideText(c)) : ""}
           </span>
         </span>
-        <span className="lb-c lb-c-cost">{units ? `每口 ${money(units.cost.perContract)}` : "—"}</span>
         <span className="lb-lab lb-lab-cons" aria-hidden="true">共識</span>
         <span className="lb-c lb-c-cons">
           <span className="lb-c-disp">
@@ -317,12 +379,26 @@ function EntryRow({
           </span>
           <span className="lb-c-n">{published && c ? `${c.n_analysts} 家` : "—"}</span>
         </span>
-        <span className="lb-lab lb-lab-strat" aria-hidden="true">策略</span>
         <span className="lb-c lb-c-strat">
-          {best ? `${strategyLabel(best.subtype)} ${formatLegs(best.legs)}` : "—"}
+          {best ? (
+            <><span className="lb-fam-chip">{familyLabel(family)}</span> {strategyLabel(best.subtype)} {formatLegs(best.legs)}</>
+          ) : "—"}
         </span>
-        <span className="lb-c lb-c-expiry">
-          {best ? <>{best.expiry} <span className="lb-gap">{anchorGapShort(best)}</span></> : "—"}
+        <span className="lb-c lb-c-meta">
+          <span className="lb-c-expiry">
+            {best ? <>{best.expiry} <span className="lb-gap">{anchorGapShort(best)}</span></> : "—"}
+          </span>
+          {/* D4：成本跟著排序那一類；排序指標本身是金額時，金額改寫在兩類各自的欄位裡，這裡不重複。 */}
+          {!hasAmount && units && <span className="lb-c-cost">每口 {money(units.cost.perContract)}</span>}
+        </span>
+        <span className="lb-c lb-c-returns">
+          {cells.map(({ f, e, row, up, amount }) => (
+            <span key={f} data-family={f} aria-label={`${familyLabel(f)} 條件收益率`}
+                  className={`lb-c-ret${f === family ? " lb-c-return" : ""}${up ? " is-ranked" : ""}${row ? "" : " is-short"}`}>
+              <strong>{row ? formatReturn(row.target_return) : noStrategyShort(e)}</strong>
+              {amount && <span className="lb-c-amt">{amount.label === "每口成本" ? "每口" : "損失"} {amount.text}</span>}
+            </span>
+          ))}
         </span>
         <div className="lb-c lb-c-trend" aria-label={`${entry.symbol} 共識趨勢`}>
           <RowTrendChart entry={entry} trend={trend} />
@@ -346,8 +422,9 @@ function EntryRow({
       </div>
       {open && (
         <div id={panelId} className="lb-detail">
+          <BestStrategySection entry={entry} actions={actions} cells={cells} />
           <OpportunityDetail entry={entry} family={family} actions={actions} />
-          <CollapseBottom symbol={entry.symbol} family={family} controls={panelId}
+          <CollapseBottom symbol={entry.symbol} controls={panelId}
                           onCollapse={collapseFromBottom} />
         </div>
       )}
@@ -356,44 +433,55 @@ function EntryRow({
 }
 
 /**
- * 展開區最上面的「最佳策略」（手機漸進式揭露，UX-02／#475）：收合卡片拿掉的資訊與操作都在這裡——策略描述、到期日與
- * 錨點距離、條件收益率、每口成本、〔加入關注／已關注〕〔存成劇本〕（高 ≥ 44 px）、備註與狀態說明、公司名稱。
- * 沒有最佳策略時寫完整的原因（`statusSentence`）；沒有東西可存，所以沒有存成劇本。
+ * 展開區最上面的「最佳策略」（V3.5／#495）：啟用的策略類型各一段——策略描述、到期日與錨點距離、條件收益率、
+ * 每口成本與自己的〔存成劇本〕。沒有最佳策略的那一段寫完整原因（`statusSentence`），沒有東西可存。
+ * 手機（方案 C）另在這裡放〔加入關注／已關注〕、備註與公司名稱（收合卡片上沒有）；桌面這些已經在列上。
  */
-function BestStrategySection({ entry, actions, notes }: {
-  entry: LeaderboardEntry; actions: RowActions; notes: ReturnType<typeof rowNotes>;
+function BestStrategySection({ entry, actions, notes, cells }: {
+  entry: LeaderboardEntry; actions: RowActions; notes?: ReturnType<typeof rowNotes>;
+  cells: { f: string; e: LeaderboardEntry; row: OpportunityRow | null }[];
 }) {
-  const best = entry.best;
-  const units = best ? costAndMaxLoss(best) : null;
   return (
     <section className="lb-best" aria-label={`${entry.symbol} 最佳策略`}>
-      <h3 className="lb-sec-title">
-        最佳策略{entry.name && <span> · {entry.symbol} {entry.name}</span>}
-      </h3>
-      {best && units ? (
-        <dl className="lb-best-grid">
-          <dt>策略</dt>
-          <dd>{strategyLabel(best.subtype)} {formatLegs(best.legs)}</dd>
-          <dt>到期日</dt>
-          <dd>{best.expiry} <span className="lb-gap">{anchorGapShort(best)}</span></dd>
-          <dt>條件收益率</dt>
-          <dd className="lb-best-ret">{formatReturn(best.target_return)}</dd>
-          <dt>每口成本</dt>
-          <dd>{money(units.cost.perContract)}</dd>
-        </dl>
-      ) : (
-        <p className="caption lb-best-none">{noStrategyShort(entry)}：{statusSentence(entry)}</p>
-      )}
-      <div className="lb-best-actions">
-        <WatchStar symbol={entry.symbol} actions={actions} />
-        {best && (
-          <SaveButton row={best} actions={actions}
-                      version={{ computed_at: entry.computed_at ?? null,
-                                 consensus_snapshot_id: entry.strategy_snapshot_id ?? null }}
-                      onStale={actions.onStale} />
-        )}
+      {notes && entry.name && <p className="caption lb-best-name">{entry.symbol} {entry.name}</p>}
+      <div className="lb-best-pair">
+        {cells.map(({ f, e, row }) => {
+          const units = row ? costAndMaxLoss(row) : null;
+          return (
+            <section key={f} className="lb-best-fam" aria-label={`${entry.symbol} 最佳 ${familyLabel(f)} 策略`}>
+              <h3 className="lb-sec-title">最佳 {familyLabel(f)} 策略</h3>
+              {row && units ? (
+                <>
+                  <dl className="lb-best-grid">
+                    <dt>策略</dt>
+                    <dd>{strategyLabel(row.subtype)} {formatLegs(row.legs)}</dd>
+                    <dt>到期日</dt>
+                    <dd>{row.expiry} <span className="lb-gap">{anchorGapShort(row)}</span></dd>
+                    <dt>條件收益率</dt>
+                    <dd className="lb-best-ret">{formatReturn(row.target_return)}</dd>
+                    <dt>每口成本</dt>
+                    <dd>{money(units.cost.perContract)}</dd>
+                  </dl>
+                  <div className="lb-best-actions">
+                    <SaveButton row={row} actions={actions}
+                                version={{ computed_at: entry.computed_at ?? null,
+                                           consensus_snapshot_id: entry.strategy_snapshot_id ?? null }}
+                                onStale={actions.onStale} />
+                  </div>
+                </>
+              ) : (
+                <p className="caption lb-best-none">{noStrategyShort(e)}：{statusSentence(e)}</p>
+              )}
+            </section>
+          );
+        })}
       </div>
-      {notes.length > 0 && (
+      {notes && (
+        <div className="lb-best-actions">
+          <WatchStar symbol={entry.symbol} actions={actions} />
+        </div>
+      )}
+      {notes && notes.length > 0 && (
         <div className="lb-best-notes">
           {notes.map((n) => (
             <span key={n.text} className={`lb-note lb-note-${n.tone}`}>{n.text}</span>
@@ -406,13 +494,13 @@ function BestStrategySection({ entry, actions, notes }: {
 
 /** V3.5-UX-01（#482）：展開內容最底部的向上收合箭頭——只有圖示、沒有說明文字（讀屏器名稱含標的代號與策略類型）。
  *  熱區 44×44（不小於既有展開箭頭）。只在展開時出現（呼叫端放在 `open &&` 裡）。 */
-function CollapseBottom({ symbol, family, controls, onCollapse }: {
-  symbol: string; family: string; controls: string; onCollapse: () => void;
+function CollapseBottom({ symbol, controls, onCollapse }: {
+  symbol: string; controls: string; onCollapse: () => void;
 }) {
   return (
     <div className="lb-collapse-bottom">
       <button type="button" className="lb-collapse-btn" aria-controls={controls} aria-expanded="true"
-              aria-label={`收合 ${symbol} 的${BOARD_LABELS[family] ?? family}策略與分析師資料（回到這一檔）`}
+              aria-label={`收合 ${symbol} 的策略與分析師資料（回到這一檔）`}
               onClick={onCollapse}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M4 10l4-4 4 4" />

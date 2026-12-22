@@ -11,7 +11,6 @@ import {
   type OpportunityRow,
 } from "./api";
 import { strategyLabel } from "./detail";
-import { costAndMaxLoss } from "./contractUnits";
 import { formatReturn, money } from "./scenarios";
 import { statusLabel } from "./statusCatalogue";
 import { upsideText } from "./targetUpside";
@@ -161,21 +160,6 @@ export interface RowActions {
   /** 系統推薦：加入／移出我的關注。我的關注：移除。 */
   watched?: (symbol: string) => boolean;
   onToggleWatch?: (symbol: string) => void;
-}
-
-/**
- * 手機收合卡片第一列的「策略數值」（UX-02／#475）：跟著掃描設定的排序方式走，放在代號旁、不另開資訊區塊——
- * 股價達標時的策略報酬 →「收益率 270.4%」；投入成本 →「每口 $81.00」；最大損失 →「最大損失 $81.00」。
- * 數值全是後端原值換單位（`contractUnits.ts`），這裡只選用哪一個、怎麼寫。
- */
-export function sortMetric(
-  sort: string, best: OpportunityRow,
-): { label: string; short: string; text: string; positive: boolean } {
-  const u = costAndMaxLoss(best);
-  // `short`＝窄螢幕（容器寬 < 320 px）時的標籤；只有「最大損失」比較長，其餘不變。
-  if (sort === "cost") return { label: "每口", short: "每口", text: money(u.cost.perContract), positive: false };
-  if (sort === "max_loss") return { label: "最大損失", short: "損失", text: money(u.maxLoss.perContract), positive: false };
-  return { label: "收益率", short: "收益率", text: formatReturn(best.target_return), positive: true };
 }
 
 /**

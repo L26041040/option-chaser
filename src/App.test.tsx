@@ -2553,7 +2553,7 @@ describe("分析師頁（OS-05／#394；UX-01／#474 改名）：路由、導覽
     const aaa = within(board).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
     expect(within(aaa).queryByRole("button", { name: /存成劇本$/ })).toBeNull();
     await userEvent.click(within(aaa).getByRole("button", { name: /展開 AAA/ }));
-    await userEvent.click(within(within(aaa).getByRole("region", { name: "AAA 最佳策略" }))
+    await userEvent.click(within(within(aaa).getByRole("region", { name: "AAA 最佳 Call / Put 策略" }))
       .getByRole("button", { name: /存成劇本$/ }));
 
     // V3.1-T12（#433）：走專用端點，只指名哪一列（數字由後端從已發布結果原樣保存）；

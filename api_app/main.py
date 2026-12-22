@@ -5359,7 +5359,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         limit = max(1, min(limit, leaderboard.MAX_PAGE))
         base = {"families": picked, "sort": sort_key, "direction": direction,
                 "sort_options": opportunity_settings.sort_options(),
-                "scope_note": "每檔股票只列該策略類型的最佳策略；展開可看引擎已分析的其他合格策略"}
+                "scope_note": "每檔股票分別列出各策略類型的最佳策略；展開可看引擎已分析的其他合格策略"}
         if analyst_source is None:
             return {**base, "source": _analyst_source_view(),
                     "message": consensus_cache.NOT_CONFIGURED_MESSAGE,

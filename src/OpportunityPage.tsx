@@ -38,7 +38,7 @@ import {
 import { setAuthStatusCache, subscribeAuthStatus } from "./fetchCache";
 import { prInputFromPercentileMax } from "./dispersionRank";
 import { Board, ColumnHeads, type RowActions } from "./Leaderboard";
-import LeaderboardSort from "./LeaderboardSort";
+import LeaderboardSort, { SortMetricSelect } from "./LeaderboardSort";
 import type { SaveVersion } from "./opportunityText";
 import { METRIC_HELP, type MetricHelpKey } from "./metricHelp";
 import OpportunitySearchSettings, { SCAN_SETTINGS_ID } from "./OpportunitySearchSettings";
@@ -331,6 +331,8 @@ export default function OpportunityPage({
                 <circle cx="8" cy="8" r="6.3" /><path d="M8 7.3v3.5M8 5.1v.2" />
               </svg>
             </button>
+            <SortMetricSelect pref={{ family: sortFamily, metric: pref.metric, direction: pref.direction }}
+                              onChange={setPref} />
           </div>
           <LeaderboardSort pref={{ family: sortFamily, metric: pref.metric, direction: pref.direction }}
                            families={enabledFamilies} onChange={setPref} />
@@ -346,8 +348,9 @@ export default function OpportunityPage({
               <p><strong>12 個月錨點</strong>　今天起算 12 個月那個月的第三個星期五；各股取最接近的掛牌到期日，並標示相差幾天。</p>
             </div>
           )}
-          <ColumnHeads />
-          <Board sectionLabel="我的關注" family={shownFamily} board={data.watch.boards[shownFamily]}
+          <ColumnHeads families={enabledFamilies} family={shownFamily} onChange={setPref}
+                       pref={{ family: sortFamily, metric: pref.metric, direction: pref.direction }} />
+          <Board sectionLabel="我的關注" family={shownFamily} families={enabledFamilies} board={data.watch.boards[shownFamily]}
                  trends={data.trends} thresholds={data.thresholds} sort={shownSort}
                  ranked note={`${data.watch.symbols.length} 檔 · 自己加入的股票`}
                  emptyText="尚未加入任何股票"
@@ -362,7 +365,7 @@ export default function OpportunityPage({
                             onToggleWatch: (s) => void toggleWatch(s) }}>
             {managing && <WatchlistPanel compact onChange={refresh} version={version} />}
           </Board>
-          <Board sectionLabel="系統推薦" family={shownFamily} board={data.picks.boards[shownFamily]}
+          <Board sectionLabel="系統推薦" family={shownFamily} families={enabledFamilies} board={data.picks.boards[shownFamily]}
                  trends={data.trends} thresholds={data.thresholds} sort={shownSort}
                  ranked actions={pickActions} onMore={() => setLimit((n) => n + PAGE)}
                  note={`${data.picks.symbols.length} 檔 · 通過雙門檻：分歧率 ≤ ${data.thresholds?.dispersion_max ?? "—"}%、PR ≥ ${prMin ?? "—"}`} />

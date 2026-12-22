@@ -30,6 +30,7 @@ import TrendPanel from "./TrendPanel";
 import { useWide } from "./RowTrend";
 import { prInputFromPercentileMax, prSentence } from "./dispersionRank";
 import {
+  BOARD_LABELS,
   anchorGapShort, directionLine, originalTargetText, statusSentence,
   type RowActions, type SaveVersion,
 } from "./opportunityText";
@@ -173,7 +174,7 @@ export default function OpportunityDetail({ entry, family, actions }: {
       )}
       <div className="lb-detail-foot">
         <Collapsible id={`o-${entry.symbol}`} label="其他合格策略"
-                     meta={`${others.length} 組`} open={othersOpen}
+                     meta={`${BOARD_LABELS[family] ?? family} · ${others.length} 組`} open={othersOpen}
                      onToggle={() => setOthersOpen((v) => !v)}>
           <OthersTable rows={others} actions={actions} version={version} busy={updating}
                        onStale={onStale} />

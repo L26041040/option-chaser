@@ -264,14 +264,15 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   const wBox = (await watch.boundingBox())!;
   const pBox = (await picks.boundingBox())!;
   expect(wBox.y + wBox.height).toBeLessThanOrEqual(pBox.y + 1);
-  await expect(card(page).locator(".lb-colhead")).toHaveCount(1);
   if (isDesktop()) {
     await expect(card(page).locator(".lb-colhead")).toBeVisible();
     await expect(card(page).locator(".lb-colhead > span")).toHaveText(
-      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略 · 到期日",
-       "收益率 · 每口成本", "共識趨勢（60 個月）", "操作"]);
+      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略（Spread）· 到期日",
+       "共識趨勢（60 個月）", "操作"]);
+    // 兩類各一欄，欄位標題就是排序鈕。
+    await expect(sortBy(page)).toHaveText(/Call \/ Put\s*Spread ▼/);
   } else {
-    await expect(card(page).locator(".lb-colhead")).toBeHidden();
+    await expect(card(page).locator(".lb-colhead")).toHaveCount(0);      // 表頭只在桌面表格版面
   }
 
   // 排序控制在排行榜上（不在掃描設定裡）：依這台裝置存的 Spread，只有一張清單。
@@ -308,7 +309,7 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   } else {
     await expect(aaa.locator(".lbc-rank")).toHaveText("1");
     await expect(aaa.locator(".lbc-symbol")).toHaveText("AAA");
-    await expect(aaa.locator(".lbc-metric")).toContainText(/收益率\s*\d/);
+    await expect(aaa.locator(".lbc-metric")).toContainText(/Call \/ Put\s*[\d.]+%\s*Spread\s*[\d.]+%/);
     await expect(aaa.locator(".lbc-pr")).toContainText(/PR\d+/);
     await expect(aaa.locator(".lbc-price")).toContainText("$100.00");
     await expect(aaa.locator(".lbc-price")).toContainText("$120.00");
@@ -380,10 +381,13 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
     const bestSec = aaa.getByRole("region", { name: "AAA 最佳策略" });
     await expect(bestSec).toBeVisible();
     for (const t of ["Bull Call Spread", "2027-09-17", "錨點 ±0 天", "條件收益率", "每口成本"]) await expect(bestSec).toContainText(t);
-    for (const name of [/^把 AAA .* 存成劇本$/, /把 AAA (加入|移出)我的關注/]) {
-      const bb = (await bestSec.getByRole("button", { name }).boundingBox())!;
-      expect(bb.height).toBeGreaterThanOrEqual(44);
+    // 兩類各一段、各自的〔存成劇本〕；加上一顆關注鈕——熱區都 ≥ 44 px。
+    for (const fam of ["Call / Put", "Spread"]) {
+      const block = bestSec.getByRole("region", { name: `AAA 最佳 ${fam} 策略` });
+      expect((await block.getByRole("button", { name: /存成劇本/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    expect((await bestSec.getByRole("button", { name: /把 AAA (加入|移出)我的關注/ }).boundingBox())!.height)
+      .toBeGreaterThanOrEqual(44);
     const [bsBox, dBox] = [(await bestSec.boundingBox())!, (await detail.boundingBox())!];
     expect(bsBox.y + bsBox.height).toBeLessThanOrEqual(dBox.y + 1);
   }
@@ -426,7 +430,8 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   await noHorizontalScroll(page);
 
   // 存成劇本在列上（不必展開），只指名被點的那一列＋使用者看到的版本識別。
-  const actions = isDesktop() ? aaa.locator(".lb-c-actions") : aaa.getByRole("region", { name: "AAA 最佳策略" });
+  const actions = isDesktop() ? aaa.locator(".lb-c-actions")
+    : aaa.getByRole("region", { name: "AAA 最佳 Spread 策略" });
   await actions.getByRole("button", { name: /^把 AAA .* 存成劇本$/ }).click();
   const link = actions.getByRole("link", { name: "看劇本" });
   await expect(link).toBeVisible();
@@ -457,7 +462,7 @@ test("排序（#495）：第一次使用是 Call / Put 由高到低；點另一�
   await expect.poll(() => last().get("direction")).toBe("asc");
   await card(page).getByRole("combobox", { name: "排序指標" }).selectOption("cost");
   await expect.poll(() => [last().get("sort"), last().get("direction")].join()).toBe("cost,asc");
-  await expect(card(page).locator(".lb-summary")).toHaveText("依 Spread 的每口成本由低到高排序");
+  await expect(card(page).locator(".lb-summary")).toHaveText("依 Spread 的每口成本由低到高排序 · 各策略報酬下方金額為每口成本");
 
   // 解耦：0 次掃描、0 次設定寫入、0 次上游類請求。
   expect(hits.scanPosts).toHaveLength(0);
@@ -1038,6 +1043,9 @@ for (const width of [360, 375, 390]) {
           e.best.max_loss_per_contract = 12345.67;
           e.best.target_return = 12.3456;                     // 1234.6%
         }
+        // 兩類都是極端值（V3.5／#495 兩類並陳）。
+        const other = e.by_family?.["single-leg"]?.best;
+        if (other) Object.assign(other, { entry_cost: 123.4567, max_loss_per_contract: 12345.67, target_return: 12.3456 });
         Object.assign(e.consensus, { price: 1234.56, mean: 1480, target_upside_pct: 19.9, dispersion: 0.125,
                                      percentile: 0 });        // PR100
       });
@@ -1054,20 +1062,21 @@ for (const width of [360, 375, 390]) {
             out[sel] = { scrollOver: box.scrollWidth - box.clientWidth,
                          childOver: Math.max(...Array.from(box.children).map((c) => (c as HTMLElement).getBoundingClientRect().right - pr.right)) };
           }
-          for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-price"]) {
-            const c = el.querySelector(sel) as HTMLElement;
-            out[sel] = c.scrollWidth - c.clientWidth;          // > 0 ＝ 文字被截斷或溢出
+          for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-amt", ".lbc-cell", ".lbc-price"]) {
+            out[sel] = Math.max(0, ...Array.from(el.querySelectorAll<HTMLElement>(sel))
+              .map((c) => c.scrollWidth - c.clientWidth));      // > 0 ＝ 文字被截斷或溢出
           }
           return out;
         });
         console.log(`UX-02 ${width} ${label}:`, JSON.stringify(r));
-        expect(Math.abs((r.height as number) - 151), label).toBeLessThanOrEqual(4);
+        // 依成本／最大損失排序時兩類各多一行金額：卡片高 13 px。
+        expect(Math.abs((r.height as number) - (label === "收益率" ? 151 : 164)), label).toBeLessThanOrEqual(4);
         for (const sel of [".lbc-row1", ".lbc-row2"]) {
           const o = r[sel] as { scrollOver: number; childOver: number };
           expect(o.scrollOver, `${label} ${sel} 橫向溢出`).toBeLessThanOrEqual(0);
           expect(o.childOver, `${label} ${sel} 子元素超出`).toBeLessThanOrEqual(0.5);
         }
-        for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-price"]) {
+        for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-amt", ".lbc-cell", ".lbc-price"]) {
           expect(r[sel] as number, `${label} ${sel} 文字被截斷`).toBeLessThanOrEqual(0);
         }
         await noHorizontalScroll(page);
@@ -1442,3 +1451,45 @@ for (const role of ["superuser", "superadmin"] as const) {
       await expect(input).toBeFocused();
     });
 }
+
+// ---- #495：桌機兩類並陳的版面（比位置，不只比文字） ----
+test("桌機 1240／1280：兩類報酬各在自己的欄位標題下面、分歧率欄不壓到策略欄、整列不凸出", async ({ page }) => {
+  test.skip(!isDesktop(), "桌機表格版面");
+  const b = manyBoard(2, (e, i) => {
+    if (i !== 0) return;
+    Object.assign(e.consensus, { price: 1234.56, mean: 1480, dispersion: 0.125, percentile: 0 });   // PR100
+    for (const f of ["single-leg", "vertical-spread"]) {
+      const best = e.by_family?.[f]?.best;
+      if (best) Object.assign(best, { entry_cost: 123.4567, max_loss_per_contract: 12345.67, target_return: 12.3456 });
+    }
+  });
+  await routeBase(page, "superuser", b);
+  await openDirect(page);
+  for (const width of [1240, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const metric of ["return", "cost"]) {
+      await card(page).getByRole("combobox", { name: "排序指標" }).selectOption(metric);
+      const row = picksOf(page).locator(".lb-row").first();
+      await expect(row.locator(".lb-c-amt")).toHaveCount(metric === "cost" ? 2 : 0);
+      for (const [family, name] of [["single-leg", /Call \/ Put/], ["vertical-spread", /Spread/]] as const) {
+        const head = (await sortBy(page).getByRole("button", { name }).boundingBox())!;
+        const cell = (await row.locator(`.lb-c-ret[data-family="${family}"]`).boundingBox())!;
+        expect(Math.abs(cell.x + cell.width - (head.x + head.width)), `${width} ${metric} ${family} 右緣對齊標題`)
+          .toBeLessThanOrEqual(2);
+      }
+      const r = await row.locator(".lb-head").evaluate((el) => {
+        const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
+        const cons = el.querySelector(".lb-c-cons") as HTMLElement;
+        return {
+          overflow: box(".lb-c-actions").right - (el.getBoundingClientRect().right - 16),
+          cons: cons.scrollWidth - cons.clientWidth,
+          clipped: Array.from(el.querySelectorAll<HTMLElement>(".lb-c-ret,.lb-c-ret strong,.lb-c-amt"))
+            .filter((c) => c.scrollWidth - c.clientWidth > 0).length,
+        };
+      });
+      expect(r.overflow, `${width} ${metric} 操作欄凸出列外`).toBeLessThanOrEqual(0.5);
+      expect(r.cons, `${width} ${metric} 分歧率欄溢出`).toBeLessThanOrEqual(0);
+      expect(r.clipped, `${width} ${metric} 報酬欄截斷`).toBe(0);
+    }
+  }
+});

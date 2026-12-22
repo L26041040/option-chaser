@@ -145,6 +145,7 @@ afterEach(() => {
 
 describe("機會頁：打開就是排行榜", () => {
   it("沒有搜尋按鈕；一張排行榜卡、一組表頭，我的關注在上、系統推薦在下", async () => {
+    stubWide();                                                              // 表頭只在桌面表格版面
     const { spy } = await renderReady();
     expect(screen.queryByRole("button", { name: /搜尋選擇權/ })).not.toBeInTheDocument();
     const card = screen.getByRole("region", { name: "分析師排行榜" });
@@ -153,8 +154,9 @@ describe("機會頁：打開就是排行榜", () => {
     expect(watch.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(card.querySelectorAll(".lb-colhead")).toHaveLength(1);
     expect(Array.from(card.querySelectorAll(".lb-colhead > span")).map((s) => s.textContent)).toEqual(
-      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略 · 到期日",
-       "收益率 · 每口成本", "共識趨勢（60 個月）", "操作"]);
+      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略（Spread）· 到期日",
+       "共識趨勢（60 個月）", "操作"]);
+    expect(within(card).getByRole("group", { name: "排序依據的策略類型" })).toHaveTextContent(/Call \/ PutSpread ▼/);
     expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
   });
 
@@ -540,7 +542,7 @@ describe("操作", () => {
     const row = within(picks()).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
     expect(within(row).queryByRole("button", { name: /存成劇本$/ })).toBeNull();      // 收合時沒有
     await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
-    const best = within(row).getByRole("region", { name: "AAA 最佳策略" });
+    const best = within(row).getByRole("region", { name: "AAA 最佳 Spread 策略" });
     await userEvent.click(within(best).getByRole("button", { name: /^把 AAA .* 存成劇本$/ }));
     const entry = BOARD.picks.boards["vertical-spread"].entries[0];
     expect(onSave).toHaveBeenCalledWith({

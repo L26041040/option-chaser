@@ -1,39 +1,39 @@
 {
  "custom_universe_with_sp500_data": {
   "board {\"families\": \"single-leg\"}": {
-   "bytes": 28663,
-   "norm": "9091204d26019d1fc53ce070fa0a976cd891a27db58b022f6983bcbc6f12ca15",
-   "raw": "f0202788b54cd7a9804a6aceb949ddc927c654c84c4183dcbd9e47e88494e600",
+   "bytes": 28669,
+   "norm": "1326820aadbe8b929e7a7731f8c68bc6ce7b7ca3b3f45e442cc0847dd564b179",
+   "raw": "caac3ac9a59511cd309bc2ad5228cc55c30962852ce4eda96bcc43296f5478ab",
    "status": 200
   },
   "board {\"families\": \"single-leg,vertical-spread\", \"sort\": \"max_loss\"}": {
-   "bytes": 44653,
-   "norm": "ea1295945d8f1edd60c6ba4ca7e1678bf992bf317fdf034a2407eda92ee96a85",
-   "raw": "5ef291c02eb6a83d164abf3bb06630b5b6817930ccffbae165203d6ae6cf1e14",
+   "bytes": 44659,
+   "norm": "f1cbab412a8dfd2669ba0a02777f559a0ffabcde2c26ea07608c0e05f8ea0bb7",
+   "raw": "d554bedea6c7fddf0288e23f6ccfb3f5abca6e4685f49d9a10503e5c0769b285",
    "status": 200
   },
   "board {\"families\": \"vertical-spread\", \"sort\": \"cost\"}": {
-   "bytes": 29311,
-   "norm": "9f39b9aa128f2e797b8fdc933ea52207e2c9e3ab566d084bf1692ca4978e951f",
-   "raw": "a86c4cd56fae24477ec6a7cda74e4e4fa6136c7d0f0e74c1451be0ef11121df2",
+   "bytes": 29317,
+   "norm": "3f65353826cd96681748b44eaf17a29e0424d7841151037396aaaa3c12150780",
+   "raw": "c0f73c130f4b12a12f65be7fd087337d178baafd56c7a45827100dccb8fd46c5",
    "status": 200
   },
   "board {\"limit\": 10, \"offset\": 100}": {
-   "bytes": 10504,
-   "norm": "724a052a06d270ad4ca1010a4885d0a94afcc1d097a81440a36f87afda73c7c2",
-   "raw": "e8431e1f39974ec44da4160fdf0f22490b0877fd9b4a69b004da258e56bcb441",
+   "bytes": 10510,
+   "norm": "1d5affd02c88be850da9b749158a4844f94ca38304a1eecfc424bf90f0d2de9d",
+   "raw": "d2ddebeb2c2a34ffb0940960ceac12d3329019cbab13c4fe58b965e56f347d2f",
    "status": 200
   },
   "board {\"limit\": 3, \"offset\": 2}": {
-   "bytes": 10498,
-   "norm": "45686b23b90e1a1fb73baca7f4e930953bb688ce23ebfdf003363d1ea300ebb0",
-   "raw": "451fd0bea1c6cfcf9f18dfd4bec1d5c6de8b577f62d9947597adbe6eeff0700a",
+   "bytes": 10504,
+   "norm": "890a0af541006ba0775b87175f2399aea6d02a16c9ca89c9afaf743ac4b608fc",
+   "raw": "aad849b98c28d6f9925bb36d144e6a2c5de941703b7e78ca578bbe64c35fe392",
    "status": 200
   },
   "board {}": {
-   "bytes": 44652,
-   "norm": "9a37d137cbe394996d7b08a086bd5194ef11e6c6d19a18463623349aac536cd8",
-   "raw": "73f7dc18e4667f913e0f602bfd9338e88f750b669d07ba8c409cbf95fe2d1b04",
+   "bytes": 44658,
+   "norm": "03844f046aabb1f2f585346f3848db4bd67ae47bd1c978b5a5f941ffbc272fd8",
+   "raw": "eb33a3e8ab6d9dd5c2bb74e2b0df903e1e36dc04b6fd818d90ac60314ce76c36",
    "status": 200
   },
   "detail AAA single-leg": {
@@ -81,39 +81,39 @@
  },
  "latest_is_published": {
   "board {\"families\": \"single-leg\"}": {
-   "bytes": 27368,
-   "norm": "f0cf8269f336a34acf3b9f297e779900c70782045f9159e738379430909b0d12",
-   "raw": "8815824776dda94d24dca7804f02b514bed84b54c15a4473ad6b2b1be15ff786",
+   "bytes": 27374,
+   "norm": "c293df6d3be9d54771eb14f29c2a5a310e580499e535f8a62e56eccad35c6ef4",
+   "raw": "b8707a06128d12e70e16a0d684b0746b0282f7f439a00bd24105ca2f3f29fd24",
    "status": 200
   },
   "board {\"families\": \"single-leg,vertical-spread\", \"sort\": \"max_loss\"}": {
-   "bytes": 42070,
-   "norm": "4ee4fc3f25ec529aa7edc2b704712e2e37b5c9a18bc39fa14bd4a48bfdf74e05",
-   "raw": "757eb8692217fdd46cb9c4e397fa5638abc323101e033c427a65fc4de9a4b891",
+   "bytes": 42076,
+   "norm": "e6309ac553630bbe53d21b9f529f2ae8fce1dcd5708804dbb8fdef884838c70c",
+   "raw": "67b40e47b24633e2610b97433e5ea2aecf93a9065a541020c9629136c9bca4ad",
    "status": 200
   },
   "board {\"families\": \"vertical-spread\", \"sort\": \"cost\"}": {
-   "bytes": 28016,
-   "norm": "8579bff6bf76a3c3125072324d5ec2ffd32374e5688052daf103e3e53c6f47b2",
-   "raw": "0e799d66ae8660412123ba798e75abd3f830ade26d521ccfd68ae69ae1d45b5e",
+   "bytes": 28022,
+   "norm": "bdd5439e10460267bc5584f55a0235bf8824a2ccf98473f2f004124817476b0e",
+   "raw": "9065d3078a2e17d4c6a0e09b1dcf7e697106390e8e70ca6399b7bdca01ba4d9e",
    "status": 200
   },
   "board {\"limit\": 10, \"offset\": 100}": {
-   "bytes": 7921,
-   "norm": "075c0f1a3e75e1688a4df5bedd1aa9d329d3533903559041273195df810909ae",
-   "raw": "5fc687d63a690e657d77a08049e62d37ae2f7a718196f9d29b51d3a39db14ce9",
+   "bytes": 7927,
+   "norm": "e8e3bcb6005e1ca97ed7ef7a7a56d8222e02abac66cfa585549c771bf5fa20c2",
+   "raw": "cd5576c4009c42af43af5f8a26c079441c0d5b75d23242fd6e49d13f1ee9cf4f",
    "status": 200
   },
   "board {\"limit\": 3, \"offset\": 2}": {
-   "bytes": 7915,
-   "norm": "645b878a1d7c020efb611e1619a08426e30055986ad0df086b4f7de738ed8b84",
-   "raw": "1e66f73784f73d3537861ee84b2cceb770c29829b01b98785bec4ad173e31a18",
+   "bytes": 7921,
+   "norm": "59795a71edd22ca3b42c6937fcb58fb35fbda104dd7d29154984bdcbe70c916c",
+   "raw": "ff88458ea7de8825b4224c38f2155edeb07ee39fea090ae0ab5da5e1b889a0da",
    "status": 200
   },
   "board {}": {
-   "bytes": 42069,
-   "norm": "db5bad45bd20809e5679944e4920f31b709ce9815811e71d0d24ac9353062495",
-   "raw": "2d376055b1404d5bcc1c19b4111d1f7e8535031662750975ab73a283a47fa39c",
+   "bytes": 42075,
+   "norm": "a39f6017a1f978c4fbe4f3256dc3eb05f4f3d694adb9dd8616a73875003ec922",
+   "raw": "ebd0fd360be83c112a6319640998d3439c7aa9d035246cddfc452ae37345136c",
    "status": 200
   },
   "detail AAA single-leg": {
@@ -161,39 +161,39 @@
  },
  "newer_and_unpublished": {
   "board {\"families\": \"single-leg\"}": {
-   "bytes": 34993,
-   "norm": "7169479a4692bc57932676d984cebc24b536c392620a0dee0b8188ba7dba7d2b",
-   "raw": "22fb3d975c8cf4b40f6628cc4433d91a48ab549a71a98593e92c30e5e8fba6e1",
+   "bytes": 34999,
+   "norm": "d8364e12ff7980d82f2bbb7a51639e778e1b12fdc45aeb415061d40e789c8c85",
+   "raw": "7d8b678e094c677aaef28166b72549c766d2f926f2097ee860f2f63de80fedb5",
    "status": 200
   },
   "board {\"families\": \"single-leg,vertical-spread\", \"sort\": \"max_loss\"}": {
-   "bytes": 57705,
-   "norm": "296b2ba73874af3834084c48b57a7396eaccc2360715373b8da4532b549ad271",
-   "raw": "0c756fefc922d8ce43e26043fbc23677f6045feb426c190a8cd3b00661e76620",
+   "bytes": 57711,
+   "norm": "4836400aed11308972877a1cc2bb03ec76a62552f52727cef360c422841778b1",
+   "raw": "1871981c97fb629272e50a2208ad0e7348cc872f1b5f4477209c4532bbab3252",
    "status": 200
   },
   "board {\"families\": \"vertical-spread\", \"sort\": \"cost\"}": {
-   "bytes": 36003,
-   "norm": "0a9e2579e13897c734ea7279c728c385998189710428773aecc6f79bc4aeeabc",
-   "raw": "2b4919fbebfaa59e4dffb0172dcee3d3d2b6d8d74f03796ca8a2d0e35e167e3d",
+   "bytes": 36009,
+   "norm": "ad60040906ecdaf6d63a8643c5937b291546a49e7ba5476cc3a68504f9418e94",
+   "raw": "30f2e4fc20a9fa483135155fd96eb92318517d9f094618559f253bc7e1f15cb6",
    "status": 200
   },
   "board {\"limit\": 10, \"offset\": 100}": {
-   "bytes": 27766,
-   "norm": "115bc7376ed8b171d36987823731ef2f1ae69bb997d4d645eb1c3bb8730af271",
-   "raw": "0fa1332c1ab941f66aa61d42aeb16464e05d0a6bae2d0b8007245f483a888eff",
+   "bytes": 27772,
+   "norm": "51ea26763147269e21e318a3354834d8fe402d69c900e88ca20d3a1426695fce",
+   "raw": "9b6e3556db94d3e15014ca4e16e2f025b48ce5fc0d2a82ceb8fc753996671bf2",
    "status": 200
   },
   "board {\"limit\": 3, \"offset\": 2}": {
-   "bytes": 27760,
-   "norm": "62f7d7f6fadee5eae50a0d65e2bd5b6cd20a9839745bc170a869da0e665b253e",
-   "raw": "f1e0eeb0004494b08aee033601f970f935660c45672ff59a6a5e59180f29cf32",
+   "bytes": 27766,
+   "norm": "dfbe728b9f4a7d7ccd4340f9cf04c6266ac082dfbaead31fcee1243d93a3eaa6",
+   "raw": "670a0283b7a767be91f89bfab079cdf93e29331d1730450d8498c1660376fc6b",
    "status": 200
   },
   "board {}": {
-   "bytes": 57704,
-   "norm": "99324141df1ffb5e886d1cb320ff0781d5951cc50b0a6e1abf35632199a52210",
-   "raw": "4626f8af86de4156edaf0675599c0697b2c3ddc17aa49f6f5f67d880e5f796f6",
+   "bytes": 57710,
+   "norm": "cba168cb4d81ca9b07b99eebebf9e70cde128ff6e52353bce406c1c0fba7d180",
+   "raw": "8284db0edb8f0d8d1a59fe9399ceed50cfc0326328f1de57babc0502505210bd",
    "status": 200
   },
   "detail AAA single-leg": {
@@ -241,39 +241,39 @@
  },
  "no_source": {
   "board {\"families\": \"single-leg\"}": {
-   "bytes": 551,
-   "norm": "5af8a7055aeee54579e3bfcf34091ccb3d5a70395b1e0267c09a9692a41f6150",
-   "raw": "0bcb72fdce60516dc35cfb1cc951c9585989a8014562146a59a6fb8d25aa6375",
+   "bytes": 557,
+   "norm": "cc6a025e106ace53a01c6d2bb59003c5ab9c040f8d97f631ef9ab131e7814912",
+   "raw": "3234796a79f3d996a176a0525e4ef224314b77f09738b888d14f27db5829db32",
    "status": 200
   },
   "board {\"families\": \"single-leg,vertical-spread\", \"sort\": \"max_loss\"}": {
-   "bytes": 570,
-   "norm": "d80c8b17eed519ee86150365b2efdc8d5a72ea64765049b8c1df63a8d13a0e97",
-   "raw": "c233265d350931345555dd9051f85ee032bf37555b2978a41116a497047327e6",
+   "bytes": 576,
+   "norm": "646d8985ae1b6a20b684e828de9d54477bfa8b6e6aad25a34d628f530d9800ea",
+   "raw": "30a3f54c55f85f3a86369ae6bb856e11f779fdd31bfd92958cc7e57f1decad70",
    "status": 200
   },
   "board {\"families\": \"vertical-spread\", \"sort\": \"cost\"}": {
-   "bytes": 553,
-   "norm": "5bd699c7d4d72b72e5e4d737a0de70e6f6bd841dd44d8cb2e09d649d64d389aa",
-   "raw": "3cd863ff93e440bd4558783b46db9af1b6d37a48eb38dcd3b53e6dd00af71ac7",
+   "bytes": 559,
+   "norm": "9e613480bb54f61abf2c85a2844f80ffcbdee807ebb125765e9acac697786c3b",
+   "raw": "b4178b24cf34f7767d9a0020f7c07531960d6a4c4413279ad370ef290f59fef6",
    "status": 200
   },
   "board {\"limit\": 10, \"offset\": 100}": {
-   "bytes": 569,
-   "norm": "42ebcf00dce4d1bccbf8e75b5f4a2149431d8a7c3b93a22512feb4287af80c0f",
-   "raw": "9890cf59b9601c26158641746812b0126de2c235ba0ee4d4e712995046f25406",
+   "bytes": 575,
+   "norm": "cba13db46e5c785e79035d3a36b76d4050cbf813fab937563483bdb3e1cb5255",
+   "raw": "991dd588ca193c40bdbd2efe92a852742edfd14e595ba460722b1d64537e6c21",
    "status": 200
   },
   "board {\"limit\": 3, \"offset\": 2}": {
-   "bytes": 569,
-   "norm": "42ebcf00dce4d1bccbf8e75b5f4a2149431d8a7c3b93a22512feb4287af80c0f",
-   "raw": "9890cf59b9601c26158641746812b0126de2c235ba0ee4d4e712995046f25406",
+   "bytes": 575,
+   "norm": "cba13db46e5c785e79035d3a36b76d4050cbf813fab937563483bdb3e1cb5255",
+   "raw": "991dd588ca193c40bdbd2efe92a852742edfd14e595ba460722b1d64537e6c21",
    "status": 200
   },
   "board {}": {
-   "bytes": 569,
-   "norm": "42ebcf00dce4d1bccbf8e75b5f4a2149431d8a7c3b93a22512feb4287af80c0f",
-   "raw": "9890cf59b9601c26158641746812b0126de2c235ba0ee4d4e712995046f25406",
+   "bytes": 575,
+   "norm": "cba13db46e5c785e79035d3a36b76d4050cbf813fab937563483bdb3e1cb5255",
+   "raw": "991dd588ca193c40bdbd2efe92a852742edfd14e595ba460722b1d64537e6c21",
    "status": 200
   },
   "detail AAA single-leg": {
@@ -321,39 +321,39 @@
  },
  "sp500_default_with_watch": {
   "board {\"families\": \"single-leg\"}": {
-   "bytes": 80056,
-   "norm": "9e7a28dfb92aefe943cada8ad5c1694c13fa6eff8a4a8a61423afbefc63ec0d8",
-   "raw": "d5e3a678f9bda186d98184041b1ea7f28b0d9547b68340009eac14129efd79b4",
+   "bytes": 80062,
+   "norm": "959dd0fde0cf951a89824e1c012e46b05c304f326182ddb33fe85848e15de0c7",
+   "raw": "a2a4d8e77bdea64d1cc73f116c883e1f3fee320e2ffb181d46f44ab9e5d68c67",
    "status": 200
   },
   "board {\"families\": \"single-leg,vertical-spread\", \"sort\": \"max_loss\"}": {
-   "bytes": 104648,
-   "norm": "6843adc8a4ac2d9b7c16996c203dcbefb8c4c06662dda7452dc20c5fa9e6d06a",
-   "raw": "da43aa1b70d8412d00ddc399a1f875bdc27ee7f4ed741f96fe68200ffd8b3a69",
+   "bytes": 104654,
+   "norm": "557e7ea412d81c42bba950854fa003f755902b8d38408e199b01f3dae959178a",
+   "raw": "79dfef883352f52f27199a88e38ee1caaed301f556ecd43cfb8f580714de9839",
    "status": 200
   },
   "board {\"families\": \"vertical-spread\", \"sort\": \"cost\"}": {
-   "bytes": 80347,
-   "norm": "ba21478f1194ecf4c0b742705ae3602f27f51dbca61c06de6c9f43f11c785901",
-   "raw": "f9edf7a89148e7c81b04ace2a7bcdc9742e1d1abfed616b4577959f25b2cb752",
+   "bytes": 80353,
+   "norm": "e06671e6d3128e5bb564bbfdea3e2b6133c580642b4112a5ad8f13521088fd63",
+   "raw": "5cceead672aa9bee3380341c036395639d34609beb9645c30ede11f5949b170e",
    "status": 200
   },
   "board {\"limit\": 10, \"offset\": 100}": {
-   "bytes": 34511,
-   "norm": "2e188cb7792d4b316c2f20a679868790f475a40f54b3d5acf153076dcb47cf68",
-   "raw": "9772761a62bd5e9088c56653dc72e878d404d6bde9c0b643b46e42094f3f8bd4",
+   "bytes": 34517,
+   "norm": "1d17b5873fa89a793e966cdccac558b953e66d119697e0b66c813ee5b29c5233",
+   "raw": "dcc54c19c747c073b514b45676a4e34fe0c70eb38e66515e99d037e63ded3fb8",
    "status": 200
   },
   "board {\"limit\": 3, \"offset\": 2}": {
-   "bytes": 55520,
-   "norm": "7fb29b2aff7cdd3d8cceb8e4663d2272b5b4018a06d05e2e07998e29e6cb0956",
-   "raw": "a28c155ea258a480139b15e149efc4bf48b5858e64c6cef38213b7f292ece4d7",
+   "bytes": 55526,
+   "norm": "63fb0ac74ab6a2d5be5dcb01585b956df2a3f604e83068b83e5c9d49603ef8dc",
+   "raw": "8653efc501181dd5a84693b1ecfae7869c33048e4251b12f075d26026000226f",
    "status": 200
   },
   "board {}": {
-   "bytes": 104647,
-   "norm": "f21b70d8de4ae9c9e8ad4a70e97bbcf6fdd0b702b70781faa4f5951a22ee7ee9",
-   "raw": "4a69a25e37ae34089926821df218eefb7895286c9c326a5df5311cdf68fed6b4",
+   "bytes": 104653,
+   "norm": "e94f852afd88cbac6e15332f7011bed194393c03cdb371b44844f0f7957aa2a5",
+   "raw": "5a89d3cf870c219eb082333e6dd596dcdc658fb31fcae85dc0aa1607e1268a24",
    "status": 200
   },
   "detail AAA single-leg": {

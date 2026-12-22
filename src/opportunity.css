@@ -52,15 +52,19 @@
 
 /* ---- 排行榜標題列：名詞說明（不是設定）＋唯讀摘要 ---- */
 .lb-card-head { display: flex; align-items: center; gap: 8px; padding: 8px 6px 0 14px; }
-.lb-card-title { margin: 0; flex-grow: 1; font-size: 17px; line-height: 1.3; letter-spacing: 0; }
+.lb-card-title { margin: 0; font-size: 17px; line-height: 1.3; letter-spacing: 0; }
 .lb-summary { margin: 0; padding: 0 14px 10px; font-size: 12.5px; }
 /* ---- 排序控制（#495）：分段鈕沿用劇本庫的樣式，熱區 ≥ 44px ---- */
 .lb-sort { padding: 8px 14px 0; }
-.lb-sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.lb-sort .seg { display: flex; flex: 1 1 220px; max-width: 420px; }
+.lb-sort .seg { display: flex; max-width: 420px; }
 .lb-sort .seg button { flex: 1; min-height: 44px; white-space: nowrap; }
 .lb-sort .seg button.on { color: var(--acc-text); }
-.lb-sort-metric { margin-left: auto; }
+.lb-sort-metric { margin-left: auto; margin-right: 8px; display: flex; align-items: center; gap: 6px; }
+.lb-sort-metric-lab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (min-width: 1240px) {   /* 桌面照框架寫出「排序指標：」 */
+  .lb-sort-metric-lab { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 13px; }
+  .lb-sort-metric-lab::after { content: "："; }
+}
 .lb-sort-metric select { min-height: 44px; width: auto; }
 .lb-sort .lb-summary { padding: 6px 0 10px; }
 .lb-card .lb-glossary { margin: 0 14px 10px; }
@@ -200,18 +204,29 @@
 .lbc-row1 { container-type: inline-size; display: flex; align-items: center; gap: 8px; height: 28px; padding-right: 24px; white-space: nowrap; }
 .lbc-rank { flex: none; width: 18px; font-size: 12px; font-weight: 600; color: var(--mute); }
 .lbc-symbol { flex: none; font-size: 19px; line-height: 28px; font-weight: 700; }
-.lbc-metric { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 4px; padding-left: 2px; overflow: hidden; }
-.lbc-lab { flex: none; font-size: 11.5px; color: var(--mute); }
-.lbc-metric-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 600; color: var(--mute); }
-/* 窄螢幕（360／375）：策略數值縮到改版前的 12.5 px、「最大損失」標籤寫成「損失」，極端數值（$12,345.67、PR100、五個字母的代號）也放得下、不換行增高。 */
-@container (max-width: 319px) {
-  .lbc-metric-v { font-size: 12.5px; }
-  /* 標籤文字只在 DOM 放一份（讀屏器、複製都是完整字）；只有「最大損失」另有簡短寫法，窄螢幕用 data-short 換字。 */
-  .lbc-lab[data-short] { font-size: 0; }
-  .lbc-lab[data-short]::after { content: attr(data-short); font-size: 11.5px; }
+/* V3.5（#495）：兩類達標報酬並陳——第一列中段兩欄，各自「類型名稱在上、數值在下」，列高仍是 28 px。
+   排序指標是成本或最大損失時（`.has-amt`），各欄多一行該類的金額（卡片增高 13 px）。 */
+.lbc-metric { flex: 1 1 auto; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 6px; }
+.lbc-cell { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.lbc-lab { font-size: 10.5px; line-height: 12px; color: var(--mute); }
+.lbc-cell.is-sort .lbc-lab { color: var(--ink); font-weight: 600; }
+.lbc-metric-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; line-height: 16px; font-weight: 700; color: var(--mute); }
+.lbc-cell.is-up .lbc-metric-v { color: var(--up-text); }
+.lbc-metric-v.is-short { font-size: 12px; font-weight: 500; }
+.lbc-all { align-self: center; }
+.lbc-row1.has-amt:has(.lbc-all) { height: 28px; }
+.lbc-amt { font-size: 11px; line-height: 13px; color: var(--ink-2); }
+.lbc-row1.has-amt { height: 41px; }
+/* 窄螢幕（360／375）：數值與金額縮一級、第一列的間距收窄，極端數值（PR100、五個字母的代號、四位數百分比）也不截斷。 */
+@media (max-width: 389px) {
+  .lbc-row1 { gap: 5px; padding-right: 22px; }
+  .lbc-rank { width: 14px; }
 }
-.lbc-metric.is-ranked .lbc-metric-v { color: var(--up-text); }
-.lbc-metric-v.is-short { font-weight: 500; }
+@container (max-width: 319px) {
+  .lbc-metric { gap: 4px; }
+  .lbc-metric-v { font-size: 12.5px; }
+  .lbc-amt { font-size: 10px; }
+}
 .lbc-pr { flex: none; margin-left: auto; font-size: 19px; line-height: 28px; font-weight: 700; }
 .lbc-row2 { display: flex; align-items: baseline; gap: 8px; height: 24px; line-height: 24px; white-space: nowrap; }
 .lbc-price { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 4px; overflow: hidden; font-size: 14px; }
@@ -220,8 +235,8 @@
 .lbc-disp { flex: none; display: flex; align-items: baseline; gap: 6px; }
 .lbc-disp-v { font-size: 17px; font-weight: 700; }
 .lbc-short { color: var(--mute); font-weight: 500; }
-.lb-state-stale_strategy .lbc-metric-v, .lb-state-not_analyzed .lbc-metric-v { color: var(--mute); }
 .lb-head-c .lb-toggle .lb-chev { top: 17px; right: 14px; }
+.lb-head-c:has(.lbc-row1.has-amt .lbc-cell) .lb-toggle .lb-chev { top: 23px; }   /* 兩行數值＋金額：箭頭跟著置中 */
 .lb-head > .lbc-chart { pointer-events: auto; min-width: 0; }
 .lb-mini-trend { min-width: 0; height: 64px; }
 .lb-mini-trend .dispersion-trend { margin: 0; padding: 0; background: none; border: 0; }
@@ -238,6 +253,9 @@
 .lb-best-grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .lb-best-ret { font-weight: 700; color: var(--up-text); }
 .lb-best-none { margin: 0; }
+.lb-best-name { margin: 0; }
+.lb-best-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.lb-best-fam { min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 .lb-best-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
 .lb-best-actions .pbtn { min-height: 44px; padding: 0 18px; white-space: nowrap; }
 .lb-best-actions .lb-save, .lb-best-actions .lb-saved { min-height: 44px; }
@@ -387,10 +405,10 @@
 /* 表格版面（有表頭、一列兩行）要夠寬才放得下全部欄位；更窄就沿用上面的上下排列（不限寬、不會壓到隔壁）。 */
 @media (min-width: 1240px) {
   .lb-card {
-    --lb-cols: 24px minmax(72px, 0.8fr) 210px 148px minmax(184px, 1.5fr) 92px 208px 100px;
+    --lb-cols: 24px minmax(64px, 0.6fr) 182px 152px minmax(140px, 1.5fr) 162px 208px 92px;
   }
   .lb-colhead {
-    display: grid; grid-template-columns: var(--lb-cols); gap: 8px; align-items: center; height: 34px;
+    display: grid; grid-template-columns: var(--lb-cols); gap: 8px; align-items: center; height: 44px;
     padding: 0 16px; font-size: 11.5px; font-weight: 400; color: var(--ink-2); border-bottom: 1px solid var(--line);
   }
   .lb-colhead > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -408,9 +426,21 @@
   .lb-c-price .lb-c-spot, .lb-c-price .lb-c-target { font-size: 13px; }
   .lb-c-cons { grid-area: auto; grid-column: 4; grid-row: 1 / span 2; align-self: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; }
   .lb-c-strat { grid-area: auto; grid-column: 5; grid-row: 1; align-self: end; font-size: 13px; }
-  .lb-c-expiry { grid-area: auto; grid-column: 5; grid-row: 2; align-self: start; text-align: left; font-size: 12px; color: var(--ink-2); }
-  .lb-c-return { grid-area: auto; grid-column: 6; grid-row: 1; align-self: end; font-size: 17px; }
-  .lb-c-cost { grid-area: auto; grid-column: 6; grid-row: 2; align-self: start; font-size: 12px; color: var(--ink-2); }
+  .lb-c-meta { grid-area: auto; grid-column: 5; grid-row: 2; align-self: start; display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--ink-2); }
+  .lb-c-meta .lb-c-expiry, .lb-c-meta .lb-c-cost { grid-area: auto; font-size: 12px; text-align: left; }
+  .lb-fam-chip { display: inline-block; margin-right: 4px; padding: 0 5px; border: 1px solid var(--line-2); border-radius: 4px; font-size: 10.5px; line-height: 16px; color: var(--ink-2); }
+  .lb-c-returns { grid-area: auto; grid-column: 6; grid-row: 1 / span 2; align-self: center; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  /* 排序中那一格同時帶 `lb-c-return`：它的基礎規則有 `grid-area: return`，這裡要收回，否則會被排到另一欄。 */
+  .lb-c-ret { grid-area: auto; display: flex; flex-direction: column; align-items: flex-end; min-width: 0; color: var(--mute); font-size: 17px; font-weight: 700; }
+  .lb-c-ret.is-ranked { color: var(--up-text); }
+  .lb-c-ret strong { white-space: nowrap; }
+  .lb-c-ret.is-short strong { font-size: 12px; font-weight: 500; }
+  .lb-c-ret:not(.lb-c-return) strong { font-weight: 600; }
+  .lb-c-amt { font-size: 11px; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+  .lb-colhead-returns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .lb-colhead-returns button { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+  .lb-colhead-returns button.on { color: var(--ink); font-weight: 700; }
+  .lb-colhead-returns button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
   .lb-c-trend { grid-area: auto; grid-column: 7; grid-row: 1 / span 2; align-self: center; }
   .lb-c-trend .dispersion-trend { padding: 2px 4px 3px; }
   .lb-c-trend .dt-mini { font-size: 9.5px; line-height: 13px; gap: 0 6px; margin-top: 1px; flex-wrap: nowrap; height: 13px; overflow: hidden; }
@@ -421,6 +451,8 @@
   .lb-c-actions .lb-save, .lb-c-actions .lb-saved { min-height: 0; display: block; }
   .lb-c-actions .lb-save .pbtn { width: 100%; }
   .lb-c-note { grid-area: auto; grid-column: 2 / 7; grid-row: 3; }
+  /* 展開區兩類最佳策略左右並排。 */
+  .lb-best-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (min-width: 900px) {
