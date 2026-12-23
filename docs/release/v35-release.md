@@ -39,7 +39,8 @@
 
 ## 4. 發布計畫（需 Owner 授權）
 
-1. 重新確認目前 Production（部署 ID、commit、DB 指紋）並記下回滾目標。
+1. 重新確認目前 Production（部署 ID、commit、DB 指紋）並記下回滾目標。施工端最後一次唯讀查到（2026-12-23）：
+   `6e52900`＝`dpl_CdBm6N7bAKfLuXaKg3hie7jA2Y4U`（READY、可回滾）。
 2. 發布前確認沒有做到一半的掃描（有的話請 Owner 決定：等它做完，或放棄）。
 3. 開 PR → CI → merge commit 合併到 master → Vercel 自動部署。
 4. 代理人驗：部署 READY、三個正式網域同一 commit、`/api/health`、DB 指紋不變、排程未被改動、旗標狀態。
@@ -51,11 +52,13 @@
 ## 5. 回滾方式
 
 1. 有進行中的掃描：先暫停，再放棄（§3 的原因）。
-2. 把 Production 指回發布前的部署（Vercel Instant Rollback／`request_rollback`）。沒有資料遷移，不需要動資料庫。
+2. 把 Production 指回發布前的部署（上面的 `dpl_CdBm6N7bAKfLuXaKg3hie7jA2Y4U`；Vercel Instant Rollback／
+   `request_rollback`）。沒有資料遷移，不需要動資料庫。
 3. 停止條件：登入、劇本或既有分析結果遺失、排行榜或劇本庫 500、設定儲存壞掉、頁面空白 → 立即回滾。
 
 ## 6. Owner 發布後實機驗收（iPhone）
 
+- 設定頁底部版本顯示 V3.5。
 - 劇本庫：每列同時看到 Call / Put 與 Spread 收益率；點任一欄排序；剛「存成劇本」的兩欄寫「尚未計算」，按重新整理後出現數字。
 - 分析師：收合卡片兩類收益率、切換排序不需要等掃描；展開後兩類最佳並列；「其他合格策略」可切換類型；底部箭頭收合。
 - 我的關注：「＋ 新增」→ 加入、移除。
