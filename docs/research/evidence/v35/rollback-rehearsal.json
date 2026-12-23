@@ -41,14 +41,14 @@
       ]
     },
     "origins": {
-      "698a24e130e5": {
+      "118f6ae929ca": {
         "strategies": [
           "single-leg"
         ],
         "target_month": "2027-09",
         "target_price": 120.0
       },
-      "cc97d198b40e": null
+      "8e904a521cfd": null
     },
     "reads": {
       "scan": 200,
@@ -61,11 +61,11 @@
       "watchlist": 200,
       "settings": 200,
       "scenarios": 200,
-      "scenario/698a24e130e5": 200,
-      "scenario/cc97d198b40e": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
       "scenario_ids": [
-        "698a24e130e5",
-        "cc97d198b40e"
+        "118f6ae929ca",
+        "8e904a521cfd"
       ]
     }
   },
@@ -81,11 +81,11 @@
       "watchlist": 200,
       "settings": 200,
       "scenarios": 200,
-      "scenario/698a24e130e5": 200,
-      "scenario/cc97d198b40e": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
       "scenario_ids": [
-        "698a24e130e5",
-        "cc97d198b40e"
+        "118f6ae929ca",
+        "8e904a521cfd"
       ]
     },
     "finance_before_new_scan": {
@@ -125,7 +125,7 @@
       ]
     },
     "family_returns": {
-      "698a24e130e5": {
+      "118f6ae929ca": {
         "single-leg": {
           "state": "not_calculated",
           "return": null,
@@ -137,7 +137,7 @@
           "strategy": null
         }
       },
-      "cc97d198b40e": {
+      "8e904a521cfd": {
         "single-leg": {
           "state": "ok",
           "return": 1.5000000000000002,
@@ -209,25 +209,25 @@
     },
     "raw_scans": [
       [
-        "6d82f2b81093475f859f42b0ba3520c2",
+        "b06ad77cccdc42c2bd4ac43cb681e9bc",
         "complete",
         null
       ],
       [
-        "7f41e61a9e3246398c94d6dc881ed90f",
+        "f482f3683ebf460984d09704e7ff1259",
         "complete",
         "quotes"
       ],
       [
-        "551681bc82ea4339bc49a1d50b5553dd",
+        "5669b4ba11324e34bf366a0a60dbde84",
         "running_v2",
         "analyst"
       ]
     ],
     "scenario_ids": [
-      "698a24e130e5",
-      "c588c7a9f0c2",
-      "cc97d198b40e"
+      "118f6ae929ca",
+      "53cfd730f721",
+      "8e904a521cfd"
     ]
   },
   "C_prod_rollback": {
@@ -242,13 +242,13 @@
       "watchlist": 200,
       "settings": 200,
       "scenarios": 200,
-      "scenario/698a24e130e5": 200,
-      "scenario/cc97d198b40e": 200,
-      "scenario/c588c7a9f0c2": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
+      "scenario/53cfd730f721": 200,
       "scenario_ids": [
-        "698a24e130e5",
-        "c588c7a9f0c2",
-        "cc97d198b40e"
+        "118f6ae929ca",
+        "53cfd730f721",
+        "8e904a521cfd"
       ]
     },
     "finance": {
@@ -288,7 +288,7 @@
       ]
     },
     "sees_open": {
-      "scan_id": "551681bc82ea4339bc49a1d50b5553dd",
+      "scan_id": "5669b4ba11324e34bf366a0a60dbde84",
       "status": "interrupted"
     },
     "abandon": 200,
@@ -337,22 +337,22 @@
     },
     "raw_scans": [
       [
-        "6d82f2b81093475f859f42b0ba3520c2",
+        "b06ad77cccdc42c2bd4ac43cb681e9bc",
         "complete",
         null
       ],
       [
-        "7f41e61a9e3246398c94d6dc881ed90f",
+        "f482f3683ebf460984d09704e7ff1259",
         "complete",
         "quotes"
       ],
       [
-        "551681bc82ea4339bc49a1d50b5553dd",
+        "5669b4ba11324e34bf366a0a60dbde84",
         "abandoned",
         "analyst"
       ],
       [
-        "823e44d8fb8c4c1ab061ba18b7452375",
+        "a1e1d536805e4dd4b0300db6f36856b2",
         "complete",
         null
       ]
@@ -379,13 +379,13 @@
       "watchlist": 200,
       "settings": 200,
       "scenarios": 200,
-      "scenario/698a24e130e5": 200,
-      "scenario/cc97d198b40e": 200,
-      "scenario/c588c7a9f0c2": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
+      "scenario/53cfd730f721": 200,
       "scenario_ids": [
-        "698a24e130e5",
-        "c588c7a9f0c2",
-        "cc97d198b40e"
+        "118f6ae929ca",
+        "53cfd730f721",
+        "8e904a521cfd"
       ]
     }
   },
@@ -401,13 +401,13 @@
       "watchlist": 200,
       "settings": 200,
       "scenarios": 200,
-      "scenario/698a24e130e5": 200,
-      "scenario/cc97d198b40e": 200,
-      "scenario/c588c7a9f0c2": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
+      "scenario/53cfd730f721": 200,
       "scenario_ids": [
-        "698a24e130e5",
-        "c588c7a9f0c2",
-        "cc97d198b40e"
+        "118f6ae929ca",
+        "53cfd730f721",
+        "8e904a521cfd"
       ]
     },
     "finance": {
@@ -449,22 +449,22 @@
     "frequency": "monthly",
     "raw_scans": [
       [
-        "6d82f2b81093475f859f42b0ba3520c2",
+        "b06ad77cccdc42c2bd4ac43cb681e9bc",
         "complete",
         null
       ],
       [
-        "7f41e61a9e3246398c94d6dc881ed90f",
+        "f482f3683ebf460984d09704e7ff1259",
         "complete",
         "quotes"
       ],
       [
-        "551681bc82ea4339bc49a1d50b5553dd",
+        "5669b4ba11324e34bf366a0a60dbde84",
         "abandoned",
         "analyst"
       ],
       [
-        "823e44d8fb8c4c1ab061ba18b7452375",
+        "a1e1d536805e4dd4b0300db6f36856b2",
         "complete",
         null
       ]
@@ -495,7 +495,7 @@
     {
       "name": "B 升級：舊劇本的雙策略欄位照實呈現（有結果的給數字、沒選的寫未選擇）",
       "ok": true,
-      "detail": "{'698a24e130e5': {'single-leg': 'not_calculated', 'vertical-spread': 'not_selected'}, 'cc97d198b40e': {'single-leg': 'ok', 'vertical-spread': 'not_selected'}}"
+      "detail": "{'118f6ae929ca': {'single-leg': 'not_calculated', 'vertical-spread': 'not_selected'}, '8e904a521cfd': {'single-leg': 'ok', 'vertical-spread': 'not_selected'}}"
     },
     {
       "name": "B V3.5 只更新行情：完成、0 次分析師資料請求、金融結果不變（行情相同）",
