@@ -372,7 +372,7 @@ export default function OpportunityPage({
         </section>
       )}
       {data && data.source.configured && (
-        <p className="caption lb-note">{RETURN_DISCLAIMER} {data.scope_note}。</p>
+        <p className="caption">{RETURN_DISCLAIMER} {data.scope_note}。</p>
       )}
 
     </div>

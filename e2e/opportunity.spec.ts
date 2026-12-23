@@ -1016,6 +1016,9 @@ async function checkOthersToggle(page: Page) {
     return route.fulfill({ status: 201, json: { ...sampleRow, id: "opp-new", origin: null } });
   });
   await openDirect(page);
+  // 頁尾說明是一段文字，不是列內的狀態小註記：不帶那顆前置圓點（長段落會把圓點壓成黑色橢圓）。
+  expect(await page.getByText("不是預期報酬").evaluate((el) => getComputedStyle(el, "::before").content))
+    .toBe("none");
   const picks = picksOf(page);
   const aaa = picks.locator('li[data-symbol="AAA"]');
   const eee = picks.locator('li[data-symbol="EEE"]');
