@@ -66,4 +66,27 @@
 
 ## 7. 測試結果
 
-（完整回歸完成後填寫。）
+【實測】2026-12-23，本機。最後一次產品程式改動＝`d832e77`，之後的 commit 只有文件與截圖。
+
+| 項目 | 跑在哪一版 | 結果 |
+|---|---|---|
+| 後端＋Postgres 全量（含儲存契約） | `bf45f84`（之後後端、後端測試、依賴、`vercel.json` 零改動） | 198 檔、4111 測試：4101 通過、10 跳過、0 失敗 |
+| Vitest | `d832e77` | 85 檔、1778 通過 |
+| TypeScript／Build | `d832e77` | 通過 |
+| Playwright（iPhone＋Desktop，API 為 mock） | `d832e77` | 232 通過、24 跳過、0 失敗、0 flaky |
+| 真瀏覽器＋本機真後端整合（假行情） | `d832e77` | 20/20 |
+| 回滾演練（本機 Postgres） | `bf45f84` | 15/15（§3） |
+
+- 後端 10 個跳過：記憶體假體沒有舊表、或鎖語意只存在於 Postgres 的案例；對應的 Postgres 版本都有跑。
+- Playwright 24 個跳過：20 個是另一種裝置的專屬案例，4 個是只在要產生驗收截圖時才跑的案例。
+
+全量回歸之後的前端改動（改完已重跑前端四項與整合驗證）：
+
+- `283bbd5` 排行榜頁尾的黑色橢圓點（V3.2 起正式版就有）。
+- `b9ea4f1`／`1b697dd` 設定頁版本標籤 V3.5。
+- `d832e77` 桌機依 Spread 排序時兩個履約價被「…」切掉（正式版也會切；雙策略欄位讓這格更窄）。改為換行，列高不變（120 px）。
+
+截圖（`docs/research/evidence/v35/final/`）：`analyst-board-desktop1280.png`、`analyst-board-mobile390.png`、
+`library-desktop1280.png`、`library-mobile390.png`、`analyst-390-others-calls.png`。
+
+尚未驗證：實機 iPhone（§6）、Vercel 上的部署與 Queue 投遞、真實上游資料的雙策略結果、GitHub CI（開 PR 時才跑）。
