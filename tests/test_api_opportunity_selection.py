@@ -211,6 +211,11 @@ def test_a_target_only_0_03_percent_away_is_still_analysed_with_a_direction_not_
     codes = {s["code"] for s in rec.result["family_status"].values()}
     assert "direction_unclear" not in codes
     assert codes <= {"no_profitable_strategy", "expiry_insufficient", "no_candidates"}
+    # V3.5（#495）：`families` 只放有最佳策略的類型——沒有合格策略的類型一樣是算過的。
+    entry = next(e for e in _board(client)["picks"]["boards"]["single-leg"]["entries"]
+                 if e["symbol"] == "AAA")
+    for family, view in entry["by_family"].items():
+        assert "not_computed" not in view, family
 
 
 def test_a_flat_target_is_direction_unclear_not_no_candidates():
