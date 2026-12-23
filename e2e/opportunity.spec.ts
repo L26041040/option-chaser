@@ -1024,6 +1024,9 @@ async function checkOthersToggle(page: Page) {
   const eee = picks.locator('li[data-symbol="EEE"]');
   await toggleRow(eee, "EEE");
   await toggleRow(aaa, "AAA");
+  // 最佳策略欄要看得到履約價：名稱放不下就換行，不可用「…」吃掉數字（手機收合卡沒有這一欄，寬度 0）。
+  expect(await page.locator(".lb-c-strat").evaluateAll((els) =>
+    els.filter((el) => el.scrollWidth > el.clientWidth + 0.5).map((el) => el.textContent))).toEqual([]);
   await aaa.getByRole("button", { name: /其他合格策略/ }).click();
   const group = aaa.getByRole("group", { name: "其他合格策略的策略類型" });
   const table = aaa.getByRole("table", { name: "其他合格策略" });

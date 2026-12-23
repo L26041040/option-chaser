@@ -381,7 +381,7 @@ function EntryRow({
         </span>
         <span className="lb-c lb-c-strat">
           {best ? (
-            <><span className="lb-fam-chip">{familyLabel(family)}</span> {strategyLabel(best.subtype)} {formatLegs(best.legs)}</>
+            <><span className="lb-fam-chip">{familyLabel(family)}</span> {strategyLabel(best.subtype)} <span className="lb-c-legs">{formatLegs(best.legs)}</span></>
           ) : "—"}
         </span>
         <span className="lb-c lb-c-meta">

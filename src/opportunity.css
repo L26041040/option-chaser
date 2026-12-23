@@ -429,7 +429,9 @@
   .lb-c-price { grid-area: auto; grid-column: 3; grid-row: 1 / span 2; align-self: center; gap: 5px; }
   .lb-c-price .lb-c-spot, .lb-c-price .lb-c-target { font-size: 13px; }
   .lb-c-cons { grid-area: auto; grid-column: 4; grid-row: 1 / span 2; align-self: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; }
-  .lb-c-strat { grid-area: auto; grid-column: 5; grid-row: 1; align-self: end; font-size: 13px; }
+  /* 名稱放不下就換行，履約價整組一起換：不用「…」吃掉數字（依 Spread 排序時兩個履約價很長）。 */
+  .lb-c-strat { grid-area: auto; grid-column: 5; grid-row: 1; align-self: end; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+  .lb-c-legs { display: inline-block; }
   .lb-c-meta { grid-area: auto; grid-column: 5; grid-row: 2; align-self: start; display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--ink-2); }
   .lb-c-meta .lb-c-expiry, .lb-c-meta .lb-c-cost { grid-area: auto; font-size: 12px; text-align: left; }
   .lb-fam-chip { display: inline-block; margin-right: 4px; padding: 0 5px; border: 1px solid var(--line-2); border-radius: 4px; font-size: 10.5px; line-height: 16px; color: var(--ink-2); }
