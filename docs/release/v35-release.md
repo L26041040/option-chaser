@@ -89,4 +89,7 @@
 截圖（`docs/research/evidence/v35/final/`）：`analyst-board-desktop1280.png`、`analyst-board-mobile390.png`、
 `library-desktop1280.png`、`library-mobile390.png`、`analyst-390-others-calls.png`。
 
+開 PR 後的 review 修正（2026-12-24）：第一次分析逾時、沒算完的策略類型原本顯示「無合格策略」，改為「尚未計算」
+（`api_app/main.py`，不改 schema；回滾到舊版時多出的鍵會被忽略）。相關 4 個測試檔含 Postgres 後端：688 個、0 失敗、6 跳過。
+
 尚未驗證：實機 iPhone（§6）、Vercel 上的部署與 Queue 投遞、真實上游資料的雙策略結果、GitHub CI（開 PR 時才跑）。

@@ -140,7 +140,7 @@ V35-DATA-OPT-FINAL-IMPLEMENTATION-001 (回報#204, `claude/context-mhpwv6`, **no
 
 V35-DATA-OPT-COMPLETION-001 (回報#205, stop 1): Owner adopted #204; #495 finalised (甲版 + D4), V3.5 final regression + rollback rehearsal + real-backend check done, label V3.5 (`docs/release/v35-release.md`). **Not merged/deployed — awaits Owner release authorization**; rollback target `dpl_CdBm6N7bAKfLuXaKg3hie7jA2Y4U` (`6e52900`). After release acceptance: baseline → #487 #491 #488 #489 #490 #492 #493 → perf release (stop) → #494 (stop before production migration).
 
-V35-PRODUCTION-RELEASE-001 (回報#206): Owner authorized the V3.5 merge + Production deploy; PR opened from `claude/context-mhpwv6`. **Merge held** — at 2026-12-24 15:33 (台灣) every Vercel host of the team returned `402 DEPLOYMENT_DISABLED` (Hobby plan; which limit is unknown), so nothing could be deployed or verified. Once the site serves again: merge, verify per `docs/release/v35-release.md` §4; rollback target unchanged.
+V35-PRODUCTION-RELEASE-001 (回報#206): Owner authorized the V3.5 merge + Production deploy; PR opened from `claude/context-mhpwv6`. **Merge held** — at 2026-12-24 15:33 (台灣) the team's Vercel hosts returned `402 DEPLOYMENT_DISABLED` (Vercel status: "Account is blocked."; reason unknown), so nothing could be deployed or verified. Once the site serves again: merge, verify per `docs/release/v35-release.md` §4; rollback target unchanged.
 
 Public Beta security hardening: PR #346 (`security/public-beta-hardening`)
 covers #345 A-1–A-4 and B-1–B-7 — merged.
