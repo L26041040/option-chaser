@@ -22,7 +22,7 @@ import time
 from contextvars import ContextVar
 import uuid
 from datetime import date, datetime, timedelta, timezone
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Callable, Literal, Sequence
 from urllib.parse import urlsplit
 
@@ -817,11 +817,12 @@ def _origin_modified(sc: Scenario) -> bool:
 
 
 def _family_returns(sc: Scenario, per_family: dict | None, enabled: Sequence[str] | None, *,
-                    has_result: bool, stale: bool) -> dict:
+                    has_result: bool, stale: bool, incomplete: Collection[str] = ()) -> dict:
     """V3.5（#483，D9–D11）：每個啟用的策略類型各自的最佳達標報酬與狀態——**直接取自已存的每類最佳策略**
     （`per_family`，每次分析都保存），不重抓、不重算，也不拿另一類的結果或 0 填補。狀態四選一：
     `ok`（有最佳策略，帶 `return`）／`not_selected`（這個劇本沒選這一類）／`not_calculated`（還沒算過、
     參數已改過待重算，或舊結果沒有每類資料——不自動重算）／`no_qualifying`（有算過、這一類沒有合格策略）。
+    `incomplete`＝這次分析有策略逾時、沒算完的類型：沒有候選時是 `not_calculated`，不能說成 `no_qualifying`。
     「計算失敗」不在這裡：失敗不會留下結果列，畫面照舊用重新整理當下的錯誤訊息。"""
     families = list(enabled) if enabled is not None else sorted(set(STRATEGY_FAMILY.values()))
     selected = set(normalize_families(sc.strategies)) if sc.strategies else set()
@@ -835,7 +836,8 @@ def _family_returns(sc: Scenario, per_family: dict | None, enabled: Sequence[str
             c = per_family[fam]
             out[fam] = {"state": "ok", "return": c.get("baseline_return"), "strategy": c.get("strategy")}
         else:
-            out[fam] = {"state": "no_qualifying", "return": None, "strategy": None}
+            state = "not_calculated" if fam in incomplete else "no_qualifying"
+            out[fam] = {"state": state, "return": None, "strategy": None}
     return out
 
 
@@ -878,7 +880,8 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
                # 分析跑完但零候選時存的是 `per_family=None`。`per_family` 欄位比 `family_eligibility` 早出現，
                # 有後者就代表寫入端一定會寫前者：空值＝算過、沒有合格策略，不是舊紀錄的「沒算過」。
                {} if per_family is None and best_return is None and family_eligibility is not None else per_family,
-               enabled, has_result=analyzed_at is not None, stale=analysis_state == refresh_rules.STALE_PARAMS)}
+               enabled, has_result=analyzed_at is not None, stale=analysis_state == refresh_rules.STALE_PARAMS,
+               incomplete={f for f, v in (family_eligibility or {}).items() if v.get("incomplete")})}
     if analysis_state is not None:
         # V3.1-T0（#430）：這份列的結果相對目前設定的狀態（current／stale_params／
         # missing）。`stale_params` 時 headline 欄位已被清成 None，舊結果只放在
@@ -4233,6 +4236,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # `per_family` 同一個模式，不重算方向、不重呼叫 `family_
         # eligibility()`。
         family_elig = view["family_eligibility"]
+        if timed_out and family_elig:
+            # 沒算完的類型記在卡片列的 verdict 上（加性鍵，不改 schema、舊版讀到會忽略）：
+            # 否則清單讀不出「逾時」與「算完了、沒有合格策略」的差別。`view` 本身不動。
+            unfinished = {STRATEGY_FAMILY.get(t, t) for t in timed_out}
+            family_elig = {f: ({**v, "incomplete": True} if f in unfinished else v)
+                           for f, v in family_elig.items()}
         # SCALE-01（#252，Scaling Foundation Stage 1-0）：把這次分析的
         # 完整 resolved params／請求的 subtype 清單／引擎與 view schema
         # 版本／history replay 版本，獨立複製成 `ResultRecord` 的一等

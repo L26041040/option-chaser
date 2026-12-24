@@ -80,3 +80,22 @@ def test_a_result_with_no_candidate_in_any_family_reads_as_computed_not_as_never
     assert refreshed["best_return"] is None and listed["best_return"] is None     # 情境：零候選
     assert {v["state"] for v in refreshed["family_returns"].values()} == {"no_qualifying"}
     assert listed["family_returns"] == refreshed["family_returns"]
+
+
+def test_a_family_that_ran_out_of_time_reads_as_not_calculated_never_as_no_qualifying():
+    """第一次分析就逾時、沒有上一份完整結果可保留時，部分結果仍會落盤——沒算完的那一類不是
+    「無合格策略」（那是「算完了，沒有」）。刷新回應與重新讀清單一致。"""
+    c = _client(analysis_deadline_seconds=-1.0)
+    sc = _create(c, strategies=["single-leg", "vertical-spread"])
+    refreshed = c.post(f"/api/scenarios/{sc['id']}/refresh").json()
+    listed = c.get("/api/scenarios").json()[0]
+    for row in (refreshed, listed):
+        assert {v["state"] for v in row["family_returns"].values()} == {"not_calculated"}
+
+
+def test_only_the_unfinished_family_is_not_calculated():
+    pf = {"vertical-spread": {"baseline_return": 3.2, "strategy": "bull-call-spread"}}
+    out = _family_returns(_sc(BOTH), pf, ENABLED, has_result=True, stale=False,
+                          incomplete={"single-leg"})
+    assert out["single-leg"]["state"] == "not_calculated"
+    assert out["vertical-spread"]["state"] == "ok"
