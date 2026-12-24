@@ -1,0 +1,132 @@
+{
+ "widths": {
+  "360": {
+   "frameWidth": 360,
+   "frameScrollW": 358,
+   "listWidth": 334,
+   "cardHeights": [
+    88,
+    106,
+    89,
+    89,
+    137,
+    106,
+    106,
+    89
+   ],
+   "overflow": false,
+   "bothVisible": true,
+   "minHit": [
+    44,
+    44
+   ],
+   "rightEdgeOk": true
+  },
+  "375": {
+   "frameWidth": 375,
+   "frameScrollW": 373,
+   "listWidth": 349,
+   "cardHeights": [
+    88,
+    106,
+    89,
+    89,
+    137,
+    106,
+    106,
+    89
+   ],
+   "overflow": false,
+   "bothVisible": true,
+   "minHit": [
+    44,
+    44
+   ],
+   "rightEdgeOk": true
+  },
+  "390": {
+   "frameWidth": 390,
+   "frameScrollW": 388,
+   "listWidth": 364,
+   "cardHeights": [
+    88,
+    89,
+    89,
+    89,
+    137,
+    89,
+    89,
+    89
+   ],
+   "overflow": false,
+   "bothVisible": true,
+   "minHit": [
+    44,
+    44
+   ],
+   "rightEdgeOk": true
+  }
+ },
+ "measure": {
+  "old": 119,
+  "new": 88,
+  "desktopRow": 58
+ },
+ "cardsPer600px": {
+  "old": 5,
+  "new": 6
+ },
+ "sort": {
+  "default_call_desc": [
+   "AMZN",
+   "JPM",
+   "GOOG",
+   "AAPL",
+   "COST",
+   "MSFT",
+   "META",
+   "NVDA"
+  ],
+  "spread_desc": [
+   "AAPL",
+   "JPM",
+   "GOOG",
+   "NVDA",
+   "COST",
+   "AMZN",
+   "META",
+   "MSFT"
+  ],
+  "spread_asc": [
+   "COST",
+   "NVDA",
+   "GOOG",
+   "JPM",
+   "AAPL",
+   "AMZN",
+   "META",
+   "MSFT"
+  ],
+  "call_desc_again": [
+   "AMZN",
+   "JPM",
+   "GOOG",
+   "AAPL",
+   "COST",
+   "MSFT",
+   "META",
+   "NVDA"
+  ]
+ },
+ "stateTexts": {
+  "has未選擇": true,
+  "has尚未計算": true,
+  "has無合格策略": true,
+  "has待重算": true,
+  "has舊資料": true,
+  "has已過期": true,
+  "has刷新失敗": true,
+  "anyZero": false
+ },
+ "maxFlagsPerRow": 1
+}

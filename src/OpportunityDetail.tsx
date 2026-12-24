@@ -3,7 +3,7 @@
  * **以個別券商資料為主**，順序固定：
  *   1. 券商資料（直接呈現）：最低／平均／最高目標價、有效券商數、近期更新比例、完整個別券商表
  *      （前次／最新／發布日期，發布超過 90 天的列標示較舊）、Yahoo 共識對照；
- *   2. 其他合格策略（預設收合，整條可點）；
+ *   2. 其他合格策略（預設收合，整條可點；裡面可另外切 Call / Put｜Spread，只換這張表，V3.5／#495）；
  *   3. 資料品質與詳細時間（預設收合，整條可點；含 Trend Chart 的口徑說明與策略版本）。
  * 60 個月 Trend Chart 與最佳策略、加入關注、存成劇本都在排行榜列上（`Leaderboard.tsx`）。各腿 Bid／Ask 驗算表與
  * 五步收益率算式不再顯示在機會頁——後端的原始報價、驗算數值與版本依據照常保存與回傳（資料契約不刪）。
@@ -11,7 +11,7 @@
  * 版本一致（#448／#449）：明細只在與主列同一版本時當成最新；不同版本明講「資料更新中」並停用存成劇本；較舊的回應、
  * 不是這一檔這個策略類型的回應一律丟掉。前端只格式化，不寫任何成本、收益率、損益兩平公式。
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   ApiError,
@@ -30,6 +30,7 @@ import TrendPanel from "./TrendPanel";
 import { useWide } from "./RowTrend";
 import { prInputFromPercentileMax, prSentence } from "./dispersionRank";
 import {
+  BOARD_LABELS,
   anchorGapShort, directionLine, originalTargetText, statusSentence,
   type RowActions, type SaveVersion,
 } from "./opportunityText";
@@ -109,18 +110,24 @@ export default function OpportunityDetail({ entry, family, actions }: {
   const [detail, setDetail] = useState<Load>({ s: "loading" });
   const wide = useWide();                                 // 桌面（≥1240px）才有完整 Trend Chart 面板
   const [othersOpen, setOthersOpen] = useState(false);
+  // 「其他合格策略」看哪一類：沒選過就跟著排行榜的排序，選過就固定；只換這張表，不動排序、不重讀。
+  const [othersPicked, setOthersPicked] = useState<string | null>(null);
   const [qualityOpen, setQualityOpen] = useState(false);
   const [reloads, setReloads] = useState(0);                 // 存成劇本被 409 擋下時重讀
+  // 明細一次帶回全部啟用類型，換排序類型不重讀（請求帶的類型只是後端契約要的一個值）。
+  const familyRef = useRef(family);
+  familyRef.current = family;
   // 這一檔的版本識別（已發布共識、策略依據、完成時間、狀態）變了＝要重讀明細。
   const versionKey = [entry.published_snapshot_id, entry.strategy_snapshot_id, entry.computed_at,
                       entry.state, entry.status].join("|");
   useEffect(() => {
     const controller = new AbortController();
-    getLeaderboardDetail(entry.symbol, family, controller.signal)
+    const asked = familyRef.current;
+    getLeaderboardDetail(entry.symbol, asked, controller.signal)
       .then((d) => {
         // V3.3-B（#448）：較舊的回應晚到、或回來的不是這一檔這個策略類型，一律丟掉，不蓋掉畫面也不混用。
         if (controller.signal.aborted) return;
-        if (d.symbol !== entry.symbol || d.family !== family) {
+        if (d.symbol !== entry.symbol || d.family !== asked) {
           setDetail((prev) => (prev.s === "ready" ? prev
             : { s: "error", m: "展開明細與這一檔不一致，請重新整理頁面" }));
           return;
@@ -134,19 +141,28 @@ export default function OpportunityDetail({ entry, family, actions }: {
           : { s: "error", m: e instanceof Error ? e.message : "載入失敗" }));
       });
     return () => controller.abort();
-  }, [entry.symbol, family, versionKey, reloads]);
+  }, [entry.symbol, versionKey, reloads]);
 
   if (detail.s === "loading") return <p className="caption lb-detail-loading">載入中……</p>;
   if (detail.s === "error") return <div className="notice error" role="alert">{detail.m}</div>;
   const d = detail.d;
-  const best = d.rows[0] ?? null;
-  const others = d.rows.slice(1);
+  // 這次請求的類型用頂層欄位；換成另一類（沒有重讀）用同一次回應帶回的 `by_family`。
+  const block = d.family === family ? d : d.by_family?.[family];
+  const rows = block?.rows ?? [];
+  const best = rows[0] ?? null;
+  const families = Object.keys(d.by_family ?? {});
+  const othersFamily = othersPicked ?? family;
+  const othersBlock = d.family === othersFamily ? d : d.by_family?.[othersFamily];
+  const others = othersBlock?.rows.slice(1) ?? [];
+  const othersEmpty = !othersBlock || entry.by_family?.[othersFamily]?.not_computed ? "這一類尚未計算。"
+    : othersBlock.rows.length === 0 && othersBlock.family_status ? `${othersBlock.family_status.label}。`
+      : "沒有其他合格策略。";
   const hint = qualityHint(entry, d);
   // 主列（排行榜）與這份明細是不是同一個版本：不是就在重讀中——內容照舊顯示、但明講「更新中」，
   // 並且先不讓存成劇本（不存到使用者沒看到的版本）。版本識別三個都要比：策略結果（computed_at、
   // strategy_snapshot_id）與**已發布共識版本**（published_snapshot_id）——列上的 Trend Chart 與這份券商明細
   // 都綁已發布共識版本，兩邊不同版就不混用（V3.3-RELEASE-001）。
-  const updating = d.symbol !== entry.symbol || d.family !== family
+  const updating = d.symbol !== entry.symbol || block === undefined
     || (d.computed_at ?? null) !== (entry.computed_at ?? null)
     || (d.strategy_snapshot_id ?? null) !== (entry.strategy_snapshot_id ?? null)
     || (d.published_snapshot_id ?? null) !== (entry.published_snapshot_id ?? null);
@@ -166,14 +182,24 @@ export default function OpportunityDetail({ entry, family, actions }: {
       )}
       <div className="lb-detail-foot">
         <Collapsible id={`o-${entry.symbol}`} label="其他合格策略"
-                     meta={`${others.length} 組`} open={othersOpen}
+                     meta={`${BOARD_LABELS[othersFamily] ?? othersFamily} · ${others.length} 組`} open={othersOpen}
                      onToggle={() => setOthersOpen((v) => !v)}>
-          <OthersTable rows={others} actions={actions} version={version} busy={updating}
+          {families.length > 1 && (
+            <div className="seg lb-others-fam" role="group" aria-label="其他合格策略的策略類型">
+              {families.map((f) => (
+                <button key={f} type="button" className={f === othersFamily ? "on" : ""}
+                        aria-pressed={f === othersFamily} onClick={() => setOthersPicked(f)}>
+                  {BOARD_LABELS[f] ?? f}
+                </button>
+              ))}
+            </div>
+          )}
+          <OthersTable rows={others} empty={othersEmpty} actions={actions} version={version} busy={updating}
                        onStale={onStale} />
         </Collapsible>
         <Collapsible id={`q-${entry.symbol}`} label="資料品質與詳細時間" hint={hint}
                      open={qualityOpen} onToggle={() => setQualityOpen((v) => !v)}>
-          <QualityList entry={entry} d={d} best={best} />
+          <QualityList entry={entry} d={d} best={best} familyStatus={block?.family_status} />
         </Collapsible>
       </div>
     </div>
@@ -309,11 +335,11 @@ function FirmsSection({ d }: { d: LeaderboardDetail }) {
 
 // ---------- 其他合格策略 ----------
 
-function OthersTable({ rows, actions, version, busy, onStale }: {
-  rows: OpportunityRow[]; actions: RowActions; version: SaveVersion; busy: boolean;
+function OthersTable({ rows, empty, actions, version, busy, onStale }: {
+  rows: OpportunityRow[]; empty: string; actions: RowActions; version: SaveVersion; busy: boolean;
   onStale: () => void;
 }) {
-  if (rows.length === 0) return <p className="caption">沒有其他合格策略。</p>;
+  if (rows.length === 0) return <p className="caption">{empty}</p>;
   return (
     <div className="lb-others" role="table" aria-label="其他合格策略">
       <div className="lb-other lb-other-head" role="row">
@@ -357,8 +383,9 @@ export function qualityHint(entry: LeaderboardEntry, d: LeaderboardDetail): stri
   return recency;
 }
 
-function QualityList({ entry, d, best }: {
+function QualityList({ entry, d, best, familyStatus }: {
   entry: LeaderboardEntry; d: LeaderboardDetail; best: OpportunityRow | null;
+  familyStatus: LeaderboardDetail["family_status"];
 }) {
   const c = d.consensus;
   const rows: { k: string; v: string; warn?: boolean }[] = [
@@ -376,9 +403,9 @@ function QualityList({ entry, d, best }: {
     ...timeRows(d.times).map((r) => ({ k: r.label, v: r.value })),
   ];
   // 沒有最佳策略時的獨立原因與後端說明（機會頁不再有最佳策略區塊，原因放在資料品質區；列的狀態行有一句話版）。
-  if (d.family_status) {
+  if (familyStatus) {
     rows.push({ k: "沒有最佳策略的原因",
-      v: `${statusSentence({ ...entry, family_status: d.family_status })}${d.family_status.message ? `：${d.family_status.message}` : ""}`,
+      v: `${statusSentence({ ...entry, family_status: familyStatus })}${familyStatus.message ? `：${familyStatus.message}` : ""}`,
       warn: true });
   } else if (d.no_candidates?.message) {
     rows.push({ k: "沒有最佳策略的原因", v: d.no_candidates.message, warn: true });

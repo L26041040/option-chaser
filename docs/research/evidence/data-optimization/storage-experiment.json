@@ -1,0 +1,52 @@
+{
+ "symbols": 120,
+ "versions_per_symbol": 5,
+ "same_series_ratio": 0.899,
+ "server_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+ "pglz": {
+  "rows": 600,
+  "table_bytes": 5095424,
+  "stored_bytes": 3870943,
+  "text_bytes": 9082942,
+  "text_over_stored": 2.35,
+  "read_all_ms_median": 110.3
+ },
+ "lz4": {
+  "rows": 600,
+  "table_bytes": 5095424,
+  "stored_bytes": 4054562,
+  "text_bytes": 9082942,
+  "text_over_stored": 2.24,
+  "read_all_ms_median": 113.6
+ },
+ "dedupe": {
+  "unique_series": 167,
+  "versions": 600,
+  "series_table": {
+   "rows": 167,
+   "table_bytes": 1146880,
+   "stored_bytes": 941232,
+   "text_bytes": 2068570,
+   "text_over_stored": 2.2,
+   "read_all_ms_median": 28.0
+  },
+  "version_table": {
+   "rows": 600,
+   "table_bytes": 663552,
+   "stored_bytes": 578395,
+   "text_bytes": 1700362,
+   "text_over_stored": 2.94,
+   "read_all_ms_median": 26.4
+  },
+  "total_table_bytes": 1810432,
+  "vs_baseline_table_bytes": 5095424
+ },
+ "precision12": {
+  "rows": 600,
+  "table_bytes": 2613248,
+  "stored_bytes": 2329058,
+  "text_bytes": 7354942,
+  "text_over_stored": 3.16,
+  "read_all_ms_median": 104.6
+ }
+}

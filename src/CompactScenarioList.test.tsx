@@ -18,6 +18,7 @@ const stylesCss = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf-8"
 const NOW = new Date("2026-08-04T10:00:00+00:00");
 
 function row(overrides: Partial<ScenarioSummary> = {}): ScenarioSummary {
+  const best = overrides.best_return === undefined ? 1.234 : overrides.best_return;
   return {
     ...(sampleRow as unknown as ScenarioSummary),
     id: "a", symbol: "TLT", target_price: 120, target_month: "2028-05",
@@ -28,6 +29,13 @@ function row(overrides: Partial<ScenarioSummary> = {}): ScenarioSummary {
       legs: [{ strike: 118, option_type: "call", side: "buy", quantity: 1 },
             { strike: 122, option_type: "call", side: "sell", quantity: 1 }],
       expiry: "2026-09-18", baseline_return: 1.234,
+    },
+    // V3.5（#483）：清單上的數字取自每類最佳。這裡的 `best_return` 放在 Call / Put 欄。
+    family_returns: {
+      "single-leg": best === null
+        ? { state: "not_calculated", return: null, strategy: null }
+        : { state: "ok", return: best, strategy: "long-call" },
+      "vertical-spread": { state: "not_selected", return: null, strategy: null },
     },
     ...overrides,
   };
@@ -70,210 +78,45 @@ function list(
 }
 
 describe("Compact 劇本列（MVP-v2／#77、#82）", () => {
-  it("三層都在：標的/目標/年月/燈號、報酬率/策略/履約價、到期日/距到期/更新時間",
-    () => {
-      list([row()]);
-      const card = screen.getByRole("listitem");
-
-      // 第一層。目標價／年月跟 sr-only 摘要都含「2028-05」字樣，用
-      // class 鎖定畫面上那個節點，不靠文字比對消歧義。
-      expect(within(card).getByText("TLT")).toBeInTheDocument();
-      // QA 修正：現價擠進同一行的目標價前面（`現價 → 目標`）。
-      // SW-10（#340，Owner 真機驗收）：補回「還需 +xx%」（Artifact A
-      // 首頁劇本卡的既有欄位），跟桌面版 `ScenarioList.tsx` 用同一個
-      // `requiredMovePct()`／`formatMove()`。
-      // CLAUDE-MOBILE-CARD-VERTICAL-ROWS-001：價格劇本與目標時間各自一排。
-      expect(card.querySelector(".compact-price-row")!.textContent)
-        .toBe("$100.00 → $120.00");
-      expect(card.querySelector(".compact-target-time-row")!.textContent)
-        .toBe("2028-05 · 還需 +20.0%");
-      // SW-11（#341，Owner 真機驗收）：正常成功狀態不再畫綠點——幾乎
-      // 每張卡平常都是這個狀態，額外的 icon 只剩視覺噪音，見下方
-      // 「只在需要注意的狀態才顯示 signal-dot」那條測試。
-      expect(within(card).queryByTitle("狀態：正常")).not.toBeInTheDocument();
-
-      // 第二層
-      expect(within(card).getByText("123.4%")).toBeInTheDocument();
-      expect(within(card).getByText(/Bull Call Spread/)).toBeInTheDocument();
-      expect(within(card).getByText(/買 118 \/ 賣 122/)).toBeInTheDocument();
-
-      // 第三層
-      expect(within(card).getByText(/Exp 2026-09-18/)).toBeInTheDocument();
-      expect(within(card).getByText("653 天")).toBeInTheDocument();
-      expect(within(card).getByText("8/4 05:30")).toBeInTheDocument();
-    });
-
-  // OPTION-CHASER-CLOSEOUT-001／002：手機版 compact row 與桌面版共用
-  // 同一份 `formatRepresentativeSummary()`，這裡鏡射
-  // ScenarioList.test.tsx 的同一條回歸——Butterfly champion 卡片顯示
-  // 緊湊格式「Butterfly 106 / 109 / 112」，不換行不撐高卡片；詳細頁
-  // 才顯示完整買賣履約價與口數（見 `detail.test.ts`）。
-  it("Butterfly champion 卡片上顯示緊湊格式「Butterfly 106 / 109 / 112」，不換行不撐高卡片", () => {
-    list([row({
-      best_return: 5.67,
-      representative_candidate: {
-        strategy: "call-fly",
-        legs: [
-          { strike: 106, option_type: "call", side: "buy", quantity: 1 },
-          { strike: 109, option_type: "call", side: "sell", quantity: 2 },
-          { strike: 112, option_type: "call", side: "buy", quantity: 1 },
-        ],
-        expiry: "2026-09-18", baseline_return: 5.67,
-      },
-    })]);
+  it("兩列：第一列身分＋價格劇本，第二列兩類報酬（V3.5／#483）", () => {
+    list([row()]);
     const card = screen.getByRole("listitem");
-    expect(within(card).getByText("Butterfly 106 / 109 / 112")).toBeInTheDocument();
-    expect(within(card).queryByText(/Call Butterfly/)).not.toBeInTheDocument();
-    expect(within(card).queryByText(/買|賣|2×/)).not.toBeInTheDocument();
+    const tap = card.querySelector(".compact-card-tap") as HTMLElement;
+    expect(Array.from(tap.children).map((el) => el.className.split(" ")[0])
+      .filter((c) => c === "compact-main-row" || c === "compact-returns"))
+      .toEqual(["compact-main-row", "compact-returns"]);
+    expect(within(card).getByText("TLT")).toBeInTheDocument();
+    expect(card.querySelector(".compact-main-row .compact-price-row")!.textContent)
+      .toBe("$100.00 → $120.00 +20.0%");
+    expect(card.querySelector('[data-family="single-leg"]')!.textContent)
+      .toBe("Call / Put 報酬123.4%");
+    expect(card.querySelector('[data-family="vertical-spread"]')!.textContent)
+      .toBe("Spread 報酬未選擇");
   });
 
-  it("Single-leg champion 維持完整格式不變（OPTION-CHASER-CLOSEOUT-002）", () => {
-    list([row({
-      best_return: 0.82,
-      representative_candidate: {
-        strategy: "long-call",
-        legs: [{ strike: 100, option_type: "call", side: "buy", quantity: 1 }],
-        expiry: "2026-09-18", baseline_return: 0.82,
-      },
-    })]);
+  it("冠軍策略、到期日、天數、資料時間移到詳細頁，清單不再畫", () => {
+    list([row({ days_to_anchor: -3 })]);
     const card = screen.getByRole("listitem");
-    expect(within(card).getByText(/Long Call/)).toBeInTheDocument();
-    expect(within(card).getByText(/買 100/)).toBeInTheDocument();
+    expect(within(card).queryByText(/Bull Call Spread|買 118/)).not.toBeInTheDocument();
+    expect(within(card).queryByText(/Exp |天|8\/4 05:30/)).not.toBeInTheDocument();
   });
 
-  it("代表候選為 null 時報酬率與策略欄都顯示「—」，不是編一組假的候選", () => {
+  it("還沒分析過：報酬格顯示「尚未計算」，不是 0% 也不是編一組假數字", () => {
     list([row({ best_return: null, latest_analyzed_at: null,
                 representative_candidate: null })]);
     const card = screen.getByRole("listitem");
-    // 報酬率與策略欄剛好都是「—」，兩處都要出現才算數。
-    expect(within(card).getAllByText("—")).toHaveLength(2);
-    expect(card.querySelector(".compact-strategy")!.textContent).toBe("—");
+    expect(within(card).getByText("尚未計算")).toBeInTheDocument();
+    expect(within(card).queryByText(/%$/, { selector: ".ret-value" })).not.toBeInTheDocument();
   });
 
-  it("依收益率降序、紅燈沉底，沿用 scenarios.sortScenarios 同一套規則", () => {
-    list([
-      row({ id: "a", symbol: "AAA", best_return: 0.2 }),
-      row({ id: "b", symbol: "BBB", best_return: 9.9, expired: true }),
-      row({ id: "c", symbol: "CCC", best_return: 2.0 }),
-    ]);
-    const symbols = screen.getAllByRole("listitem")
-      .map((li) => li.querySelector(".compact-symbol")!.textContent);
-    expect(symbols).toEqual(["CCC", "AAA", "BBB"]);
-  });
-
-  describe("CLAUDE-MOBILE-CARD-OVERLAP-001：策略 pill 不再壓到 Exp 那一列", () => {
-    const longCall = () => row({
-      best_return: 312.4, days_to_anchor: 806, target_anchor: "2028-12-15",
-      representative_candidate: {
-        strategy: "long-call",
-        legs: [{ strike: 900, option_type: "call", side: "buy", quantity: 1 }],
-        expiry: "2028-12-15", baseline_return: 312.4,
-      },
-    });
-
-    it("pill 在自己獨立的一列：不在右欄（報酬率底下）裡，排在主列與 Exp 列之間", () => {
-      list([longCall()]);
-      const card = screen.getByRole("listitem");
-      const pill = card.querySelector(".compact-strategy-pill") as HTMLElement;
-      expect(pill).toHaveTextContent("Long Call");
-      expect(pill).toHaveTextContent("買 900");
-      // 造成重疊的結構條件：pill 疊在右欄報酬率底下、讓右欄比左欄高。
-      expect(card.querySelector(".compact-right .compact-strategy-pill")).toBeNull();
-      expect(card.querySelector(".compact-main-row .compact-strategy-pill")).toBeNull();
-      const pillRow = pill.parentElement as HTMLElement;
-      expect(pillRow).toHaveClass("compact-strategy-row");
-      // 文件順序：主列 → pill 列 → Exp 列，三者是同一層的兄弟節點。
-      const blocks = Array.from(pillRow.parentElement!.children)
-        .map((el) => el.className.split(" ")[0])
-        .filter((c) => ["compact-main-row", "compact-strategy-row", "compact-tier3"].includes(c));
-      expect(blocks).toEqual(["compact-main-row", "compact-strategy-row", "compact-tier3"]);
-      // 報酬率仍留在右欄原位。
-      expect(card.querySelector(".compact-right .compact-metric")).toHaveTextContent("31240.0%");
-    });
-
-    it("Exp 列完整保留，文案不變", () => {
-      list([longCall()]);
-      const tier3 = screen.getByRole("listitem").querySelector(".compact-tier3")!;
-      expect(tier3).toHaveTextContent(/^Exp 2028-12-15 · 806 天 · /);
-      expect(tier3.querySelector(".compact-strategy-pill")).toBeNull();
-    });
-
-    it("CSS：pill 列走正常 flow（不是 absolute overlay），pill 規則改掛在新的列上", () => {
-      const rule = (selector: string) => {
-        const at = stylesCss.indexOf(`\n${selector} {`);
-        return at < 0 ? null : stylesCss.slice(at, stylesCss.indexOf("}", at));
-      };
-      const rowRule = rule(".compact-strategy-row");
-      expect(rowRule).not.toBeNull();
-      expect(rowRule).toMatch(/display:\s*flex/);
-      expect(rowRule).not.toMatch(/position:\s*absolute/);
-      // 明確的垂直間距：光是換列，pill 底邊到 Exp 列仍只有父層 1px gap。
-      expect(rowRule).toMatch(/margin-bottom:\s*[3-9]px/);
-      // 沿用 SW-11 的 pill 尺寸規則（不改字級），選擇器換成新的列。
-      expect(stylesCss).toMatch(/\.compact-strategy-row \.compact-strategy-pill,\s*\n\.lib-cell-champion \.compact-strategy-pill \{/);
-      expect(stylesCss).not.toMatch(/\.compact-right \.compact-strategy-pill/);
-    });
-  });
-
-  describe("CLAUDE-MOBILE-CARD-VERTICAL-ROWS-001：資訊一人一排，不再搶橫向空間", () => {
-    it("DOM 順序：主列（身分＋報酬率）→ 價格 → 目標時間 → 策略 → Exp，都是同一層的兄弟節點", () => {
-      list([row({ target_month: "2028-12" })]);
-      const card = screen.getByRole("listitem");
-      const tap = card.querySelector(".compact-card-tap") as HTMLElement;
-      const rows = [
-        ".compact-main-row", ".compact-price-row", ".compact-target-time-row",
-        ".compact-strategy-row", ".compact-tier3",
-      ];
-      // 每一排都是 tap 區的直接子節點，且文件順序由上而下。
-      const positions = rows.map((sel) =>
-        Array.from(tap.children).findIndex((el) => el.matches(sel)));
-      expect(positions.every((i) => i >= 0)).toBe(true);
-      expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-      // 主列只剩身分＋報酬率：價格、目標時間不再擠在左欄裡跟報酬率搶寬度。
-      const main = card.querySelector(".compact-main-row") as HTMLElement;
-      expect(main.querySelector(".compact-price-row, .compact-target-time-row, .compact-spot")).toBeNull();
-      expect(main.querySelector(".compact-right .compact-metric")).not.toBeNull();
-      expect(main.querySelector(".compact-headline")).toHaveTextContent("TLT");
-    });
-
-    it("縮字機制已移除：價格／目標時間／策略都沒有 inline font-size", () => {
-      list([row()]);
-      const card = screen.getByRole("listitem");
-      for (const sel of [".compact-price-row", ".compact-target-time-row", ".compact-strategy-pill"]) {
-        expect((card.querySelector(sel) as HTMLElement).getAttribute("style")).toBeNull();
-      }
-    });
-
-    it("CSS：新的兩排沿用原本 12px、單行 ellipsis 只當最後手段；手機 pill 用整排寬度，桌面維持 104px", () => {
-      const rule = (selector: string) => {
-        const at = stylesCss.indexOf(`\n${selector} {`);
-        return at < 0 ? null : stylesCss.slice(at, stylesCss.indexOf("\n}", at));
-      };
-      const rows = rule(".compact-target-time-row");
-      expect(rows).toMatch(/font-size:\s*12px/);
-      expect(rows).toMatch(/text-overflow:\s*ellipsis/);
-      // 手機 pill 用整排寬度（扣掉右下角動作鈕的避讓）；桌面欄位維持 104px。
-      expect(rule(".compact-strategy-row .compact-strategy-pill"))
-        .toMatch(/max-width:\s*calc\(100% - var\(--compact-actions-clearance\)\)/);
-      // 共用的 SW-11 規則也以這個選擇器開頭一行，桌面專屬的寬度規則是最後一條。
-      const desktopAt = stylesCss.lastIndexOf("\n.lib-cell-champion .compact-strategy-pill {");
-      expect(stylesCss.slice(desktopAt, stylesCss.indexOf("\n}", desktopAt)))
-        .toMatch(/max-width:\s*104px/);
-      // 舊兩欄搶寬度的規則已退場。
-      expect(rule(".compact-target")).toBeNull();
-    });
-  });
-
-  it("距到期天數保留但併入第三層，不獨立成一列", () => {
-    list([row({ days_to_anchor: -3 })]);
-    const card = screen.getByRole("listitem");
-    expect(within(card).getByText("已過期 3 天")).toBeInTheDocument();
-    // SW-10（#340）：`.compact-tier1`／`.compact-tier2` 合併成單一
-    // `.compact-main-row`（見 `styles.css` 同名選擇器說明）後，主要
-    // 資訊列＋第三層是兩個區塊，不是三個——沒有第三個獨立的「距到期」
-    // 區塊。
-    expect(card.querySelectorAll(
-      ".compact-main-row, .compact-tier3").length).toBe(2);
+  it("CSS：兩顆操作鈕的避讓寬度留在報酬列，卡片沒有舊版的多列樣式", () => {
+    const rule = (selector: string) => {
+      const at = stylesCss.indexOf(`\n${selector} {`);
+      return at < 0 ? null : stylesCss.slice(at, stylesCss.indexOf("\n}", at));
+    };
+    expect(rule(".compact-returns")).toMatch(/padding-right:\s*96px/);
+    expect(rule(".compact-target-time-row")).toBeNull();
+    expect(rule(".compact-strategy-row")).toBeNull();
   });
 
   it("整列是真正的連結，可及名稱不被 aria-label 取代掉列上內容", () => {
@@ -311,7 +154,7 @@ describe("Compact 劇本列（MVP-v2／#77、#82）", () => {
     list([row({ id: "a", expired: true })], {
       failures: { a: { stage: "fetch", message: "抓不到" } },
     });
-    expect(screen.getByText("已過期，不再刷新")).toBeInTheDocument();
+    expect(screen.getByText("已過期")).toHaveAttribute("title", "已過期，不再刷新");
     expect(screen.queryByText(/抓不到報價/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /重試/ })).not.toBeInTheDocument();
   });
@@ -323,14 +166,15 @@ describe("Compact 劇本列（MVP-v2／#77、#82）", () => {
     expect(within(card).queryByTitle("狀態：正常")).not.toBeInTheDocument();
   });
 
-  it("SW-11（#341，Owner 真機驗收）：signal-dot 只在真正需要注意的狀態顯示——刷新失敗畫黃點、已過期畫紅點，正常成功不畫", () => {
-    list(
+  it("清單不畫燈號圓點：過期用短標籤、刷新失敗用既有提示列", () => {
+    const { container } = list(
       [row({ id: "a", expired: false }), row({ id: "b", expired: true })],
       { failures: { a: { stage: "fetch", message: "抓不到 TLT 的報價" } } },
     );
     const cards = screen.getAllByRole("listitem");
-    expect(within(cards[0]).getByTitle("狀態：刷新失敗")).toBeInTheDocument();
-    expect(within(cards[1]).getByTitle("狀態：已過期")).toBeInTheDocument();
+    expect(container.querySelector(".signal-dot")).toBeNull();
+    expect(within(cards[0]).getByText(/抓不到報價/)).toBeInTheDocument();
+    expect(within(cards[1]).getByText("已過期")).toBeInTheDocument();
   });
 
   it("一個劇本都沒有時指引使用者往上面的新增入口，不是空白畫面", () => {
@@ -695,25 +539,9 @@ describe("劇本庫的概覽欄位（QA 修正）", () => {
     expect(card.querySelector(".compact-spot")!.textContent).toBe("—");
   });
 
-  it("有填最高／最低就顯示出來", () => {
+  it("最高／最低價區間移到詳細頁，清單不再畫（V3.5／#483）", () => {
     list([row({ spot: 82.11, best_price: 120, worst_price: 100 })]);
-    const card = screen.getByRole("listitem");
-    const range = card.querySelector(".compact-range")!;
-    expect(range.textContent).toContain("最低 $100.00");
-    expect(range.textContent).toContain("最高 $120.00");
-  });
-
-  it("只填一端時另一端顯示破折號，那一行仍然出現", () => {
-    list([row({ best_price: 120, worst_price: null })]);
-    const range = screen.getByRole("listitem").querySelector(".compact-range")!;
-    expect(range.textContent).toContain("最高 $120.00");
-    expect(range.textContent).toContain("最低 —");
-  });
-
-  it("兩端都沒填就整行不畫——compact row 的密度不該被空資料吃掉", () => {
-    list([row({ best_price: null, worst_price: null })]);
-    expect(screen.getByRole("listitem").querySelector(".compact-range"))
-      .toBeNull();
+    expect(within(screen.getByRole("listitem")).queryByText(/最高|最低/)).not.toBeInTheDocument();
   });
 });
 

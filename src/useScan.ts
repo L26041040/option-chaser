@@ -2,7 +2,7 @@
  * 手動掃描的前端狀態（V3.1-T8／#425；V3.2 #444）。
  *
  * - 進頁只讀一次 `GET /api/opportunity/scan`（只讀資料庫，0 次上游請求）。
- * - V3.4-A（#452）：「刷新全部」／「繼續上次掃描」＝使用者手動**啟動**；之後由後端的背景任務持續推進
+ * - V3.4-A（#452）：「刷新行情」／「繼續上次掃描」＝使用者手動**啟動**；之後由後端的背景任務持續推進
  *   （離開頁面、關閉瀏覽器都繼續；額度恢復、限流解除後自動續跑）。**前端不再負責維持掃描運作**，只負責
  *   啟動、暫停、繼續、放棄與顯示進度。回應的 `scan.driver === "background"` 時，按下之後就只輪詢狀態。
  * - 沒有可用的 Queue 時後端回 `driver: "client"`：退回 V3.3 的做法——依回應一批一批往下做，離開頁面就
@@ -24,6 +24,7 @@ import {
   getScanState,
   pauseScan,
   startScan,
+  type ScanMode,
   type ScanBatchResponse,
   type ScanStateResponse,
   type ScanView,
@@ -55,11 +56,11 @@ export interface UseScan {
   notice: string | null;
   /** 收到最後一批回應的時間（`Date.now()`），用來讓經過時間在批與批之間持續走。 */
   receivedAt: number | null;
-  start: (scope: "all" | "watch") => void;
+  start: (scope: "all" | "watch", mode?: ScanMode) => void;
   resume: () => void;
   /** V3.4-A：手動暫停背景任務（進度與已發布成果都保留）。 */
   pause: () => void;
-  abandonAndRestart: (scope: "all" | "watch") => void;
+  abandonAndRestart: (scope: "all" | "watch", mode?: ScanMode) => void;
   abandon: () => void;
 }
 
@@ -220,8 +221,8 @@ export function useScan({ enabled, onPublished, onUpdate }: {
     }
   }, [apply, reload, throttle]);
 
-  const start = useCallback((scope: "all" | "watch") => {
-    void drive((signal) => startScan(scope, undefined, signal));
+  const start = useCallback((scope: "all" | "watch", mode: ScanMode = "quotes") => {
+    void drive((signal) => startScan(scope, undefined, signal, mode));
   }, [drive]);
 
   const resume = useCallback(() => {
@@ -243,10 +244,10 @@ export function useScan({ enabled, onPublished, onUpdate }: {
     });
   }, [load, reload]);
 
-  const abandonAndRestart = useCallback((scope: "all" | "watch") => {
+  const abandonAndRestart = useCallback((scope: "all" | "watch", mode: ScanMode = "quotes") => {
     if (load.state !== "ok" || load.data.scan === null) return;
     const id = load.data.scan.scan_id;
-    void drive((signal) => startScan(scope, id, signal));
+    void drive((signal) => startScan(scope, id, signal, mode));
   }, [drive, load]);
 
   const abandon = useCallback(() => {

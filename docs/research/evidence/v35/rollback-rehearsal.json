@@ -1,0 +1,553 @@
+{
+  "A_prod_seeds": {
+    "scan": "complete",
+    "save": 201,
+    "create": 201,
+    "refresh": 200,
+    "finance": {
+      "watch/single-leg/AMZN": [
+        "long-put|112|2027-09-17",
+        0.26050420168067234,
+        14.28
+      ],
+      "watch/single-leg/MSFT": null,
+      "watch/single-leg/NVDA": null,
+      "watch/vertical-spread/AMZN": [
+        "bear-put-spread|97|94|2027-09-17",
+        1.2727272727272723,
+        1.3200000000000003
+      ],
+      "watch/vertical-spread/MSFT": null,
+      "watch/vertical-spread/NVDA": null,
+      "picks/single-leg/AAPL": [
+        "long-call|106|2027-09-17",
+        1.5000000000000002,
+        5.6
+      ],
+      "picks/single-leg/GOOGL": [
+        "long-call|91|2027-09-17",
+        0.3970588235294118,
+        13.6
+      ],
+      "picks/vertical-spread/AAPL": [
+        "bull-call-spread|112|115|2027-09-17",
+        2.7037037037037033,
+        0.81
+      ],
+      "picks/vertical-spread/GOOGL": [
+        "bull-call-spread|106|109|2027-09-17",
+        1.6086956521739142,
+        1.1499999999999995
+      ]
+    },
+    "origins": {
+      "118f6ae929ca": {
+        "strategies": [
+          "single-leg"
+        ],
+        "target_month": "2027-09",
+        "target_price": 120.0
+      },
+      "8e904a521cfd": null
+    },
+    "reads": {
+      "scan": 200,
+      "leaderboard": 200,
+      "detail/single-leg/AAPL": 200,
+      "detail/single-leg/GOOGL": 200,
+      "detail/vertical-spread/AAPL": 200,
+      "detail/vertical-spread/GOOGL": 200,
+      "consensus": 200,
+      "watchlist": 200,
+      "settings": 200,
+      "scenarios": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
+      "scenario_ids": [
+        "118f6ae929ca",
+        "8e904a521cfd"
+      ]
+    }
+  },
+  "B_v35_upgrade": {
+    "reads": {
+      "scan": 200,
+      "leaderboard": 200,
+      "detail/single-leg/AAPL": 200,
+      "detail/single-leg/GOOGL": 200,
+      "detail/vertical-spread/AAPL": 200,
+      "detail/vertical-spread/GOOGL": 200,
+      "consensus": 200,
+      "watchlist": 200,
+      "settings": 200,
+      "scenarios": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
+      "scenario_ids": [
+        "118f6ae929ca",
+        "8e904a521cfd"
+      ]
+    },
+    "finance_before_new_scan": {
+      "watch/single-leg/AMZN": [
+        "long-put|112|2027-09-17",
+        0.26050420168067234,
+        14.28
+      ],
+      "watch/single-leg/MSFT": null,
+      "watch/single-leg/NVDA": null,
+      "watch/vertical-spread/AMZN": [
+        "bear-put-spread|97|94|2027-09-17",
+        1.2727272727272723,
+        1.3200000000000003
+      ],
+      "watch/vertical-spread/MSFT": null,
+      "watch/vertical-spread/NVDA": null,
+      "picks/single-leg/AAPL": [
+        "long-call|106|2027-09-17",
+        1.5000000000000002,
+        5.6
+      ],
+      "picks/single-leg/GOOGL": [
+        "long-call|91|2027-09-17",
+        0.3970588235294118,
+        13.6
+      ],
+      "picks/vertical-spread/AAPL": [
+        "bull-call-spread|112|115|2027-09-17",
+        2.7037037037037033,
+        0.81
+      ],
+      "picks/vertical-spread/GOOGL": [
+        "bull-call-spread|106|109|2027-09-17",
+        1.6086956521739142,
+        1.1499999999999995
+      ]
+    },
+    "family_returns": {
+      "118f6ae929ca": {
+        "single-leg": {
+          "state": "not_calculated",
+          "return": null,
+          "strategy": null
+        },
+        "vertical-spread": {
+          "state": "not_selected",
+          "return": null,
+          "strategy": null
+        }
+      },
+      "8e904a521cfd": {
+        "single-leg": {
+          "state": "ok",
+          "return": 1.5000000000000002,
+          "strategy": "long-call"
+        },
+        "vertical-spread": {
+          "state": "not_selected",
+          "return": null,
+          "strategy": null
+        }
+      }
+    },
+    "quotes_scan": {
+      "status": "complete",
+      "mode": "quotes",
+      "analyst_fetches": 0,
+      "chain_fetches": 5
+    },
+    "finance_after_quotes": {
+      "watch/single-leg/AMZN": [
+        "long-put|112|2027-09-17",
+        0.26050420168067234,
+        14.28
+      ],
+      "watch/single-leg/MSFT": null,
+      "watch/single-leg/NVDA": null,
+      "watch/vertical-spread/AMZN": [
+        "bear-put-spread|97|94|2027-09-17",
+        1.2727272727272723,
+        1.3200000000000003
+      ],
+      "watch/vertical-spread/MSFT": null,
+      "watch/vertical-spread/NVDA": null,
+      "picks/single-leg/AAPL": [
+        "long-call|106|2027-09-17",
+        1.5000000000000002,
+        5.6
+      ],
+      "picks/single-leg/GOOGL": [
+        "long-call|91|2027-09-17",
+        0.3970588235294118,
+        13.6
+      ],
+      "picks/vertical-spread/AAPL": [
+        "bull-call-spread|112|115|2027-09-17",
+        2.7037037037037033,
+        0.81
+      ],
+      "picks/vertical-spread/GOOGL": [
+        "bull-call-spread|106|109|2027-09-17",
+        1.6086956521739142,
+        1.1499999999999995
+      ]
+    },
+    "save": 201,
+    "saved_origin": {
+      "target_price": 120.0,
+      "target_month": "2027-09",
+      "strategies": [
+        "single-leg",
+        "vertical-spread"
+      ]
+    },
+    "set_frequency": 200,
+    "open_analyst": {
+      "http": 200,
+      "status": "running",
+      "mode": "analyst"
+    },
+    "raw_scans": [
+      [
+        "b06ad77cccdc42c2bd4ac43cb681e9bc",
+        "complete",
+        null
+      ],
+      [
+        "f482f3683ebf460984d09704e7ff1259",
+        "complete",
+        "quotes"
+      ],
+      [
+        "5669b4ba11324e34bf366a0a60dbde84",
+        "running_v2",
+        "analyst"
+      ]
+    ],
+    "scenario_ids": [
+      "118f6ae929ca",
+      "53cfd730f721",
+      "8e904a521cfd"
+    ]
+  },
+  "C_prod_rollback": {
+    "reads": {
+      "scan": 200,
+      "leaderboard": 200,
+      "detail/single-leg/AAPL": 200,
+      "detail/single-leg/GOOGL": 200,
+      "detail/vertical-spread/AAPL": 200,
+      "detail/vertical-spread/GOOGL": 200,
+      "consensus": 200,
+      "watchlist": 200,
+      "settings": 200,
+      "scenarios": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
+      "scenario/53cfd730f721": 200,
+      "scenario_ids": [
+        "118f6ae929ca",
+        "53cfd730f721",
+        "8e904a521cfd"
+      ]
+    },
+    "finance": {
+      "watch/single-leg/AMZN": [
+        "long-put|112|2027-09-17",
+        0.26050420168067234,
+        14.28
+      ],
+      "watch/single-leg/MSFT": null,
+      "watch/single-leg/NVDA": null,
+      "watch/vertical-spread/AMZN": [
+        "bear-put-spread|97|94|2027-09-17",
+        1.2727272727272723,
+        1.3200000000000003
+      ],
+      "watch/vertical-spread/MSFT": null,
+      "watch/vertical-spread/NVDA": null,
+      "picks/single-leg/AAPL": [
+        "long-call|106|2027-09-17",
+        1.5000000000000002,
+        5.6
+      ],
+      "picks/single-leg/GOOGL": [
+        "long-call|91|2027-09-17",
+        0.3970588235294118,
+        13.6
+      ],
+      "picks/vertical-spread/AAPL": [
+        "bull-call-spread|112|115|2027-09-17",
+        2.7037037037037033,
+        0.81
+      ],
+      "picks/vertical-spread/GOOGL": [
+        "bull-call-spread|106|109|2027-09-17",
+        1.6086956521739142,
+        1.1499999999999995
+      ]
+    },
+    "sees_open": {
+      "scan_id": "5669b4ba11324e34bf366a0a60dbde84",
+      "status": "interrupted"
+    },
+    "abandon": 200,
+    "prod_new_scan": {
+      "http": [
+        200
+      ],
+      "status": "complete",
+      "chain_fetches": 5
+    },
+    "finance_after_prod_scan": {
+      "watch/single-leg/AMZN": [
+        "long-put|112|2027-09-17",
+        0.26050420168067234,
+        14.28
+      ],
+      "watch/single-leg/MSFT": null,
+      "watch/single-leg/NVDA": null,
+      "watch/vertical-spread/AMZN": [
+        "bear-put-spread|97|94|2027-09-17",
+        1.2727272727272723,
+        1.3200000000000003
+      ],
+      "watch/vertical-spread/MSFT": null,
+      "watch/vertical-spread/NVDA": null,
+      "picks/single-leg/AAPL": [
+        "long-call|106|2027-09-17",
+        1.5000000000000002,
+        5.6
+      ],
+      "picks/single-leg/GOOGL": [
+        "long-call|91|2027-09-17",
+        0.3970588235294118,
+        13.6
+      ],
+      "picks/vertical-spread/AAPL": [
+        "bull-call-spread|112|115|2027-09-17",
+        2.7037037037037033,
+        0.81
+      ],
+      "picks/vertical-spread/GOOGL": [
+        "bull-call-spread|106|109|2027-09-17",
+        1.6086956521739142,
+        1.1499999999999995
+      ]
+    },
+    "raw_scans": [
+      [
+        "b06ad77cccdc42c2bd4ac43cb681e9bc",
+        "complete",
+        null
+      ],
+      [
+        "f482f3683ebf460984d09704e7ff1259",
+        "complete",
+        "quotes"
+      ],
+      [
+        "5669b4ba11324e34bf366a0a60dbde84",
+        "abandoned",
+        "analyst"
+      ],
+      [
+        "a1e1d536805e4dd4b0300db6f36856b2",
+        "complete",
+        null
+      ]
+    ]
+  },
+  "C2_prod_continues_open_analyst_scan": {
+    "sees_open": true,
+    "http": [
+      200
+    ],
+    "status": "complete",
+    "chain_fetches": 5,
+    "analyst_fetches": 502,
+    "pointers_before": 503,
+    "pointers_after": 503,
+    "reads": {
+      "scan": 200,
+      "leaderboard": 200,
+      "detail/single-leg/AAPL": 200,
+      "detail/single-leg/GOOGL": 200,
+      "detail/vertical-spread/AAPL": 200,
+      "detail/vertical-spread/GOOGL": 200,
+      "consensus": 200,
+      "watchlist": 200,
+      "settings": 200,
+      "scenarios": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
+      "scenario/53cfd730f721": 200,
+      "scenario_ids": [
+        "118f6ae929ca",
+        "53cfd730f721",
+        "8e904a521cfd"
+      ]
+    }
+  },
+  "D_v35_again": {
+    "reads": {
+      "scan": 200,
+      "leaderboard": 200,
+      "detail/single-leg/AAPL": 200,
+      "detail/single-leg/GOOGL": 200,
+      "detail/vertical-spread/AAPL": 200,
+      "detail/vertical-spread/GOOGL": 200,
+      "consensus": 200,
+      "watchlist": 200,
+      "settings": 200,
+      "scenarios": 200,
+      "scenario/118f6ae929ca": 200,
+      "scenario/8e904a521cfd": 200,
+      "scenario/53cfd730f721": 200,
+      "scenario_ids": [
+        "118f6ae929ca",
+        "53cfd730f721",
+        "8e904a521cfd"
+      ]
+    },
+    "finance": {
+      "watch/single-leg/AMZN": [
+        "long-put|112|2027-09-17",
+        0.26050420168067234,
+        14.28
+      ],
+      "watch/single-leg/MSFT": null,
+      "watch/single-leg/NVDA": null,
+      "watch/vertical-spread/AMZN": [
+        "bear-put-spread|97|94|2027-09-17",
+        1.2727272727272723,
+        1.3200000000000003
+      ],
+      "watch/vertical-spread/MSFT": null,
+      "watch/vertical-spread/NVDA": null,
+      "picks/single-leg/AAPL": [
+        "long-call|106|2027-09-17",
+        1.5000000000000002,
+        5.6
+      ],
+      "picks/single-leg/GOOGL": [
+        "long-call|91|2027-09-17",
+        0.3970588235294118,
+        13.6
+      ],
+      "picks/vertical-spread/AAPL": [
+        "bull-call-spread|112|115|2027-09-17",
+        2.7037037037037033,
+        0.81
+      ],
+      "picks/vertical-spread/GOOGL": [
+        "bull-call-spread|106|109|2027-09-17",
+        1.6086956521739142,
+        1.1499999999999995
+      ]
+    },
+    "frequency": "monthly",
+    "raw_scans": [
+      [
+        "b06ad77cccdc42c2bd4ac43cb681e9bc",
+        "complete",
+        null
+      ],
+      [
+        "f482f3683ebf460984d09704e7ff1259",
+        "complete",
+        "quotes"
+      ],
+      [
+        "5669b4ba11324e34bf366a0a60dbde84",
+        "abandoned",
+        "analyst"
+      ],
+      [
+        "a1e1d536805e4dd4b0300db6f36856b2",
+        "complete",
+        null
+      ]
+    ],
+    "quotes_scan": "complete"
+  },
+  "checks": [
+    {
+      "name": "A 正式版建立資料：掃描完成、手動劇本與存成劇本都成功",
+      "ok": true,
+      "detail": "scan=complete save=201 create=201 refresh=200"
+    },
+    {
+      "name": "B 升級：舊劇本、舊掃描結果、明細全部讀得到",
+      "ok": true,
+      "detail": "12 個讀取"
+    },
+    {
+      "name": "B 升級：舊結果的最佳策略、收益率、成本一個字不變",
+      "ok": true,
+      "detail": "10 列"
+    },
+    {
+      "name": "B 升級：舊劇本一個不少",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B 升級：舊劇本的雙策略欄位照實呈現（有結果的給數字、沒選的寫未選擇）",
+      "ok": true,
+      "detail": "{'118f6ae929ca': {'single-leg': 'not_calculated', 'vertical-spread': 'not_selected'}, '8e904a521cfd': {'single-leg': 'ok', 'vertical-spread': 'not_selected'}}"
+    },
+    {
+      "name": "B V3.5 只更新行情：完成、0 次分析師資料請求、金融結果不變（行情相同）",
+      "ok": true,
+      "detail": "{'status': 'complete', 'mode': 'quotes', 'analyst_fetches': 0, 'chain_fetches': 5}"
+    },
+    {
+      "name": "B V3.5 存劇本帶全部啟用類型、設定自動更新頻率成功",
+      "ok": true,
+      "detail": "{'target_price': 120.0, 'target_month': '2027-09', 'strategies': ['single-leg', 'vertical-spread']}"
+    },
+    {
+      "name": "B 留下一個做到一半的 analyst 掃描",
+      "ok": true,
+      "detail": "{'http': 200, 'status': 'running', 'mode': 'analyst'}"
+    },
+    {
+      "name": "C 回滾：正式版讀 V3.5 留下的排行榜／明細／共識／劇本全部 200",
+      "ok": true,
+      "detail": "13 個讀取"
+    },
+    {
+      "name": "C 回滾：劇本一個不少（含 V3.5 建立的）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C 回滾：排行榜金融結果與回滾前一致",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C 回滾：照發布流程放棄未完成掃描後，正式版自己掃完一輪",
+      "ok": true,
+      "detail": "{'abandon': 200, 'http': [200], 'status': 'complete', 'chain_fetches': 5}"
+    },
+    {
+      "name": "C2 忘了放棄而直接按繼續：不報錯、讀取正常、已發布共識不遺失（代價見 chain_fetches）",
+      "ok": true,
+      "detail": "status=complete chain_fetches=5 analyst=502"
+    },
+    {
+      "name": "D 再升級：全部讀得到、劇本一個不少、自動更新頻率設定保留",
+      "ok": true,
+      "detail": "frequency=monthly"
+    },
+    {
+      "name": "D 再升級：回滾期間正式版寫的結果，V3.5 讀起來一致，且能繼續只更新行情",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 15,
+  "failed": 0
+}

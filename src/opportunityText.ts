@@ -11,7 +11,6 @@ import {
   type OpportunityRow,
 } from "./api";
 import { strategyLabel } from "./detail";
-import { costAndMaxLoss } from "./contractUnits";
 import { formatReturn, money } from "./scenarios";
 import { statusLabel } from "./statusCatalogue";
 import { upsideText } from "./targetUpside";
@@ -96,6 +95,9 @@ export function anchorGapShort(row: { gap_days?: number | null }): string {
 
 /** 沒有最佳策略時，那一檔狀態行的一句話。 */
 export function statusSentence(e: LeaderboardEntry): string {
+  if (e.not_computed && (e.status === "done" || e.status === "no_candidates")) {
+    return "這個策略類型尚未計算：下次分析後才會有";
+  }
   if (e.family_status && (e.status === "done" || e.status === "no_candidates")) {
     return FAMILY_STATUS_TEXT[e.family_status.code]?.sentence ?? e.family_status.message;
   }
@@ -126,7 +128,7 @@ export function statusSentence(e: LeaderboardEntry): string {
 }
 
 export function unpublishedText(asOf: string): string {
-  return `分析師資料（${asOf}）尚未發布：完成下一次「刷新全部」後才會出現`;
+  return `分析師資料（${asOf}）尚未發布：完成下一次「刷新行情」後才會出現`;
 }
 
 /** 原計算目標價（策略實際依據的目標價）；結果沒保存就照實說未記錄，不以目前共識補上。 */
@@ -161,27 +163,13 @@ export interface RowActions {
 }
 
 /**
- * 手機收合卡片第一列的「策略數值」（UX-02／#475）：跟著掃描設定的排序方式走，放在代號旁、不另開資訊區塊——
- * 股價達標時的策略報酬 →「收益率 270.4%」；投入成本 →「每口 $81.00」；最大損失 →「最大損失 $81.00」。
- * 數值全是後端原值換單位（`contractUnits.ts`），這裡只選用哪一個、怎麼寫。
- */
-export function sortMetric(
-  sort: string, best: OpportunityRow,
-): { label: string; short: string; text: string; positive: boolean } {
-  const u = costAndMaxLoss(best);
-  // `short`＝窄螢幕（容器寬 < 320 px）時的標籤；只有「最大損失」比較長，其餘不變。
-  if (sort === "cost") return { label: "每口", short: "每口", text: money(u.cost.perContract), positive: false };
-  if (sort === "max_loss") return { label: "最大損失", short: "損失", text: money(u.maxLoss.perContract), positive: false };
-  return { label: "收益率", short: "收益率", text: formatReturn(best.target_return), positive: true };
-}
-
-/**
  * 沒有最佳策略時，收合卡片第一列用的簡短文字（UX-02／#475，取代「—」；放在同一個位置、同字級，不增加列高）。
  * 完整原因（`statusSentence()`）寫在展開區的最佳策略區塊。對照表見 `analysts-ux.md` §3.2。
  */
 export function noStrategyShort(e: LeaderboardEntry): string {
   if (e.consensus?.unpublished_as_of) return "尚未發布";
   if (e.state === "stale_strategy") return "待重新分析";
+  if (e.not_computed && (e.status === "done" || e.status === "no_candidates")) return "尚未計算";
   if (e.family_status && (e.status === "done" || e.status === "no_candidates")) {
     switch (e.family_status.code) {
       case "direction_unclear": return "方向不明";

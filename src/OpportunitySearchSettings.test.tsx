@@ -79,17 +79,12 @@ function block() {
 
 type PanelProps = Partial<React.ComponentProps<typeof OpportunitySearchSettings>>;
 
-/** 面板一律帶齊分析師頁給的屬性（策略類型與排序點選即存，由頁面負責，這裡只驗回呼）。 */
+/** 面板一律帶齊分析師頁給的屬性。 */
 function Panel(props: PanelProps & { view: SettingsView }) {
   return (
     <OpportunitySearchSettings
       open
       onSaved={() => {}}
-      family="vertical-spread"
-      families={["single-leg", "vertical-spread"]}
-      onFamily={() => {}}
-      sort="return"
-      onSort={() => {}}
       {...props}
     />
   );
@@ -101,37 +96,24 @@ afterEach(() => {
 });
 
 describe("渲染", () => {
-  it("顯示兩道門檻、掃描股票範圍、策略類型與排序的目前值（第一道門檻以 PR 顯示）", () => {
-    render(<Panel view={view({ percentile_max: 35, sort: "cost" })} sort="cost" />);
+  it("只有真正影響掃描與篩選的項目：兩道門檻與掃描股票範圍（#495：策略類型與排序在排行榜上）", () => {
+    render(<Panel view={view({ percentile_max: 35, sort: "cost" })} />);
     const b = block();
     // 已存的原百分位 35 → PR ≥ 65。
     expect(b.getByLabelText("歷史共識排名門檻：PR ≥")).toHaveValue(65);
     expect(b.getByLabelText("分析師分歧率上限（%）")).toHaveValue(10);
     expect(b.getByRole("radio", { name: SP500_RADIO })).toBeChecked();
-    // UX-02（#475）：策略類型是單選（不是複選）。
-    expect(b.getByRole("radiogroup", { name: "策略類型（單選）" })).toBeInTheDocument();
-    expect(b.getByRole("radio", { name: "Spread" })).toBeChecked();
-    expect(b.getByRole("radio", { name: "Call / Put" })).not.toBeChecked();
-    expect(b.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(b.getByLabelText("排序方式")).toHaveValue("cost");
+    expect(b.queryByRole("radiogroup", { name: "策略類型（單選）" })).not.toBeInTheDocument();
+    expect(b.queryByLabelText("排序方式")).not.toBeInTheDocument();
+    expect(b.queryByRole("region", { name: "排行榜顯示" })).not.toBeInTheDocument();
     expect(b.getAllByRole("button", { name: "恢復預設" })).toHaveLength(2);
   });
 
-  it("排序選項的文字來自後端（與搜尋頁同一份），前端不另寫一份", () => {
-    render(<Panel view={view()} onSaved={() => {}} />);
-    const select = block().getByLabelText("排序方式");
-    expect(within(select).getAllByRole("option").map((o) => o.textContent))
-      .toEqual(["排序甲（後端文字）", "排序乙（後端文字）", "排序丙（後端文字）"]);
-  });
-
-  it("六項設定都在：策略類型、排序、兩道門檻、掃描範圍、自訂清單（UX-02／#475）", async () => {
+  it("門檻、掃描範圍與自訂清單都在（UX-02／#475）", async () => {
     render(<Panel view={view()} />);
     const b = block();
     await userEvent.click(b.getByRole("radio", { name: "自訂清單" }));
-    for (const name of ["策略類型（單選）"]) {
-      expect(b.getByRole("radiogroup", { name })).toBeInTheDocument();
-    }
-    for (const label of ["排序方式", "歷史共識排名門檻：PR ≥", "分析師分歧率上限（%）", "Ticker 清單"]) {
+    for (const label of ["歷史共識排名門檻：PR ≥", "分析師分歧率上限（%）", "Ticker 清單"]) {
       expect(b.getByLabelText(label)).toBeInTheDocument();
     }
     expect(b.getByRole("group", { name: "掃描股票範圍" })).toBeInTheDocument();
@@ -155,20 +137,6 @@ describe("渲染", () => {
     rerender(<Panel view={view()} open />);
     expect(document.getElementById("scan-settings")).not.toHaveAttribute("hidden");
     expect(screen.getByRole("region", { name: "掃描設定" })).toBeInTheDocument();
-  });
-
-  it("策略類型單選與排序都是點選即套用：只呼叫回呼（由頁面存與重排），不在面板裡送 PUT、也不用按儲存", async () => {
-    const spy = mockPut([{ status: 200, body: view() }]);
-    const onFamily = vi.fn();
-    const onSort = vi.fn();
-    render(<Panel view={view()} onFamily={onFamily} onSort={onSort} />);
-    const b = block();
-    await userEvent.click(b.getByRole("radio", { name: "Call / Put" }));
-    expect(onFamily).toHaveBeenCalledWith("single-leg");
-    await userEvent.selectOptions(b.getByLabelText("排序方式"), "max_loss");
-    expect(onSort).toHaveBeenCalledWith("max_loss");
-    expect(putBodies(spy)).toHaveLength(0);
-    expect(b.queryByText("有未儲存的修改")).not.toBeInTheDocument();
   });
 
   it("改了要按「儲存」的欄位就顯示「有未儲存的修改」，存好或改回去後消失；說明儲存不會開始掃描", async () => {

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>劇本庫雙策略配置稿 V3.5-UX-02</title>
+<style>
+:root{--bg:#faf6f0;--card:#fff;--card-hover:#fdfbf7;--line:#ebe3d6;--line-2:#e0d6c6;--ink:#231f1b;--ink-2:#5c554e;--mute:#766e66;
+--text-4:#a69c8e;--up:#1e8a5a;--up-text:#1b7c51;--down:#c93b4a;--up-soft:#e3f3ea;--down-soft:#fbe6e8;--warn:#b7791f;--warn-text:#9b661a;
+--accent:#c4501b;--font:"Plus Jakarta Sans","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px}
+.board{padding:20px 24px 28px}.board h2{font-size:15px;margin:0 0 4px}.board .note{color:var(--mute);font-size:12px;margin:0 0 12px;max-width:900px}
+.frame{border:1px solid var(--line-2);border-radius:14px;background:var(--bg);overflow:hidden}
+.phone{width:390px}.desk{width:1180px}
+/* ---- shared bits ---- */
+.sym{font-weight:700}.tag{font-size:11px;padding:1px 7px;border-radius:9px;background:var(--up-soft);color:var(--up-text);font-weight:600}
+.tag.down{background:var(--down-soft);color:var(--down)}.up{color:var(--up-text)}.dn{color:var(--down)}
+.num{font-variant-numeric:tabular-nums}
+.val{font-weight:800;font-variant-numeric:tabular-nums}.val.pos{color:var(--up-text)}
+.st{font-size:12px;font-weight:600;color:var(--mute)}.st.warn{color:var(--warn-text)}
+.flag{font-size:11px;padding:1px 7px;border-radius:9px;background:#fbf0dc;color:var(--warn-text);font-weight:700;white-space:nowrap}
+.fail{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 8px 0 0;font-size:12px;color:var(--down);font-weight:600}
+.fail button{min-height:44px;border:0;background:none;color:var(--accent);font:inherit;font-weight:700;padding:0 8px}
+.ico{width:44px;height:44px;border:0;background:none;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;border-radius:22px}
+.ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chev{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;display:inline-block;vertical-align:-3px}
+/* ---- mobile new ---- */
+.m-head{padding:14px 16px 6px}.m-head h1{font-size:22px;margin:0}.m-sub{color:var(--mute);font-size:12px}
+.m-sort{display:flex;gap:8px;align-items:center;padding:6px 16px 10px}.m-sort .lab{font-size:12px;color:var(--mute);white-space:nowrap}
+.seg{display:flex;flex:1;border:1px solid var(--line-2);border-radius:12px;overflow:hidden;background:var(--card)}
+.seg button{flex:1;min-height:44px;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer;padding:0 6px}
+.seg button+button{border-left:1px solid var(--line)}.seg button[aria-pressed=true]{background:#fbeee6;color:var(--accent)}
+.m-list{margin:0 12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.m-card{padding:9px 6px 9px 14px;border-top:1px solid var(--line)}.m-card:first-child{border-top:0}
+.m-a{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-height:24px}.m-a .tag,.m-a .flag{white-space:nowrap}
+.logo{width:22px;height:22px;border-radius:6px;background:#efe6d8;color:var(--ink-2);font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+.m-a .px{margin-left:auto;font-size:13px;color:var(--ink-2);padding-right:8px;white-space:nowrap}.m-a .px b{color:var(--ink)}
+.m-b{display:flex;align-items:center;gap:4px;margin-top:2px}
+.metrics{display:flex;flex:1;gap:8px;min-width:0}.metric{flex:1;min-width:0}.metric .lab{font-size:11px;color:var(--mute);line-height:14px;white-space:nowrap}
+.metric .v{font-size:18px;line-height:24px}.metric .v.txt{font-size:13px;font-weight:700;line-height:24px}
+.m-b .acts{display:flex;margin-left:auto}
+/* ---- desktop ---- */
+.d-head{display:flex;justify-content:space-between;align-items:flex-end;padding:18px 20px 10px}.d-head h1{font-size:26px;margin:0}
+.btn{border:0;background:var(--accent);color:#fff;font:inherit;font-weight:700;padding:10px 16px;border-radius:12px}
+table{width:100%;border-collapse:collapse;background:var(--card)}th,td{text-align:left;padding:0 14px;border-top:1px solid var(--line);height:58px;white-space:nowrap}
+thead th{height:42px;border-top:0;font-size:12px;color:var(--mute);font-weight:700;background:var(--card-hover)}
+th.sortable button{border:0;background:none;font:inherit;font-weight:700;color:var(--ink-2);cursor:pointer;padding:6px 0;display:inline-flex;gap:4px;align-items:center}
+th.sortable[aria-sort=ascending] button,th.sortable[aria-sort=descending] button{color:var(--accent)}
+td.r,th.r{text-align:right}td .sub{display:block;font-size:11px;color:var(--mute)}
+.d-wrap{margin:0 20px 20px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.pill{font-size:11px;padding:1px 8px;border-radius:9px;background:#f3ecdf;color:var(--ink-2)}
+/* ---- comparison board ---- */
+.cmp{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}.cmp .col{width:390px}
+.cmp h3{font-size:13px;margin:0 0 6px}.legend{font-size:12px;color:var(--ink-2);line-height:1.7;max-width:420px}
+table.density{width:auto;min-width:640px}table.density th,table.density td{height:36px;font-size:13px;white-space:normal}
+table.density td.good{color:var(--up-text);font-weight:700}
+.old-card{padding:5px 8px 5px 14px;border-top:1px solid var(--line);font-size:13px;line-height:21px}   /* 調到與真實 app 量測的 115 px 相同 */
+.old-card .l1{display:flex;gap:8px;align-items:center}.old-card .big{margin-left:auto;font-weight:800;color:var(--up-text);font-size:19px;padding-right:44px}
+.old-card .l2,.old-card .l3,.old-card .l5{color:var(--ink-2)}
+.old-card .l4 .pill{font-size:12px}
+</style></head><body>
+
+<!-- ============ BOARD 1：手機完整頁（新版） ============ -->
+<section class="board" id="b-mobile-new">
+<h2>① 手機完整頁（390 px）— 新版：兩類報酬在收合卡片上並列；排序用頁面上方的單一分段控制</h2>
+<p class="note">每張卡只剩三塊資訊：標的與方向、現價→目標價、「Call / Put 報酬」「Spread 報酬」。冠軍策略、到期日、履約價、資料時間、「來自機會」等在點進去的詳細頁（既有）。異常狀態簡化：標的旁最多一個短標籤（待重算／舊資料／已過期），報酬格內只有「未選擇／尚未計算／無合格策略」，刷新失敗沿用現有提示列＋重試。</p>
+<div class="frame phone" id="phone-new">
+  <div class="m-head"><h1>劇本庫</h1><div class="m-sub">8 個劇本 · 上次更新 12/18 09:30</div></div>
+  <div class="m-sort"><span class="lab">排序</span>
+    <div class="seg" role="group" aria-label="排序">
+      <button type="button" data-sort="call" aria-pressed="true">Call / Put 報酬 <span class="ar">▼</span></button>
+      <button type="button" data-sort="spread" aria-pressed="false">Spread 報酬 <span class="ar"></span></button>
+    </div></div>
+  <div class="m-list" id="m-list"></div>
+</div>
+</section>
+
+<!-- ============ BOARD 2：電腦完整頁（新版） ============ -->
+<section class="board" id="b-desktop-new">
+<h2>② 電腦完整頁（1280 視窗）— 新版：五欄，兩個報酬欄標題可點擊排序（▼／▲）</h2>
+<p class="note">預設依 Call / Put 報酬由高到低；點任一報酬欄標題改依它排序，再點切換升冪／降冪；缺失值（未選擇／尚未計算／無合格策略）永遠排最後；相同報酬用代號字母序當穩定的次要排序。排序只重排已載入的資料，不打上游、不重算。</p>
+<div class="frame desk" id="desk-new">
+  <div class="d-head"><div><h1>劇本庫</h1><div class="m-sub">8 個劇本 · 上次更新 12/18 09:30</div></div><button class="btn">＋ 建立劇本</button></div>
+  <div class="d-wrap"><table id="d-table">
+    <thead><tr><th>標的</th><th>現價 → 目標價</th>
+      <th class="sortable r" id="th-call" aria-sort="descending"><button type="button" data-sort="call">Call / Put 報酬 <span class="ar">▼</span></button></th>
+      <th class="sortable r" id="th-spread" aria-sort="none"><button type="button" data-sort="spread">Spread 報酬 <span class="ar"></span></button></th>
+      <th class="r">操作</th></tr></thead>
+    <tbody id="d-body"></tbody></table></div>
+</div>
+</section>
+
+<!-- ============ BOARD 3：舊版 vs 新版（手機卡片與資訊密度） ============ -->
+<section class="board" id="b-compare">
+<h2>③ 舊版 vs 新版：收合卡片的資訊密度（同一份資料、390 px）</h2>
+<p class="note">舊版：一張卡 5 列（代號與方向／現價→目標價／目標月與漲幅／策略 pill／Exp 與時間與資料狀態），只有一個「兩類取高」的冠軍報酬。新版：兩列，兩類報酬各一格（刷新失敗的卡片多一列提示）。</p>
+<div class="cmp">
+  <div class="col"><h3>舊版（現行，實測 115 px／張）</h3><div class="frame phone" id="old-frame" style="width:390px"><div class="m-list" style="margin:8px" id="old-list"></div></div></div>
+  <div class="col"><h3>新版（本稿）</h3><div class="frame phone" id="new-frame" style="width:390px"><div class="m-list" style="margin:8px" id="new-list"></div></div></div>
+  <div>
+    <table class="density" id="density"><thead><tr><th>項目</th><th>舊版</th><th>新版</th></tr></thead><tbody>
+      <tr><td>手機卡片高度（量測；舊版＝真實 app 115 px，左圖是照它重畫）</td><td id="h-old">—</td><td id="h-new" class="good">—</td></tr>
+      <tr><td>一屏（600 px 清單區）可見卡片數</td><td id="n-old">—</td><td id="n-new" class="good">—</td></tr>
+      <tr><td>卡片上的報酬數字</td><td>1 個（兩類取高的冠軍）</td><td class="good">2 個（各自的最佳）</td></tr>
+      <tr><td>卡片上的文字列數</td><td>5 列</td><td class="good">2 列</td></tr>
+      <tr><td>電腦版表格欄位</td><td>7 欄：標的／方向／現價→目標價／冠軍策略／劇本報酬／到期／狀態</td><td class="good">5 欄：標的（含方向與狀態標籤）／現價→目標價／Call / Put 報酬／Spread 報酬／操作</td></tr>
+      <tr><td>電腦版列高（量測）</td><td>58 px</td><td class="good" id="dh-new">—</td></tr>
+      <tr><td>移到詳細頁（既有）的資訊</td><td>—</td><td>冠軍策略與履約價、到期日與剩餘天數、資料時間、「來自機會」註記、最高／最低價區間</td></tr>
+    </tbody></table>
+    <div class="legend" style="margin-top:12px"><b>異常狀態（簡化版）</b><br>
+      標的旁的短標籤（最多一個，依序）：更新中 ＞ 已過期 ＞ 策略停用 ＞ 待重算（參數改過、舊結果不算數）＞ 舊資料。<br>
+      報酬格：未選擇 — 沒勾這一類；尚未計算 — 還沒算過／待重算／舊結果沒有每類資料（不自動重算）；無合格策略 — 算過、這一類沒有。不顯示 0。<br>
+      刷新失敗：沿用現有提示列（含限流倒數）＋重試，是當次刷新的結果，不新增資料庫欄位。</div>
+  </div></section>
+
+<!-- ============ BOARD 4：排序操作示意（手機） ============ -->
+<section class="board" id="b-sortdemo">
+<h2>④ 排序操作示意（手機）：點分段控制切換排序鍵，再點同一鍵切換升冪／降冪</h2>
+<p class="note">三張快照：預設（Call / Put ▼）→ 點「Spread 報酬」（Spread ▼）→ 再點一次（Spread ▲）。缺失值始終在最後。</p>
+<div class="cmp" id="sortdemo"></div></section>
+
+<script>
+const ICON_EDIT='<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>', ICON_DEL='<svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg>';
+// state: ok | not_selected | not_calculated | no_qualifying；flag＝標的旁唯一的短標籤；fail＝刷新失敗提示列
+const D=[
+ {s:"AAPL",dir:"看漲",spot:154.80,tgt:180.00,call:{st:"ok",v:240.0},spr:{st:"ok",v:1240.0}},
+ {s:"MSFT",flag:"舊資料",dir:"看漲",spot:447.20,tgt:520.00,call:{st:"ok",v:80.0},spr:{st:"no_qualifying"}},
+ {s:"NVDA",dir:"看漲",spot:180.10,tgt:210.00,call:{st:"no_qualifying"},spr:{st:"ok",v:330.0}},
+ {s:"GOOG",dir:"看漲",spot:331.00,tgt:400.00,call:{st:"ok",v:420.0},spr:{st:"ok",v:460.0}},
+ {s:"AMZN",dir:"看漲",spot:223.60,tgt:260.00,call:{st:"ok",v:990.0},spr:{st:"not_selected"}},
+ {s:"META",flag:"待重算",dir:"看跌",spot:995.00,tgt:900.00,call:{st:"not_calculated"},spr:{st:"not_calculated"}},
+ {s:"COST",fail:"刷新失敗：上游暫時無法取得",dir:"看漲",spot:960.00,tgt:1100.00,call:{st:"ok",v:150.0},spr:{st:"ok",v:110.0}},
+ {s:"JPM",flag:"已過期",dir:"看漲",spot:283.80,tgt:330.00,call:{st:"ok",v:610.0},spr:{st:"ok",v:600.0}}];
+const LABEL={not_selected:"未選擇",not_calculated:"尚未計算",no_qualifying:"無合格策略"};
+const CLS={not_selected:"st",not_calculated:"st warn",no_qualifying:"st"};
+const flag=(r)=>r.flag?`<span class="flag">${r.flag}</span>`:"";
+const cell=(x)=>x.st==="ok"?`<span class="val pos num">${x.v.toFixed(1)}%</span>`:`<span class="${CLS[x.st]}">${LABEL[x.st]}</span>`;
+const upside=(r)=>{const p=(r.tgt/r.spot-1)*100;return (p>=0?"+":"")+p.toFixed(1)+"%"};
+function sorted(key,dir){ // 缺失值永遠最後；相同報酬用代號字母序（穩定的次要排序）
+  const f=(r)=>r[key==="call"?"call":"spr"];
+  return [...D].sort((a,b)=>{const x=f(a),y=f(b);const ax=x.st==="ok",ay=y.st==="ok";
+    if(ax!==ay)return ax?-1:1; if(!ax&&!ay)return a.s.localeCompare(b.s);
+    return (x.v===y.v)?a.s.localeCompare(b.s):(dir==="desc"?y.v-x.v:x.v-y.v);});}
+const mCard=(r)=>`<div class="m-card"><div class="m-a"><span class="logo">${r.s[0]}</span><span class="sym">${r.s}</span><span class="tag ${r.dir==='看跌'?'down':''}">${r.dir}</span>${flag(r)}
+ <span class="px num">$${r.spot.toFixed(2)} → <b>$${r.tgt.toFixed(2)}</b> <span class="${r.tgt>=r.spot?'up':'dn'}">${upside(r)}</span></span></div>
+ <div class="m-b"><div class="metrics"><div class="metric"><div class="lab">Call / Put 報酬</div><div class="v ${r.call.st==='ok'?'':'txt'}">${cell(r.call)}</div></div>
+ <div class="metric"><div class="lab">Spread 報酬</div><div class="v ${r.spr.st==='ok'?'':'txt'}">${cell(r.spr)}</div></div></div>
+ <div class="acts"><button class="ico" aria-label="編輯 ${r.s}">${ICON_EDIT}</button><button class="ico" aria-label="封存 ${r.s}">${ICON_DEL}</button></div></div>
+ ${r.fail?`<div class="fail"><span>${r.fail}</span><button type="button">重試</button></div>`:""}</div>`;
+let state={key:"call",dir:"desc"};
+function paint(){
+  const rows=sorted(state.key,state.dir), arrow=(k)=>state.key===k?(state.dir==="desc"?"▼":"▲"):"";
+  document.getElementById("m-list").innerHTML=rows.map(mCard).join("");
+  document.getElementById("d-body").innerHTML=rows.map((r)=>`<tr><td><span class="logo">${r.s[0]}</span> <span class="sym">${r.s}</span> <span class="tag ${r.dir==='看跌'?'down':''}">${r.dir}</span> ${flag(r)}${r.fail?` <span class="st" style="color:var(--down)">刷新失敗</span>`:""}</td>
+   <td class="num">$${r.spot.toFixed(2)} → <b>$${r.tgt.toFixed(2)}</b> <span class="${r.tgt>=r.spot?'up':'dn'}">${upside(r)}</span></td>
+   <td class="r">${cell(r.call)}</td><td class="r">${cell(r.spr)}</td>
+   <td class="r"><button class="ico" aria-label="編輯 ${r.s}">${ICON_EDIT}</button><button class="ico" aria-label="封存 ${r.s}">${ICON_DEL}</button></td></tr>`).join("");
+  document.querySelectorAll("[data-sort]").forEach((b)=>{const k=b.dataset.sort;b.querySelector(".ar").textContent=arrow(k);
+    if(b.closest(".seg"))b.setAttribute("aria-pressed",String(state.key===k));
+    const th=b.closest("th");if(th)th.setAttribute("aria-sort",state.key===k?(state.dir==="desc"?"descending":"ascending"):"none");});
+}
+document.addEventListener("click",(e)=>{const b=e.target.closest("[data-sort]");if(!b||b.closest("#sortdemo"))return;
+  const k=b.dataset.sort; state=state.key===k?{key:k,dir:state.dir==="desc"?"asc":"desc"}:{key:k,dir:"desc"}; paint();});
+paint();
+// 舊版卡片（現行排法，5 列）
+const old=(r)=>`<div class="old-card"><div class="l1"><span class="logo">${r.s[0]}</span><span class="sym">${r.s}</span><span class="tag">${r.dir}</span>
+ <span class="big num">${Math.max(r.call.v||0,r.spr.v||0).toFixed(1)}%</span></div><div class="l2 num">$${r.spot.toFixed(2)} → $${r.tgt.toFixed(2)}</div>
+ <div class="l3">2027-09 · 還需 ${upside(r)}</div><div class="l4"><span class="pill">Bull Call Spread　買 118 / 賣 122</span></div><div class="l5 num">Exp 2026-09-18 · 270 天 · 12/18 09:30</div></div>`;
+document.getElementById("old-list").innerHTML=D.slice(0,4).map(old).join("");
+document.getElementById("new-list").innerHTML=D.slice(0,4).map(mCard).join("");
+// 排序示意三張
+const snap=(k,d,title)=>{const rows=sorted(k,d);return `<div class="col"><h3>${title}</h3><div class="frame phone" style="width:390px"><div class="m-sort"><span class="lab">排序</span><div class="seg">
+ <button aria-pressed="${k==='call'}">Call / Put 報酬 ${k==='call'?(d==='desc'?'▼':'▲'):''}</button><button aria-pressed="${k==='spread'}">Spread 報酬 ${k==='spread'?(d==='desc'?'▼':'▲'):''}</button></div></div>
+ <div class="m-list" style="margin:0 12px 12px">${rows.slice(0,5).map(mCard).join("")}</div></div></div>`;};
+document.getElementById("sortdemo").innerHTML=snap("call","desc","預設：Call / Put 報酬 ▼")+snap("spread","desc","點「Spread 報酬」：Spread ▼（缺失值在最後）")+snap("spread","asc","再點一次：Spread ▲（缺失值仍在最後）");
+// 量測寫回
+requestAnimationFrame(()=>{const h=(sel)=>Math.round(document.querySelector(sel).getBoundingClientRect().height);
+ const ho=h("#old-list .old-card"), hn=h("#new-list .m-card");
+ document.getElementById("h-old").textContent=ho+" px"; document.getElementById("h-new").textContent=hn+" px";
+ document.getElementById("n-old").textContent=Math.floor(600/ho)+" 張"; document.getElementById("n-new").textContent=Math.floor(600/hn)+" 張";
+ document.getElementById("dh-new").textContent=h("#d-body tr")+" px";
+ window.__measure={old:ho,new:hn,desktopRow:h("#d-body tr")};});
+</script></body></html>

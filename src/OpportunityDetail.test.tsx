@@ -183,3 +183,66 @@ describe("存成劇本：存的是使用者看到的那一列，版本變了回 
     expect(screen.queryByText(/已存成劇本/)).not.toBeInTheDocument();       // 沒有存成別的候選
   });
 });
+
+describe("其他合格策略的策略類型切換（#495／D4）", () => {
+  const CALLS = DETAIL_A.by_family!["single-leg"].rows;
+  const SPREADS = DETAIL_A.by_family!["vertical-spread"].rows;
+  const serve = (d: LeaderboardDetail) => {
+    const mock = vi.fn(async (_url: string) => ok(d));
+    vi.stubGlobal("fetch", mock);
+    return mock;
+  };
+  const openOthers = async () => {
+    const bar = await screen.findByRole("button", { name: /其他合格策略/ });
+    await userEvent.click(bar);
+    const group = screen.getByRole("group", { name: "其他合格策略的策略類型" });
+    return { bar, group, pick: (name: string) => within(group).getByRole("button", { name }) };
+  };
+  const table = () => screen.getByRole("table", { name: "其他合格策略" });
+
+  it("預設是排行榜排序那一類；切到另一類列出它的候選、不發任何請求；存成劇本帶那一列與同一個版本", async () => {
+    const fetchMock = serve(DETAIL_A);
+    const onSave = vi.fn(async () => "sc1");
+    render(<OpportunityDetail entry={ENTRY_A} family={FAMILY} actions={actions({ onSave })} />);
+    const { bar, pick } = await openOthers();
+    expect(pick("Spread")).toHaveAttribute("aria-pressed", "true");
+    expect(table()).toHaveTextContent(formatLegs(SPREADS[1].legs));
+    const requests = fetchMock.mock.calls.length;
+
+    await userEvent.click(pick("Call / Put"));
+    expect(pick("Call / Put")).toHaveAttribute("aria-pressed", "true");
+    expect(table()).toHaveTextContent(formatLegs(CALLS[1].legs));
+    expect(table().textContent).not.toContain(formatLegs(SPREADS[1].legs));
+    expect(bar).toHaveTextContent(`Call / Put · ${CALLS.length - 1} 組`);
+    expect(fetchMock.mock.calls).toHaveLength(requests);
+
+    await userEvent.click(within(table()).getAllByRole("button", { name: /存成劇本/ })[0]);
+    expect(onSave).toHaveBeenCalledWith(CALLS[1], {
+      computed_at: DETAIL_A.computed_at, consensus_snapshot_id: DETAIL_A.strategy_snapshot_id });
+  });
+
+  it("沒選過就跟著排行榜排序；選過之後換排序不會把它切走", async () => {
+    serve(DETAIL_A);
+    const view = render(<OpportunityDetail entry={ENTRY_A} family={FAMILY} actions={actions()} />);
+    const { pick } = await openOthers();
+    view.rerender(<OpportunityDetail entry={ENTRY_A} family="single-leg" actions={actions()} />);
+    expect(pick("Call / Put")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(pick("Spread"));
+    view.rerender(<OpportunityDetail entry={ENTRY_A} family={FAMILY} actions={actions()} />);
+    view.rerender(<OpportunityDetail entry={ENTRY_A} family="single-leg" actions={actions()} />);
+    expect(pick("Spread")).toHaveAttribute("aria-pressed", "true");
+    expect(table()).toHaveTextContent(formatLegs(SPREADS[1].legs));
+  });
+
+  it("另一類沒有合格策略：寫那一類的原因，不是一片空白、也不拿別類的列充數", async () => {
+    serve({ ...DETAIL_A, by_family: { ...DETAIL_A.by_family!, "single-leg": {
+      rows: [], kept: 0,
+      family_status: { code: "no_candidates", label: "沒有合格策略", message: "" } } } });
+    render(<OpportunityDetail entry={ENTRY_A} family={FAMILY} actions={actions()} />);
+    const { bar, pick } = await openOthers();
+    await userEvent.click(pick("Call / Put"));
+    expect(bar).toHaveTextContent("Call / Put · 0 組");
+    expect(screen.queryByRole("table", { name: "其他合格策略" })).toBeNull();
+    expect(bar.closest(".lb-fold")!).toHaveTextContent("沒有合格策略");
+  });
+});

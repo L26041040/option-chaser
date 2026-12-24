@@ -22,14 +22,17 @@ import type {
   LeaderboardBoard, LeaderboardDetail, LeaderboardEntry, OpportunityRow, RowTrend,
 } from "./api";
 import {
-  Board, directionLine, expiryGapText, FAMILY_STATUS_TEXT, rowNotes,
+  Board, ColumnHeads, directionLine, expiryGapText, FAMILY_STATUS_TEXT, rowNotes,
 } from "./Leaderboard";
 import { fakeMediaQueryList } from "./test-setup";
 
 const SPREAD = (boardSample as unknown as {
   picks: { boards: Record<string, LeaderboardBoard> } }).picks.boards["vertical-spread"];
 const FULL: LeaderboardEntry = SPREAD.entries[0];
-const BASE: LeaderboardEntry = { ...FULL, best: null, kept: 0 };
+// 「沒有最佳策略」的列：兩類都沒有結果（同一筆分析記錄）。
+const NONE = { best: null, kept: 0, valid_completion: false, family_status: null };
+const BASE: LeaderboardEntry = { ...FULL, best: null, kept: 0,
+                                 by_family: { "single-leg": NONE, "vertical-spread": NONE } };
 const DETAIL = detailSample as unknown as LeaderboardDetail;
 
 type Props = Partial<Parameters<typeof Board>[0]>;
@@ -167,7 +170,7 @@ describe("單檔狀態（V3.2 #443）：照常顯示、狀態行寫明原因", (
     const { region } = renderBoard([entry]);
     const row = within(region).getByRole("listitem");
     expect(row).toHaveTextContent("尚未分析：選擇權分析完成後直接顯示在這裡");
-    expect(row.querySelector(".lb-c-return")).toHaveTextContent("—");
+    expect(row.querySelector(".lb-c-return")).toHaveTextContent("待分析");
   });
 
   it("更新失敗：保留上一份有效結果（仍可排名時照常排名）並寫明", () => {
@@ -195,7 +198,7 @@ describe("單檔狀態（V3.2 #443）：照常顯示、狀態行寫明原因", (
       consensus: consensus as unknown as LeaderboardEntry["consensus"] }]);
     const row = within(region).getByRole("listitem");
     expect(row).toHaveTextContent("分析師資料（2026-12-01）尚未發布");
-    expect(row).toHaveTextContent("完成下一次「刷新全部」後才會出現");
+    expect(row).toHaveTextContent("完成下一次「刷新行情」後才會出現");
     expect(row.querySelector(".lb-c-cons .lb-c-disp")).toHaveTextContent("—");
     expect(row.querySelector(".lb-c-cons .lb-c-n")).toHaveTextContent("—");
     expect(row.querySelector(".lb-c-target")).toHaveTextContent("—");
@@ -235,7 +238,9 @@ describe("沒有最佳策略的獨立原因（V3.1-T3／#424；#428 加上計算
       family_status: { code, label, message: "m" } }]);
     const row = within(region).getByRole("listitem");
     expect(row.querySelector(".lb-note")).toHaveTextContent(phrase);
-    expect(row.querySelector(".lb-c-return")).toHaveTextContent("—");
+    expect(row.querySelector(".lb-c-return")).toHaveTextContent(
+      code === "direction_unclear" ? "方向不明" : code === "timed_out" ? "計算逾時" : "無合格策略");
+    expect(row.querySelector(".lb-c-return")).not.toHaveTextContent("%");
   });
 
   it("五種文案互不相同（含 #428 的計算逾時）", () => {
@@ -613,7 +618,7 @@ describe("手機收合卡片（方案 C，UX-02／#475）：收合只留快速�
     const r1 = head.querySelector(".lbc-row1")!;
     expect(r1.querySelector(".lbc-rank")).toHaveTextContent("1");
     expect(r1.querySelector(".lbc-symbol")).toHaveTextContent("AAA");
-    expect(r1.querySelector(".lbc-metric")).toHaveTextContent(/^收益率\s*\d/);
+    expect(r1.querySelector(".lbc-metric")).toHaveTextContent(/^Call \/ Put150\.0%Spread270\.4%$/);
     expect(r1.querySelector(".lbc-pr")).toHaveTextContent(/^PR\d+$/);
     const r2 = head.querySelector(".lbc-row2")!;
     expect(r2.querySelector(".lbc-price")).toHaveTextContent("$100.00→$120.00+20.0%");
@@ -638,17 +643,16 @@ describe("手機收合卡片（方案 C，UX-02／#475）：收合只留快速�
     expect(head.querySelector(".lb-c-note, .lb-c-actions, .lb-c-expiry, .lb-c-strat, .lb-c-cost, .lb-c-n")).toBeNull();
   });
 
-  it("第一列的策略數值跟著排序方式：收益率／每口／最大損失（數值是後端原值換單位）", () => {
-    const best = FULL.best!;
+  it("第一列永遠是兩類達標報酬；排序指標是金額時，兩類的金額寫在各自下面", () => {
     const rows = ["return", "cost", "max_loss"].map((s) => {
       const { unmount, region } = renderBoard([NAMED], { sort: s });
       const text = region.querySelector(".lbc-metric")!.textContent!;
       unmount();
       return text;
     });
-    expect(rows[0]).toMatch(/^收益率\s*[\d.]+%$/);
-    expect(rows[1]).toBe(`每口$${(best.entry_cost * 100).toFixed(2)}`);
-    expect(rows[2]).toBe(`最大損失$${best.max_loss_per_contract.toFixed(2)}`);
+    expect(rows[0]).toBe("Call / Put150.0%Spread270.4%");
+    expect(rows[1]).toBe("Call / Put150.0%每口成本 $560.00Spread270.4%每口成本 $81.00");
+    expect(rows[2]).toBe("Call / Put150.0%最大損失 $560.00Spread270.4%最大損失 $81.00");
   });
 
   it("排序用的策略數值只有「收益率」那個是綠色（已排名時）；未排名的列維持灰色", () => {
@@ -675,10 +679,12 @@ describe("手機收合卡片（方案 C，UX-02／#475）：收合只留快速�
       ["計算逾時", { status: "done", family_status: { code: "timed_out", label: "l", message: "m" } }, "計算逾時"],
     ];
     it.each(CASES)("%s → %s", (_name, over, text) => {
-      const [row] = card([{ ...BASE, ...over } as LeaderboardEntry]);
+      // 方向不明、計算逾時這類原因兩類都一樣時，各類的 `family_status` 也一樣。
+      const same = { ...NONE, family_status: over.family_status ?? null };
+      const [row] = card([{ ...BASE, ...over,
+                            by_family: { "single-leg": same, "vertical-spread": same } } as LeaderboardEntry]);
       const metric = row.querySelector(".lbc-metric")!;
-      expect(metric).toHaveTextContent(text);
-      expect(metric.textContent).not.toContain("—");
+      expect(metric.textContent).toBe(text);      // 兩類同一個原因只寫一次
       expect(collapsed(row).querySelectorAll(".lbc-row1, .lbc-row2, .lbc-chart")).toHaveLength(3);   // 沒有多出資訊列
     });
 
@@ -742,7 +748,8 @@ describe("手機收合卡片（方案 C，UX-02／#475）：收合只留快速�
     expect(best).toHaveTextContent("也在系統推薦 第 3 名");
     await userEvent.click(within(best).getByRole("button", { name: /加入我的關注/ }));
     expect(onToggleWatch).toHaveBeenCalledWith("AAA");
-    await userEvent.click(within(best).getByRole("button", { name: /存成劇本/ }));
+    const spread = within(best).getByRole("region", { name: "AAA 最佳 Spread 策略" });
+    await userEvent.click(within(spread).getByRole("button", { name: /存成劇本/ }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave.mock.calls[0][0]).toMatchObject({ symbol: "AAA", candidate_key: FULL.best!.candidate_key });
     expect(onSave.mock.calls[0][1]).toEqual({ computed_at: FULL.computed_at,
@@ -830,5 +837,126 @@ describe("手機收合卡片（方案 C，UX-02／#475）：收合只留快速�
     await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
     await within(row).findByRole("region", { name: "AAA 展開明細" });
     expect(row.querySelector(".lb-trend-panel, .is-panel")).toBeNull();
+  });
+});
+
+// ---------- V3.5-UX-01（#482）：展開內容底部的收合箭頭（桌面表格與手機收合卡片兩種版面都有） ----------
+
+describe.each([["桌面表格", true], ["手機收合卡片", false]] as const)("展開區底部收合箭頭：%s", (_name, wide) => {
+  beforeEach(() => stubWide(wide));
+
+  it("只在展開時出現；只有箭頭、沒有說明文字；讀屏器名稱含標的代號", async () => {
+    stub(withDetail({}));
+    const { region } = renderBoard([FULL]);
+    const row = within(region).getByRole("listitem");
+    expect(within(row).queryByRole("button", { name: /回到這一檔/ })).toBeNull();      // 收合時沒有
+    await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
+    await within(row).findByRole("region", { name: "AAA 展開明細" });
+    const bottom = row.querySelector<HTMLButtonElement>(".lb-collapse-btn")!;
+    expect(bottom).not.toBeNull();
+    expect(bottom).toHaveAccessibleName(/^收合 AAA 的.*策略與分析師資料（回到這一檔）$/);
+    expect(bottom.textContent).toBe("");                                              // 沒有可見說明文字
+    expect(bottom.closest(".lb-detail")!.lastElementChild).toBe(bottom.parentElement); // 在展開內容的最底部
+  });
+
+  it("按下去：收合這一檔、視窗定位回這一檔的列首、焦點回到這一檔的展開鈕，不影響別檔", async () => {
+    stub(withDetail({}));
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const { region } = renderBoard([FULL, { ...FULL, symbol: "BBB", name: "Bee" }]);
+    const rows = within(region).getAllByRole("listitem");
+    await userEvent.click(within(rows[0]).getByRole("button", { name: /展開 AAA/ }));
+    await userEvent.click(within(rows[1]).getByRole("button", { name: /展開 BBB/ }));
+    await within(rows[0]).findByRole("region", { name: "AAA 展開明細" });
+    await userEvent.click(rows[0].querySelector<HTMLButtonElement>(".lb-collapse-btn")!);
+    const toggle = within(rows[0]).getByRole("button", { name: /展開 AAA/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(rows[0].querySelector(".lb-collapse-btn")).toBeNull();                     // 收合後箭頭消失
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toBe(rows[0]);                             // 定位到「這一檔」那一列
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(toggle).toHaveFocus();
+    expect(rows[1].querySelector(".lb-toggle")).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
+describe("雙策略（V3.5／#495 配置稿）：兩類並陳", () => {
+  // 樣本的 AAA：Call / Put 150.0%、每口 $560.00；Spread 270.4%、每口 $81.00。
+  const families = ["single-leg", "vertical-spread"];
+  const cell = (row: HTMLElement, f: string) => row.querySelector(`[data-family="${f}"]`) as HTMLElement;
+  const row = (props: Props = {}, entry: LeaderboardEntry = FULL) => {
+    const { region } = renderBoard([entry], { families, ...props });
+    return within(region).getByRole("listitem");
+  };
+
+  describe("手機收合卡片", () => {
+    beforeEach(() => stubWide(false));
+
+    it("兩類達標報酬各自標類型；排序那一類標出來；依報酬排序時不放金額", () => {
+      const r = row();
+      expect(cell(r, "single-leg")).toHaveTextContent(/^Call \/ Put150\.0%$/);
+      expect(cell(r, "vertical-spread")).toHaveTextContent(/^Spread270\.4%$/);
+      expect(cell(r, "vertical-spread")).toHaveClass("is-sort");
+      expect(cell(r, "single-leg")).not.toHaveClass("is-sort");
+    });
+
+    it("依成本排序：兩類各自的每口金額寫在自己的報酬下面", () => {
+      const r = row({ sort: "cost" });
+      expect(cell(r, "single-leg")).toHaveTextContent("150.0%");
+      expect(cell(r, "single-leg")).toHaveTextContent("每口成本 $560.00");
+      expect(cell(r, "vertical-spread")).toHaveTextContent("每口成本 $81.00");
+    });
+
+    it("某一類沒有結果：那一格照實寫原因，另一類照常", () => {
+      const lacking: LeaderboardEntry = {
+        ...FULL, by_family: { ...FULL.by_family!, "single-leg": {
+          best: null, kept: 0, valid_completion: false, not_computed: true } } };
+      const r = row({}, lacking);
+      expect(cell(r, "single-leg")).toHaveTextContent("尚未計算");
+      expect(cell(r, "vertical-spread")).toHaveTextContent("270.4%");
+    });
+  });
+
+  it("展開：兩類最佳策略各一段，各自存成劇本、只帶自己那一列", async () => {
+    stubWide(false);
+    stub(DETAIL);
+    const onSave = vi.fn(async (_row: OpportunityRow, _version?: unknown) => "sc-1");
+    const r = row({ actions: { onSave } });
+    await userEvent.click(within(r).getByRole("button", { name: /展開 AAA/ }));
+    const call = within(r).getByRole("region", { name: "AAA 最佳 Call / Put 策略" });
+    const spread = within(r).getByRole("region", { name: "AAA 最佳 Spread 策略" });
+    expect(call).toHaveTextContent("150.0%");
+    expect(spread).toHaveTextContent("270.4%");
+    await userEvent.click(within(call).getByRole("button", { name: /存成劇本/ }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      candidate_key: FULL.by_family!["single-leg"].best!.candidate_key });
+    expect(onSave.mock.calls[0][1]).toEqual({ computed_at: FULL.computed_at,
+                                              consensus_snapshot_id: FULL.strategy_snapshot_id });
+  });
+
+  describe("桌面表格", () => {
+    it("Call / Put 與 Spread 各一欄；策略欄標明是排序那一類的，成本跟著它", () => {
+      const r = row();
+      expect(cell(r, "single-leg")).toHaveTextContent("150.0%");
+      expect(cell(r, "vertical-spread")).toHaveTextContent("270.4%");
+      expect(cell(r, "vertical-spread")).toHaveClass("lb-c-return");
+      expect(r.querySelector(".lb-c-strat")).toHaveTextContent("Spread");
+      expect(r.querySelector(".lb-c-cost")).toHaveTextContent("每口 $81.00");
+    });
+
+    it("欄位標題就是排序鈕：標出目前那一類，點另一類改排序，再點同一類切換升降冪", async () => {
+      const onChange = vi.fn();
+      render(<ColumnHeads families={families} family="vertical-spread"
+                          pref={{ family: "vertical-spread", metric: "return", direction: "desc" }}
+                          onChange={onChange} />);
+      const group = screen.getByRole("group", { name: "排序依據的策略類型" });
+      expect(within(group).getByRole("button", { name: /Spread/ })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("最佳策略（Spread）· 到期日")).toBeInTheDocument();
+      await userEvent.click(within(group).getByRole("button", { name: /Call \/ Put/ }));
+      expect(onChange).toHaveBeenLastCalledWith({ family: "single-leg", metric: "return", direction: "desc" });
+      await userEvent.click(within(group).getByRole("button", { name: /Spread/ }));
+      expect(onChange).toHaveBeenLastCalledWith({ family: "vertical-spread", metric: "return", direction: "asc" });
+    });
   });
 });

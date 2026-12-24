@@ -1,0 +1,126 @@
+{
+ "delay": {
+  "stmt": 1.5,
+  "connect": 30.0,
+  "api": 0.0
+ },
+ "reps": 7,
+ "watch": [
+  "A",
+  "AAA",
+  "ACN",
+  "ADBE",
+  "ADI",
+  "ADSK",
+  "AEE"
+ ],
+ "cases": {
+  "/api/opportunity/leaderboard?families=vertical-spread&sort=return&limit=10": {
+   "identical_response": true,
+   "baseline": {
+    "wall_ms": 318.455442999948,
+    "db_ms": 146.3121009999213,
+    "conn_ms": 67.41957099984575,
+    "ser_ms": 0,
+    "n": 16,
+    "dbb": 5317747,
+    "conns": 2,
+    "resp_bytes": 110871
+   },
+   "layer1": {
+    "wall_ms": 226.4516759998969,
+    "db_ms": 82.21901100068862,
+    "conn_ms": 67.73807700005818,
+    "ser_ms": 0,
+    "n": 17,
+    "dbb": 1591742,
+    "conns": 2,
+    "resp_bytes": 110871
+   }
+  },
+  "/api/opportunity/leaderboard?families=vertical-spread&sort=cost&limit=10": {
+   "identical_response": true,
+   "baseline": {
+    "wall_ms": 299.7644009999476,
+    "db_ms": 117.01933000108511,
+    "conn_ms": 67.515652000111,
+    "ser_ms": 0,
+    "n": 16,
+    "dbb": 5317747,
+    "conns": 2,
+    "resp_bytes": 110869
+   },
+   "layer1": {
+    "wall_ms": 223.7926170000719,
+    "db_ms": 92.63114199939082,
+    "conn_ms": 67.63647899992975,
+    "ser_ms": 0,
+    "n": 17,
+    "dbb": 1591742,
+    "conns": 2,
+    "resp_bytes": 110869
+   }
+  },
+  "/api/opportunity/leaderboard?families=single-leg&sort=return&limit=10": {
+   "identical_response": true,
+   "baseline": {
+    "wall_ms": 323.85775900002045,
+    "db_ms": 141.15826699958234,
+    "conn_ms": 69.49451100012993,
+    "ser_ms": 0,
+    "n": 16,
+    "dbb": 5317747,
+    "conns": 2,
+    "resp_bytes": 105637
+   },
+   "layer1": {
+    "wall_ms": 223.25599200007673,
+    "db_ms": 90.35597500019321,
+    "conn_ms": 68.65046000007169,
+    "ser_ms": 0,
+    "n": 17,
+    "dbb": 1591742,
+    "conns": 2,
+    "resp_bytes": 105637
+   }
+  },
+  "/api/opportunity/leaderboard?families=single-leg&sort=cost&limit=10": {
+   "identical_response": true,
+   "baseline": {
+    "wall_ms": 346.5851430000839,
+    "db_ms": 173.6920250007188,
+    "conn_ms": 67.75945700019292,
+    "ser_ms": 0,
+    "n": 16,
+    "dbb": 5317747,
+    "conns": 2,
+    "resp_bytes": 105635
+   },
+   "layer1": {
+    "wall_ms": 211.10164700007772,
+    "db_ms": 85.21245400083899,
+    "conn_ms": 67.5018640001781,
+    "ser_ms": 0,
+    "n": 17,
+    "dbb": 1591742,
+    "conns": 2,
+    "resp_bytes": 105635
+   }
+  }
+ },
+ "detail": {
+  "wall_ms": 124.62504399991303,
+  "db_ms": 43.66861900052754,
+  "conn_ms": 68.24257300013414,
+  "ser_ms": 0,
+  "n": 17,
+  "dbb": 98464,
+  "conns": 2,
+  "resp_bytes": 32519
+ },
+ "fingerprint": {
+  "sql": "SELECT md5(coalesce(string_agg(symbol || ':' || snapshot_id, ',' ORDER BY symbol), '')), (SELECT max(computed_at) FROM opportunity_analysis), (SELECT count(*) FROM opportunity_analysis), (SELECT max(published_at) FROM scan_runs) FROM consensus_published",
+  "median_ms": 37.69319499997437,
+  "value_bytes": 63
+ }
+}

@@ -1,7 +1,7 @@
 /**
  * 掃描進度區（V3.1-T8／#425；V3.2 #443／#444 逐檔發布），整合在機會頁。釘住：
  * - 進頁只讀一次掃描狀態（0 POST）；沒有計時器自動開始、自動繼續；
- * - 「刷新全部」逐批續跑；**已發布成果有變就重讀排行榜**（只讀資料庫），沒有變就不重讀；
+ * - 「刷新行情」逐批續跑；**已發布成果有變就重讀排行榜**（只讀資料庫），沒有變就不重讀；
  * - 「繼續上次掃描」只帶 scan_id（不是新掃描）；放棄要二次確認，只停止剩餘工作；
  * - 中斷：兩種工作各自的原因與可恢復時間，停止送請求，不自動繼續；
  * - 預算用盡：按鈕停用並說明；休市：開始前提醒、可選擇仍要開始；
@@ -101,7 +101,7 @@ function mockApi(init: Partial<Fake> = {}) {
       }
       log.scanGets += 1;
       return res(200, { scan: fake.open, last_published: fake.last, budget: fake.budget,
-                        market_open: fake.marketOpen, can_start: fake.open === null,
+                        market_open: fake.marketOpen, can_start: fake.open === null || fake.open.trigger === "auto",
                         source: BOARD.source });
     }
     if (u.startsWith("/api/opportunity/leaderboard")) {
@@ -145,26 +145,24 @@ describe("掃描面板：進頁只讀、不自動開始", () => {
     expect(log.scanGets).toBe(1);
     expect(log.scanPosts).toHaveLength(0);
     expect(log.leaderboard).toBe(1);
-    expect(screen.getByRole("button", { name: "刷新全部" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "刷新行情" })).toBeEnabled();
     expect(screen.getByText("今日程式測得 CPU 已用 12／300 秒（程式內量測，非 Vercel 計費用量）"))
       .toBeInTheDocument();
   });
 
   it("改類型、排序只重讀排行榜，不碰掃描（0 次掃描 POST、掃描狀態不再重讀）", async () => {
     const { log } = await renderReady();
-    // UX-02（#475）：策略類型單選在頁首「掃描設定」面板裡（預設收合，同一顆按鈕開關）。
-    await userEvent.click(screen.getByRole("button", { name: /掃描設定/ }));
-    const settings = within(screen.getByRole("region", { name: "掃描設定" }));
-    await userEvent.click(settings.getByRole("radio", { name: "Call / Put" }));   // 單選切換
-    await userEvent.selectOptions(settings.getByRole("combobox", { name: "排序方式" }),
-                                  BOARD.sort_options[1].id);
+    // #495：排序依據的策略類型與指標在排行榜上。
+    const sorter = within(screen.getByRole("group", { name: "排序依據的策略類型" }));
+    await userEvent.click(sorter.getByRole("button", { name: /Spread/ }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "排序指標" }), "cost");
     await tick();
     expect(log.scanPosts).toHaveLength(0);
     expect(log.scanGets).toBe(1);
   });
 });
 
-describe("刷新全部：逐批續跑到發布", () => {
+describe("刷新行情：逐批續跑到發布", () => {
   it("逐檔發布：已發布成果有變才重讀排行榜（只讀）；沒有變就不重讀；完成後顯示「掃描完成」", async () => {
     const v = (consensus: number, strategies: number, over: Partial<ScanView> = {}) =>
       scanV2({ published: { consensus, strategies }, ...over });
@@ -173,9 +171,9 @@ describe("刷新全部：逐批續跑到發布", () => {
               batch(PUBLISHED, { done: true })],
     });
     fake.boardScan = PUBLISHED;
-    await userEvent.click(screen.getByRole("button", { name: "刷新全部" }));
+    await userEvent.click(screen.getByRole("button", { name: "刷新行情" }));
     await waitFor(() => expect(log.scanPosts).toHaveLength(4));
-    expect(log.scanPosts).toEqual([{ scope: "all" }, { scan_id: "s1" }, { scan_id: "s1" },
+    expect(log.scanPosts).toEqual([{ scope: "all", mode: "quotes" }, { scan_id: "s1" }, { scan_id: "s1" },
                                    { scan_id: "s1" }]);
     // DB-02（#470）：進頁 1 次；第一批有了第一個已發布成果 → 立即重讀 1 次（前緣）；第二批沒有變化＝不重讀；
     // 第三批又多發布，但在 60 秒節流視窗內 → 不另外重讀，合併進後面；完成那一批立即重讀 1 次（把合併的一起帶上，
@@ -186,25 +184,42 @@ describe("刷新全部：逐批續跑到發布", () => {
     expect(await screen.findByText("掃描完成")).toBeInTheDocument();
   });
 
+  // #481：分析師資料更新不發布策略（沒有 `published_at`），完成時仍要立即重讀一次（共識可能變了），且只一次。
+  it("分析師資料更新走完：立即重讀排行榜一次，之後不再多讀", async () => {
+    const a = (consensus: number, over: Partial<ScanView> = {}) =>
+      scanV2({ mode: "analyst", published: { consensus, strategies: 0 }, ...over });
+    const { log } = await renderReady({
+      posts: [batch(a(1)), batch(a(2)),
+              batch(a(2, { status: "complete", step: "done", can_continue: false,
+                           published_at: null, finished_at: "2026-09-28T01:05:00Z" }), { done: true })],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "刷新行情" }));
+    await waitFor(() => expect(log.scanPosts).toHaveLength(3));
+    // 進頁 1 次＋第一批 1 次（前緣）＋完成那一批立即 1 次（把節流中的第二批一起帶上）。
+    await waitFor(() => expect(log.leaderboard).toBe(3));
+    await tick();
+    expect(log.leaderboard).toBe(3);
+  });
+
   it("休市：開始前提醒；「先不要」不送請求，「仍要開始」才開始", async () => {
     const { log } = await renderReady({
       marketOpen: false, posts: [batch(PUBLISHED, { done: true })],
     });
-    await userEvent.click(screen.getByRole("button", { name: "刷新全部" }));
+    await userEvent.click(screen.getByRole("button", { name: "刷新行情" }));
     const dialog = screen.getByRole("alertdialog", { name: "休市提醒" });
     expect(dialog).toHaveTextContent("美股目前休市");
     await userEvent.click(screen.getByRole("button", { name: "先不要" }));
     await tick();
     expect(log.scanPosts).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: "刷新全部" }));
+    await userEvent.click(screen.getByRole("button", { name: "刷新行情" }));
     await userEvent.click(screen.getByRole("button", { name: "仍要開始" }));
-    await waitFor(() => expect(log.scanPosts).toEqual([{ scope: "all" }]));
+    await waitFor(() => expect(log.scanPosts).toEqual([{ scope: "all", mode: "quotes" }]));
   });
 
-  it("「刷新我的關注」＝scope watch", async () => {
+  it("「刷新關注行情」＝scope watch", async () => {
     const { log } = await renderReady({ posts: [batch(PUBLISHED, { done: true })] });
-    await userEvent.click(screen.getByRole("button", { name: "刷新我的關注" }));
-    await waitFor(() => expect(log.scanPosts).toEqual([{ scope: "watch" }]));
+    await userEvent.click(screen.getByRole("button", { name: "刷新關注行情" }));
+    await waitFor(() => expect(log.scanPosts).toEqual([{ scope: "watch", mode: "quotes" }]));
   });
 
   it("中途中斷：停止送請求、顯示步驟／原因／可恢復時間、不自動繼續、排行榜不重讀", async () => {
@@ -217,7 +232,7 @@ describe("刷新全部：逐批續跑到發布", () => {
       posts: [batch(scanView()), batch(interrupted, {
         stopped_reason: "daily_cpu", message: "今日預算用盡", done: false })],
     });
-    await userEvent.click(screen.getByRole("button", { name: "刷新全部" }));
+    await userEvent.click(screen.getByRole("button", { name: "刷新行情" }));
     await waitFor(() => expect(log.scanPosts).toHaveLength(2));
     await tick();
     await tick();
@@ -231,7 +246,7 @@ describe("刷新全部：逐批續跑到發布", () => {
   it("連續多批沒有進展就停下並說明（不空轉）", async () => {
     const same = batch(scanView());
     const { log } = await renderReady({ posts: [same, same, same, same, same, same] });
-    await userEvent.click(screen.getByRole("button", { name: "刷新全部" }));
+    await userEvent.click(screen.getByRole("button", { name: "刷新行情" }));
     await waitFor(() => expect(screen.getByText(/連續幾批都沒有進展/)).toBeInTheDocument());
     expect(log.scanPosts.length).toBeLessThanOrEqual(5);
   });
@@ -241,10 +256,10 @@ describe("刷新全部：逐批續跑到發布", () => {
       interrupt: { reason: "page_closed", label: "頁面關閉或離開，掃描中斷", resume_at: null } });
     const { fake } = await renderReady({
       posts: [{ status: 409, body: { detail: { stage: "scan_open",
-        message: "已經有一個未完成的掃描：請繼續它，或放棄後重新刷新全部", scan: open } } }],
+        message: "已經有一個未完成的掃描：請繼續它，或放棄後重新刷新行情", scan: open } } }],
     });
     fake.open = open;                                    // 別人剛開了一個
-    await userEvent.click(screen.getByRole("button", { name: "刷新全部" }));
+    await userEvent.click(screen.getByRole("button", { name: "刷新行情" }));
     expect(await screen.findByRole("button", { name: "繼續上次掃描（已完成 2／5）" })).toBeEnabled();
     expect(screen.getByText(/已經有一個未完成的掃描/)).toBeInTheDocument();
   });
@@ -264,10 +279,10 @@ describe("繼續上次掃描／放棄", () => {
     await tick();
     expect(log.scanPosts).toHaveLength(0);
     expect(screen.getAllByText(/已中斷：報價來源限流暫停中/).length).toBeGreaterThan(0);
-    // UX-02（#475）：「刷新全部」在頁首、全頁唯一；有未完成的掃描時停用並寫出原因。
-    expect(screen.getAllByRole("button", { name: "刷新全部" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "刷新全部" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "刷新全部" }))
+    // UX-02（#475）：「刷新行情」在頁首、全頁唯一；有未完成的掃描時停用並寫出原因。
+    expect(screen.getAllByRole("button", { name: "刷新行情" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "刷新行情" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "刷新行情" }))
       .toHaveAccessibleDescription(/有未完成的掃描：請先在下方「掃描進度」繼續或放棄/);
     await userEvent.click(screen.getByRole("button", { name: /^繼續上次掃描/ }));
     await waitFor(() => expect(log.scanPosts).toEqual([{ scan_id: "s1" }]));
@@ -301,7 +316,7 @@ describe("繼續上次掃描／放棄", () => {
     await waitFor(() => expect(log.scanPosts).toEqual([{ scan_id: "s1" }, { scan_id: "s1" }]));
   });
 
-  it("放棄要二次確認：取消不送請求；確定才呼叫 abandon，並回到可「刷新全部」", async () => {
+  it("放棄要二次確認：取消不送請求；確定才呼叫 abandon，並回到可「刷新行情」", async () => {
     const { log } = await renderReady({ open: interrupted });
     await userEvent.click(screen.getByRole("button", { name: "放棄這次掃描" }));
     expect(screen.getByRole("alertdialog", { name: "放棄掃描確認" }))
@@ -312,7 +327,7 @@ describe("繼續上次掃描／放棄", () => {
     await userEvent.click(screen.getByRole("button", { name: "放棄這次掃描" }));
     await userEvent.click(screen.getByRole("button", { name: "確定放棄" }));
     await waitFor(() => expect(log.abandons).toEqual([{ scan_id: "s1" }]));
-    expect(await screen.findByRole("button", { name: "刷新全部" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "刷新行情" })).toBeEnabled();
     expect(log.scanPosts).toHaveLength(0);
   });
 
@@ -329,7 +344,7 @@ describe("預算與離開頁面", () => {
     const { log } = await renderReady({
       budget: budget({ used: 301, over_budget: true, resume_at: "2026-09-28T16:00:00Z" }),
     });
-    expect(screen.getByRole("button", { name: "刷新全部" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "刷新行情" })).toBeDisabled();
     expect(screen.getByText(/今日預算已用完/)).toHaveTextContent("台灣時間 9/29 00:00 後可恢復");
     expect(screen.getByText(/今日預算已用完/)).toHaveTextContent("請手動繼續");
     expect(log.scanPosts).toHaveLength(0);
@@ -348,7 +363,7 @@ describe("預算與離開頁面", () => {
       }
       return original(url, req);
     });
-    await userEvent.click(screen.getByRole("button", { name: "刷新全部" }));
+    await userEvent.click(screen.getByRole("button", { name: "刷新行情" }));
     view.unmount();
     release(undefined);
     await tick();
@@ -402,7 +417,7 @@ describe("V3.2 掃描進度區（設計稿）：兩條進度、三個數字、�
       .toHaveTextContent("先前版本留下的掃描：按「繼續」會一次轉換，已完成的不重抓");
   });
 
-  it("沒有未完成的掃描：顯示上次完成的成果數字與「刷新全部」，並說明不會自動重跑", async () => {
+  it("沒有未完成的掃描：顯示上次完成的成果數字與「刷新行情」，並說明不會自動重跑", async () => {
     await renderReady({ last: scanV2({ status: "complete", step: "done", can_continue: false,
       published_at: "2026-09-28T01:05:00Z", finished_at: "2026-09-28T01:05:00Z",
       metrics: { ...scanView().metrics, options: { ...scanView().metrics.options, valid: 41,
@@ -410,10 +425,34 @@ describe("V3.2 掃描進度區（設計稿）：兩條進度、三個數字、�
     const panel = screen.getByRole("region", { name: "掃描進度" });
     expect(within(panel).getByText("掃描完成")).toBeInTheDocument();
     expect(within(panel).getByLabelText("掃描成果")).toHaveTextContent("41有效成果（檔）");
-    expect(panel).toHaveTextContent("要再更新請按「刷新全部」；系統不會自己開新的掃描");
-    // UX-02（#475）：「刷新全部」在頁首（不在進度卡內）。
-    expect(within(panel).queryByRole("button", { name: "刷新全部" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "刷新全部" })).toBeEnabled();
+    expect(panel).toHaveTextContent("要再更新行情請按「刷新行情」；行情不會自動更新");
+    // UX-02（#475）：「刷新行情」在頁首（不在進度卡內）。
+    expect(within(panel).queryByRole("button", { name: "刷新行情" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "刷新行情" })).toBeEnabled();
+  });
+});
+
+describe("分析師資料自動更新（#481）正在進行時", () => {
+  const AUTO = scanV2({ status: "running", mode: "analyst", trigger: "auto", phase: "background_running",
+                        driver: "background", can_continue: true });
+
+  it("「刷新行情」仍可按（伺服器收到後讓自動更新讓路），並說明正在做什麼", async () => {
+    const api = await renderReady({ open: AUTO });
+    const panel = screen.getByRole("region", { name: "掃描進度" });
+    expect(panel).toHaveTextContent("系統依排程更新分析師資料中；按「刷新行情」會先停止這次更新。");
+    expect(screen.getByRole("button", { name: "刷新行情" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "刷新關注行情" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "刷新行情" }));
+    await waitFor(() => expect(api.log.scanPosts).toHaveLength(1));
+    expect(api.log.scanPosts[0]).toEqual({ scope: "all", mode: "quotes" });
+  });
+
+  it("手動發起的未完成掃描照舊停用兩顆刷新鈕", async () => {
+    await renderReady({ open: { ...AUTO, trigger: "manual" } });
+    expect(screen.getByRole("button", { name: "刷新行情" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "刷新關注行情" })).toBeDisabled();
+    expect(screen.getByRole("region", { name: "掃描進度" }))
+      .not.toHaveTextContent("系統依排程更新分析師資料中");
   });
 });
 
@@ -434,10 +473,10 @@ describe("V3.4-A 背景掃描：離開頁面照樣進行，前端只顯示狀態
 
   it("開始掃描：後端回 driver=background 之後前端不再逐批送請求——只送 1 次 POST，之後只輪詢狀態", async () => {
     const { log, fake } = await renderReady({ posts: [batch(bg())] });
-    await userEvent.setup({ advanceTimers: () => undefined }).click(screen.getByRole("button", { name: "刷新全部" }));
+    await userEvent.setup({ advanceTimers: () => undefined }).click(screen.getByRole("button", { name: "刷新行情" }));
     fake.open = bg();
     await tick();
-    expect(log.scanPosts).toEqual([{ scope: "all" }]);              // 沒有第二批
+    expect(log.scanPosts).toEqual([{ scope: "all", mode: "quotes" }]);              // 沒有第二批
     const gets = log.scanGets;
     await poll(10_000);
     await tick();

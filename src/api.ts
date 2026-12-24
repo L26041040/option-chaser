@@ -103,13 +103,8 @@ export function legQuantityPrefix(leg: { quantity: number }): string {
 
 /**
  * 逐腿列出的候選身分字串——「買 118 / 賣 122」／Butterfly 的
- * 「買 106 / 賣 2×109 / 買 112」。`detail.ts::candidateTitle()`（詳細頁）
- * 與 `scenarios.ts::formatRepresentativeLegs()`（劇本庫卡片，
- * OPTION-CHASER-CLOSEOUT-001）原本各自寫一份逐字相同的
- * `.map().join(" / ")`，只是輸入型別不同（`CandidateLegs` 完整 `Leg`
- * vs `RepresentativeCandidateLeg` 精簡子集）——共通的只有 `side`／
- * `quantity`／`strike` 三個欄位，抽成這裡（`/code-review` Standards
- * 軸抓到，同一份邏輯不該有兩份程式碼）。
+ * 「買 106 / 賣 2×109 / 買 112」。詳細頁 `detail.ts::candidateTitle()` 用；
+ * 劇本庫清單 V3.5（#483）起不再畫策略與履約價。
  */
 export function formatLegs(
   legs: readonly { side: "buy" | "sell"; quantity: number; strike: number }[],
@@ -531,6 +526,13 @@ export interface FamilyEligibility {
   reason: string | null;
 }
 
+/** V3.5（#483）：劇本列上某一類策略的最佳達標報酬與狀態。 */
+export interface FamilyReturn {
+  state: "ok" | "not_selected" | "not_calculated" | "no_qualifying";
+  return: number | null;
+  strategy: string | null;
+}
+
 /**
  * 依 key 查出候選的完整內容（T09／#191，取代過去容器裡的內嵌字典）。
  * 舊 schema（沒有 `candidate_pool`，或 key 不在裡面）一律回傳 `null`——
@@ -784,6 +786,9 @@ export interface ScenarioSummary {
    * （不是假造一份「全部可選」）。
    */
   family_eligibility: Record<string, FamilyEligibility> | null;
+  /** V3.5（#483）：每個啟用的策略類型各自的最佳達標報酬與狀態（加性；沒有這個欄位＝舊後端）。取自已存的每類最佳
+   *  策略，不重算；`not_selected`／`not_calculated`／`no_qualifying` 時 `return` 是 `null`，不填 0。 */
+  family_returns?: Record<string, FamilyReturn>;
   /**
    * V3.1-T12（#433）：從機會存成時保存的原始推薦（唯讀、永久保存；重新分析或修改劇本都不覆蓋）。
    * `null`＝一般建立的劇本。後端沒帶時視為 `null`（舊版回應）。
@@ -1437,6 +1442,19 @@ export interface OpportunityConsensusResponse {
   rules: { rules_version: string; provisional: boolean } & Record<string, unknown>;
   items: ConsensusItem[];
   message?: string;
+  /** 分析師資料自動更新的排程（#481）；舊後端沒有。 */
+  auto_update?: AnalystAutoUpdate;
+}
+
+export interface AnalystAutoUpdate {
+  /** 此環境有沒有啟用排程（正式環境要另行授權）。 */
+  enabled: boolean;
+  frequency: "weekly" | "monthly" | "off";
+  options: { id: string; label: string }[];
+  last_success_at: string | null;
+  next_due_at: string | null;
+  /** 只有 Super Admin 能改頻率。 */
+  can_edit: boolean;
 }
 
 export type ConsensusStatus =
@@ -1864,6 +1882,14 @@ export function putStrategyPolicy(enabled: string[]): Promise<StrategyPolicy> {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ enabled }),
+  });
+}
+
+export function putAnalystAutoUpdate(frequency: string): Promise<AnalystAutoUpdate> {
+  return request<AnalystAutoUpdate>("/api/opportunity/analyst-auto-update", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ frequency }),
   });
 }
 
@@ -2533,12 +2559,26 @@ export interface DirectionInfo {
   flipped: boolean;
 }
 
+/** 一檔股票在一個策略類型下的結果。 */
+export interface FamilyView {
+  best: OpportunityRow | null;
+  partial_best?: OpportunityRow | null;
+  kept: number;
+  result_state?: string;
+  valid_completion: boolean;
+  family_status?: FamilyStatus | null;
+  /** 有結果、但當時根本沒算這一類（舊結果）：只在這種情形出現。 */
+  not_computed?: boolean;
+}
+
 export type LeaderboardEntry = {
   symbol: string;
   name: string | null;
   status: AnalysisStatus;
   /** 該策略類型的最佳策略；沒有結果時 `null`。 */
   best: OpportunityRow | null;
+  /** V3.5（#495）：全部啟用類型各自的結果（同一筆分析記錄）。 */
+  by_family?: Record<string, FamilyView>;
   /** V3.1-T13（#434）：部分完成時已算完的最佳策略（只供查看，**不排名**）。 */
   partial_best?: OpportunityRow | null;
   /** 引擎在基準到期日保留的合格候選數。 */
@@ -2561,6 +2601,8 @@ export type LeaderboardEntry = {
   other_section: { picks_rank?: Record<string, number>; watched?: boolean } | null;
   /** 這個策略類型沒有最佳策略的獨立原因（有最佳策略時 `null`）。 */
   family_status?: FamilyStatus | null;
+  /** 同 `FamilyView.not_computed`（這張排行榜所屬那一類）。 */
+  not_computed?: boolean;
   direction?: DirectionInfo | null;
 } & SingleState;
 
@@ -2611,6 +2653,7 @@ export interface RowTrend {
 export interface LeaderboardResponse {
   families: string[];
   sort: string;
+  direction?: "asc" | "desc";
   sort_options: { id: string; label: string }[];
   scope_note: string;
   source: { configured: boolean; name: string | null; is_fixture: boolean };
@@ -2633,6 +2676,8 @@ export type LeaderboardDetail = {
   family: string;
   status: AnalysisStatus;
   rows: OpportunityRow[];
+  /** V3.5（#495）：全部啟用類型的合格候選（同一次讀取）。 */
+  by_family?: Record<string, { rows: OpportunityRow[]; kept: number; family_status?: FamilyStatus | null }>;
   shown: number;
   kept: number;
   scope_note: string;
@@ -2661,12 +2706,13 @@ export type LeaderboardDetail = {
 } & SingleState;
 
 export function getLeaderboard(
-  params: { families?: string[]; sort?: string; offset?: number; limit?: number },
+  params: { families?: string[]; sort?: string; direction?: string; offset?: number; limit?: number },
   signal?: AbortSignal,
 ): Promise<LeaderboardResponse> {
   const q = new URLSearchParams();
   if (params.families) q.set("families", params.families.join(","));
   if (params.sort) q.set("sort", params.sort);
+  if (params.direction) q.set("direction", params.direction);
   if (params.offset !== undefined) q.set("offset", String(params.offset));
   if (params.limit !== undefined) q.set("limit", String(params.limit));
   const qs = q.toString();
@@ -2694,6 +2740,10 @@ export interface ScanMetrics {
 }
 
 export interface ScanView {
+  /** V3.5（#481）：這個掃描的模式——`quotes`＝刷新行情、`analyst`＝分析師資料更新、`full`＝舊的一律重抓。 */
+  mode?: "quotes" | "analyst" | "full";
+  /** 誰發起的：`auto`＝系統依排程的分析師資料更新（手動「刷新行情」會讓它讓路）。舊後端沒有這欄。 */
+  trigger?: "auto" | "manual";
   scan_id: string;
   scope: "all" | "watch";
   status: ScanStatus;
@@ -2790,13 +2840,17 @@ export function getScanState(signal?: AbortSignal): Promise<ScanStateResponse> {
   return request<ScanStateResponse>("/api/opportunity/scan", { signal });
 }
 
-/** 「刷新全部」：開一個新掃描（新 id、完整範圍）並處理第一批。`abandonScanId`：先放棄那個
- *  未完成的掃描（使用者已確認）。已有未完成掃描時後端回 409（`stage: scan_open`）。 */
+/** V3.5（#481）掃描模式：`quotes`＝「刷新行情」（用已保存的共識，只更新股價與選擇權行情、重算策略）；
+ *  `analyst`＝「分析師資料更新」（更新共識與入選，不抓選擇權行情）；`full`＝V3.4 以前的「一律重抓」。 */
+export type ScanMode = "quotes" | "analyst" | "full";
+
+/** 「刷新行情」（預設）或「分析師資料更新」：開一個新掃描（新 id）並處理第一批。`abandonScanId`：先放棄
+ *  那個未完成的掃描（使用者已確認）。已有未完成掃描時後端回 409（`stage: scan_open`）。 */
 export function startScan(
-  scope: "all" | "watch", abandonScanId?: string, signal?: AbortSignal,
+  scope: "all" | "watch", abandonScanId?: string, signal?: AbortSignal, mode: ScanMode = "quotes",
 ): Promise<ScanBatchResponse> {
   return request<ScanBatchResponse>("/api/opportunity/scan", {
-    ...POST_JSON({ scope, ...(abandonScanId ? { abandon_scan_id: abandonScanId } : {}) }),
+    ...POST_JSON({ scope, mode, ...(abandonScanId ? { abandon_scan_id: abandonScanId } : {}) }),
     signal,
   });
 }

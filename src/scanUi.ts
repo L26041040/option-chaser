@@ -7,9 +7,9 @@
  * 之後在恢復時間自動續跑；只有「手動暫停」與「異常中斷」等使用者。沒有 Queue 時退回前端驅動（`client`），文案照 V3.3。
  *
  * 規則（文案不得違反）：
- * - 「自動」只指**使用者已經按下開始**的那一個掃描的接續；系統不會自己開新掃描（「刷新全部」永遠是使用者按的）。
+ * - 「自動」只指**使用者已經按下開始**的那一個掃描的接續；系統不會自己開新掃描（「刷新行情」永遠是使用者按的）。
  * - CPU 用量永遠標明是「程式內量測」，不是 Vercel 計費的 Active CPU。
- * - 「刷新全部」（開新掃描）與「繼續上次掃描」（接續、不重抓已完成）是兩個不同的動作，文案各自分開。
+ * - 「刷新行情」（開新掃描）與「繼續上次掃描」（接續、不重抓已完成）是兩個不同的動作，文案各自分開。
  * - 完成率分開顯示：分析師資料更新完成率、選擇權有效分析完成率；後者的分母不因失敗縮小。
  */
 import type {
@@ -44,14 +44,14 @@ export function budgetExhaustedText(b: ScanBudget, auto = false): string | null 
 }
 
 /**
- * 頁首「刷新全部」停用時要寫出的原因（UX-02／#475）；可以按就回 `null`。
+ * 頁首「刷新行情」停用時要寫出的原因（UX-02／#475）；可以按就回 `null`。
  * 啟動新掃描的條件不變（有未完成的掃描、正在驅動、今日額度用盡、來源未設定、後端說不能開始都不能按），
  * 只是以前是按鈕灰掉沒說原因，現在把原因寫出來。
  */
 export function refreshAllBlockReason(data: ScanStateResponse, driving: boolean): string | null {
   if (!data.source.configured) return "尚未設定分析師資料來源，無法掃描。";
   if (driving) return "掃描進行中，完成或暫停後才能開始新的掃描。";
-  if (data.scan !== null) {
+  if (data.scan !== null && data.scan.trigger !== "auto") {
     return "有未完成的掃描：請先在下方「掃描進度」繼續或放棄，才能開始新的掃描。";
   }
   if (data.budget.over_budget) {
@@ -228,7 +228,7 @@ export const CLOSED_MARKET_REMINDER =
   + "現在開始仍會消耗今日預算。仍要開始嗎？";
 
 export const ABANDON_REMINDER =
-  "放棄只會停止剩餘的工作：已經發布的共識與策略全部保留、不會撤回；之後要重新「刷新全部」。確定放棄嗎？";
+  "放棄只會停止剩餘的工作：已經發布的共識與策略全部保留、不會撤回；之後要重新「刷新行情」。確定放棄嗎？";
 
 /** 連續幾批沒有任何進展就停下（防止伺服器異常時前端空轉）。 */
 export const NO_PROGRESS_LIMIT = 3;

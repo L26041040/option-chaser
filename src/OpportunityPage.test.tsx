@@ -11,13 +11,13 @@
  * - Normal 導回首頁。
  */
 import { resetStrategyPolicyForTest } from "./strategyPolicy";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import boardSample from "../contracts/opportunity_leaderboard_sample.json";
 import detailSample from "../contracts/opportunity_leaderboard_detail_sample.json";
-import OpportunityPage, { initialFamily } from "./OpportunityPage";
+import OpportunityPage from "./OpportunityPage";
 import type { LeaderboardDetail, LeaderboardResponse } from "./api";
 import type { Role } from "./superuser";
 import { fakeMediaQueryList } from "./test-setup";
@@ -36,13 +36,13 @@ function res(status: number, body: unknown): Response {
 }
 
 // V3.1-T1（#421）：類型選項來自 `/api/strategy-policy`；排行榜契約樣本只含兩個啟用類型（Butterfly 全站停用）。
-// `stored`：設定裡存的 `opportunity_search.strategies`（預設＝政策的兩個＝首次使用，沒存過單一類型）。
+// `stored`／`storedSort`：帳號設定裡存的 `opportunity_search.strategies`／`sort`（後者只在本機沒有偏好時當初值）。
 const SCAN_BUDGET = { used: 12.4, budget: 300, over_budget: false, budget_day: "2026-09-28",
                       resume_at: null, label: "" };
 function mockApi({ role = "superuser" as Role, board = BOARD, policy = ALL, stored = ALL,
                    detail = DETAIL as unknown as Record<string, unknown>,
-                   scanState = null as Record<string, unknown> | null } = {}) {
-  let savedOpp: Record<string, unknown> = { ...OPP_DEFAULTS, strategies: stored };
+                   storedSort = "return", scanState = null as Record<string, unknown> | null } = {}) {
+  let savedOpp: Record<string, unknown> = { ...OPP_DEFAULTS, strategies: stored, sort: storedSort };
   const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith("/api/auth/status")) return res(200, { role });
@@ -122,9 +122,19 @@ const picks = () => screen.getByRole("region", { name: "系統推薦：Spread" }
 const rowsOf = (region: HTMLElement) =>
   Array.from(region.querySelectorAll<HTMLElement>("ol.lb-list > li.lb-row"));
 
+/** 本機排序偏好（#495／D1）。多數既有案例看的是 Spread 那一類，所以先放一份 Spread 偏好；
+ *  測預設值與相容初值的案例自己清掉。 */
+const PREF_KEY = "oc_sort_v1:main:analysts";
+const storePref = (family: string, metric = "return", direction = "desc") => {
+  window.localStorage.setItem("oc_sort_account", "main");
+  window.localStorage.setItem(PREF_KEY, JSON.stringify({ family, metric, direction }));
+};
+
 beforeEach(() => {
   resetStrategyPolicyForTest();
   window.location.hash = "#/opportunity";
+  window.localStorage.clear();
+  storePref("vertical-spread");
 });
 
 afterEach(() => {
@@ -135,6 +145,7 @@ afterEach(() => {
 
 describe("機會頁：打開就是排行榜", () => {
   it("沒有搜尋按鈕；一張排行榜卡、一組表頭，我的關注在上、系統推薦在下", async () => {
+    stubWide();                                                              // 表頭只在桌面表格版面
     const { spy } = await renderReady();
     expect(screen.queryByRole("button", { name: /搜尋選擇權/ })).not.toBeInTheDocument();
     const card = screen.getByRole("region", { name: "分析師排行榜" });
@@ -143,68 +154,10 @@ describe("機會頁：打開就是排行榜", () => {
     expect(watch.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(card.querySelectorAll(".lb-colhead")).toHaveLength(1);
     expect(Array.from(card.querySelectorAll(".lb-colhead > span")).map((s) => s.textContent)).toEqual(
-      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略 · 到期日",
-       "收益率 · 每口成本", "共識趨勢（60 個月）", "操作"]);
+      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略（Spread）· 到期日",
+       "共識趨勢（60 個月）", "操作"]);
+    expect(within(card).getByRole("group", { name: "排序依據的策略類型" })).toHaveTextContent(/Call \/ PutSpread ▼/);
     expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
-  });
-
-  it("策略類型單選：首次預設 Spread，只請求那一種，列表只有一張", async () => {
-    const { spy } = await renderReady();
-    const panel = await openSettings();
-    const seg = panel.getByRole("radiogroup", { name: "策略類型（單選）" });
-    expect(within(seg).getByRole("radio", { name: "Spread" })).toBeChecked();
-    expect(within(seg).getByRole("radio", { name: "Call / Put" })).not.toBeChecked();
-    expect(within(seg).queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByRole("region", { name: "系統推薦：Call / Put" })).not.toBeInTheDocument();
-    const last = String(calls(spy, "/api/opportunity/leaderboard?").at(-1)![0]);
-    expect(last).toContain("families=vertical-spread");
-    expect(last).not.toContain("single-leg");
-  });
-
-  it("切換類型：只重讀排行榜、整頁換成另一種，並把單一選擇存回設定", async () => {
-    const { spy } = await renderReady();
-    const panel = await openSettings();
-    await userEvent.click(panel.getByRole("radio", { name: "Call / Put" }));
-    await screen.findByRole("region", { name: "系統推薦：Call / Put" });
-    expect(screen.queryByRole("region", { name: "系統推薦：Spread" })).not.toBeInTheDocument();
-    const last = String(calls(spy, "/api/opportunity/leaderboard?").at(-1)![0]);
-    expect(last).toContain("families=single-leg");
-    const saved = calls(spy, "/api/settings", "PUT").at(-1)!;
-    expect(JSON.parse(String(saved[1]!.body)).opportunity_search).toEqual({ strategies: ["single-leg"] });
-    expect(panel.getByRole("radio", { name: "Call / Put" })).toBeChecked();
-    // 設定變更只重讀排行榜，不啟動任何掃描。
-    expect(calls(spy, "/api/opportunity/scan", "POST")).toHaveLength(0);
-  });
-
-  it("記住上次的單一選擇；存過的類型被政策停用就退回 Spread（initialFamily）", async () => {
-    const { spy } = await renderReady({ stored: ["single-leg"] });
-    expect(String(calls(spy, "/api/opportunity/leaderboard?").at(-1)![0])).toContain("families=single-leg");
-    expect(initialFamily(["single-leg"], ALL)).toBe("single-leg");
-    expect(initialFamily(["single-leg", "vertical-spread"], ALL)).toBe("vertical-spread");   // 舊的複選＝首次
-    expect(initialFamily([], ALL)).toBe("vertical-spread");
-    expect(initialFamily(["butterfly"], ALL)).toBe("vertical-spread");
-    expect(initialFamily([], ["single-leg"])).toBe("single-leg");
-  });
-
-  it("只列全域政策啟用的類型：沒有 Butterfly，也不請求它", async () => {
-    const { spy } = await renderReady({ policy: ["single-leg", "vertical-spread"] });
-    const panel = await openSettings();
-    const seg = panel.getByRole("radiogroup", { name: "策略類型（單選）" });
-    expect(within(seg).getAllByRole("radio").map((b) => b.textContent)).toEqual(["Call / Put", "Spread"]);
-    for (const [u] of calls(spy, "/api/opportunity/leaderboard")) {
-      expect(String(u)).not.toContain("butterfly");
-    }
-  });
-
-  it("排序：換了就重讀並存回設定", async () => {
-    const { spy } = await renderReady();
-    const panel = await openSettings();
-    await userEvent.selectOptions(panel.getByRole("combobox", { name: "排序方式" }),
-      BOARD.sort_options[1].id);
-    await waitFor(() => expect(String(calls(spy, "/api/opportunity/leaderboard?").at(-1)![0]))
-      .toContain(`sort=${BOARD.sort_options[1].id}`));
-    const saved = calls(spy, "/api/settings", "PUT").at(-1)!;
-    expect(JSON.parse(String(saved[1]!.body)).opportunity_search).toEqual({ sort: BOARD.sort_options[1].id });
   });
 
   it("名詞說明：按 ⓘ 才展開，講 PR 與 12 個月錨點", async () => {
@@ -254,21 +207,112 @@ describe("機會頁：打開就是排行榜", () => {
   });
 });
 
+const card = () => screen.getByRole("region", { name: "分析師排行榜" });
+const familyButtons = () => within(within(card()).getByRole("group", { name: "排序依據的策略類型" }));
+/** 最後一次排行榜請求的查詢字串。 */
+const lastQuery = (spy: ReturnType<typeof mockApi>) =>
+  new URL(String(calls(spy, "/api/opportunity/leaderboard?").at(-1)![0]), "http://x").searchParams;
+const lastSort = (spy: ReturnType<typeof mockApi>) =>
+  [lastQuery(spy).get("families"), lastQuery(spy).get("sort"), lastQuery(spy).get("direction")];
+
+describe("排行榜排序（#495）：排序是看資料的操作，不是掃描設定", () => {
+  it("沒有偏好：預設 Call / Put 達標報酬由高到低；控制項在排行榜上，掃描設定裡沒有策略類型與排序", async () => {
+    window.localStorage.clear();
+    const { spy } = await renderReady();
+    expect(lastSort(spy)).toEqual(["single-leg", "return", "desc"]);
+    expect(familyButtons().getByRole("button", { name: /Call \/ Put/ }))
+      .toHaveAttribute("aria-pressed", "true");
+    expect(within(card()).getByRole("combobox", { name: "排序指標" })).toHaveValue("return");
+    expect(card().querySelector(".lb-summary"))
+      .toHaveTextContent("依 Call / Put 的達標報酬由高到低排序");
+    const panel = await openSettings();
+    expect(panel.queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(panel.queryByLabelText("排序方式")).not.toBeInTheDocument();
+  });
+
+  it("點另一類改依它排序、點目前這一類切換升降冪；只重讀排行榜：0 次掃描、0 次設定寫入、0 次分析師資料", async () => {
+    const { spy } = await renderReady();
+    await userEvent.click(familyButtons().getByRole("button", { name: /Call \/ Put/ }));
+    await screen.findByRole("region", { name: "系統推薦：Call / Put" });
+    expect(lastSort(spy)).toEqual(["single-leg", "return", "desc"]);
+    await userEvent.click(familyButtons().getByRole("button", { name: /Call \/ Put/ }));
+    await waitFor(() => expect(lastSort(spy)).toEqual(["single-leg", "return", "asc"]));
+    expect(card().querySelector(".lb-summary"))
+      .toHaveTextContent("依 Call / Put 的達標報酬由低到高排序");
+    expect(calls(spy, "/api/settings", "PUT")).toHaveLength(0);
+    expect(calls(spy, "/api/opportunity/scan", "POST")).toHaveLength(0);
+    expect(calls(spy, "/api/opportunity/consensus")).toHaveLength(0);
+    expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
+  });
+
+  it("排序指標改每口成本／最大損失：類型不變、方向回到該指標預設；按鈕不寫成報酬", async () => {
+    const { spy } = await renderReady();
+    const metric = within(card()).getByRole("combobox", { name: "排序指標" });
+    await userEvent.selectOptions(metric, "cost");
+    await waitFor(() => expect(lastSort(spy)).toEqual(["vertical-spread", "cost", "asc"]));
+    const spread = familyButtons().getByRole("button", { name: /Spread/ });
+    expect(spread).toHaveTextContent("成本");
+    expect(spread).not.toHaveTextContent("報酬");
+    await userEvent.selectOptions(metric, "max_loss");
+    await waitFor(() => expect(lastSort(spy)).toEqual(["vertical-spread", "max_loss", "asc"]));
+    expect(spread).toHaveTextContent("最大損失");
+    expect(calls(spy, "/api/settings", "PUT")).toHaveLength(0);
+  });
+
+  it("偏好記在本機：重新進頁沿用，第一個排行榜請求就是它", async () => {
+    const first = await renderReady();
+    await userEvent.selectOptions(within(card()).getByRole("combobox", { name: "排序指標" }), "cost");
+    await waitFor(() => expect(lastSort(first.spy)).toEqual(["vertical-spread", "cost", "asc"]));
+    cleanup();
+    const second = await renderReady();
+    const urls = calls(second.spy, "/api/opportunity/leaderboard?").map(([u]) => String(u));
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("families=vertical-spread&sort=cost&direction=asc");
+  });
+
+  it("帳號上存過的排序指標：只在本機沒有偏好時當初值", async () => {
+    window.localStorage.clear();
+    const first = await renderReady({ storedSort: "cost" });
+    expect(lastSort(first.spy)).toEqual(["single-leg", "cost", "asc"]);
+    cleanup();
+    storePref("vertical-spread", "return", "desc");
+    const second = await renderReady({ storedSort: "cost" });
+    expect(lastSort(second.spy)).toEqual(["vertical-spread", "return", "desc"]);
+  });
+
+  it("政策只啟用一類：只有那一顆按鈕，存著另一類的偏好就用啟用的那一類", async () => {
+    const { spy } = await renderReady({ policy: ["single-leg"] });
+    await waitFor(() => expect(lastQuery(spy).get("families")).toBe("single-leg"));
+    expect(familyButtons().getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("切換排序不收掉展開中的列，也不重讀它的明細", async () => {
+    const { spy } = await renderReady();
+    const toggle = () => screen.getByRole("region", { name: /^系統推薦：/ })
+      .querySelector('li[data-symbol="AAA"] .lb-toggle') as HTMLElement;
+    await userEvent.click(toggle());
+    await screen.findByRole("region", { name: "AAA 展開明細" });
+    const detailReads = calls(spy, "/api/opportunity/leaderboard/").length;
+    await userEvent.click(familyButtons().getByRole("button", { name: /Call \/ Put/ }));
+    await screen.findByRole("region", { name: "系統推薦：Call / Put" });
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "AAA 展開明細" })).toBeInTheDocument();
+    expect(calls(spy, "/api/opportunity/leaderboard/")).toHaveLength(detailReads);
+  });
+});
+
 describe("極簡頁首與掃描設定面板（UX-02／#475）", () => {
   const head = () => screen.getByRole("banner", { name: "分析師頁首" });
 
-  it("頁首主要操作只有「掃描設定」「刷新全部」；沒有常駐的策略類型切換或排序下拉", async () => {
+  it("頁首主要操作只有「掃描設定」「刷新行情」；頁首沒有排序控制（它在排行榜上）", async () => {
     await renderReady();
     expect(within(head()).getAllByRole("button").map((b) => b.textContent))
-      .toEqual(["掃描設定", "刷新全部"]);
-    // 面板關著時，頁面上（含隱藏的面板內容以外）沒有任何策略類型或排序控制項。
-    expect(screen.queryByRole("radiogroup", { name: "策略類型（單選）" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: "排序方式" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "策略類型" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "刷新全部" })).toHaveLength(1);
+      .toEqual(["掃描設定", "刷新行情"]);
+    expect(within(head()).queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "刷新行情" })).toHaveLength(1);
   });
 
-  it("面板預設收合；同一顆按鈕開關（aria-expanded），展開時六項設定都在", async () => {
+  it("面板預設收合；同一顆按鈕開關（aria-expanded），展開時只有範圍與門檻", async () => {
     await renderReady();
     const btn = screen.getByRole("button", { name: /掃描設定/ });
     expect(btn).toHaveAttribute("aria-expanded", "false");
@@ -277,8 +321,9 @@ describe("極簡頁首與掃描設定面板（UX-02／#475）", () => {
     await userEvent.click(btn);
     expect(btn).toHaveAttribute("aria-expanded", "true");
     const panel = within(screen.getByRole("region", { name: "掃描設定" }));
-    expect(panel.getByRole("radiogroup", { name: "策略類型（單選）" })).toBeInTheDocument();
-    for (const label of ["排序方式", "歷史共識排名門檻：PR ≥", "分析師分歧率上限（%）"]) {
+    expect(panel.queryByRole("radiogroup", { name: "策略類型（單選）" })).not.toBeInTheDocument();
+    expect(panel.queryByLabelText("排序方式")).not.toBeInTheDocument();
+    for (const label of ["歷史共識排名門檻：PR ≥", "分析師分歧率上限（%）"]) {
       expect(panel.getByLabelText(label)).toBeInTheDocument();
     }
     expect(panel.getByRole("group", { name: "掃描股票範圍" })).toBeInTheDocument();
@@ -315,20 +360,20 @@ describe("極簡頁首與掃描設定面板（UX-02／#475）", () => {
     expect(calls(spy, "/api/opportunity/search", "POST")).toHaveLength(0);
   });
 
-  it("名詞說明在排行榜標題列（不在頁首、不在面板）；標題列只有唯讀摘要，不是控制項", async () => {
+  it("名詞說明在排行榜標題列（不在頁首、不在面板）；摘要一句話寫明目前的排序依據", async () => {
     await renderReady();
     const card = screen.getByRole("region", { name: "分析師排行榜" });
     expect(within(card).getByRole("heading", { name: "排行榜" })).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "名詞說明" })).toBeInTheDocument();
     expect(within(head()).queryByRole("button", { name: "名詞說明" })).not.toBeInTheDocument();
     const summary = card.querySelector(".lb-summary") as HTMLElement;
-    expect(summary).toHaveTextContent(`Spread · ${BOARD.sort_options[0].label}`);
+    expect(summary).toHaveTextContent("依 Spread 的達標報酬由高到低排序");
     expect(summary.querySelector("button, select, input")).toBeNull();
   });
 
-  it("「刷新全部」只有掃描狀態允許才能按；停用時把原因寫出來", async () => {
+  it("「刷新行情」只有掃描狀態允許才能按；停用時把原因寫出來", async () => {
     await renderReady();
-    expect(await screen.findByRole("button", { name: "刷新全部" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "刷新行情" })).toBeEnabled();
     expect(document.querySelector(".opp-refresh-why")).toBeNull();
   });
 
@@ -497,7 +542,7 @@ describe("操作", () => {
     const row = within(picks()).getAllByRole("listitem").find((r) => r.getAttribute("data-symbol") === "AAA")!;
     expect(within(row).queryByRole("button", { name: /存成劇本$/ })).toBeNull();      // 收合時沒有
     await userEvent.click(within(row).getByRole("button", { name: /展開 AAA/ }));
-    const best = within(row).getByRole("region", { name: "AAA 最佳策略" });
+    const best = within(row).getByRole("region", { name: "AAA 最佳 Spread 策略" });
     await userEvent.click(within(best).getByRole("button", { name: /^把 AAA .* 存成劇本$/ }));
     const entry = BOARD.picks.boards["vertical-spread"].entries[0];
     expect(onSave).toHaveBeenCalledWith({
@@ -557,13 +602,29 @@ describe("操作", () => {
     await waitFor(() => expect(screen.queryByText(/補齊中/)).not.toBeInTheDocument());
   });
 
-  it("新增股票：按「管理」再按「＋ 新增股票」才出現表單", async () => {
+  it("新增股票（#496）：標題列的「＋ 新增」一次點擊就能開始輸入，再按一次收起", async () => {
     await renderReady();
     const watch = screen.getByRole("region", { name: "我的關注：Spread" });
     expect(within(watch).queryByLabelText("股票代碼或公司名稱")).not.toBeInTheDocument();
-    await userEvent.click(within(watch).getByRole("button", { name: "管理" }));
-    await userEvent.click(await within(watch).findByRole("button", { name: "＋ 新增股票" }));
-    expect(within(watch).getByLabelText("股票代碼或公司名稱")).toBeInTheDocument();
+    const entry = within(watch).getByRole("button", { name: "＋ 新增" });
+    expect(entry).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(entry);
+    expect(within(watch).getByLabelText("股票代碼或公司名稱")).toHaveFocus();
+    expect(entry).toHaveAttribute("aria-expanded", "true");
+    // 不再需要第二次點擊，也沒有舊的兩層入口。
+    expect(within(watch).queryByRole("button", { name: "管理" })).not.toBeInTheDocument();
+    expect(within(watch).queryByRole("button", { name: "＋ 新增股票" })).not.toBeInTheDocument();
+    await userEvent.click(entry);
+    expect(within(watch).queryByLabelText("股票代碼或公司名稱")).not.toBeInTheDocument();
+  });
+
+  it("零關注（#496）：新增入口仍在，清單寫「尚未加入任何股票」", async () => {
+    const empty = { ...BOARD, watch: { symbols: [], boards: Object.fromEntries(
+      Object.keys(BOARD.watch.boards).map((f) => [f, { entries: [], total: 0 }])) } };
+    await renderReady({ board: empty as unknown as LeaderboardResponse });
+    const watch = screen.getByRole("region", { name: "我的關注：Spread" });
+    expect(within(watch).getByRole("button", { name: "＋ 新增" })).toBeInTheDocument();
+    expect(within(watch).getByText("尚未加入任何股票")).toBeInTheDocument();
   });
 
   it("顯示更多：要下一頁的系統推薦", async () => {
@@ -575,10 +636,12 @@ describe("操作", () => {
       .toContain("limit=20"));
   });
 
-  it("分析師資料（進階）收在頁尾，預設不展開、不讀共識清單", async () => {
+  it("分析師資料更新在掃描設定內：頁尾沒有「分析師資料（進階）」，面板收合時不讀共識清單", async () => {
     const { spy } = await renderReady();
-    expect(screen.getByText("分析師資料（進階）")).toBeInTheDocument();
+    expect(screen.queryByText("分析師資料（進階）")).toBeNull();      // D7：頁尾區塊已移除
     expect(calls(spy, "/api/opportunity/consensus")).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: /掃描設定/ }));
+    await waitFor(() => expect(calls(spy, "/api/opportunity/consensus").length).toBeGreaterThan(0));
   });
 
   it("Normal：導回首頁、不讀排行榜", async () => {

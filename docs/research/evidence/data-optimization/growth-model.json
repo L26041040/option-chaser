@@ -1,0 +1,73 @@
+{
+ "unit_bytes": {
+  "version_row": 2953,
+  "detail_row": 5523,
+  "mirror_row": 2878,
+  "scan_item_row": 651,
+  "per_refresh_MB_current": 4.07,
+  "per_refresh_MB_dedupe": 1.2,
+  "base_other_MB": 70.3
+ },
+ "assumptions": {
+  "scans_per_year": 104,
+  "neon_free_storage_MB": 1024
+ },
+ "rows": [
+  {
+   "frequency": "每月自動＋手動 4 次",
+   "mode": "current",
+   "1y_MB": 189.9,
+   "3y_MB": 429.2,
+   "5y_MB": 668.4
+  },
+  {
+   "frequency": "每月自動＋手動 4 次",
+   "mode": "cleanup",
+   "1y_MB": 100.1,
+   "3y_MB": 100.1,
+   "5y_MB": 100.1
+  },
+  {
+   "frequency": "每月自動＋手動 4 次",
+   "mode": "dedupe",
+   "1y_MB": 91.5,
+   "3y_MB": 91.5,
+   "5y_MB": 91.5
+  },
+  {
+   "frequency": "每月自動＋手動 4 次",
+   "mode": "research",
+   "1y_MB": 107.1,
+   "3y_MB": 145.4,
+   "5y_MB": 183.6
+  },
+  {
+   "frequency": "每週自動＋手動 4 次",
+   "mode": "current",
+   "1y_MB": 407.8,
+   "3y_MB": 1082.8,
+   "5y_MB": 1757.7
+  },
+  {
+   "frequency": "每週自動＋手動 4 次",
+   "mode": "cleanup",
+   "1y_MB": 112.3,
+   "3y_MB": 112.3,
+   "5y_MB": 112.3
+  },
+  {
+   "frequency": "每週自動＋手動 4 次",
+   "mode": "dedupe",
+   "1y_MB": 95.1,
+   "3y_MB": 95.1,
+   "5y_MB": 95.1
+  },
+  {
+   "frequency": "每週自動＋手動 4 次",
+   "mode": "research",
+   "1y_MB": 154.9,
+   "3y_MB": 288.9,
+   "5y_MB": 422.9
+  }
+ ]
+}

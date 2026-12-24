@@ -39,6 +39,8 @@ ABANDONED = "abandoned"
 OPEN = (RUNNING, INTERRUPTED)
 # V3.2（#443）：新一代狀態值。V3.1 程式的 `open_scan_run()` 只認上面兩個，所以回滾後它看不到 V3.2 的未完成
 # 掃描、不會誤續跑一個形狀不同的掃描。掃描結束後的終局狀態（complete／partial／abandoned）兩代共用。
+# V3.5（#481）：「刷新行情」掃描的分析師資料起點＝紀元：任何一次成功更新過的標的都算已完成，只補沒有共識的。
+QUOTES_SINCE = "1970-01-01T00:00:00+00:00"
 RUNNING_V2 = "running_v2"
 INTERRUPTED_V2 = "interrupted_v2"
 OPEN_V2 = (RUNNING_V2, INTERRUPTED_V2)

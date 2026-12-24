@@ -19,6 +19,18 @@
       "reason": null
     }
   },
+  "family_returns": {
+    "single-leg": {
+      "state": "not_selected",
+      "return": null,
+      "strategy": null
+    },
+    "vertical-spread": {
+      "state": "ok",
+      "return": 3.0,
+      "strategy": "bull-call-spread"
+    }
+  },
   "id": "sample-id",
   "latest_analyzed_at": "2026-07-15T21:30:00-04:00",
   "notes": "",

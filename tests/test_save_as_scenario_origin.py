@@ -74,8 +74,10 @@ def test_saving_copies_the_published_row_with_zero_upstream_and_zero_recompute(
     assert origin["recommendation"]["expiry"] == "2027-08-20"       # 唯一基準到期日
     assert origin["consensus_snapshot_id"] == row["consensus"]["snapshot_id"]
     assert origin["times"]["fetched_at"] and origin["times"]["computed_at"]
-    # 劇本參數＝那一列的參數，只帶這一列的策略類型。
-    assert created["strategies"] == [family]
+    # 劇本參數＝那一列的目標價與月份；策略類型帶全部已啟用的（V3.5 D2），原始推薦仍是被點的那一個。
+    assert created["strategies"] == ["single-leg", "vertical-spread"]
+    assert origin["recommendation"]["family"] == family
+    assert origin["recommendation"]["candidate_key"] == row["candidate_key"]
     assert created["target_price"] == row["scenario"]["target_price"]
     assert created["target_month"] == row["scenario"]["target_month"]
     assert created["origin_modified"] is False

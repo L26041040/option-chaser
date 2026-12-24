@@ -386,7 +386,7 @@ PYTHONPATH=. .venv/bin/python scripts/gen_contract_sample.py
   （`docs/research/final-roadmap-data-quality.md` §5）。
 - 回滾：關掉旗標即可；`analyst_events` 留著不影響任何讀取路徑，需要時可整張表刪除。
 
-## 共識版本修剪（V3.5 #463＋DB-03 #471；**預設 dry-run，不刪任何東西**）
+## 共識版本修剪（FINAL-B5 #463＋DB-03 #471，隨 V3.4 發布；**預設 dry-run，不刪任何東西**）
 
 - 沿用既有每日維護排程 `/api/cron/cleanup-abandoned-owners`（沒有新增排程或服務；回應頂層 `consensus_versions` 欄位回報修剪結果）。環境變數 `CONSENSUS_VERSION_PRUNE`：`off`／`dry_run`（**預設**）／`delete`；
   `CONSENSUS_VERSION_RETENTION_DAYS`（預設 30、下限 7）、`CONSENSUS_VERSION_KEEP_LATEST`（預設 3、下限 2）。

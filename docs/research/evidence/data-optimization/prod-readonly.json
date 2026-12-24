@@ -1,0 +1,64 @@
+{
+ "_about": "DATA-OPTIMIZATION-001：Production 唯讀量測摘要（Neon MCP run_sql，只有 SELECT／系統目錄；Vercel 只打 /api/health、靜態檔與不存在的 /api 路徑）。時間：2026-12-21 16:05–16:45 UTC = 2026-12-22 00:05–00:45 (台灣)。Production 部署 commit 6e52900，DB 指紋 2314bcc802f1。",
+ "neon_project": {
+  "region": "aws-us-east-1", "plan": "free_v3", "compute_cu": 0.25, "pg_version": 17,
+  "branch_logical_size_limit_MB": 1024, "history_retention_s": 21600,
+  "consumption_period": "2026-12-01 → 2026-12-21（約 21 天）",
+  "data_transfer_bytes": 975506852, "active_time_seconds": 75576, "compute_time_seconds": 19154,
+  "note": "get_project_consumption 需付費方案（free 回 403），用 describe_project 的本期累計；回報#188 同期（12/1–12/15）為 738.2 MB"
+ },
+ "database_sizes_bytes": {"neondb": 106127360, "postgres": 7897088, "rice_bootcamp": 7888896, "template0": 7495680, "template1": 7495680},
+ "tables_top": [
+  {"t": "snapshots", "rows": 189, "total": 38486016, "toast": 38305792, "idx": 98304},
+  {"t": "current_results", "rows": 25, "total": 12574720, "toast": 12386304, "idx": 32768},
+  {"t": "consensus_versions", "rows": 4072, "total": 12025856, "toast": 9789440, "idx": 737280},
+  {"t": "consensus_snapshots", "rows": 3683, "total": 10600448, "toast": 9183232, "idx": 147456},
+  {"t": "consensus_detail_versions", "rows": 1510, "total": 8339456, "toast": 7749632, "idx": 294912},
+  {"t": "results", "rows": 300, "total": 4890624, "toast": 4038656, "idx": 196608},
+  {"t": "consensus_details", "rows": 504, "total": 3629056, "toast": 3448832, "idx": 32768},
+  {"t": "opportunity_analysis", "rows": 96, "total": 761856, "toast": 647168, "idx": 16384},
+  {"t": "scan_items", "rows": 1007, "total": 655360, "toast": 8192, "idx": 131072},
+  {"t": "contract_iv_history", "rows": 78, "total": 614400},
+  {"t": "scan_runs", "rows": 2, "total": 532480},
+  {"t": "iv_observations", "rows": 505, "total": 516096},
+  {"t": "events", "rows": 562, "total": 417792},
+  {"t": "operational_metrics", "rows": 1193, "total": 335872},
+  {"t": "job_runs", "rows": 257, "total": 270336},
+  {"t": "其餘 25 張", "total_approx": 1900000}
+ ],
+ "json_text_vs_stored": [
+  {"t": "consensus_detail_versions.detail", "rows": 1510, "text": 21876320, "stored": 6821450, "ratio": 3.21, "compression": "pglz"},
+  {"t": "consensus_versions.snapshot", "rows": 4072, "text": 14345645, "stored": 9337595, "ratio": 1.54, "compression": "none,pglz"},
+  {"t": "consensus_snapshots.snapshot（V3 鏡像）", "rows": 3683, "text": 12987145, "stored": 8457499, "ratio": 1.54},
+  {"t": "snapshots.snapshot（選擇權鏈）", "rows": 189, "text": 186812638, "stored": 31376835, "ratio": 5.95},
+  {"t": "current_results.view", "rows": 25, "text": 11268472, "stored": 6974308, "ratio": 1.62},
+  {"t": "opportunity_analysis.result", "rows": 96, "text": 2584021, "stored": 395216, "ratio": 6.54}
+ ],
+ "published_snapshot_keys_text_bytes": {"history": 1381387, "quote": 62281, "cross_check": 31428, "dispersion": 16225, "stdev": 15492, "others_total": 129716, "rows": 504,
+  "note": "已發布快照文字合計 1,790,917 B（平均 3,553 B）；history（60 個月分歧率序列）占 77%；去掉 history 後 402,978 B"},
+ "published_detail_keys_text_bytes": {"series": 5895573, "effective": 1384147, "rows": 504, "avg_total": 14471,
+  "trend_projection_avg": 5270, "note": "series＝60 個月 {on, mean, stdev, reason, qualified, dispersion, n_analysts}；Decimal 以 28 位有效數字字串保存"},
+ "opportunity_analysis_result_keys": {"families": 2527002, "times": 14194, "direction": 11767, "expiry_selection": 8522, "family_status": 3285, "enabled_families": 3102, "no_candidates": 2509, "selection_rule": 1974,
+  "families_rows": {"vertical-spread": {"avg_rows": 9.3, "avg_bytes": 18588}, "single-leg": {"avg_rows": 6.0, "avg_bytes": 9982}},
+  "full_text_total": 2584021, "layer1_projection_total": 384573, "note": "Layer 1＝每個策略類型 rows 只留第一筆（最佳策略）"},
+ "consensus_versions": {"total": 4072, "symbols": 504, "as_of_days": 10, "first_as_of": "2026-11-23", "last_as_of": "2026-12-20", "legacy_backfilled": 3065,
+  "detail_versions_by_day": {"2026-12-07": 892, "2026-12-09": 8, "2026-12-10": 106, "2026-12-20": 504}, "latest_ne_published": 0},
+ "series_dedupe": {"version_pairs": 1006, "identical_whole_series": 904, "points_compared": 60360, "identical_points": 59611, "changed_points": 749,
+  "note": "相鄰兩個明細版本：89.9% 整條 60 個月序列完全相同；98.8% 的月份點相同"},
+ "maintenance_runs_dry_run": {
+  "consensus_version_prune_2026-12-21": {"versions_total": 4072, "deletable_versions": 0, "protected": {"latest_n": 1006, "published": 504, "retention": 2562}, "bytes_total": 16159045,
+   "mirror_rows_total": 3683, "mirror_deletable_rows": 3179, "mirror_deletable_bytes": 7293382},
+  "scan_record_purge_2026-12-21": {"deletable_scans": 0, "retention_days": 180},
+  "note": "四天（12/18–12/21）的 dry-run 都在；版本因全部 < 30 天而 0 可刪；鏡像 3,179 列（7.29 MB）可刪"},
+ "scans": [{"scan": "911c8c5d", "started_at": "2026-12-20T20:33:25Z", "status": "partial", "items": 504, "done": 92},
+           {"scan": "ed7caf47", "started_at": "2026-12-07T18:48:07Z", "status": "partial", "items": 503, "done": 48}],
+ "scan_items_entry_keys": "enabled,est_cost,has_data,mean,origin,personal,recommended,snapshot_id,symbol,target_month,watched（不含策略結果）",
+ "operational_metrics": "沒有請求延遲類指標（只有 chain_fetch_count、cold_miss_count、refresh_duration_ms 等）",
+ "indexes": "總大小約 2.6 MB；idx_scan=0 的只有守門用的唯一索引（scan_runs_one_open_v2_idx 等）與空表，沒有需要處理的冗餘索引（#188 P3 結論不變）",
+ "vercel": {
+  "observability_query": "402 payment_required：逐路由延遲／CPU 查詢需要 Observability Plus（Pro）——Hobby 拿不到",
+  "function_region": "iad1（x-vercel-id）", "edge_seen_from_sandbox": "cle1",
+  "static_asset_cache_control": "public, max-age=0, must-revalidate（含帶雜湊的 JS／CSS），content-encoding br；JS 409,582 B → br 128,956 B",
+  "api_compression": "/api/health 363 B 無 content-encoding；較大的 API 回應是否壓縮【尚未驗證】（排行榜需 SU，不可打）"
+ }
+}

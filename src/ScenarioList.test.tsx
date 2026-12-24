@@ -6,7 +6,6 @@ import { BANNED_JARGON } from "./bannedCopy";
 import ScenarioList from "./ScenarioList";
 import sampleRow from "../contracts/scenario_row_sample.json";
 import type { RefreshFailure, ScenarioSummary } from "./api";
-import { formatAnalyzedAt } from "./scenarios";
 
 // OG-05（#324）：`ScenarioList` 現在掛載就打 `GET /api/me/usage-
 // summary`（`UsageStatsStrip`）——這個檔案原本沒有任何測試需要 mock
@@ -33,11 +32,19 @@ afterEach(() => {
 const NOW = new Date("2026-08-04T10:00:00+00:00");
 
 function row(overrides: Partial<ScenarioSummary> = {}): ScenarioSummary {
+  const best = overrides.best_return === undefined ? 1.234 : overrides.best_return;
   return {
     ...(sampleRow as unknown as ScenarioSummary),
     id: "a", symbol: "TLT", target_price: 120, target_month: "2028-05",
     latest_analyzed_at: "2026-08-04T09:30:00+00:00", best_return: 1.234,
     target_anchor: "2028-05-19", days_to_anchor: 653,
+    // V3.5（#483）：清單上的數字取自每類最佳。這裡的 `best_return` 放在 Call / Put 欄。
+    family_returns: {
+      "single-leg": best === null
+        ? { state: "not_calculated", return: null, strategy: null }
+        : { state: "ok", return: best, strategy: "long-call" },
+      "vertical-spread": { state: "not_selected", return: null, strategy: null },
+    },
     ...overrides,
   };
 }
@@ -88,18 +95,24 @@ function list(
 }
 
 describe("劇本清單", () => {
-  it("卡片含標的／目標價／目標年月／收益率／距到期天數", () => {
+  it("一列含標的、現價→目標價（漲跌幅）與兩類報酬（V3.5／#483）", () => {
     list([row()]);
-
-    expect(screen.getByText("TLT")).toBeInTheDocument();
-    // 目標價與目標年月同在一列；`2028-05` 另外也出現在只給輔助技術讀的
-    // 那段字裡，所以連著價格一起比對，鎖定的是畫面上那一列。
-    expect(screen.getByText(/\$120\.00.*2028-05/)).toBeInTheDocument();
-    expect(screen.getByText("123.4%")).toBeInTheDocument();
-    expect(screen.getByText("653 天")).toBeInTheDocument();
+    const item = screen.getByRole("listitem");
+    expect(within(item).getByText("TLT")).toBeInTheDocument();
+    expect(item.querySelector(".lib-cell-price")!.textContent).toBe("$100.00 → $120.00 +20.0%");
+    expect(item.querySelector('[data-family="single-leg"]')!.textContent).toBe("123.4%");
+    expect(item.querySelector('[data-family="vertical-spread"]')!.textContent).toBe("未選擇");
+    // 只有一個劇本的標的不印目標年月。
+    expect(within(item).queryByText("2028-05")).not.toBeInTheDocument();
   });
 
-  it("依收益率降序，沒跑過的排最後並顯示「—」", () => {
+  it("同一標的有兩個劇本：各自印目標年月以資分辨", () => {
+    list([row({ id: "a", target_month: "2028-05" }), row({ id: "b", target_month: "2029-01" })]);
+    expect(screen.getByText("2028-05")).toBeInTheDocument();
+    expect(screen.getByText("2029-01")).toBeInTheDocument();
+  });
+
+  it("依收益率降序，沒跑過的排最後，兩格顯示「尚未計算」不是 0", () => {
     list([
       row({ id: "a", symbol: "AAA", best_return: 0.2 }),
       row({ id: "b", symbol: "BBB", best_return: null,
@@ -110,21 +123,9 @@ describe("劇本清單", () => {
     const items = screen.getAllByRole("listitem");
     const symbols = items.map((li) => li.querySelector(".compact-symbol")!.textContent);
     expect(symbols).toEqual(["CCC", "AAA", "BBB"]);
-    // 「—」在畫面上不只一處（劇本報酬等多個欄位沒資料時都顯示它），
-    // `getByText` 因此不唯一，範圍限定回沒跑過的那張卡（BBB）。
-    const bbb = items.find(
-      (li) => li.querySelector(".compact-symbol")!.textContent === "BBB")!;
-    expect(within(bbb).getAllByText("—").length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("沒跑過時資料時間說「尚未分析」，不留白也不顯示舊時間", () => {
-    list([row({ best_return: null, latest_analyzed_at: null })]);
-    expect(screen.getByText("尚未分析")).toBeInTheDocument();
-  });
-
-  it("已過期的劇本說過期幾天，不是 0 天", () => {
-    list([row({ days_to_anchor: -3 })]);
-    expect(screen.getByText("已過期 3 天")).toBeInTheDocument();
+    const bbb = items[2];
+    expect(within(bbb).getByText("尚未計算")).toBeInTheDocument();
+    expect(within(bbb).queryByText("0.0%")).not.toBeInTheDocument();
   });
 
   it("負收益率用負向顏色，正的用正向", () => {
@@ -150,50 +151,20 @@ describe("劇本清單", () => {
   });
 });
 
-describe("決策 K（#108）：桌面卡片瘦身後七項決策資訊一項不少", () => {
-  it("卡片 DOM 同時含 Ticker／目標價＋目標年月／代表報酬／策略履約／" +
-     "到期日／燈號／最後更新，只是不再各自佔一整列", () => {
-    const r = row({
-      symbol: "TLT", target_price: 120, target_month: "2028-05",
-      best_return: 1.234,
+describe("次要資訊移到詳細頁（V3.5／#483，取代 #108 的七項同列）", () => {
+  it("清單不畫冠軍策略、履約價、到期日、剩餘天數、資料時間與最高／最低", () => {
+    list([row({
+      days_to_anchor: -3, best_price: 130, worst_price: 100,
       representative_candidate: {
         strategy: "bull-call-spread",
         legs: [{ strike: 118, option_type: "call", side: "buy", quantity: 1 },
               { strike: 122, option_type: "call", side: "sell", quantity: 1 }],
         expiry: "2026-09-18", baseline_return: 1.234,
       },
-      latest_analyzed_at: "2026-08-04T09:30:00+00:00",
-    });
-    list([r]);
-    const card = screen.getByRole("listitem");
-
-    // 1. Ticker
-    expect(within(card).getByText("TLT")).toBeInTheDocument();
-    // 2. 目標價＋目標年月（同一列）
-    expect(within(card).getByText(/\$120\.00.*2028-05/)).toBeInTheDocument();
-    // 3. 代表報酬
-    expect(within(card).getByText("123.4%")).toBeInTheDocument();
-    // 4. 策略／買賣履約價
-    expect(within(card).getByText(/Bull Call Spread/)).toBeInTheDocument();
-    expect(within(card).getByText(/買 118 \/ 賣 122/)).toBeInTheDocument();
-    // 5. 實際到期日
-    expect(within(card).getByText(/2026-09-18/)).toBeInTheDocument();
-    // 6. 燈號——SW-12（#342，Owner 真機驗收）起，這筆 fixture 是正常
-    //    成功狀態，正常態不再畫 `.signal-dot`（見下方「劇本級燈號」
-    //    一節），「燈號」這個決策資訊本身沒有消失，只是預設狀態不需要
-    //    額外 icon，黃／紅燈仍會畫。
-    expect(card.querySelector(".signal-dot")).toBeNull();
-    // 7. 最後更新（資料時間）——直接拿純函式算預期字串，不在測試裡
-    //    另外硬編一個跟時區綁死的字串。`toLocaleString` 在日期與時間
-    //    之間塞的是 U+2009 THIN SPACE 不是普通空白，Testing Library
-    //    只會正規化「畫面上找到的文字」、不會動我這邊算出來的比對字串
-    //    ——兩邊都手動正規化過空白字元再比，才不會被這種看起來一樣、
-    //    位元組不同的空白坑到。
-    const normalizeSpace = (s: string) => s.trim().replace(/\s+/g, " ");
-    const expectedAnalyzedAt = normalizeSpace(
-      formatAnalyzedAt(r.latest_analyzed_at!));
-    expect(within(card).getByText((text) =>
-      normalizeSpace(text) === expectedAnalyzedAt)).toBeInTheDocument();
+    })]);
+    const item = screen.getByRole("listitem");
+    expect(within(item).queryByText(/Bull Call Spread|買 118|2026-09-18|天|最高|最低|8\/4/))
+      .not.toBeInTheDocument();
   });
 });
 
@@ -251,162 +222,30 @@ describe("批次選取移入垃圾桶（TR6／#91）", () => {
   });
 });
 
-describe("代表候選（MVP-v2／#77、#78）", () => {
-  it("價差候選顯示策略名稱、買賣履約價與實際到期日", () => {
-    list([row({
-      representative_candidate: {
-        strategy: "bull-call-spread",
-        legs: [{ strike: 118, option_type: "call", side: "buy", quantity: 1 },
-              { strike: 122, option_type: "call", side: "sell", quantity: 1 }],
-        expiry: "2026-09-18", baseline_return: 1.234,
-      },
-    })]);
-
-    expect(screen.getByText(/Bull Call Spread/)).toBeInTheDocument();
-    expect(screen.getByText(/買 118 \/ 賣 122/)).toBeInTheDocument();
-    // 決策 K（#108）：到期日併進第三層合併行，跟「Exp」字首同一個
-    // text node，不再是獨立的「2026-09-18」，改用 regex 找子字串。
-    expect(screen.getByText(/2026-09-18/)).toBeInTheDocument();
-  });
-
-  it("單腳候選只顯示一隻買腿，不憑空生出賣腿", () => {
-    list([row({
-      representative_candidate: {
-        strategy: "long-call",
-        legs: [{ strike: 118, option_type: "call", side: "buy", quantity: 1 }],
-        expiry: "2026-09-18", baseline_return: 0.29,
-      },
-    })]);
-
-    const card = screen.getByRole("listitem");
-    expect(within(card).getByText(/Long Call/)).toBeInTheDocument();
-    expect(within(card).getByText(/買 118/)).toBeInTheDocument();
-    // 卡片下方另有一句全站通用的口徑說明（含「賣腿 Bid」字樣），
-    // 因此只在這張卡片範圍內斷言沒有賣腿，不對整個畫面找「賣」。
-    expect(within(card).queryByText(/賣/)).not.toBeInTheDocument();
-  });
-
-  it("尚未分析（代表候選為 null）時策略與到期日都顯示「—」，不是假的候選", () => {
-    list([row({ best_return: null, latest_analyzed_at: null,
-                representative_candidate: null })]);
-
-    // 「—」在這張卡上會出現不只一次（收益率、策略皆是），用
-    // getAllByText 確認至少出現，不要求恰好一次；到期日的「—」跟
-    // 「Exp」字首黏在同一個 text node 裡（決策 K／#108 第三層合併行），
-    // 另外用 regex 單獨驗證同一句話。
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/^Exp —$/)).toBeInTheDocument();
-  });
-
-  it("卡片同時渲染報酬率與代表候選的履約價，兩者出自同一筆 API 回應", () => {
-    // 後端已保證 best_return 與 representative_candidate.baseline_return
-    // 逐位相同（M1a／#78 的口徑恆等測試）；這裡驗證前端元件把兩者一起
-    // 畫出來，不會為了顯示其中一個而遺漏另一個。
-    list([row({
-      best_return: 3.33,
-      representative_candidate: {
-        strategy: "bull-call-spread",
-        legs: [{ strike: 100, option_type: "call", side: "buy", quantity: 1 },
-              { strike: 105, option_type: "call", side: "sell", quantity: 1 }],
-        expiry: "2026-09-18", baseline_return: 3.33,
-      },
-    })]);
-
-    expect(screen.getByText("333.0%")).toBeInTheDocument();
-    expect(screen.getByText(/買 100 \/ 賣 105/)).toBeInTheDocument();
-  });
-
-  // OPTION-CHASER-CLOSEOUT-001：卡片曾經只抓 champion 的第一隻 buy 腿
-  // 與 sell 腿（`findLeg()`），Butterfly champion 的第二隻 buy 腿會被
-  // 靜默丟掉，畫面上看起來像一組舊的兩腿 Vertical Spread——即使策略
-  // 名稱已經正確顯示 Call Butterfly。三腿不再被丟掉這件事，本身由
-  // `formatButterflyStrikes()`／`formatRepresentativeSummary()` 的
-  // 單元測試（`scenarios.test.ts`）直接證明；這裡驗證的是它真的接到
-  // 卡片畫面上。
-  //
-  // OPTION-CHASER-CLOSEOUT-002：Butterfly champion 的完整格式（策略
-  // 名稱＋「買 106 / 賣 2×109 / 買 112」）在卡片固定寬度下容易換行、
-  // 撐高卡片，改成緊湊格式「Butterfly 106 / 109 / 112」——不分 call／
-  // put subtype、不帶買賣方向與口數。詳細頁不受影響，仍是完整格式
-  // （見 `detail.test.ts::candidateTitle`）。
-  it("Butterfly champion 卡片上顯示緊湊格式「Butterfly 106 / 109 / 112」，不換行不撐高卡片", () => {
-    list([row({
-      best_return: 5.67,
-      representative_candidate: {
-        strategy: "call-fly",
-        legs: [
-          { strike: 106, option_type: "call", side: "buy", quantity: 1 },
-          { strike: 109, option_type: "call", side: "sell", quantity: 2 },
-          { strike: 112, option_type: "call", side: "buy", quantity: 1 },
-        ],
-        expiry: "2026-09-18", baseline_return: 5.67,
-      },
-    })]);
-
-    const card = screen.getByRole("listitem");
-    expect(within(card).getByText("Butterfly 106 / 109 / 112")).toBeInTheDocument();
-    // 舊的完整格式（策略 subtype 名稱、買賣方向、口數標示）在**卡片
-    // 本身**上不該出現——那是詳細頁才有的東西。範圍限定在這張卡片，
-    // 不是整個頁面：頁面別處（例如成本口徑說明文字）本來就會出現
-    // 「買」「賣」等字，不是這條測試要擋的東西。
-    expect(within(card).queryByText(/Call Butterfly/)).not.toBeInTheDocument();
-    expect(within(card).queryByText(/買|賣|2×/)).not.toBeInTheDocument();
-  });
-
-  // Single-leg／Vertical Spread champion 顯示完全不變（票面明文要求）
-  // ——這條測試在改動前就存在（"333.0%" 那一條，見上），這裡另外用
-  // Single-leg champion 補一條，確認緊湊分支只吃 Butterfly、不會意外
-  // 波及其他 family。
-  it("Single-leg champion 維持完整格式不變（OPTION-CHASER-CLOSEOUT-002）", () => {
-    list([row({
-      best_return: 0.82,
-      representative_candidate: {
-        strategy: "long-call",
-        legs: [{ strike: 100, option_type: "call", side: "buy", quantity: 1 }],
-        expiry: "2026-09-18", baseline_return: 0.82,
-      },
-    })]);
-
-    expect(screen.getByText(/Long Call/)).toBeInTheDocument();
-    expect(screen.getByText(/買 100/)).toBeInTheDocument();
-  });
-});
-
-describe("劇本級燈號（MVP-v2／#77、#80）", () => {
-  it("SW-12（#342，Owner 真機驗收）：正常劇本（綠燈）不畫 signal-dot 也不印" +
-     "「● 正常」文字——正常態是預設狀態，不需要反覆佔據每一列；`scenarioSignal()`" +
-     "仍會算出 \"green\"（sr-only 摘要仍讀得到，見下方可及性測試），只是這裡" +
-     "刻意不視覺化", () => {
+describe("劇本狀態：短標籤取代燈號圓點（V3.5／#483）", () => {
+  it("正常劇本不畫任何狀態標籤或圓點", () => {
     list([row({ expired: false })]);
-    expect(screen.queryByTitle("狀態：正常")).not.toBeInTheDocument();
-    expect(document.querySelector(".signal-dot.signal-green")).toBeNull();
+    expect(document.querySelector(".signal-dot")).toBeNull();
+    expect(screen.getByRole("listitem").querySelector(".tag.warn")).toBeNull();
   });
 
-  it("目標月已過完是紅燈，即使同時帶著刷新失敗紀錄", () => {
+  it("目標月已過完標「已過期」，同時帶著刷新失敗紀錄也不標刷新失敗", () => {
     list([row({ id: "a", expired: true })], {
       failures: { a: { stage: "fetch", message: "抓不到" } },
     });
-    expect(screen.getByTitle("狀態：已過期")).toBeInTheDocument();
-    expect(document.querySelector(".signal-dot.signal-red")).toBeTruthy();
-    expect(document.querySelector(".signal-dot.signal-yellow")).toBeFalsy();
+    const item = screen.getByRole("listitem");
+    expect(within(item).getByText("已過期")).toBeInTheDocument();
+    expect(within(item).queryByText("刷新失敗")).not.toBeInTheDocument();
   });
 
-  it("本次刷新失敗且未過期是黃燈", () => {
+  it("本次刷新失敗且未過期：列上標「刷新失敗」", () => {
     list([row({ id: "a", expired: false })], {
       failures: { a: { stage: "fetch", message: "抓不到" } },
     });
-    expect(screen.getByTitle("狀態：刷新失敗")).toBeInTheDocument();
-    expect(document.querySelector(".signal-dot.signal-yellow")).toBeTruthy();
+    expect(within(screen.getByRole("listitem")).getByText("刷新失敗")).toBeInTheDocument();
   });
 
-  it("每張卡片只有一個燈號圓點", () => {
-    list([row({ id: "a", expired: true })], {
-      failures: { a: { stage: "fetch", message: "抓不到" } },
-    });
-    expect(document.querySelectorAll(".signal-dot").length).toBe(1);
-  });
-
-  it("紅燈的劇本沉到清單最後，即使報酬率最高", () => {
+  it("已過期的劇本沉到清單最後，即使報酬率最高", () => {
     list([
       row({ id: "a", symbol: "AAA", best_return: 9.9, expired: true }),
       row({ id: "b", symbol: "BBB", best_return: 0.1, expired: false }),
@@ -449,14 +288,15 @@ describe("資料新鮮度提示（V4／#52）", () => {
 });
 
 describe("過期劇本不再刷新（#68）", () => {
-  it("目標月已過的劇本標出來，且與「舊資料」不是同一句話", () => {
+  it("目標月已過的劇本標「已過期」，完整說明在 title，且與「舊資料」不是同一句話", () => {
     list([row({ expired: true })]);
-    expect(screen.getByText("已過期，不再刷新")).toBeInTheDocument();
+    expect(within(screen.getByRole("listitem")).getByText("已過期"))
+      .toHaveAttribute("title", "已過期，不再刷新");
   });
 
   it("目標月還沒過的劇本沒有這個標記", () => {
     list([row({ expired: false })]);
-    expect(screen.queryByText("已過期，不再刷新")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("listitem")).queryByText("已過期")).not.toBeInTheDocument();
   });
 
   it("已過期的劇本即使帶著舊的失敗紀錄，也不顯示刷新失敗與重試——" +
@@ -465,7 +305,7 @@ describe("過期劇本不再刷新（#68）", () => {
       failures: { a: { stage: "fetch", message: "抓不到報價" } },
     });
 
-    expect(screen.getByText("已過期，不再刷新")).toBeInTheDocument();
+    expect(within(screen.getByRole("listitem")).getByText("已過期")).toBeInTheDocument();
     expect(screen.queryByText(/抓不到報價/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /重試/ })).not.toBeInTheDocument();
   });
@@ -708,19 +548,10 @@ describe("更新中徽章＋鎖定（T08／#196 P1 首次引入；PC-05／#202 �
 });
 
 describe("劇本庫的概覽欄位（QA 修正，桌面版與手機版同一套語意）", () => {
-  it("現價跟目標價並排，最高／最低有填就顯示", () => {
-    list([row({ spot: 82.11, best_price: 120, worst_price: 100 })]);
-    const card = screen.getByRole("listitem");
-    expect(card.querySelector(".compact-spot")!.textContent).toBe("$82.11");
-    const range = card.querySelector(".compact-range")!;
-    expect(range.textContent).toContain("最低 $100.00");
-    expect(range.textContent).toContain("最高 $120.00");
-  });
-
-  it("兩端都沒填就整行不畫", () => {
-    list([row({ best_price: null, worst_price: null })]);
-    expect(screen.getByRole("listitem").querySelector(".compact-range"))
-      .toBeNull();
+  it("現價跟目標價並排", () => {
+    list([row({ spot: 82.11 })]);
+    expect(screen.getByRole("listitem").querySelector(".compact-spot")!.textContent)
+      .toBe("$82.11");
   });
 });
 
@@ -809,21 +640,20 @@ describe("方向與狀態篩選 chip（OG-03／#320）：純前端過濾，不�
 });
 
 describe("目標價所需漲跌幅小字（OG-ALL-001 跟進 OG-03／#320）", () => {
-  it("spot 存在時，目標價欄下方顯示所需漲跌幅（正負號＋一位小數百分比；SW-03／#334 起前面帶「還需」）", () => {
+  it("spot 存在時顯示所需漲跌幅（正負號＋一位小數百分比）", () => {
     list([row({ id: "a", symbol: "AAA", spot: 100, target_price: 120 })]);
-    expect(screen.getByText("還需 +20.0%")).toBeInTheDocument();
+    expect(screen.getByText("+20.0%")).toHaveClass("compact-required-move", "positive");
   });
 
   it("目標價低於現價時顯示負號", () => {
     list([row({ id: "a", symbol: "AAA", spot: 100, target_price: 90 })]);
-    expect(screen.getByText("還需 -10.0%")).toBeInTheDocument();
+    expect(screen.getByText("-10.0%")).toHaveClass("compact-required-move", "negative");
   });
 
-  it("尚未分析（spot 為 null）時不顯示所需漲跌幅小字，只顯示價格與目標年月", () => {
+  it("尚未分析（spot 為 null）時不顯示所需漲跌幅小字，只顯示價格", () => {
     list([row({ id: "a", symbol: "AAA", spot: null, target_price: 120 })]);
-    const targetCell = screen.getByText(/\$120\.00/).parentElement!;
-    expect(targetCell).toHaveTextContent("2028-05");
-    expect(targetCell).not.toHaveTextContent("%");
+    const cell = screen.getByRole("listitem").querySelector(".lib-cell-price")!;
+    expect(cell.textContent).toBe("— → $120.00");
   });
 });
 
@@ -949,26 +779,5 @@ describe("文案去術語（SW-09／#339 全站掃描，桌面劇本庫）", () 
     for (const banned of BANNED_JARGON) {
       expect(text).not.toContain(banned);
     }
-  });
-});
-
-describe("CLAUDE-MOBILE-CARD-OVERLAP-001：桌面版劇本列不受手機修正影響", () => {
-  it("桌面策略 pill 仍在 `.lib-cell-champion` 欄裡，沒有手機版的獨立 pill 列", () => {
-    mockFetch();
-    list([row()]);
-    const pill = document.querySelector(".compact-strategy-pill") as HTMLElement;
-    expect(pill).not.toBeNull();
-    expect(pill.closest(".lib-cell-champion")).not.toBeNull();
-    expect(document.querySelector(".compact-strategy-row")).toBeNull();
-  });
-});
-
-describe("CLAUDE-MOBILE-CARD-VERTICAL-ROWS-001：桌面版劇本列不出現手機的垂直資訊列", () => {
-  it("桌面沒有 `.compact-price-row`／`.compact-target-time-row`，策略 pill 仍在 `.lib-cell-champion` 欄", () => {
-    mockFetch();
-    list([row()]);
-    expect(document.querySelector(".compact-price-row")).toBeNull();
-    expect(document.querySelector(".compact-target-time-row")).toBeNull();
-    expect(document.querySelector(".lib-cell-champion .compact-strategy-pill")).not.toBeNull();
   });
 });

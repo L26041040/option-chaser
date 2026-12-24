@@ -1,4 +1,8 @@
-# 共識版本修剪（V3.5 FINAL-B5／#463，P4）
+# 共識版本修剪（FINAL-B5／#463，P4；隨 V3.4 發布）
+
+> ⚠️ **已被 Owner 裁決 D4 取代（DATA-OPTIMIZATION-TICKETS-001，2026-12-22；Epic #486）**：**全部歷史共識版本與明細版本永久保留**（Point-in-Time 研究資料），容量改以無損內容去重控制（DO-08 #494）。
+> 本文「切 `delete` 時保留最新 3 版＋30 天」的版本刪除規則**不得啟用**；`CONSENSUS_VERSION_PRUNE` 維持 `dry_run`，直到 DO-08 修訂修剪規則（使其不可能刪除任何版本）。
+> V3 鏡像的修剪亦暫緩（D5）。新規格：`docs/spec/data-optimization.md` §8。以下內容保留原貌供追溯。
 
 > ✅ **DB-03（#471，Epic #468；回報#190）已修好審查發現的兩個切 `delete` 前置缺口**（PRE-RELEASE-DB-AUDIT-001，`docs/research/pre-release-db-audit.md` §4、§9）：
 > ①冷啟動 legacy 回填不再讓刪掉的版本復活（只補比該檔最新版本更新的鏡像列）；②V3 相容鏡像 `consensus_snapshots` 納入同一次修剪，**每檔每個來源只留最新一列**（Owner 裁決：方案 B）。

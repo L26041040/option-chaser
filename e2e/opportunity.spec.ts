@@ -2,7 +2,8 @@
  * 機會頁 e2e（V3-05／#414；V3.2 #444；V3.3 #449 依 Owner 裁決精簡）。手機（iPhone）與桌面（Desktop）兩個 project
  * 都跑這一份（`playwright.config.ts`）。API 全部以 route 攔截回 `contracts/` 的後端樣本——不打任何真實後端。
  *
- * 釘住：一張排行榜卡（我的關注在上、系統推薦在下、桌面一組表頭）；策略類型單選（預設 Spread）；一列回答
+ * 釘住：一張排行榜卡（我的關注在上、系統推薦在下、桌面一組表頭）；排序在排行榜上（#495：兩類策略任選一類，
+ * 預設 Call / Put 報酬由高到低，只記本機、只重讀排行榜）；一列回答
  * 股價／共識／策略三個問題、列上直接有 60 個月 Trend Chart、加入關注與存成劇本（不展開就有、操作不會誤觸展開）、
  * 沒有最大損失；手機上下排列、桌面左右並排且互不重疊；第一層展開以券商資料為主，其他策略、資料品質預設收合、
  * 整條可點；機會頁沒有各腿驗算表與五步算式；逐檔發布時已發布成果有變才重讀排行榜、展開中的列不被收掉；
@@ -22,7 +23,6 @@ const board = contract("opportunity_leaderboard_sample.json");
 const boardDetail = contract("opportunity_leaderboard_detail_sample.json");
 const sampleRow = contract("scenario_row_sample.json");
 const refreshStatus = contract("opportunity_consensus_status_sample.json");
-const refreshUpdate = contract("opportunity_consensus_update_sample.json");
 // V3.1（#421）：Butterfly 全站停用，排行榜只剩全域政策啟用的兩個類型。
 const ALL = ["single-leg", "vertical-spread"];
 
@@ -35,10 +35,11 @@ async function noHorizontalScroll(page: Page) {
 
 /** 排行榜只回勾選的類型（後端同一行為）。 */
 function boardFor(url: string, base = board) {
-  const fam = new URL(url).searchParams.get("families")?.split(",") ?? ALL;
+  const q = new URL(url).searchParams;
+  const fam = q.get("families")?.split(",") ?? ALL;
   const pick = (boards: Record<string, unknown>) =>
     Object.fromEntries(fam.map((f) => [f, boards[f]]));
-  return { ...base, families: fam,
+  return { ...base, families: fam, sort: q.get("sort") ?? "return", direction: q.get("direction") ?? "desc",
            watch: { ...base.watch, boards: pick(base.watch.boards) },
            picks: { ...base.picks, boards: pick(base.picks.boards) } };
 }
@@ -75,9 +76,19 @@ const batch = (scan: unknown, over: Record<string, unknown> = {}) =>
      done: false, ...over });
 
 async function routeBase(page: Page, role: "normal" | "superuser" | "superadmin",
-                         base = board): Promise<Hits> {
+                         base = board,
+                         /** 這台裝置存過的排序類型；`null`＝第一次使用（沒有任何偏好）。 */
+                         seedFamily: string | null = "vertical-spread"): Promise<Hits> {
   const hits: Hits = { search: 0, leaderboard: [], settingsPut: [], watchPost: [], consensus: 0,
                        scanGets: 0, scanPosts: [] };
+  if (seedFamily) {
+    await page.addInitScript((family) => {
+      if (window.localStorage.getItem("oc_sort_v1:main:analysts") !== null) return;
+      window.localStorage.setItem("oc_sort_account", "main");
+      window.localStorage.setItem("oc_sort_v1:main:analysts",
+        JSON.stringify({ family, metric: "return", direction: "desc" }));
+    }, seedFamily);
+  }
   await page.route("**/api/scenarios", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/scenarios/refresh-run", (route) =>
     route.fulfill({ json: { results: [], remaining: [] } }));
@@ -125,8 +136,11 @@ async function routeBase(page: Page, role: "normal" | "superuser" | "superadmin"
     hits.leaderboard.push(route.request().url());
     return route.fulfill({ json: boardFor(route.request().url(), base) });
   });
-  await page.route("**/api/opportunity/leaderboard/*", (route) =>
-    route.fulfill({ json: boardDetail }));
+  await page.route("**/api/opportunity/leaderboard/*", (route) => {
+    // 後端回的是被請求的那一類（連同它自己的候選列）。
+    const family = new URL(route.request().url()).searchParams.get("family") ?? "vertical-spread";
+    return route.fulfill({ json: { ...boardDetail, ...(boardDetail.by_family?.[family] ?? {}), family } });
+  });
   await page.route("**/api/opportunity/watchlist", (route) => {
     if (route.request().method() === "POST") hits.watchPost.push(route.request().postDataJSON());
     return route.fulfill({ status: route.request().method() === "POST" ? 201 : 200, json: {
@@ -207,6 +221,7 @@ async function openScanSettings(page: Page) {
 }
 
 const card = (page: Page) => page.getByRole("region", { name: "分析師排行榜" });
+const sortBy = (page: Page) => page.getByRole("group", { name: "排序依據的策略類型" });
 const picksOf = (page: Page) => page.getByRole("region", { name: "系統推薦：Spread" });
 const watchOf = (page: Page) => page.getByRole("region", { name: "我的關注：Spread" });
 
@@ -249,21 +264,20 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   const wBox = (await watch.boundingBox())!;
   const pBox = (await picks.boundingBox())!;
   expect(wBox.y + wBox.height).toBeLessThanOrEqual(pBox.y + 1);
-  await expect(card(page).locator(".lb-colhead")).toHaveCount(1);
   if (isDesktop()) {
     await expect(card(page).locator(".lb-colhead")).toBeVisible();
     await expect(card(page).locator(".lb-colhead > span")).toHaveText(
-      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略 · 到期日",
-       "收益率 · 每口成本", "共識趨勢（60 個月）", "操作"]);
+      ["#", "股票", "現價 → 平均目標價 · 漲跌", "分歧率 · PR · 券商", "最佳策略（Spread）· 到期日",
+       "共識趨勢（60 個月）", "操作"]);
+    // 兩類各一欄，欄位標題就是排序鈕。
+    await expect(sortBy(page)).toHaveText(/Call \/ Put\s*Spread ▼/);
   } else {
-    await expect(card(page).locator(".lb-colhead")).toBeHidden();
+    await expect(card(page).locator(".lb-colhead")).toHaveCount(0);      // 表頭只在桌面表格版面
   }
 
-  // 策略類型單選（在「掃描設定」面板裡，預設收合）：預設 Spread，只有一張清單。
+  // 排序控制在排行榜上（不在掃描設定裡）：依這台裝置存的 Spread，只有一張清單。
   await expect(page.getByRole("button", { name: /掃描設定/ })).toHaveAttribute("aria-expanded", "false");
-  const settings = await openScanSettings(page);
-  const seg = settings.getByRole("radiogroup", { name: "策略類型（單選）" });
-  await expect(seg.getByRole("radio", { name: "Spread" })).toBeChecked();
+  await expect(sortBy(page).getByRole("button", { name: /Spread/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("region", { name: "系統推薦：Call / Put" })).toHaveCount(0);
   expect(hits.leaderboard.at(-1)).toContain("families=vertical-spread");
 
@@ -295,7 +309,7 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   } else {
     await expect(aaa.locator(".lbc-rank")).toHaveText("1");
     await expect(aaa.locator(".lbc-symbol")).toHaveText("AAA");
-    await expect(aaa.locator(".lbc-metric")).toContainText(/收益率\s*\d/);
+    await expect(aaa.locator(".lbc-metric")).toContainText(/Call \/ Put\s*[\d.]+%\s*Spread\s*[\d.]+%/);
     await expect(aaa.locator(".lbc-pr")).toContainText(/PR\d+/);
     await expect(aaa.locator(".lbc-price")).toContainText("$100.00");
     await expect(aaa.locator(".lbc-price")).toContainText("$120.00");
@@ -367,10 +381,13 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
     const bestSec = aaa.getByRole("region", { name: "AAA 最佳策略" });
     await expect(bestSec).toBeVisible();
     for (const t of ["Bull Call Spread", "2027-09-17", "錨點 ±0 天", "條件收益率", "每口成本"]) await expect(bestSec).toContainText(t);
-    for (const name of [/^把 AAA .* 存成劇本$/, /把 AAA (加入|移出)我的關注/]) {
-      const bb = (await bestSec.getByRole("button", { name }).boundingBox())!;
-      expect(bb.height).toBeGreaterThanOrEqual(44);
+    // 兩類各一段、各自的〔存成劇本〕；加上一顆關注鈕——熱區都 ≥ 44 px。
+    for (const fam of ["Call / Put", "Spread"]) {
+      const block = bestSec.getByRole("region", { name: `AAA 最佳 ${fam} 策略` });
+      expect((await block.getByRole("button", { name: /存成劇本/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    expect((await bestSec.getByRole("button", { name: /把 AAA (加入|移出)我的關注/ }).boundingBox())!.height)
+      .toBeGreaterThanOrEqual(44);
     const [bsBox, dBox] = [(await bestSec.boundingBox())!, (await detail.boundingBox())!];
     expect(bsBox.y + bsBox.height).toBeLessThanOrEqual(dBox.y + 1);
   }
@@ -413,7 +430,8 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   await noHorizontalScroll(page);
 
   // 存成劇本在列上（不必展開），只指名被點的那一列＋使用者看到的版本識別。
-  const actions = isDesktop() ? aaa.locator(".lb-c-actions") : aaa.getByRole("region", { name: "AAA 最佳策略" });
+  const actions = isDesktop() ? aaa.locator(".lb-c-actions")
+    : aaa.getByRole("region", { name: "AAA 最佳 Spread 策略" });
   await actions.getByRole("button", { name: /^把 AAA .* 存成劇本$/ }).click();
   const link = actions.getByRole("link", { name: "看劇本" });
   await expect(link).toBeVisible();
@@ -428,21 +446,39 @@ test("SU：導覽進頁 → 一張排行榜卡 → 列上有圖與操作 → 展
   expect(hits.search).toBe(0);
 });
 
-test("切換策略類型：單選、只請求選到的那一種、存回設定，整頁換成另一種", async ({ page }) => {
-  const hits = await routeBase(page, "superuser");
+test("排序（#495）：第一次使用是 Call / Put 由高到低；點另一類改排序、再點切換升降冪；只重讀排行榜", async ({ page }) => {
+  const hits = await routeBase(page, "superuser", board, null);
   await page.goto("/#/opportunity");
-  await expect(picksOf(page)).toBeVisible();
-  await expect(page.getByRole("checkbox")).toHaveCount(0);                       // 不是複選
-  await expect(page.getByRole("button", { name: "Butterfly" })).toHaveCount(0);   // 全站停用
-  await expect(page.getByRole("radio", { name: "Butterfly" })).toHaveCount(0);
-  const settings = await openScanSettings(page);
-  await settings.getByRole("radiogroup", { name: "策略類型（單選）" }).getByRole("radio", { name: "Call / Put" }).click();
   await expect(page.getByRole("region", { name: "系統推薦：Call / Put" })).toBeVisible();
-  await expect(picksOf(page)).toHaveCount(0);
-  expect(hits.leaderboard.at(-1)).toContain("families=single-leg");
-  expect(hits.leaderboard.at(-1)).not.toContain("vertical-spread");
-  await expect.poll(() => hits.settingsPut.length).toBe(1);
-  expect((hits.settingsPut[0] as any).opportunity_search).toEqual({ strategies: ["single-leg"] });
+  const last = () => new URL(hits.leaderboard.at(-1)!).searchParams;
+  expect([last().get("families"), last().get("sort"), last().get("direction")])
+    .toEqual(["single-leg", "return", "desc"]);
+  await expect(card(page).locator(".lb-summary")).toHaveText("依 Call / Put 的達標報酬由高到低排序");
+
+  await sortBy(page).getByRole("button", { name: /Spread/ }).click();
+  await expect(picksOf(page)).toBeVisible();
+  await expect.poll(() => last().get("families")).toBe("vertical-spread");
+  await sortBy(page).getByRole("button", { name: /Spread/ }).click();
+  await expect.poll(() => last().get("direction")).toBe("asc");
+  await card(page).getByRole("combobox", { name: "排序指標" }).selectOption("cost");
+  await expect.poll(() => [last().get("sort"), last().get("direction")].join()).toBe("cost,asc");
+  await expect(card(page).locator(".lb-summary")).toHaveText("依 Spread 的每口成本由低到高排序 · 各策略報酬下方金額為每口成本");
+
+  // 解耦：0 次掃描、0 次設定寫入、0 次上游類請求。
+  expect(hits.scanPosts).toHaveLength(0);
+  expect(hits.settingsPut).toHaveLength(0);
+  expect(hits.search).toBe(0);
+  expect(hits.consensus).toBe(0);
+  // 排序控制的熱區 ≥ 44px。
+  for (const el of await sortBy(page).getByRole("button").all()) {
+    expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  // 重新整理：沿用本機偏好，第一個請求就是它。
+  const before = hits.leaderboard.length;
+  await page.reload();
+  await expect(picksOf(page)).toBeVisible();
+  expect(new URL(hits.leaderboard[before]).search)
+    .toContain("families=vertical-spread&sort=cost&direction=asc");
   await noHorizontalScroll(page);
 });
 
@@ -452,10 +488,10 @@ test("掃描設定面板（UX-02／#475）：頁首只有兩顆主要操作；�
   await page.goto("/#/opportunity");
   await expect(picksOf(page)).toBeVisible();
   const head = page.getByRole("banner", { name: "分析師頁首" });
-  expect(await head.getByRole("button").allTextContents()).toEqual(["掃描設定", "刷新全部"]);
-  await expect(page.getByRole("combobox", { name: "排序方式" })).toHaveCount(0);   // 收合時沒有常駐的排序下拉
+  expect(await head.getByRole("button").allTextContents()).toEqual(["掃描設定", "刷新行情"]);
+  await expect(head.getByRole("combobox")).toHaveCount(0);                          // 排序不在頁首
   // 兩顆主要操作的點擊範圍 ≥ 44×44。
-  for (const name of ["掃描設定", "刷新全部"]) {
+  for (const name of ["掃描設定", "刷新行情"]) {
     const box = (await head.getByRole("button", { name: new RegExp(name) }).boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -566,34 +602,28 @@ test("Normal：導覽沒有分析師入口；直接打網址導回首頁、不�
 
 // ---------- 分析師資料（進階）：既有的更新與重試流程（LIVE-T3／#398）收在頁尾 ----------
 
-test("分析師資料（進階）：預設收起不讀共識；打開後更新依 remaining 自動續跑到完", async ({ page }) => {
+test("分析師資料更新在掃描設定內（V3.5 #481 D7）：頁尾沒有進階區塊；打開面板才讀共識；按更新＝啟動 analyst 掃描", async ({ page }) => {
   const hits = await routeBase(page, "superuser");
-  const bodies: unknown[] = [];
-  await page.route("**/api/opportunity/consensus/update", (route) => {
-    bodies.push(route.request().postDataJSON());
-    return route.fulfill({ json: bodies.length === 1
-      ? refreshUpdate
-      : { ...refreshUpdate, remaining: [],
-          progress: { ...refreshUpdate.progress, done: 56, failed: 1, pending: 0 } } });
-  });
   await page.goto("/#/opportunity");
   await expect(card(page)).toBeVisible();
   expect(hits.consensus).toBe(0);
+  await expect(page.getByText("分析師資料（進階）")).toHaveCount(0);           // 頁尾區塊已移除
 
-  await page.getByText("分析師資料（進階）").click();
+  await page.getByRole("button", { name: /掃描設定/ }).click();
   const panel = page.getByRole("region", { name: "分析師資料" });
   await expect(panel.getByRole("list", { name: "資料狀態" })
     .getByRole("listitem", { name: "今日更新" })).toContainText("已完成 24／57 檔、失敗 1 檔");
+  expect(hits.consensus).toBeGreaterThan(0);
+  const before = hits.scanPosts.length;
   await panel.getByRole("button", { name: "更新分析師資料" }).click();
-  await expect(panel.getByText("更新完成：已完成 56／57 檔、失敗 1 檔")).toBeVisible();
-  // 第二次（續跑）帶回第一次回應的 `run_since`（V3.1-T0／#430：同一輪手動「全部」）。
-  expect(bodies).toEqual([{}, { since: refreshUpdate.run_since }]);
+  await expect.poll(() => hits.scanPosts.length).toBe(before + 1);
+  expect(hits.scanPosts.at(-1)).toEqual({ scope: "all", mode: "analyst" });  // 全頁唯一的更新入口：開 analyst 掃描
   await noHorizontalScroll(page);
 });
 
 // ---- 手動全量掃描（V3.1-T8／#425；V3.2 #443 逐檔發布）----
 
-test("刷新全部：進頁 0 次掃描 POST；已發布成果有變才重讀排行榜、展開中的列不被收掉", async ({ page }) => {
+test("刷新行情：進頁 0 次掃描 POST；已發布成果有變才重讀排行榜、展開中的列不被收掉", async ({ page }) => {
   const hits = await routeBase(page, "superuser");
   const done = scanView({
     status: "complete", step: "done", step_number: 5, step_label: "已發布", can_continue: false,
@@ -626,7 +656,7 @@ test("刷新全部：進頁 0 次掃描 POST；已發布成果有變才重讀排
   await toggleRow(picksOf(page).locator('li[data-symbol="AAA"]'), "AAA");
   await expect(picksOf(page).getByRole("region", { name: "AAA 展開明細" })).toBeVisible();
 
-  await page.getByRole("button", { name: "刷新全部", exact: true }).click();
+  await page.getByRole("button", { name: "刷新行情", exact: true }).click();
   await expect.poll(() => posts.length).toBe(4);
   // 進度區：兩條進度、三個數字。
   const panel = page.getByRole("region", { name: "掃描進度" });
@@ -645,7 +675,7 @@ test("刷新全部：進頁 0 次掃描 POST；已發布成果有變才重讀排
   await expect.poll(() => hits.leaderboard.length).toBe(3);          // 掃描走完：立即重讀一次，把合併的成果一起帶上
   await expect(panel).toContainText("掃描完成");
   await expect(picksOf(page).locator('li[data-symbol="AAA"]')).toHaveClass(/is-open/);
-  expect(posts).toEqual([{ scope: "all" }, { scan_id: "s1" }, { scan_id: "s1" }, { scan_id: "s1" }]);
+  expect(posts).toEqual([{ scope: "all", mode: "quotes" }, { scan_id: "s1" }, { scan_id: "s1" }, { scan_id: "s1" }]);
   await noHorizontalScroll(page);
 });
 
@@ -677,9 +707,9 @@ test("中斷：依工作分開說明原因與可恢復時間，不自動繼續�
   await expect(panel).toContainText("分析師資料：分析師資料今日上游上限已用完，台灣時間 9/29 00:00 後可繼續");
   await expect(panel).toContainText("已發布的成果都保留，已完成的不重抓");
   await expect(panel).toContainText("程式內量測，非 Vercel 計費用量");
-  // UX-02（#475）：「刷新全部」在頁首（全頁唯一），有未完成的掃描時停用並寫出原因；進度卡內沒有。
-  await expect(panel.getByRole("button", { name: "刷新全部", exact: true })).toHaveCount(0);
-  const refreshAll = page.getByRole("button", { name: "刷新全部", exact: true });
+  // UX-02（#475）：「刷新行情」在頁首（全頁唯一），有未完成的掃描時停用並寫出原因；進度卡內沒有。
+  await expect(panel.getByRole("button", { name: "刷新行情", exact: true })).toHaveCount(0);
+  const refreshAll = page.getByRole("button", { name: "刷新行情", exact: true });
   await expect(refreshAll).toBeDisabled();
   await expect(page.locator(".opp-refresh-why")).toContainText("有未完成的掃描");
   await page.waitForTimeout(600);
@@ -693,7 +723,7 @@ test("中斷：依工作分開說明原因與可恢復時間，不自動繼續�
   expect(posts).toHaveLength(1);                                     // 又被擋下：不再送
 });
 
-test("休市：「刷新全部」先提醒；先不要＝0 次 POST，仍要開始才送出", async ({ page }) => {
+test("休市：「刷新行情」先提醒；先不要＝0 次 POST，仍要開始才送出", async ({ page }) => {
   await routeBase(page, "superuser");
   const posts: unknown[] = [];
   await page.route("**/api/opportunity/scan", (route) => {
@@ -704,18 +734,18 @@ test("休市：「刷新全部」先提醒；先不要＝0 次 POST，仍要開�
     return route.fulfill({ json: { ...IDLE_SCAN, market_open: false } });
   });
   await page.goto("/#/opportunity");
-  await page.getByRole("button", { name: "刷新全部", exact: true }).click();
+  await page.getByRole("button", { name: "刷新行情", exact: true }).click();
   const dialog = page.getByRole("alertdialog", { name: "休市提醒" });
   await expect(dialog).toContainText("美股目前休市");
   await noHorizontalScroll(page);
   await dialog.getByRole("button", { name: "先不要" }).click();
   await page.waitForTimeout(300);
   expect(posts).toHaveLength(0);
-  await page.getByRole("button", { name: "刷新全部", exact: true }).click();
+  await page.getByRole("button", { name: "刷新行情", exact: true }).click();
   await page.getByRole("alertdialog", { name: "休市提醒" })
     .getByRole("button", { name: "仍要開始" }).click();
   await expect.poll(() => posts.length).toBe(1);
-  expect(posts).toEqual([{ scope: "all" }]);
+  expect(posts).toEqual([{ scope: "all", mode: "quotes" }]);
 });
 
 // V3.5／FINAL-C1（#464）：手機排行榜列有明確可辨識的展開／收合箭頭——可見、點得到、不干擾列上操作、不撐高列。
@@ -975,11 +1005,90 @@ async function openDirect(page: Page) {
   await expect(picksOf(page)).toBeVisible();
 }
 
+// ---------- #495／D4：「其他合格策略」自己的 Call / Put｜Spread 切換 ----------
+
+/** 切換只換那張表：不發任何請求、不寫本機偏好、不動排序與名次、不收別檔、不改最佳策略；存成劇本帶切到的那一類。 */
+async function checkOthersToggle(page: Page) {
+  const hits = await routeBase(page, "superuser");
+  const posted: any[] = [];
+  await page.route("**/api/opportunity/save-as-scenario", (route) => {
+    posted.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { ...sampleRow, id: "opp-new", origin: null } });
+  });
+  await openDirect(page);
+  // 頁尾說明是一段文字，不是列內的狀態小註記：不帶那顆前置圓點（長段落會把圓點壓成黑色橢圓）。
+  expect(await page.getByText("不是預期報酬").evaluate((el) => getComputedStyle(el, "::before").content))
+    .toBe("none");
+  const picks = picksOf(page);
+  const aaa = picks.locator('li[data-symbol="AAA"]');
+  const eee = picks.locator('li[data-symbol="EEE"]');
+  await toggleRow(eee, "EEE");
+  await toggleRow(aaa, "AAA");
+  // 最佳策略欄要看得到履約價：名稱放不下就換行，不可用「…」吃掉數字（手機收合卡沒有這一欄，寬度 0）。
+  expect(await page.locator(".lb-c-strat").evaluateAll((els) =>
+    els.filter((el) => el.scrollWidth > el.clientWidth + 0.5).map((el) => el.textContent))).toEqual([]);
+  await aaa.getByRole("button", { name: /其他合格策略/ }).click();
+  const group = aaa.getByRole("group", { name: "其他合格策略的策略類型" });
+  const table = aaa.getByRole("table", { name: "其他合格策略" });
+  const spread = group.getByRole("button", { name: "Spread" });
+  const calls = group.getByRole("button", { name: "Call / Put" });
+  await expect(spread).toHaveAttribute("aria-pressed", "true");
+  await expect(table).toContainText("Bull Call Spread");
+  for (const b of [spread, calls]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  const order = () => picks.locator("li[data-symbol]")
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-symbol")));
+  const state = async () => ({
+    order: await order(),
+    best: await aaa.getByRole("region", { name: "AAA 最佳策略" }).innerText(),
+    sorted: await page.evaluate(() => window.localStorage.getItem("oc_sort_v1:main:analysts")),
+    boards: hits.leaderboard.length, puts: hits.settingsPut.length, scans: hits.scanPosts.length,
+  });
+  const before = await state();
+  const requests: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/api/")) requests.push(r.url()); });
+
+  await calls.click();
+  await expect(calls).toHaveAttribute("aria-pressed", "true");
+  await expect(table).not.toContainText("Spread");
+  expect(await state()).toEqual(before);
+  expect(requests).toEqual([]);
+  // 別檔的展開狀態不變（列上的按鈕在前、底部收合箭頭在後，兩顆同名）。
+  await expect(eee.getByRole("button", { name: /收合 EEE/ }).first()).toHaveAttribute("aria-expanded", "true");
+  await noHorizontalScroll(page);
+  const clipped = await table.locator(".lb-other > *").evaluateAll((els) =>
+    (els as HTMLElement[]).filter((e) => e.offsetParent && e.scrollWidth - e.clientWidth > 0).length);
+  expect(clipped, "其他合格策略表格有欄位被截斷").toBe(0);
+  const shots = process.env.V35_SHOTS_DIR;                  // 只在要產生驗收截圖時設定
+  if (shots) await aaa.screenshot({ path: `${shots}/analyst-${page.viewportSize()!.width}-others-calls.png` });
+
+  await table.getByRole("button", { name: /存成劇本/ }).first().click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({
+    symbol: "AAA", family: "single-leg",
+    candidate_key: boardDetail.by_family["single-leg"].rows[1].candidate_key,
+    computed_at: boardDetail.computed_at, consensus_snapshot_id: boardDetail.strategy_snapshot_id });
+}
+
+test.describe("桌機 1280（#495／D4）", () => {
+  test.use(process.env.V35_SHOTS_DIR ? { deviceScaleFactor: 2 } : {});   // 給人看的截圖用 2 倍
+
+  test("其他合格策略切換類型只換那張表（0 請求、排序／名次／別檔展開不變）", async ({ page }) => {
+    test.skip(!isDesktop(), "手機三種寬度在下面各自量");
+    await checkOthersToggle(page);
+  });
+});
+
 // 手機三種寬度要用「真的那個寬度的 layout viewport」：mobile 模擬下 `page.setViewportSize()` 不會改 `innerWidth`，
 // 所以每個寬度各開一組測試、用 `test.use({ viewport })` 建立 context。
 for (const width of [360, 375, 390]) {
   test.describe(`手機 ${width}px（UX-02／#475 方案 C 實測）`, () => {
     test.use({ viewport: { width, height: 844 } });
+
+    test("其他合格策略切換類型只換那張表（0 請求、排序／名次／別檔展開不變）", async ({ page }) => {
+      test.skip(isDesktop(), "手機專屬");
+      await checkOthersToggle(page);
+    });
 
     test("收合卡片 151 px（±4）、迷你圖 64 px、不橫向捲動、畫面完整可見檔數", async ({ page }) => {
       test.skip(isDesktop(), "手機專屬");
@@ -1013,6 +1122,9 @@ for (const width of [360, 375, 390]) {
           e.best.max_loss_per_contract = 12345.67;
           e.best.target_return = 12.3456;                     // 1234.6%
         }
+        // 兩類都是極端值（V3.5／#495 兩類並陳）。
+        const other = e.by_family?.["single-leg"]?.best;
+        if (other) Object.assign(other, { entry_cost: 123.4567, max_loss_per_contract: 12345.67, target_return: 12.3456 });
         Object.assign(e.consensus, { price: 1234.56, mean: 1480, target_upside_pct: 19.9, dispersion: 0.125,
                                      percentile: 0 });        // PR100
       });
@@ -1029,28 +1141,28 @@ for (const width of [360, 375, 390]) {
             out[sel] = { scrollOver: box.scrollWidth - box.clientWidth,
                          childOver: Math.max(...Array.from(box.children).map((c) => (c as HTMLElement).getBoundingClientRect().right - pr.right)) };
           }
-          for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-price"]) {
-            const c = el.querySelector(sel) as HTMLElement;
-            out[sel] = c.scrollWidth - c.clientWidth;          // > 0 ＝ 文字被截斷或溢出
+          for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-amt", ".lbc-cell", ".lbc-price"]) {
+            out[sel] = Math.max(0, ...Array.from(el.querySelectorAll<HTMLElement>(sel))
+              .map((c) => c.scrollWidth - c.clientWidth));      // > 0 ＝ 文字被截斷或溢出
           }
           return out;
         });
         console.log(`UX-02 ${width} ${label}:`, JSON.stringify(r));
-        expect(Math.abs((r.height as number) - 151), label).toBeLessThanOrEqual(4);
+        // 依成本／最大損失排序時兩類各多一行金額：卡片高 13 px。
+        expect(Math.abs((r.height as number) - (label === "收益率" ? 151 : 164)), label).toBeLessThanOrEqual(4);
         for (const sel of [".lbc-row1", ".lbc-row2"]) {
           const o = r[sel] as { scrollOver: number; childOver: number };
           expect(o.scrollOver, `${label} ${sel} 橫向溢出`).toBeLessThanOrEqual(0);
           expect(o.childOver, `${label} ${sel} 子元素超出`).toBeLessThanOrEqual(0.5);
         }
-        for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-price"]) {
+        for (const sel of [".lbc-metric", ".lbc-metric-v", ".lbc-amt", ".lbc-cell", ".lbc-price"]) {
           expect(r[sel] as number, `${label} ${sel} 文字被截斷`).toBeLessThanOrEqual(0);
         }
         await noHorizontalScroll(page);
       };
       await check("收益率");
-      const settings = await openScanSettings(page);
       for (const [id, label] of [["cost", "投入成本"], ["max_loss", "最大損失"]] as const) {
-        await settings.getByRole("combobox", { name: "排序方式" }).selectOption(id);
+        await card(page).getByRole("combobox", { name: "排序指標" }).selectOption(id);
         await expect(row.locator(".lbc-metric")).toContainText(id === "cost" ? "每口" : "最大損失");
         await check(label);
       }
@@ -1062,7 +1174,7 @@ for (const width of [360, 375, 390]) {
       test.skip(isDesktop(), "手機專屬");
       await routeBase(page, "superuser");
       await openDirect(page);
-      const settings = await openScanSettings(page);
+      await openScanSettings(page);
       await noHorizontalScroll(page);
       const out = await page.evaluate(() => {
         const w = window.innerWidth;
@@ -1078,10 +1190,6 @@ for (const width of [360, 375, 390]) {
         return over;
       });
       expect(out, `溢出的元素：${out.join("；")}`).toEqual([]);
-      // 策略類型（單選）的標籤、切換鈕、說明上下排，不擠在同一行。
-      const seg = settings.getByRole("radiogroup", { name: "策略類型（單選）" });
-      const label = settings.getByText("策略類型（單選）", { exact: true });
-      expect((await seg.boundingBox())!.y).toBeGreaterThan((await label.boundingBox())!.y + 8);
     });
   });
 }
@@ -1275,3 +1383,192 @@ test("截圖：分析師頁手機與桌面實際渲染（Owner 視覺驗收）",
 });
 
 
+
+// V3.5-UX-01（#482）：展開內容最底部的收合箭頭——真瀏覽器操作（手機 iPhone 與桌面各跑一次）。
+// 證據截圖（需要時）：EVIDENCE_DIR=docs/research/evidence/v35/ux-01 npx playwright test e2e/opportunity.spec.ts -g 底部收合
+test("底部收合箭頭：展開後捲到底、按箭頭 → 收合這一檔並定位回它的列首，不被頂欄遮住、不跳到別檔", async ({ page }, testInfo) => {
+  await routeBase(page, "superuser");
+  await page.goto("/#/opportunity");
+  const picks = picksOf(page);
+  await expect(picks).toBeVisible();
+  const rows = picks.locator(".lb-row");
+  const symbols = await rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.symbol!));
+  const symbol = symbols[symbols.length - 1];                           // 最後一檔：上面還有別檔，才看得出有沒有跳錯
+  const row = picks.locator(`.lb-row[data-symbol="${symbol}"]`);
+  const shot = async (name: string) => {
+    const dir = process.env.EVIDENCE_DIR;
+    if (dir) await page.screenshot({ path: `${dir}/${testInfo.project.name}-${name}.png`, fullPage: false });
+  };
+
+  const collapsedH = (await row.locator(".lb-head").boundingBox())!.height;
+  await toggleRow(row, symbol);
+  const bottom = row.locator(".lb-collapse-btn");
+  await expect(bottom).toBeVisible();
+  await expect(bottom).toHaveAccessibleName(new RegExp(`^收合 ${symbol} .*（回到這一檔）$`));
+  expect(await bottom.textContent()).toBe("");                          // 沒有可見說明文字
+  const hit = (await bottom.boundingBox())!;
+  expect(hit.width).toBeGreaterThanOrEqual(44);
+  expect(hit.height).toBeGreaterThanOrEqual(44);
+  await bottom.scrollIntoViewIfNeeded();
+  await shot("1-expanded-bottom-arrow");
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(0);                                    // 確實是捲到下面才按的
+
+  await bottom.click();
+  await expect(row.locator(".lb-toggle")).toHaveAttribute("aria-expanded", "false");
+  await expect(row.locator(".lb-collapse-btn")).toHaveCount(0);
+  // 視窗定位回「這一檔」：列首在頂欄下方、整列在視窗內；沒有跳回排行榜頂部或別檔
+  // 固定頂欄：桌面是 `.topbar`（68 px，sticky）；手機的分析師頁沒有固定頂欄（頁首跟著頁面捲動）＝0。
+  const barLoc = page.locator(".topbar:visible");
+  const bar = (await barLoc.count()) > 0 ? await barLoc.first().boundingBox() : null;
+  const barBottom = bar ? bar.y + bar.height : 0;
+  await expect.poll(async () => (await row.boundingBox())!.y, { timeout: 3000 })
+    .toBeGreaterThanOrEqual(barBottom - 1);
+  const box = (await row.boundingBox())!;
+  const vh = page.viewportSize()!.height;
+  expect(box.y + box.height).toBeLessThanOrEqual(vh);                  // 整列在視窗內（最後一檔下面沒有更多內容時，
+                                                                         // 瀏覽器無法再往上捲，所以不要求貼在視窗最上緣）
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0); // 沒有跳回頁面頂端
+  await expect(row.locator(".lb-toggle")).toBeFocused();
+  expect((await row.locator(".lb-head").boundingBox())!.height).toBeCloseTo(collapsedH, 0); // 收合卡片高度不變
+  await shot("2-collapsed-positioned");
+  await noHorizontalScroll(page);
+});
+
+/* ---------- #496：「＋ 新增」一次點擊就能加關注 ---------- */
+
+/** 排行榜樣本換成指定的關注清單（每檔借樣本的第一列當內容）。 */
+function withWatch(symbols: string[]) {
+  const boards = Object.fromEntries(ALL.map((f) => {
+    const sampleEntry = board.picks.boards[f].entries[0];
+    const entries = symbols.map((s) => ({ ...sampleEntry, symbol: s, name: s }));
+    return [f, { entries, total: entries.length }];
+  }));
+  return { ...board, watch: { symbols, boards } };
+}
+
+async function routeWatch(page: Page, role: "superuser" | "superadmin") {
+  await routeBase(page, role);
+  const state = { symbols: [] as string[] };
+  const posts: string[] = [];
+  const listJson = () => ({
+    items: state.symbols.map((s) => ({ symbol: s, added_at: null, name: null, in_sp500: false,
+                                       in_refresh_scope: true, consensus: null })),
+    limit: 30, source: board.source });
+  // 後註冊的 route 優先：以下蓋過 `routeBase` 的靜態版本。
+  await page.route("**/api/opportunity/leaderboard?*", (route) =>
+    route.fulfill({ json: boardFor(route.request().url(), withWatch(state.symbols)) }));
+  await page.route("**/api/opportunity/watchlist", (route) => {
+    if (route.request().method() === "POST") {
+      const symbol = String(route.request().postDataJSON().symbol).toUpperCase();
+      posts.push(symbol);
+      state.symbols.push(symbol);
+      return route.fulfill({ status: 201, json: listJson() });
+    }
+    return route.fulfill({ json: listJson() });
+  });
+  await page.route("**/api/opportunity/watchlist/*", (route) => {
+    const symbol = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop()!);
+    state.symbols = state.symbols.filter((s) => s !== symbol);
+    return route.fulfill({ json: listJson() });
+  });
+  await page.route("**/api/opportunity/watchlist/suggest?*", (route) =>
+    route.fulfill({ json: { items: [{ symbol: "NVDA", name: "NVIDIA Corporation" }] } }));
+  return { posts, state };
+}
+
+for (const role of ["superuser", "superadmin"] as const) {
+  test(`#496 ${role}：零關注一次點擊開始輸入 → 搜尋加入 → 手動加入 → 移除；入口 ≥ 44×44、不橫向溢出`,
+    async ({ page }) => {
+      const { posts } = await routeWatch(page, role);
+      const widths = isDesktop() ? [1280] : [360, 375, 390];
+      await page.goto("/#/opportunity");
+      const watch = watchOf(page);
+      await expect(watch.getByText("尚未加入任何股票")).toBeVisible();
+      const entry = watch.getByRole("button", { name: "＋ 新增" });
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(entry).toBeVisible();
+        const box = (await entry.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        await noHorizontalScroll(page);
+      }
+
+      await entry.click();
+      const input = watch.getByLabel("股票代碼或公司名稱");
+      await expect(input).toBeFocused();
+      await input.fill("nv");
+      await watch.getByRole("button", { name: /NVDA/ }).first().click();
+      await expect(watch.getByRole("button", { name: "把 NVDA 移出我的關注" }).first()).toBeVisible();
+      await expect(watch.locator('li[data-symbol="NVDA"]')).toBeVisible();
+
+      // S&P 500 以外的代號：直接輸入、按「加入」。
+      await input.fill("shop");
+      await watch.getByRole("button", { name: "加入", exact: true }).click();
+      await expect(watch.locator('li[data-symbol="SHOP"]')).toBeVisible();
+      expect(posts).toEqual(["NVDA", "SHOP"]);
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 844 });
+        await noHorizontalScroll(page);
+      }
+
+      await watch.locator(".watch-chip", { hasText: "NVDA" }).click();
+      await expect(watch.locator('li[data-symbol="NVDA"]')).toHaveCount(0);
+      await expect(watch.locator('li[data-symbol="SHOP"]')).toBeVisible();
+
+      // 整條流程的熱區都 ≥ 44px：移除晶片與「加入」。
+      for (const target of [watch.locator(".watch-chip").first(),
+                            watch.getByRole("button", { name: "加入", exact: true })]) {
+        expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+
+      // 已有關注時，收起再開一樣是一次點擊。
+      await entry.click();
+      await expect(input).toHaveCount(0);
+      await entry.click();
+      await expect(input).toBeFocused();
+    });
+}
+
+// ---- #495：桌機兩類並陳的版面（比位置，不只比文字） ----
+test("桌機 1240／1280：兩類報酬各在自己的欄位標題下面、分歧率欄不壓到策略欄、整列不凸出", async ({ page }) => {
+  test.skip(!isDesktop(), "桌機表格版面");
+  const b = manyBoard(2, (e, i) => {
+    if (i !== 0) return;
+    Object.assign(e.consensus, { price: 1234.56, mean: 1480, dispersion: 0.125, percentile: 0 });   // PR100
+    for (const f of ["single-leg", "vertical-spread"]) {
+      const best = e.by_family?.[f]?.best;
+      if (best) Object.assign(best, { entry_cost: 123.4567, max_loss_per_contract: 12345.67, target_return: 12.3456 });
+    }
+  });
+  await routeBase(page, "superuser", b);
+  await openDirect(page);
+  for (const width of [1240, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const metric of ["return", "cost"]) {
+      await card(page).getByRole("combobox", { name: "排序指標" }).selectOption(metric);
+      const row = picksOf(page).locator(".lb-row").first();
+      await expect(row.locator(".lb-c-amt")).toHaveCount(metric === "cost" ? 2 : 0);
+      for (const [family, name] of [["single-leg", /Call \/ Put/], ["vertical-spread", /Spread/]] as const) {
+        const head = (await sortBy(page).getByRole("button", { name }).boundingBox())!;
+        const cell = (await row.locator(`.lb-c-ret[data-family="${family}"]`).boundingBox())!;
+        expect(Math.abs(cell.x + cell.width - (head.x + head.width)), `${width} ${metric} ${family} 右緣對齊標題`)
+          .toBeLessThanOrEqual(2);
+      }
+      const r = await row.locator(".lb-head").evaluate((el) => {
+        const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
+        const cons = el.querySelector(".lb-c-cons") as HTMLElement;
+        return {
+          overflow: box(".lb-c-actions").right - (el.getBoundingClientRect().right - 16),
+          cons: cons.scrollWidth - cons.clientWidth,
+          clipped: Array.from(el.querySelectorAll<HTMLElement>(".lb-c-ret,.lb-c-ret strong,.lb-c-amt"))
+            .filter((c) => c.scrollWidth - c.clientWidth > 0).length,
+        };
+      });
+      expect(r.overflow, `${width} ${metric} 操作欄凸出列外`).toBeLessThanOrEqual(0.5);
+      expect(r.cons, `${width} ${metric} 分歧率欄溢出`).toBeLessThanOrEqual(0);
+      expect(r.clipped, `${width} ${metric} 報酬欄截斷`).toBe(0);
+    }
+  }
+});

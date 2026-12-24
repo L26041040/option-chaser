@@ -34,35 +34,19 @@ function res(status: number, body: unknown): Response {
            json: async () => body } as Response;
 }
 
-/** V3-05（#414）：機會頁其他區塊（排行榜、設定、我的關注）的固定回應。 */
-function pageRoute(path: string, source = CONSENSUS.source): Response {
-  if (path.startsWith("/api/settings")) {
-    return res(200, { market_data: { mode: "default", provider: null },
-                      historical_iv: { mode: "default", provider: null },
-                      opportunity_search: { strategies: ["single-leg", "vertical-spread", "butterfly"],
-                                            sort: "return" } });
-  }
-  if (path.startsWith("/api/opportunity/leaderboard")) {
-    return res(200, { ...leaderboardSample, source });
-  }
-  if (path.startsWith("/api/opportunity/watchlist")) {
-    return res(200, { items: [], limit: 30,
-                      source: { configured: true, name: "x", is_fixture: false } });
-  }
-  return res(404, { detail: "not mocked" });
-}
-
 /** `update`／`status`／`consensus` 依序回下一個（最後一個重複）。 */
 function mockApi({
   role = "superuser" as Role,
   status = [{ status: 200, body: STATUS }] as Reply[],
   update = [{ status: 200, body: { ...UPDATE, remaining: [] } }] as Reply[],
   consensus = [CONSENSUS] as OpportunityConsensusResponse[],
+  autoUpdate = [] as Reply[],
 } = {}) {
   let u = 0;
   let s = 0;
   let c = 0;
-  const spy = vi.fn(async (url: string, _init?: RequestInit) => {
+  let a = 0;
+  const spy = vi.fn(async (url: string, init?: RequestInit) => {
     const path = String(url);
     if (path.startsWith("/api/auth/status")) return res(200, { role });
     // V3-02（#411）：「我的關注」區塊——本檔不測它（見 WatchlistPanel.test.tsx）。
@@ -80,6 +64,10 @@ function mockApi({
       return res(200, { items: [], limit: 30,
                         source: { configured: true, name: "x", is_fixture: false } });
     }
+    if (path.startsWith("/api/opportunity/analyst-auto-update")) {
+      const r = autoUpdate[Math.min(a++, autoUpdate.length - 1)];
+      return res(r.status, r.body);
+    }
     if (path.startsWith("/api/opportunity/consensus/status")) {
       const r = status[Math.min(s++, status.length - 1)];
       return res(r.status, r.body);
@@ -93,6 +81,14 @@ function mockApi({
     }
     if (path.startsWith("/api/opportunity/search")) {
       return res(200, { ...searchSample, remaining: [] });
+    }
+    if (path === "/api/opportunity/scan") {
+      // 真的後端每批回應一定帶 `budget`／`market_open`（面板讀 `budget.over_budget`）。
+      return init?.method === "POST"
+        ? res(200, { scan: null, done: true, message: null, stopped_reason: null, market_open: true,
+                     budget: { used: 0, budget: 300, over_budget: false, budget_day: "2026-09-28",
+                               resume_at: null, label: "程式內量測" } })
+        : res(404, { detail: "not mocked" });
     }
     return res(404, { detail: "not mocked" });
   });
@@ -108,10 +104,10 @@ const updateBodies = (spy: ReturnType<typeof mockApi>) =>
 
 const noSave = () => Promise.reject(new Error("unused"));
 
-/** V3-05（#414）：分析師資料收在頁尾的「分析師資料（進階）」裡，先打開。 */
+/** V3.5（#481 D7）：分析師資料更新收在「掃描設定」面板裡（頁尾的「分析師資料（進階）」已移除），先打開。 */
 async function renderOpened() {
   render(<OpportunityPage onSaveAsScenario={vi.fn(noSave)} />);
-  await userEvent.click(await screen.findByText("分析師資料（進階）"));
+  await userEvent.click(await screen.findByRole("button", { name: /掃描設定/ }));
 }
 
 async function renderPanel(opts: Parameters<typeof mockApi>[0] = {}) {
@@ -163,87 +159,15 @@ describe("分析師資料：權限", () => {
   });
 });
 
-describe("分析師資料：更新（自動續跑）", () => {
-  it("依 remaining 續跑到完，顯示進度與完成，並重讀狀態與共識清單", async () => {
-    const first = { ...UPDATE, progress: { ...UPDATE.progress, done: 25, failed: 0 } };
-    let finish!: (r: Reply) => void;
-    const second = new Promise<Reply>((resolve) => { finish = resolve; });
-    const spy = mockApi();
-    const replies: (Reply | Promise<Reply>)[] = [{ status: 200, body: first }, second];
-    let n = 0;
-    spy.mockImplementation(async (url: string) => {
-      const path = String(url);
-      if (path.startsWith("/api/auth/status")) return res(200, { role: "superuser" });
-      if (path.startsWith("/api/opportunity/consensus/status")) return res(200, STATUS);
-      if (path.startsWith("/api/opportunity/consensus/update")) {
-        const r = await replies[Math.min(n++, replies.length - 1)];
-        return res(r.status, r.body);
-      }
-      if (path.startsWith("/api/opportunity/consensus")) return res(200, CONSENSUS);
-      return pageRoute(path);
-    });
-    await renderOpened();
-    const panel = await screen.findByRole("region", { name: "分析師資料" });
-    await within(panel).findByRole("listitem", { name: "今日更新" });
-    const consensusBefore = callsTo(spy, "/api/opportunity/consensus").length;
-
+describe("分析師資料更新：單一入口（V3.5 #481 D7）", () => {
+  it("按「更新分析師資料」＝啟動「分析師資料更新」掃描（mode=analyst），不再送舊的獨立更新請求", async () => {
+    const { spy, panel } = await renderPanel();
     await userEvent.click(within(panel).getByRole("button", { name: "更新分析師資料" }));
-    expect(await within(panel).findByText("已完成 25／57 檔、失敗 0 檔")).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "更新中……" })).toBeDisabled();
-
-    finish({ status: 200, body: { ...UPDATE, remaining: [],
-                                  progress: { ...UPDATE.progress, done: 56, failed: 1,
-                                              pending: 0 } } });
-    expect(await within(panel).findByText("更新完成：已完成 56／57 檔、失敗 1 檔"))
-      .toBeInTheDocument();
-    // V3.1-T0（#430）：第一次不帶起點；續跑帶回第一次回應的 `run_since`（同一輪手動
-    // 「全部」：已處理的不重抓、今天已成功的也不被跳過）。
-    expect(updateBodies(spy)).toEqual([{}, { since: UPDATE.run_since }]);
-    expect(UPDATE.run_since).toBe("2026-09-28T12:53:20Z");
-    await waitFor(() => {
-      expect(callsTo(spy, "/api/opportunity/consensus/status").length).toBe(2);
-      expect(callsTo(spy, "/api/opportunity/consensus").length).toBe(consensusBefore + 1);
-    });
-    expect(within(panel).getByRole("button", { name: "更新分析師資料" })).toBeEnabled();
-  });
-
-  it("每日上限：停下、照實顯示原因，不再續跑", async () => {
-    const { spy, panel } = await renderPanel({ update: [{ status: 200, body: {
-      ...UPDATE, stopped_reason: "daily_cap",
-      message: "今日分析師資料的上游呼叫已達每日上限，下一個交易日可再手動更新" } }] });
-    await userEvent.click(within(panel).getByRole("button", { name: "更新分析師資料" }));
-    expect(await within(panel).findByRole("alert")).toHaveTextContent(
-      "已停止（已完成 24／57 檔、失敗 1 檔）：今日分析師資料的上游呼叫已達每日上限");
-    expect(updateBodies(spy)).toEqual([{}]);
-  });
-
-  it("來源限流（429）：立刻停下、照實顯示原因，不再續跑", async () => {
-    const { spy, panel } = await renderPanel({ update: [{ status: 200, body: {
-      ...UPDATE, stopped_reason: "rate_limited", rate_limited_until: "2099-01-01T00:00:00+00:00",
-      message: "資料來源回應限流（429），所有分析師資料更新暫停到冷卻結束，期間不會再呼叫來源" } }] });
-    await userEvent.click(within(panel).getByRole("button", { name: "更新分析師資料" }));
-    expect(await within(panel).findByRole("alert")).toHaveTextContent(
-      "已停止（已完成 24／57 檔、失敗 1 檔）：資料來源回應限流（429）");
-    expect(updateBodies(spy)).toEqual([{}]);
-  });
-
-  it("另一個更新正在執行（排程或其他 SU）：停下、照實說明，不再續跑", async () => {
-    const { spy, panel } = await renderPanel({ update: [{ status: 200, body: {
-      ...UPDATE, processed: 0, processed_symbols: [], remaining: [],
-      stopped_reason: "another_run_active",
-      message: "另一個分析師資料更新（其他使用者或另一次手動更新）正在執行，這次沒有更新；請稍後再按「繼續更新」" } }] });
-    await userEvent.click(within(panel).getByRole("button", { name: "更新分析師資料" }));
-    expect(await within(panel).findByRole("alert")).toHaveTextContent(
-      "另一個分析師資料更新（其他使用者或另一次手動更新）正在執行");
-    expect(updateBodies(spy)).toEqual([{}]);
-  });
-
-  it("後端拒絕：顯示後端訊息", async () => {
-    const { panel } = await renderPanel({ update: [{ status: 409,
-      body: { detail: "尚未設定分析師資料來源" } }] });
-    await userEvent.click(within(panel).getByRole("button", { name: "更新分析師資料" }));
-    expect(await within(panel).findByRole("alert"))
-      .toHaveTextContent("更新失敗：尚未設定分析師資料來源");
+    await waitFor(() => expect(callsTo(spy, "/api/opportunity/scan")
+      .filter(([, init]) => init?.method === "POST")).toHaveLength(1));
+    const post = callsTo(spy, "/api/opportunity/scan").find(([, init]) => init?.method === "POST")!;
+    expect(JSON.parse(String(post[1]?.body))).toEqual({ scope: "all", mode: "analyst" });
+    expect(updateBodies(spy)).toEqual([]);              // 舊的 /consensus/update 流程不再由這顆按鈕觸發
   });
 });
 
@@ -336,7 +260,7 @@ describe("資料狀態（LIVE-T5／#401）", () => {
     expect(fact(panel, "已建立")).toHaveTextContent("6／7 檔");   // GGG 抓取失敗不算
     expect(fact(panel, "符合條件")).toHaveTextContent("2 檔");
     expect(within(panel).getByRole("status"))
-      .toHaveTextContent("資料已就緒。排行榜的選擇權策略要由你手動「刷新全部」才會計算。");
+      .toHaveTextContent("資料已就緒。排行榜的選擇權策略要由你手動「刷新行情」才會計算。");
     expect(screen.queryByText("測試資料，非真實市場資料")).not.toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "更新分析師資料" })).toBeEnabled();
 
@@ -352,7 +276,7 @@ describe("資料狀態（LIVE-T5／#401）", () => {
       .toHaveTextContent("測試資料，非真實市場資料");
   });
 
-  it("建立中（一檔都沒建）：「開始建立」真的送出更新，建好後變成就緒、可以搜尋", async () => {
+  it("建立中（一檔都沒建）：「開始建立」啟動分析師資料更新掃描", async () => {
     const empty = building(REAL, REAL.items.map((i) => i.symbol));
     const { spy, panel } = await renderPanel({
       consensus: [empty, REAL],
@@ -363,49 +287,22 @@ describe("資料狀態（LIVE-T5／#401）", () => {
     expect(fact(panel, "已建立")).toHaveTextContent("0／7 檔");
     expect(within(panel).getByRole("status")).toHaveTextContent("掃描股票範圍內 7 檔都還沒建立");
 
+    // V3.5（#481）：「開始建立」也走同一個入口＝啟動「分析師資料更新」掃描
     await userEvent.click(within(panel).getByRole("button", { name: "開始建立" }));
-    await waitFor(() => expect(phaseTag(panel)).toHaveTextContent("就緒"));
-    expect(updateBodies(spy)).toEqual([{}]);
-    expect(fact(panel, "已建立")).toHaveTextContent("6／7 檔");
+    await waitFor(() => expect(callsTo(spy, "/api/opportunity/scan")
+      .filter(([, init]) => init?.method === "POST")).toHaveLength(1));
+    expect(updateBodies(spy)).toEqual([]);
   });
 
-  it("建立中（部分建立）：顯示進度與「繼續更新」，依 remaining 續跑並即時顯示進度", async () => {
+  it("建立中（部分建立）：顯示進度與「繼續更新」", async () => {
     const partial = building(REAL, ["BBB", "CCC"]);
-    let finish!: (r: Reply) => void;
-    const second = new Promise<Reply>((resolve) => { finish = resolve; });
-    const spy = mockApi({ consensus: [partial, REAL] });
-    const replies: (Reply | Promise<Reply>)[] = [
-      { status: 200, body: { ...UPDATE, remaining: ["CCC"],
-                             progress: { total: 7, done: 5, failed: 1, pending: 1, in_progress: 0 } } },
-      second];
-    let n = 0;
-    const base = spy.getMockImplementation()!;
-    spy.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (String(url).startsWith("/api/opportunity/consensus/update")) {
-        const r = await replies[Math.min(n++, replies.length - 1)];
-        return res(r.status, r.body);
-      }
-      return base(url, init);
-    });
-    await renderOpened();
-    const panel = await screen.findByRole("region", { name: "分析師資料" });
+    const { panel } = await renderPanel({ consensus: [partial, REAL] });
     await within(panel).findByRole("listitem", { name: "今日更新" });
     expect(phaseTag(panel)).toHaveTextContent("建立中");
     expect(fact(panel, "已建立")).toHaveTextContent("4／7 檔");
     expect(within(panel).getByRole("status")).toHaveTextContent(
       "資料建立中：已建立 4／7 檔。按「繼續更新」接著建立；沒有自動更新，建好之後的選擇權策略由你手動計算。");
-    // 已建立且符合條件的股票（AAA、EEE）照常可以搜尋。
-
-    await userEvent.click(within(panel).getByRole("button", { name: "繼續更新" }));
-    expect(await within(panel).findByText("已完成 5／7 檔、失敗 1 檔")).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "更新中……" })).toBeDisabled();
-    finish({ status: 200, body: { ...UPDATE, remaining: [],
-                                  progress: { total: 7, done: 6, failed: 1, pending: 0, in_progress: 0 } } });
-    expect(await within(panel).findByText("更新完成：已完成 6／7 檔、失敗 1 檔")).toBeInTheDocument();
-    // V3.1-T0（#430）：第一次不帶起點；續跑帶回第一次回應的 `run_since`（同一輪手動
-    // 「全部」：已處理的不重抓、今天已成功的也不被跳過）。
-    expect(updateBodies(spy)).toEqual([{}, { since: UPDATE.run_since }]);
-    expect(UPDATE.run_since).toBe("2026-09-28T12:53:20Z");
+    expect(within(panel).getByRole("button", { name: "繼續更新" })).toBeEnabled();
   });
 
   it("失敗（冷卻中）：狀態說幾檔失敗，重試停用並顯示剩餘時間；更新鈕仍可按", async () => {
@@ -505,5 +402,55 @@ describe("資料狀態：掃描股票範圍（V2-01／#404）", () => {
     const { panel } = await renderPanel({ consensus: [sp500] });
     expect(fact(panel, "掃描股票範圍"))
       .toHaveTextContent("S&P 500 成分股（版本 2026-11-08）");
+  });
+});
+
+describe("自動更新排程（#481）", () => {
+  const auto = (over: Partial<NonNullable<OpportunityConsensusResponse["auto_update"]>> = {}) => ({
+    enabled: true, frequency: "monthly" as const, can_edit: false,
+    options: [{ id: "weekly", label: "每週一次" }, { id: "monthly", label: "每月一次" },
+              { id: "off", label: "關閉" }],
+    last_success_at: "2026-09-01T00:00:00Z", next_due_at: "2026-10-01T00:00:00Z", ...over,
+  });
+  const withAuto = (over = {}) => [{ ...CONSENSUS, auto_update: auto(over) }];
+
+  it("非 Super Admin 只能看：目前頻率、上次成功與下次預計", async () => {
+    const { panel } = await renderPanel({ consensus: withAuto() });
+    const block = within(panel).getByRole("group", { name: "自動更新" });
+    expect(block).toHaveTextContent("每月一次");
+    expect(block).toHaveTextContent(/上次成功更新/);
+    expect(block).toHaveTextContent(/下次預計/);
+    expect(within(block).queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("此環境沒啟用排程時照實說，不顯示下次預計", async () => {
+    const { panel } = await renderPanel({ consensus: withAuto({ enabled: false }) });
+    const block = within(panel).getByRole("group", { name: "自動更新" });
+    expect(block).toHaveTextContent("此環境尚未啟用自動更新");
+    expect(block).not.toHaveTextContent(/下次預計/);
+  });
+
+  it("舊後端沒有這個欄位就不顯示", async () => {
+    const { auto_update: _absent, ...old } = CONSENSUS;
+    const { panel } = await renderPanel({ consensus: [old] });
+    expect(within(panel).queryByRole("group", { name: "自動更新" })).not.toBeInTheDocument();
+  });
+
+  it("Super Admin 改頻率：送出、換成回應的值；被拒絕時照實顯示並還原", async () => {
+    const { panel, spy } = await renderPanel({
+      consensus: withAuto({ can_edit: true }),
+      autoUpdate: [{ status: 200, body: auto({ can_edit: true, frequency: "weekly" }) },
+                   { status: 401, body: { detail: "unauthorized" } }],
+    });
+    const block = within(panel).getByRole("group", { name: "自動更新" });
+    const select = within(block).getByRole("combobox", { name: "更新頻率" });
+    await userEvent.selectOptions(select, "weekly");
+    await waitFor(() => expect(select).toHaveValue("weekly"));
+    const put = spy.mock.calls.find(([u]) => String(u) === "/api/opportunity/analyst-auto-update");
+    expect(put?.[1]?.method).toBe("PUT");
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ frequency: "weekly" });
+    await userEvent.selectOptions(select, "off");
+    await within(block).findByRole("alert");
+    expect(select).toHaveValue("weekly");
   });
 });

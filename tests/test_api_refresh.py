@@ -826,7 +826,15 @@ def test_a_slow_fetch_counts_against_the_analysis_deadline_too():
     warm-up 請求付清暖機成本，用**同一個**已暖機的 client 才進行
     真正的計時比較；100ms／300ms 兩個數字經本地實測驗證：暖機後的
     正常（快速抓鏈）耗時穩定在 ~35ms，遠低於 100ms 門檻不會誤觸發，
-    300ms 的刻意延遲則穩定超過門檻。"""
+    300ms 的刻意延遲則穩定超過門檻。
+
+    ⚠ V3.5 #484（競態修復）：暖機請求本身也受 100ms 期限約束。若暖機
+    **慢於** 100ms（冷啟動），存下的是部分結果，同一劇本上的第二次請求
+    回 200；若暖機**快於** 100ms（機器快、程序已熱），存下的是**完整**
+    結果，依 #434「逾時不覆蓋舊的完整結果」第二次請求回 503——測試結果
+    取決於機器速度。修法：暖機打在**另一個劇本**，計時請求用**全新的
+    劇本**（沒有任何舊結果），結果就與機器快慢無關；正式 API 的期限
+    行為（#434）完全不變。"""
     calls = {"n": 0}
 
     def flaky_fetch(symbol):
@@ -837,10 +845,11 @@ def test_a_slow_fetch_counts_against_the_analysis_deadline_too():
         return load_snapshot(FIX)
 
     c = _client(fetch=flaky_fetch, analysis_deadline_seconds=0.1)
-    sc = _create(c)
-    warmup = c.post(f"/api/scenarios/{sc['id']}/refresh")
+    warm = _create(c)                   # 暖機打在另一個劇本上（V35 #484）
+    warmup = c.post(f"/api/scenarios/{warm['id']}/refresh")
     assert warmup.status_code == 200, warmup.text
 
+    sc = _create(c)                     # 全新劇本：沒有任何舊結果可被保留
     r = c.post(f"/api/scenarios/{sc['id']}/refresh")
 
     assert r.status_code == 200, r.text

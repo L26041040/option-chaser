@@ -11,17 +11,21 @@
 from __future__ import annotations
 
 import dataclasses
+import sys
 
+import pytest
 from fastapi.testclient import TestClient
 
 from api_app import opportunity_analysis as oa
 from api_app.analyst_source import FixtureAnalystSource
 from api_app.main import create_app
 from api_app.storage.memory import MemoryStorage
+from option_chaser import service
 from option_chaser.data.snapshot import load_snapshot
 from scripts.gen_contract_sample import _sample_dividend_loader, _sample_rate_loader
 from tests._chain import load_long_dated
 from tests._role_session import grant_role
+from tests.conftest import _ORIGINAL_NY_TODAY, _frozen_ny_today
 from tests._refresh_pass import cron
 from tests._universe import set_custom_universe
 
@@ -91,6 +95,30 @@ def test_reading_the_leaderboard_never_hits_upstream():
     _board(client)
     client.get(f"{BOARD}/AAA", params={"family": "vertical-spread"})
     assert len(fetch.calls) == before
+
+
+def test_sorting_the_leaderboard_never_recalculates_strategies(monkeypatch):
+    """#495：切換排序類型／指標／方向只讀已保存的結果——引擎 0 次、上游 0 次。"""
+    engine_calls: list[str] = []
+    real = service.run_with_snapshot
+
+    def counted(*args, **kwargs):
+        engine_calls.append("run")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(service, "run_with_snapshot", counted)
+    client, _, fetch, _ = _app()
+    _ready(client)
+    assert engine_calls                       # 對照組：背景分析確實經過這個入口
+    computed, fetched = len(engine_calls), len(fetch.calls)
+
+    for family in ("single-leg", "vertical-spread"):
+        for sort in ("return", "cost", "max_loss"):
+            for direction in ("asc", "desc"):
+                _board(client, families=family, sort=sort, direction=direction)
+        assert client.get(f"{BOARD}/AAA", params={"family": family}).status_code == 200
+
+    assert (len(engine_calls), len(fetch.calls)) == (computed, fetched)
 
 
 def test_two_sections_and_one_board_per_selected_family():
@@ -174,6 +202,82 @@ def test_save_params_carry_only_that_row_s_family():
                 assert e["best"]["scenario"]["strategies"] == [family]
 
 
+# ---------- V3.5 #495：同一列帶兩類、依排序鍵那一類排序 ----------
+
+
+@pytest.fixture(scope="module")
+def analysed():
+    """分析一次（每檔約十秒），下面的唯讀測試共用。模組層級的 fixture 早於 conftest 的函式層級時鐘
+    凍結，所以自己凍結同一個 `ny_today()`（比照 `test_save_as_scenario_origin.py`）。"""
+    with pytest.MonkeyPatch.context() as mp:
+        for module in list(sys.modules.values()):
+            if getattr(module, "ny_today", None) is _ORIGINAL_NY_TODAY:
+                mp.setattr(module, "ny_today", _frozen_ny_today)
+        client, _, fetch, _ = _app()
+        _ready(client, watch=("DDD", "EEE"))
+        yield client, fetch
+
+
+def test_every_row_carries_both_families_from_the_same_record(analysed):
+    client, _ = analysed
+    both = {f: _board(client, families=f) for f in ALL}
+    for sort_family, body in both.items():
+        for section in ("watch", "picks"):
+            for e in body[section]["boards"][sort_family]["entries"]:
+                assert set(e["by_family"]) == set(ALL)
+                assert e["by_family"][sort_family]["best"] == e["best"]
+                for other in ALL:
+                    theirs = next(x for x in both[other][section]["boards"][other]["entries"]
+                                  if x["symbol"] == e["symbol"])
+                    for key in ("best", "result_state", "family_status", "kept",
+                                "valid_completion"):
+                        assert e["by_family"][other][key] == theirs[key], (e["symbol"], other, key)
+
+
+def _picks(client, family, **params):
+    return _board(client, families=family, **params)["picks"]["boards"][family]["entries"]
+
+
+@pytest.mark.parametrize("sort,natural,value", [
+    ("return", "desc", "target_return"),
+    ("cost", "asc", "entry_cost"),
+    ("max_loss", "asc", "max_loss_per_contract"),
+])
+def test_direction_reorders_the_whole_population_and_missing_stays_last(
+        analysed, sort, natural, value):
+    client, _ = analysed
+    for family in ALL:
+        body = _board(client, families=family, sort=sort)
+        assert body["direction"] == natural
+        for direction, reverse in (("desc", True), ("asc", False)):
+            entries = _picks(client, family, sort=sort, direction=direction)
+            ranked = [e["best"][value] for e in entries if e["rank_eligible"]]
+            assert len(ranked) >= 2 and len(set(ranked)) >= 2
+            assert ranked == sorted(ranked, reverse=reverse)
+            flags = [e["rank_eligible"] for e in entries]
+            assert flags == sorted(flags, reverse=True)          # 缺失值在兩個方向都排最後
+            # 分頁是完整排序後的切片，不是只排那一頁。
+            for offset in range(len(entries)):
+                page = _picks(client, family, sort=sort, direction=direction,
+                              offset=offset, limit=1)
+                assert [e["symbol"] for e in page] == [entries[offset]["symbol"]]
+    assert client.get(BOARD, params={"direction": "up"}).status_code == 400
+
+
+def test_detail_carries_the_other_candidates_of_both_families(analysed):
+    client, fetch = analysed
+    before = len(fetch.calls)
+    per = {f: client.get(f"{BOARD}/AAA", params={"family": f}).json() for f in ALL}
+    for f in ALL:
+        assert set(per[f]["by_family"]) == set(ALL)
+        for other in ALL:
+            block = per[f]["by_family"][other]
+            assert block["rows"] == per[other]["rows"]
+            assert block["kept"] == per[other]["kept"]
+            assert block["family_status"] == per[other]["family_status"]
+    assert len(fetch.calls) == before
+
+
 def test_statuses_are_reported_and_changed_inputs_are_flagged():
     client, storage, _, _ = _app()
     _ready(client)
@@ -199,6 +303,23 @@ def test_statuses_are_reported_and_changed_inputs_are_flagged():
     assert statuses <= {oa.STATUS_DONE, oa.STATUS_NEEDS_REANALYSIS, oa.STATUS_QUEUED,
                         oa.STATUS_NO_CANDIDATES, oa.STATUS_FAILED, oa.STATUS_UNAVAILABLE,
                         oa.STATUS_QUOTE_INSUFFICIENT}
+
+
+def test_a_family_that_was_never_computed_says_so():
+    """舊結果缺少某一類（也沒記當時啟用哪些類型）：照實標「沒算過」，不冒充「沒有合格策略」。"""
+    client, storage, _, _ = _app()
+    _ready(client)
+    rec = storage.opportunity_analyses()["AAA"]
+    old = {k: v for k, v in rec.result.items() if k not in ("enabled_families", "family_status")}
+    old["families"] = {"vertical-spread": rec.result["families"]["vertical-spread"]}
+    storage.save_opportunity_analysis(dataclasses.replace(rec, result=old))
+    entry = next(e for e in _picks(client, "vertical-spread") if e["symbol"] == "AAA")
+    assert entry["by_family"]["single-leg"]["best"] is None
+    assert entry["by_family"]["single-leg"]["not_computed"] is True
+    assert "not_computed" not in entry["by_family"]["vertical-spread"]
+    assert "not_computed" not in entry
+    other = next(e for e in _picks(client, "single-leg") if e["symbol"] == "AAA")
+    assert other["not_computed"] is True and other["best"] is None
 
 
 def test_pagination_applies_to_picks_only_and_bad_inputs_are_400():

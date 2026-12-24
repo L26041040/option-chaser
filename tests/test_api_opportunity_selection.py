@@ -211,6 +211,11 @@ def test_a_target_only_0_03_percent_away_is_still_analysed_with_a_direction_not_
     codes = {s["code"] for s in rec.result["family_status"].values()}
     assert "direction_unclear" not in codes
     assert codes <= {"no_profitable_strategy", "expiry_insufficient", "no_candidates"}
+    # V3.5（#495）：`families` 只放有最佳策略的類型——沒有合格策略的類型一樣是算過的。
+    entry = next(e for e in _board(client)["picks"]["boards"]["single-leg"]["entries"]
+                 if e["symbol"] == "AAA")
+    for family, view in entry["by_family"].items():
+        assert "not_computed" not in view, family
 
 
 def test_a_flat_target_is_direction_unclear_not_no_candidates():
@@ -221,6 +226,11 @@ def test_a_flat_target_is_direction_unclear_not_no_candidates():
     entry = next(e for e in _board(client)["picks"]["boards"]["single-leg"]["entries"]
                  if e["symbol"] == "AAA")
     assert entry["family_status"]["label"] == "方向不明確"
+    # V3.5（#495）：分析過、只是沒有任何列可存——不能被當成「這一類沒算過」（畫面會寫「尚未計算」）。
+    for view in entry["by_family"].values():
+        assert "not_computed" not in view
+        assert view["family_status"]["code"] == "direction_unclear"
+    assert "not_computed" not in entry
 
 
 def test_a_direction_flip_under_the_same_mean_is_flagged_and_the_stock_stays_listed():

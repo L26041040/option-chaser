@@ -25,7 +25,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Container, Iterable, Mapping, Sequence
 
-from . import market_session
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from . import market_session, price_quote
 from . import opportunity_analysis as oa
 from . import status_catalogue
 from .opportunity_search import (EXPIRY_INSUFFICIENT, FAMILY_STATUS_LABELS, NO_PROFITABLE,
@@ -108,6 +111,30 @@ def last_attempt_of(rec: OpportunityAnalysisRecord | None) -> dict | None:
             "next_retry_at": rec.next_retry_at}
 
 
+def display_price_fields(item: dict, rec: OpportunityAnalysisRecord | None, now_iso: str) -> dict:
+    """畫面上的現價與目標漲跌幅（V3.5 #481）。預設是共識更新時存的股價；**同一版共識**的策略結果若帶有
+    更新的現價（`刷新行情` 時由選擇權頁面取得，與選擇權行情同批），改用它——日常刷新不再重抓分析師資料，
+    股價才不會一路停在上次分析師更新那天而被判「股價過舊」。共識版本對不上（策略是依舊共識算的）就不採用，
+    不讓新價配舊版本。分割基準、過舊規則都在 `price_quote.upside_fields()`，不變。"""
+    keys = ("price", "price_date", "price_at", "price_kind", "target_upside_pct", "target_upside_reason")
+    base = {k: item.get(k) for k in keys}
+    quote = (rec.result or {}).get("quote") if rec is not None and rec.result else None
+    if (not isinstance(quote, dict) or not item.get("snapshot_id")
+            or rec.consensus_snapshot_id != item.get("snapshot_id")):
+        return base
+    try:
+        newer = (item.get("price_at") is None
+                 or datetime.fromisoformat(str(quote["at"])) > datetime.fromisoformat(str(item["price_at"])))
+    except (KeyError, TypeError, ValueError):
+        return base
+    if not newer:
+        return base
+    mean = Decimal(str(item["mean"])) if item.get("mean") is not None else None
+    today = _now(now_iso).astimezone(ZoneInfo("America/New_York")).date()
+    fields = price_quote.upside_fields(quote, mean, today)
+    return {k: fields.get(k) for k in keys}
+
+
 def _now(now_iso: str) -> datetime:
     return datetime.fromisoformat(now_iso.replace("Z", "+00:00")).astimezone(timezone.utc)
 
@@ -122,9 +149,8 @@ def _result_state(status: str, best: dict | None, fam_status: dict | None) -> st
     return status
 
 
-def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
-           item: dict | None, status: str, names: Mapping[str, str],
-           other: dict | None, now_iso: str) -> dict:
+def _family_view(rec: OpportunityAnalysisRecord | None, family: str, status: str) -> dict:
+    """一檔股票在一個策略類型下的結果：最佳策略、沒有最佳策略的獨立原因、狀態代碼。"""
     fam = _family_result(rec, family)
     best = fam["rows"][0] if fam and fam.get("rows") else None
     # V3.1-T13（#434）：部分完成的結果可以看，但不進正式排行榜（沒有排名、不算有效完成）。
@@ -133,21 +159,48 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         partial_best, best = best, None
     fam_status = _family_status(rec, family, fam)
     result_state = _result_state(status, best, fam_status)
+    # 有結果、但裡面根本沒有這一類（舊結果當時沒算）：只在這種情形多帶一個旗標，畫面寫「尚未計算」，
+    # 不冒充「沒有合格策略」。
+    families = (rec.result or {}).get("families") if rec is not None else None
+    # 分析過但沒有任何列（方向不明確時 `families` 是空的）會帶著 `family_status`——那是算過，不是沒算。
+    missing = families is not None and family not in families and fam_status is None
+    return {
+        **({"not_computed": True} if missing else {}),
+        "best": best,
+        "partial_best": partial_best,
+        "kept": fam["kept"] if fam else 0,
+        # V3.1-T9（#428）：這一列在統一狀態目錄裡的代碼（`status_catalogue`），以及它算不算有效完成。
+        "result_state": result_state,
+        "valid_completion": status_catalogue.valid_completion(result_state),
+        # V3.1-T3（#424）：沒有最佳策略的獨立原因（到期日不足／無正報酬／方向不明確／沒有合格策略）。
+        "family_status": fam_status,
+    }
+
+
+def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
+           item: dict | None, status: str, names: Mapping[str, str],
+           other: dict | None, now_iso: str, all_families: Sequence[str]) -> dict:
+    # V3.5（#495）：同一列帶全部啟用類型各自的結果——出自同一筆分析記錄，版本與時間一致。頂層欄位照舊是
+    # 這張排行榜（排序鍵所屬）那一類的。
+    by_family = {f: _family_view(rec, f, status)
+                 for f in dict.fromkeys([*all_families, family])}
+    view = by_family[family]
+    best = view["best"]
     times = times_of(rec)
     attempt = last_attempt_of(rec)
     recency = market_session.recency(times["option_quote_time"], _now(now_iso))
+    px = display_price_fields(item, rec, now_iso) if item is not None else {}
     # 無法計算／計算中且從沒算過時沒有結果；待重新分析與更新失敗沿用舊結果，照實標示。
     return {
         "symbol": symbol,
         "name": names.get(symbol),
         "status": status,
-        "best": best,
-        "partial_best": partial_best,
+        **view,
+        "by_family": by_family,
         # V3.1-T14（#435）：這份策略結果實際使用的共識版本；#435 之前的舊結果是 None（版本未知）。
         "consensus_snapshot_id": rec.consensus_snapshot_id if rec else None,
         # V3.2（#443）：單檔狀態與排名資格、已發布共識版本與策略依據版本、原計算目標價。
         **single_state(rec, item, status, best),
-        "kept": fam["kept"] if fam else 0,
         # `computed_at`＝分析完成時間；`chain_as_of`＝抓取時間（舊欄位名，值是**抓取時間**，
         # 不是行情時間，畫面標「抓取」）。五種時間完整見 `times`。
         "computed_at": rec.computed_at if rec else None,
@@ -157,21 +210,16 @@ def _entry(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         "last_attempt": attempt,
         # 相對最近一個常規時段的標示，只依選擇權報價時間（`market_session.recency`）。
         "recency": recency["kind"],
-        # V3.1-T9（#428）：這一列在統一狀態目錄裡的代碼（`status_catalogue`），以及它算不算有效完成。
-        "result_state": result_state,
-        "valid_completion": status_catalogue.valid_completion(result_state),
         "error": (rec.error if rec is not None and status in (
             oa.STATUS_FAILED, oa.STATUS_QUOTE_INSUFFICIENT) else None),
-        "consensus": consensus_summary(item) if item else None,
+        "consensus": consensus_summary({**item, **px}) if item else None,
         "other_section": other,
-        # V3.1-T3（#424）：沒有最佳策略的獨立原因（到期日不足／無正報酬／方向不明確／
-        # 沒有合格策略）與方向依據（現價、平均目標價、方向、目標漲跌幅、方向近期切換）。
-        "family_status": fam_status,
+        # V3.1-T3（#424）：方向依據（現價、平均目標價、方向、目標漲跌幅、方向近期切換）。
         "direction": ((rec.result or {}).get("direction") if rec is not None else None),
     }
 
 
-def _order(entries: list[dict], sort: str) -> list[dict]:
+def _order(entries: list[dict], sort: str, direction: str | None) -> list[dict]:
     # V3.2（#443）：只有「策略與已發布共識同版本」的列參與排名；其餘（策略為上一版、尚未分析…）仍然顯示，
     # 排在最後、沒有名次——有舊策略的先、依代號。
     ranked = [e for e in entries if e["rank_eligible"]]
@@ -179,7 +227,7 @@ def _order(entries: list[dict], sort: str) -> list[dict]:
                   key=lambda e: (e["best"] is None, e["symbol"]))
     by_key = {(e["best"]["symbol"], e["best"]["family"]): e for e in ranked}
     ordered = [by_key[(r["symbol"], r["family"])]
-               for r in sort_rows([e["best"] for e in ranked], sort)]
+               for r in sort_rows([e["best"] for e in ranked], sort, direction)]
     return [*ordered, *rest]
 
 
@@ -244,11 +292,14 @@ def boards(symbols: Sequence[str], families: Iterable[str], *,
            names: Mapping[str, str], policy: oa.AnalysisPolicy,
            scheduled: Container[str],
            other: Mapping[str, dict] | None = None,
-           enabled: Sequence[str] | None = None) -> dict[str, dict]:
+           enabled: Sequence[str] | None = None,
+           direction: str | None = None) -> dict[str, dict]:
     """每個策略類型一張完整排行榜：`{family: {"entries", "total"}}`（分頁由
     呼叫端切）。`scheduled` 是系統本來就會算的股票（系統推薦、我的關注），其餘還沒算過的
     顯示「待計算」。`enabled`＝目前全域啟用的策略類型，算結果時啟用的類型比現在少＝待重新分析。"""
     out: dict[str, dict] = {}
+    families = list(families)
+    all_families = list(enabled) if enabled is not None else families
     for family in families:
         entries = []
         for symbol in dict.fromkeys(symbols):
@@ -259,8 +310,8 @@ def boards(symbols: Sequence[str], families: Iterable[str], *,
                              enabled=enabled)
             entries.append(_entry(symbol, family, rec=rec, item=item, status=status,
                                   names=names, other=(other or {}).get(symbol),
-                                  now_iso=now_iso))
-        ordered = _order(entries, sort)
+                                  now_iso=now_iso, all_families=all_families))
+        ordered = _order(entries, sort, direction)
         out[family] = {"entries": ordered, "total": len(ordered)}
     return out
 
@@ -285,6 +336,12 @@ def detail(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
     """展開一檔：該策略類型引擎保留的其他合格候選、共識明細，以及**五種時間**（各自標示、
     不互相冒充）與最近一次失敗的嘗試。"""
     fam = _family_result(rec, family) or {"kept": 0, "rows": []}
+    by_family = {}
+    for f in dict.fromkeys([*(enabled or []), family]):
+        block = _family_result(rec, f) or {"kept": 0, "rows": []}
+        by_family[f] = {"rows": block["rows"], "kept": block["kept"],
+                        "family_status": _family_status(rec, f, _family_result(rec, f))}
+    px = display_price_fields(item, rec, now_iso) if item is not None else {}
     status = _status(symbol, rec=rec, item=item, trading_day=trading_day,
                      now_iso=now_iso, policy=policy, scheduled=scheduled, enabled=enabled)
     no_candidates = (rec.result or {}).get("no_candidates") if rec else None
@@ -297,6 +354,7 @@ def detail(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
         **single_state(rec, item, status,
                        fam["rows"][0] if fam.get("rows") and status != oa.STATUS_PARTIAL else None),
         "rows": fam["rows"],
+        "by_family": by_family,        # V3.5（#495）：同一次讀取的全部啟用類型，展開時不必再打一次
         "shown": len(fam["rows"]),
         "kept": fam["kept"],
         "scope_note": ("引擎在唯一基準到期日（離 12 個月錨點最近的掛牌到期日）已分析的合格策略"
@@ -316,9 +374,8 @@ def detail(symbol: str, family: str, *, rec: OpportunityAnalysisRecord | None,
             "n_analysts": item["n_analysts"], "mean": item["mean"],
             "dispersion": item["dispersion"], "percentile": item["percentile"],
             "coverage": item["coverage"], "reasons": item["reasons"],
-            "gate": item["gate"], "price": item.get("price"),
-            "price_date": item.get("price_date"),
-            "target_upside_pct": item.get("target_upside_pct"),
-            "target_upside_reason": item.get("target_upside_reason"),
+            "gate": item["gate"], "price": px["price"], "price_date": px["price_date"],
+            "target_upside_pct": px["target_upside_pct"],
+            "target_upside_reason": px["target_upside_reason"],
         },
     }

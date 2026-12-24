@@ -1,49 +1,74 @@
 /**
  * 劇本清單的純函式（V3／#51）：排序與格式化。
  *
- * 這裡沒有金融計算——`best_return` 是引擎算好的（`store.best_return`，
- * 與詳細頁主圖同一口徑），`days_to_anchor` 也是後端依「該月第三個星期五」
+ * 這裡沒有金融計算——每類最佳報酬（`family_returns`）是引擎算好的（與詳細頁主圖同一口徑），`days_to_anchor` 也是後端依「該月第三個星期五」
  * 與紐約日曆算好的。本檔只決定「怎麼排、怎麼寫」。
  */
 import {
-  formatLegs,
   type FailureStage,
   type RateLimitInfo,
   type RefreshFailure,
-  type RepresentativeCandidate,
   type ScenarioSummary,
 } from "./api";
-import { directionLabel, strategyLabel } from "./detail";
-import { FAMILY_LABELS, familyOf } from "./family";
+import { directionLabel } from "./detail";
+import { DEFAULT_SORT, type ReturnFamily, type SortPreference } from "./sortPreference";
+import { statusLabel } from "./statusCatalogue";
+
+/** V3.5（#483）：某一類策略目前可排序的達標報酬；沒有數字（未選擇／尚未計算／無合格策略）＝`null`。 */
+export function familyReturnValue(
+  row: Pick<ScenarioSummary, "family_returns">, family: ReturnFamily,
+): number | null {
+  const fr = row.family_returns?.[family];
+  return fr?.state === "ok" ? fr.return : null;
+}
 
 /**
- * 依最新收益率降序；還沒跑過分析的（`best_return === null`）一律排最後；
- * 紅燈（`expired`，目標月已過完）一律沉底，排在所有綠燈與黃燈之後——
- * MVP-v2（#77、#80）補上這條鍵，紅燈組內部仍沿用同一套報酬率排序。
+ * 劇本庫排序（V3.5／#483，取代「依兩類取高的 `best_return` 降序」）：依選定策略類型的達標報酬，
+ * 可升冪或降冪；**缺失值在兩個方向都排最後**；同值以代號為次要排序（代號也相同時維持傳入的
+ * 建立順序——`sort` 是穩定的）。沒有數字 ≠ 收益率 0，不拿另一類的結果填。
  *
- * 理由：已經不會再更新的劇本若因報酬率高就佔住高密度清單的頂端，是
- * 主動誤導（見附錄 A：舊 Streamlit 版 `workspace.sort_cards()` 早就有
- * 這條規則，React 版直到本輪才補上）。
- *
- * 沒跑過 ≠ 收益率 0：拿 0 代入排序會讓一個未知的劇本插在虧損劇本前面，
- * 憑空得到一個它沒有的名次。同為 null 者維持傳入順序（`sort` 穩定），
- * 也就是後端的 created_at 順序。
- *
- * 一輪刷新（T08／#196，P1「更新中徽章」取代整段灰化鎖定）進行中的
- * 劇本**照樣參與排序**，用它上一輪的 `best_return`（卡片同時顯示
- * Updating 徽章與舊資料時間戳，見 `App.tsx`）——不像舊版
- * `partitionByLock`（V4 跟進票／#136，已隨本票移除）那樣把它們獨立
- * 排在後面。理由：使用者現在看得到、點得進去的正是這份舊資料，讓它
- * 消失在清單順序裡才是誤導；新結果一到，它自然依新數字重新排列。
+ * 紅燈（`expired`，目標月已過完）沿用既有規則（#77、#80）一律沉底，紅燈組內部仍照同一套排序。
+ * 更新中的劇本照樣參與排序，用它上一輪的數字（T08／#196 P1）。純前端重排已載入的資料，
+ * 不打任何請求、不重算。
  */
-export function sortScenarios(rows: ScenarioSummary[]): ScenarioSummary[] {
+export function sortScenarios(
+  rows: ScenarioSummary[],
+  sort: Pick<SortPreference, "family" | "direction"> = DEFAULT_SORT,
+): ScenarioSummary[] {
+  const sign = sort.direction === "desc" ? -1 : 1;
   return [...rows].sort((a, b) => {
     if (a.expired !== b.expired) return a.expired ? 1 : -1;
-    if (a.best_return === null && b.best_return === null) return 0;
-    if (a.best_return === null) return 1;
-    if (b.best_return === null) return -1;
-    return b.best_return - a.best_return;
+    const x = familyReturnValue(a, sort.family);
+    const y = familyReturnValue(b, sort.family);
+    if (x === null || y === null) {
+      if (x !== y) return x === null ? 1 : -1;
+    } else if (x !== y) {
+      return sign * (x - y);
+    }
+    return a.symbol.localeCompare(b.symbol);
   });
+}
+
+/** 標的旁的短狀態標籤（V3.5／#483）：最多一個，依序取第一個成立的。 */
+export interface StatusTag {
+  label: string;
+  className: string;
+  title?: string;
+}
+
+export function scenarioStatusTag(
+  row: ScenarioSummary, updating: boolean, now: Date,
+): StatusTag | null {
+  if (updating) return { label: "更新中", className: "tag updating-tag" };
+  if (row.expired) return { label: "已過期", className: "tag warn", title: "已過期，不再刷新" };
+  if (row.strategy_policy?.all_disabled) {
+    return { label: statusLabel("strategy_disabled"), className: "tag" };
+  }
+  if (row.analysis_state === "stale_params") {
+    return { label: "待重算", className: "tag warn", title: "參數已修改，待重新分析" };
+  }
+  if (isStale(row.latest_analyzed_at, now)) return { label: "舊資料", className: "tag warn" };
+  return null;
 }
 
 /**
@@ -288,84 +313,6 @@ export function isStale(iso: string | null, now: Date): boolean {
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return true;
   return now.getTime() - at > STALE_AFTER_HOURS * 3_600_000;
-}
-
-/**
- * 代表候選的買賣履約價——「買 118 / 賣 122」（MVP-v2／#77、#78），沿用
- * 詳細頁 `detail.candidateTitle()` 既有的「逐腿列出」慣例，同一個表達
- * 方式在清單卡片與詳細頁不該長得不一樣。單腳候選只有一隻腿，寫成
- * 「買 118」——硬湊一個賣腿會憑空生出一隻不存在的腿。
- *
- * OPTION-CHASER-CLOSEOUT-001：原本用 `findLeg()` 各抓一隻 buy／sell
- * 腿畫成固定兩腿字串，對三腿的 Butterfly champion（買／賣 2 口／買）
- * 會靜默丟掉第二隻 buy 腿，讓卡片看起來像一組舊的兩腿 Vertical
- * Spread——這正是「strategy 名稱是新的、legs／strikes 卻對不上」的
- * 根因：`rep.strategy` 與 `rep.legs` 其實同源自同一個 `rep` 物件，
- * 只是舊版格式化函式本身把第三隻腿弄丟了，不是兩個資料來源不同步。
- * 改為逐腿迭代，對既有兩腿／單腿候選輸出逐字不變（`quantity` 恆為 1
- * 時口數標示回傳空字串），三腿以上的候選才會多印出中腿的口數標示。
- * 迭代邏輯本身與 `detail.ts::candidateTitle()` 逐字相同，抽成
- * `api.ts::formatLegs()` 共用（`/code-review` Standards 軸抓到）。
- *
- * `null`（尚未分析、或該期零合格候選）說「—」，不是編一組假的候選。
- */
-export function formatRepresentativeLegs(
-  rep: RepresentativeCandidate | null,
-): string {
-  if (rep === null) return "—";
-  return formatLegs(rep.legs);
-}
-
-/**
- * OPTION-CHASER-CLOSEOUT-002：Butterfly champion 在劇本庫卡片上的緊湊
- * 履約價字串——「Butterfly 106 / 109 / 112」，只列三個履約價、不帶
- * 買賣方向與口數標示。`formatRepresentativeLegs()` 的完整格式（「買
- * 106 / 賣 2×109 / 買 112」）在卡片固定寬度下容易換行、把卡片撐高
- * （卡片寬高與版面不得變動，見票面明文），詳細頁沒有這個限制、維持
- * 完整格式不變（`detail.candidateTitle()` 沒有 Butterfly 分支）。
- *
- * 用 `FAMILY_LABELS.butterfly`（"Butterfly"）而非 `strategyLabel()`
- * 給的 subtype 名稱（「Call Butterfly」／「Put Butterfly」）當前綴
- * ——票面給的範例格式就是單一個「Butterfly」，不分 call／put，卡片上
- * 已經有履約價可以判斷方向，不需要再重複一次。
- *
- * 履約價順序沿用 `rep.legs` 既有排列（後端 `store.py::_candidate()`
- * 建構 Butterfly 的 `legs` 時已經是 `[low_leg, mid_leg, high_leg]`
- * 由小到大——見 `option_chaser/store.py` 的 `_leg(v.low_leg, ...)`／
- * `_leg(v.mid_leg, ...)`／`_leg(v.high_leg, ...)` 三行），這裡不重新
- * 排序、不做任何金融判斷，純粹格式化既有欄位。
- */
-function formatButterflyStrikes(rep: RepresentativeCandidate): string {
-  return `${FAMILY_LABELS.butterfly} ${rep.legs.map((leg) => leg.strike).join(" / ")}`;
-}
-
-/**
- * 劇本庫卡片第二層「策略＋履約價」那句完整字串（MVP-v2／#77、#78 起
- * 的既有格式）。`ScenarioList.tsx`／`CompactScenarioList.tsx` 原本
- * 各自重複同一句 `${strategyLabel(rep.strategy)}
- * ${formatRepresentativeLegs(rep)}` 三元運算式，這裡收斂成一個函式
- * 共用；OPTION-CHASER-CLOSEOUT-002 起 Butterfly champion 走
- * `formatButterflyStrikes()` 緊湊分支，Single-leg／Vertical Spread
- * 維持原本「策略名稱＋完整買賣履約價」格式逐字不變。
- */
-export function formatRepresentativeSummary(
-  rep: RepresentativeCandidate | null,
-): string {
-  if (rep === null) return "—";
-  if (familyOf(rep.strategy) === "butterfly") return formatButterflyStrikes(rep);
-  return `${strategyLabel(rep.strategy)}　${formatRepresentativeLegs(rep)}`;
-}
-
-/**
- * 代表候選的實際到期日（MVP-v2／#77、#78）——與劇本的「目標年月」是
- * 兩件不同的事：前者是引擎在候選池裡選中的那一天，後者是使用者當初
- * 設定的假設。兩者格式故意不同（這裡原樣印 `YYYY-MM-DD`、目標年月是
- * `YYYY-MM`），降低卡片上被讀錯成同一件事的機會。
- */
-export function formatRepresentativeExpiry(
-  rep: RepresentativeCandidate | null,
-): string {
-  return rep === null ? "—" : rep.expiry;
 }
 
 /** 這個劇本是否至少成功分析過一次——`best_return` 由已落盤的

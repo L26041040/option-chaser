@@ -28,7 +28,7 @@ export function watchStatus(
   const c = item.consensus;
   if (!c || c.status === "no_data") {
     return item.in_refresh_scope
-      ? { text: `${statusLabel("no_data")}：請按「刷新我的關注」更新`, tone: "pending" }
+      ? { text: `${statusLabel("no_data")}：請按「刷新關注行情」更新`, tone: "pending" }
       : { text: "不在每日更新範圍", tone: "error" };
   }
   if (c.status === "source_error") {
@@ -52,13 +52,12 @@ export default function WatchlistPanel({
 }: {
   /** 清單改變後通知上層（之後的排行榜要重抓）。 */
   onChange?: (data: WatchlistResponse) => void;
-  /** 機會頁（V3-05／#414）：每檔的策略與狀態由排行榜顯示，這裡只留新增表單
-   *  （按「＋ 新增股票」才展開）與代號標籤（可移除）。 */
+  /** 機會頁（V3-05／#414）：每檔的策略與狀態由排行榜顯示，這裡只有新增表單與已關注的
+   *  代號標籤（可移除）。由「我的關注」標題列的「＋ 新增」開啟（#496），一掛上就可以輸入。 */
   compact?: boolean;
   /** 外部改了清單（例如在系統推薦按星號）時加一，重讀清單。 */
   version?: number;
 } = {}) {
-  const [adding, setAdding] = useState(!compact);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<WatchSuggestion[]>([]);
@@ -141,22 +140,18 @@ export default function WatchlistPanel({
   return (
     <section className={compact ? "watch-panel" : "card watch-panel"}
              aria-label={compact ? "管理我的關注" : "我的關注"}>
-      <div className="watch-head">
-        <h2 className="section-title">我的關注</h2>
-        {data && (
-          <span className="caption">
-            {data.items.length}／{data.limit} 檔 · 你自己加的，不受推薦條件限制
-          </span>
-        )}
-        {compact && (
-          <button type="button" className="pbtn sm line watch-toggle" aria-expanded={adding}
-                  onClick={() => setAdding((v) => !v)}>
-            {adding ? "收合" : "＋ 新增股票"}
-          </button>
-        )}
-      </div>
+      {!compact && (
+        <div className="watch-head">
+          <h2 className="section-title">我的關注</h2>
+          {data && (
+            <span className="caption">
+              {data.items.length}／{data.limit} 檔 · 你自己加的，不受推薦條件限制
+            </span>
+          )}
+        </div>
+      )}
 
-      {adding && <form
+      <form
         className="watch-add"
         onSubmit={(e) => {
           e.preventDefault();
@@ -172,6 +167,7 @@ export default function WatchlistPanel({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="例如 NVDA 或 Apple"
             autoComplete="off"
+            autoFocus={compact}
             disabled={full}
           />
           <button type="submit" className="pbtn" disabled={!query.trim() || !!busy || full}>
@@ -191,15 +187,20 @@ export default function WatchlistPanel({
             ))}
           </ul>
         )}
-        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入時會算一次選擇權策略；之後要更新，按「刷新我的關注」或「刷新全部」。</p>
-      </form>}
+        <p className="caption">S&amp;P 500 以外的美股，直接輸入代碼加入。加入時會算一次選擇權策略；之後要更新，按「刷新關注行情」或「刷新行情」。</p>
+      </form>
 
       {error && <div className="notice error" role="alert">{error}</div>}
       {note && <div className="notice warn" role="status">{note}</div>}
       {load.state === "loading" && <p className="caption">載入中……</p>}
       {load.state === "error" && <div className="notice error" role="alert">{load.message}</div>}
-      {data && data.items.length === 0 && (
+      {!compact && data && data.items.length === 0 && (
         <p className="caption">加入你想追的股票，加入時會算一次它們的選擇權策略；之後要更新請手動刷新。</p>
+      )}
+      {compact && data && (
+        <p className="caption">
+          已關注 {data.items.length}／{data.limit} 檔 · 你自己加的，不受推薦條件限制
+        </p>
       )}
       {compact && data && data.items.length > 0 && (
         <ul className="watch-chips" aria-label="關注的股票">

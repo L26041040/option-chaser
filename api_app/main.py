@@ -22,7 +22,7 @@ import time
 from contextvars import ContextVar
 import uuid
 from datetime import date, datetime, timedelta, timezone
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Callable, Literal, Sequence
 from urllib.parse import urlsplit
 
@@ -45,11 +45,12 @@ from option_chaser.symbols import canonical_symbol
 from option_chaser.timeframe import (TargetMonth, calendar_anchor,
                                      ensure_month_open, month_is_over)
 
-from . import abuse_control, consensus_cache, data_lifecycle, main_account, opportunity_settings
+from . import (abuse_control, analyst_auto_update, consensus_cache, data_lifecycle,
+               main_account, opportunity_settings)
 from . import market_session, quote_quality, scan, scan_wake, status_catalogue
 from . import (job_runs, leaderboard, opportunity_analysis, refresh_rules,
                strategy_policy, watchlist)
-from . import opportunity_search, search_universe
+from . import opportunity_search, price_quote, search_universe
 from .analyst_source import AnalystSource
 from . import (anonymous_lifecycle, chain_backoff, diagnostics, metrics,
               ops_alerts, providers, superuser, vendor_fuse)
@@ -395,8 +396,19 @@ class ScanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     scope: str = Field(default="all", pattern="^(all|watch)$")
+    # V3.5-PERF-02（#481）：`full`＝V3.4 以前的行為（一律重抓分析師資料）；`quotes`＝「刷新行情」（用已保存的
+    # 共識，只補沒有共識的標的，其餘 0 次分析師上游請求）；`analyst`＝「分析師資料更新」（更新共識與入選，
+    # 不抓選擇權行情）。API 預設維持 `full`（向下相容）；新版畫面送 `quotes`／`analyst`。
+    mode: str = Field(default="full", pattern="^(full|quotes|analyst)$")
     scan_id: str | None = Field(default=None, max_length=64)
     abandon_scan_id: str | None = Field(default=None, max_length=64)
+
+
+class AnalystAutoUpdateRequest(BaseModel):
+    """`PUT /api/opportunity/analyst-auto-update`（#481）：分析師資料自動更新頻率（全站一份）。"""
+    model_config = ConfigDict(extra="forbid")
+
+    frequency: str = Field(min_length=1, max_length=16)
 
 
 class WatchlistAddRequest(BaseModel):
@@ -804,6 +816,31 @@ def _origin_modified(sc: Scenario) -> bool:
             or list(normalize_families(sc.strategies)) != list(saved.get("strategies") or []))
 
 
+def _family_returns(sc: Scenario, per_family: dict | None, enabled: Sequence[str] | None, *,
+                    has_result: bool, stale: bool, incomplete: Collection[str] = ()) -> dict:
+    """V3.5（#483，D9–D11）：每個啟用的策略類型各自的最佳達標報酬與狀態——**直接取自已存的每類最佳策略**
+    （`per_family`，每次分析都保存），不重抓、不重算，也不拿另一類的結果或 0 填補。狀態四選一：
+    `ok`（有最佳策略，帶 `return`）／`not_selected`（這個劇本沒選這一類）／`not_calculated`（還沒算過、
+    參數已改過待重算，或舊結果沒有每類資料——不自動重算）／`no_qualifying`（有算過、這一類沒有合格策略）。
+    `incomplete`＝這次分析有策略逾時、沒算完的類型：沒有候選時是 `not_calculated`，不能說成 `no_qualifying`。
+    「計算失敗」不在這裡：失敗不會留下結果列，畫面照舊用重新整理當下的錯誤訊息。"""
+    families = list(enabled) if enabled is not None else sorted(set(STRATEGY_FAMILY.values()))
+    selected = set(normalize_families(sc.strategies)) if sc.strategies else set()
+    out: dict = {}
+    for fam in families:
+        if fam not in selected:
+            out[fam] = {"state": "not_selected", "return": None, "strategy": None}
+        elif stale or not has_result or per_family is None:
+            out[fam] = {"state": "not_calculated", "return": None, "strategy": None}
+        elif fam in per_family and per_family[fam]:
+            c = per_family[fam]
+            out[fam] = {"state": "ok", "return": c.get("baseline_return"), "strategy": c.get("strategy")}
+        else:
+            state = "not_calculated" if fam in incomplete else "no_qualifying"
+            out[fam] = {"state": state, "return": None, "strategy": None}
+    return out
+
+
 def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
               best_return: float | None,
               representative_candidate: dict | None,
@@ -811,7 +848,8 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
               family_eligibility: dict | None = None,
               enabled: Sequence[str] | None = None,
               analysis_state: str | None = None,
-              previous_result: dict | None = None) -> dict:
+              previous_result: dict | None = None,
+              per_family: dict | None = None) -> dict:
     """劇本在清單上的那一列。建立、列出、刷新三處共用同一個組裝函式——
     形狀只要差一個欄位，客戶端就得為同一個東西維護兩種型別。
 
@@ -835,7 +873,15 @@ def _row_json(sc: Scenario, today: date, *, analyzed_at: str | None,
     row = {**_scenario_json(sc), **_timing_json(sc, today),
            "latest_analyzed_at": analyzed_at, "best_return": best_return,
            "representative_candidate": representative_candidate,
-           "spot": spot, "family_eligibility": family_eligibility}
+           "spot": spot, "family_eligibility": family_eligibility,
+           # V3.5（#483）：兩類策略各自的最佳達標報酬與狀態（加性；既有欄位與「兩類取高」的冠軍不變）。
+           "family_returns": _family_returns(
+               sc,
+               # 分析跑完但零候選時存的是 `per_family=None`。`per_family` 欄位比 `family_eligibility` 早出現，
+               # 有後者就代表寫入端一定會寫前者：空值＝算過、沒有合格策略，不是舊紀錄的「沒算過」。
+               {} if per_family is None and best_return is None and family_eligibility is not None else per_family,
+               enabled, has_result=analyzed_at is not None, stale=analysis_state == refresh_rules.STALE_PARAMS,
+               incomplete={f for f, v in (family_eligibility or {}).items() if v.get("incomplete")})}
     if analysis_state is not None:
         # V3.1-T0（#430）：這份列的結果相對目前設定的狀態（current／stale_params／
         # missing）。`stale_params` 時 headline 欄位已被清成 None，舊結果只放在
@@ -876,8 +922,9 @@ def _policy_filtered(latest: ResultRecord | ResultSummary | None,
             rep, best = None, None
         else:
             best = latest.best_return
+    kept_pf = ({f: c for f, c in per_family.items() if f in on} if per_family else per_family)
     return {"best_return": best, "representative_candidate": rep,
-            "family_eligibility": elig_out}
+            "family_eligibility": elig_out, "per_family": kept_pf}
 
 
 def _summary_of(latest: ResultRecord | ResultSummary | None,
@@ -894,7 +941,8 @@ def _summary_of(latest: ResultRecord | ResultSummary | None,
                latest.representative_candidate if latest else None,
            "spot": latest.spot if latest else None,
            "family_eligibility":
-               latest.family_eligibility if latest else None}
+               latest.family_eligibility if latest else None,
+           "per_family": latest.per_family if latest else None}
     if latest is not None and enabled is not None:
         out.update(_policy_filtered(latest, enabled))
     return out
@@ -926,7 +974,7 @@ def _card(sc: Scenario, today: date, latest: ResultRecord | ResultSummary | None
                     "representative_candidate": summary["representative_candidate"],
                     "inputs": refresh_rules.previous_inputs(resolved, requested)}
         summary = {**summary, "best_return": None, "representative_candidate": None,
-                   "family_eligibility": None}
+                   "family_eligibility": None, "per_family": None}
     return _row_json(sc, today, enabled=enabled, analysis_state=state,
                      previous_result=previous, **summary)
 
@@ -1043,6 +1091,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                    opportunity_analysis.DEFAULT_POLICY,
                refresh_run_group_limit: int = REFRESH_RUN_GROUP_LIMIT,
                analysis_deadline_seconds: float | None = ANALYSIS_DEADLINE_SECONDS,
+               split_check: Callable[[str], Sequence] | None = None,
                cboe_fetch: FetchChain | None = None,
                chain_backoff_default: timedelta = chain_backoff.DEFAULT_BACKOFF,
                lean_chain_fetch: bool | None = None,
@@ -2699,6 +2748,40 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return {"processed": processed, "queued": len(queue),
                 "stopped_reason": stopped_reason}
 
+    def _split_events(symbol: str) -> Sequence:
+        """D6 的分割日曆確認（只在現價疑似分割時才呼叫）。測試注入 `split_check`；沒注入時，真實分析師來源
+        用 Yahoo 的小型 chart 查詢，測試資料來源沒有上游＝不查。回 `SplitEvent` 序列。"""
+        if split_check is not None:
+            return split_check(symbol)
+        if analyst_source is None or analyst_source.is_fixture:
+            return ()
+        from option_chaser.consensus import SplitEvent
+        from option_chaser.data import yahoo_options
+        return tuple(SplitEvent(symbol=symbol, effective_on=d, ratio=r)
+                     for d, r in yahoo_options.fetch_recent_splits(symbol))
+
+    def _chain_quote(symbol: str, item: dict, snap) -> tuple[dict | None, bool]:
+        """V3.5（#481）：現價取自這次選擇權頁面（與選擇權行情同一個請求、同一批——解耦後不再靠分析師更新
+        順手帶回股價）。回 `(報價紀錄, 是否確認共識日之後發生分割)`。疑似分割（現價相對共識時股價跳動超過
+        1.4 倍）才發分割日曆查詢確認；查不到＝沒有證據，不聲稱沒有分割也不聲稱有。"""
+        price = price_quote.positive_price(snap.spot)
+        at = _parse_iso(snap.spot_as_of)
+        if price is None or at is None:
+            return None, False
+        try:
+            as_of = date.fromisoformat(item["as_of"]) if item.get("as_of") else None
+        except (TypeError, ValueError):
+            as_of = None
+        splits: Sequence = ()
+        if price_quote.suspected_split(price_quote.positive_price(item.get("price")), price):
+            try:
+                splits = tuple(_split_events(symbol))
+            except Exception:  # noqa: BLE001 — 確認失敗＝沒有證據；不阻擋分析
+                _logger.warning("split check failed for %s", symbol, exc_info=True)
+        rec = price_quote.chain_quote_record(price, at, consensus_as_of=as_of, splits=splits,
+                                             today=ny_today())
+        return rec, bool(rec and rec["split_basis_mismatch"])
+
     def _analyze_core(db, symbol: str, item: dict,
                       prev: OpportunityAnalysisRecord | None, td: str,
                       policy: opportunity_analysis.AnalysisPolicy
@@ -2742,6 +2825,15 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     opportunity_analysis.failure_record(
                         prev, symbol=symbol, trading_day=td, now=now, error=message,
                         policy=policy))
+        chain_quote, split_hit = _chain_quote(symbol, item, snap)
+        if split_hit:
+            # D6：共識是分割前的基準、現價是分割後的——不計算基準不一致的報酬；保留上一份有效結果與它的原始時間，
+            # 並安排這一檔必要的分析師資料補更新（只補它，共用既有預算、冷卻與重試）。
+            message = ("分割基準不一致：共識資料早於這次分割，已安排這一檔的分析師資料補更新；"
+                       "更新成功前不計算報酬，沿用上一份結果")
+            return ({"status": opportunity_analysis.FAILED, "error": message, "split_refresh": True},
+                    opportunity_analysis.failure_record(
+                        prev, symbol=symbol, trading_day=td, now=now, error=message, policy=policy))
         try:
             view, _snapshot = _analyze(
                 scenario_id=f"opportunity-analysis:{symbol}", symbol=symbol,
@@ -2790,6 +2882,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             "target_published_median": item.get("median_published_on"),
             "spot_time": view_meta.get("spot_as_of"),
             "option_quote_time": view_meta.get("option_quote_time")}
+        result["quote"] = chain_quote          # 這份結果用的現價與時間（同一次抓取，與選擇權行情同批）
         # 算這份結果時啟用的策略類型：之後全域政策新增了類型，這份結果就是「待重新分析」。
         result["enabled_families"] = list(enabled)
         # V3.1-T11（#432）：選取規則版本與到期日依據（目標月份、12 個月錨點、實際基準到期日、天數差）。
@@ -4143,6 +4236,12 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         # `per_family` 同一個模式，不重算方向、不重呼叫 `family_
         # eligibility()`。
         family_elig = view["family_eligibility"]
+        if timed_out and family_elig:
+            # 沒算完的類型記在卡片列的 verdict 上（加性鍵，不改 schema、舊版讀到會忽略）：
+            # 否則清單讀不出「逾時」與「算完了、沒有合格策略」的差別。`view` 本身不動。
+            unfinished = {STRATEGY_FAMILY.get(t, t) for t in timed_out}
+            family_elig = {f: ({**v, "incomplete": True} if f in unfinished else v)
+                           for f, v in family_elig.items()}
         # SCALE-01（#252，Scaling Foundation Stage 1-0）：把這次分析的
         # 完整 resolved params／請求的 subtype 清單／引擎與 view schema
         # 版本／history replay 版本，獨立複製成 `ResultRecord` 的一等
@@ -4201,7 +4300,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             # 形狀——讀取時依全域策略政策過濾（V3.1-T1／#421）。
             family_eligibility=({f: v for f, v in family_elig.items() if f in enabled}
                                 if family_elig else family_elig),
-            enabled=enabled, analysis_state=refresh_rules.CURRENT)
+            enabled=enabled, analysis_state=refresh_rules.CURRENT,
+            per_family=({f: c for f, c in per_family.items() if f in enabled}
+                        if per_family else per_family))
 
     # ---------- 補齊（auto_fill）保護與每日 CPU 預算（V3.1-T0／#430） ----------
 
@@ -5092,12 +5193,24 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         stored = _db().get_settings(owner=identity_resolver())
         opportunity = _opp_effective(
             stored.opportunity_search if stored else None)
-        return consensus_cache.consensus_view(
+        view = consensus_cache.consensus_view(
             _db(), analyst_source, opportunity, ny_today(),
             rules=_effective_consensus_rules,
             target_month_rule=_effective_target_month_rule,
             refresh_symbols=(_consensus_update_universe()
                              if analyst_source is not None else None))
+        return {**view, "auto_update": _auto_update_view()}
+
+    @app.put("/api/opportunity/analyst-auto-update")
+    def set_analyst_auto_update(body: AnalystAutoUpdateRequest) -> dict:
+        """分析師資料自動更新頻率（全站共用的排程，只有 Super Admin 能改；比照全域策略管理）。"""
+        _require_opportunity_role()
+        superuser.require_role(superuser.Role.SUPERADMIN)
+        if body.frequency not in analyst_auto_update.FREQUENCIES:
+            raise HTTPException(status_code=400, detail=f"不認得的更新頻率：{body.frequency}")
+        _db().set_system_setting(analyst_auto_update.SETTING_KEY, {"frequency": body.frequency},
+                                 now=_iso(_now_dt()))
+        return _auto_update_view()
 
     # ---------- 我的關注（V3-02／#411） ----------
 
@@ -5237,7 +5350,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
 
     @app.get("/api/opportunity/leaderboard")
     def opportunity_leaderboard(families: str | None = None, sort: str | None = None,
-                                offset: int = 0,
+                                direction: str | None = None, offset: int = 0,
                                 limit: int = leaderboard.DEFAULT_PAGE) -> dict:
         """機會頁排行榜：我的關注與系統推薦兩區，每個勾選的策略類型一張獨立
         排行榜。只讀背景分析存好的結果與共識快取——**不打上游**。`offset`／
@@ -5252,11 +5365,14 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         sort_key = sort or opportunity["sort"]
         if sort_key not in opportunity_settings.SORTS:
             raise HTTPException(status_code=400, detail=f"不認得的排序：{sort_key}")
+        if direction is not None and direction not in opportunity_search.DIRECTIONS:
+            raise HTTPException(status_code=400, detail=f"不認得的排序方向：{direction}")
+        direction = direction or opportunity_search.DEFAULT_DIRECTIONS[sort_key]
         offset = max(0, offset)
         limit = max(1, min(limit, leaderboard.MAX_PAGE))
-        base = {"families": picked, "sort": sort_key,
+        base = {"families": picked, "sort": sort_key, "direction": direction,
                 "sort_options": opportunity_settings.sort_options(),
-                "scope_note": "每檔股票只列該策略類型的最佳策略；展開可看引擎已分析的其他合格策略"}
+                "scope_note": "每檔股票分別列出各策略類型的最佳策略；展開可看引擎已分析的其他合格策略"}
         if analyst_source is None:
             return {**base, "source": _analyst_source_view(),
                     "message": consensus_cache.NOT_CONFIGURED_MESSAGE,
@@ -5288,7 +5404,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
             scheduled = {*_default_recommended_among(db, list(items), latest, states, today),
                          *db.opportunity_watch_symbols()}
         common = dict(records=records, items=items, trading_day=td, now_iso=_iso(_now_dt()),
-                      sort=sort_key, names=watchlist.NAMES,
+                      sort=sort_key, direction=direction, names=watchlist.NAMES,
                       policy=opportunity_analysis_policy, scheduled=scheduled,
                       enabled=_enabled_families())
         picks_full = leaderboard.boards(pick_symbols, picked, **common,
@@ -5371,8 +5487,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
     def save_opportunity_as_scenario(req: SaveOpportunityScenarioRequest) -> dict:
         """V3.1-T12（#433）：把排行榜上被點的那一列存成劇本，**直接保留原始推薦與計算依據**。
 
-        0 次上游請求、0 次重新計算：讀已發布的機會分析記錄、原樣複製那一列；劇本參數就是那一列
-        的參數（只帶這一列的策略類型）。建立走一般建立的同一套規則（額度、目標月份、策略政策）。
+        0 次上游請求、0 次重新計算：讀已發布的機會分析記錄、原樣複製那一列；目標價與月份就是那一列
+        的參數，策略類型帶全部已啟用的（V3.5 D2）。建立走一般建立的同一套規則（額度、目標月份、策略政策）。
         建立後**不自動補齊**——完整計算機分析只在使用者主動「重新整理」時才跑。"""
         _require_opportunity_role()
         canonical = canonical_symbol(req.symbol)
@@ -5392,8 +5508,13 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if changed:
             raise HTTPException(status_code=409, detail={
                 "stage": "recommendation_changed", "message": RECOMMENDATION_CHANGED_MESSAGE})
-        origin = opportunity_search.scenario_origin(rec, row, saved_at=now_utc_iso())
-        return _create_scenario(CreateScenarioRequest(**row["scenario"]), origin=origin)
+        # V3.5（D2）：預設帶全部已啟用策略類型；目標價與月份仍是被點那一列的，原始推薦原樣保存。
+        strategies = normalize_families(_enabled_families())
+        origin = opportunity_search.scenario_origin(rec, row, saved_at=now_utc_iso(),
+                                                    strategies=list(strategies))
+        return _create_scenario(
+            CreateScenarioRequest(**{**row["scenario"], "strategies": list(strategies)}),
+            origin=origin)
 
     def _mark_newer_consensus(items: dict, latest: dict, opportunity: dict, today, *,
                               states: Mapping[str, ConsensusRefreshState] | None = None) -> None:
@@ -5458,6 +5579,17 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 failed += 1
         return {"total": len(symbols), "done": done, "failed": failed}
 
+    def _scan_mode(run: ScanRun) -> str:
+        return ((run.v32 or {}).get("mode")) or "full"
+
+    def _scan_analyst_symbols(run: ScanRun) -> list[str]:
+        """這個掃描**要打分析師上游**的標的：`full`／`analyst`＝整個範圍；`quotes`＝只有初始化名單（沒有
+        任何已保存共識者）加上分割補更新名單（#481 D5／D6）。已有共識的標的不在裡面＝0 次分析師請求。"""
+        if _scan_mode(run) != "quotes":
+            return _scan_symbols(run)
+        v = run.v32 or {}
+        return list(dict.fromkeys([*(v.get("init_symbols") or []), *(v.get("split_refresh") or [])]))
+
     def _scan_symbols(run: ScanRun) -> list[str]:
         """分析師資料步驟的範圍：完整掃描＝現有更新範圍；關注掃描＝這位使用者的我的關注。"""
         universe = _consensus_update_universe()
@@ -5479,7 +5611,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 for i in items if i.status != scan.FILTERED]
 
     def _scan_metrics(run: ScanRun, items: Sequence[ScanItem]) -> dict:
-        progress = _analyst_progress(_scan_symbols(run), run.analyst_since)
+        progress = _analyst_progress(_scan_analyst_symbols(run), run.analyst_since)
         m = scan.compute_metrics(
             analyst_total=progress["total"], analyst_done=progress["done"],
             analyst_failed=progress["failed"], items=_item_rows(items, run.frozen_scope),
@@ -5584,10 +5716,11 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 est_cost=scan.estimate_cost(prev.cpu_seconds if prev else None))
             entry = scan.v2_entry(cand, mean=d.get("mean"), month=d.get("target_month"),
                                   enabled=enabled, snapshot_id=latest[s].snapshot_id)
+            queued = selected and _scan_mode(run) != "analyst"   # 分析師資料更新不啟動選擇權抓取（D5）
             new_items.append(ScanItem(
                 scan_id=run.scan_id, symbol=s,
-                status=scan.PENDING if selected else scan.FILTERED,
-                origin=cand.origin if selected else "filtered",
+                status=scan.PENDING if queued else scan.FILTERED,
+                origin=cand.origin if queued else "filtered",
                 position=len(have) + n, updated_at=now, entry=entry))
         # 一批一個交易：這一批每一檔「發布共識指標＋記下篩選結果」一起成功或一起不發生（比逐檔更強）；
         # 失敗就整批不留痕跡，下一次對帳重做（冪等）。
@@ -5624,7 +5757,9 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         cooling = scan.cooling_items(rows, now_iso)
         v2 = run.v32 is not None
         view: dict = {
-            "scan_id": run.scan_id, "scope": run.scope, "status": scan.public_status(run.status),
+            "scan_id": run.scan_id, "scope": run.scope, "mode": _scan_mode(run),
+            "trigger": "auto" if _is_auto_scan(run) else "manual",
+            "status": scan.public_status(run.status),
             "step": run.step, "step_number": scan.STEP_NUMBER.get(run.step), "steps_total": 5,
             "step_label": scan.STEP_LABELS.get(run.step),
             "started_at": run.started_at, "updated_at": run.updated_at,
@@ -5998,7 +6133,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                 fresh = _db().get_scan_run(run.scan_id)
                 results.append({"scan_id": run.scan_id, "rearmed": True,
                                 **_scan_advance(run.scan_id, int(_bg_of(fresh).get("seq") or 0))})
-            return {"ok": True, "scans": results}
+            # 分析師資料自動更新（#481）：沿用這個排程，不另加排程項目。
+            return {"ok": True, "scans": results, "auto_update": _analyst_auto_tick()}
         finally:
             _system_job.reset(token)
 
@@ -6180,8 +6316,102 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         return {"scan": _scan_view(run), "last_published": _scan_view(last),
                 "budget": _scan_budget(),
                 "market_open": market_session.market_open(_now_dt()),
-                "can_start": run is None and analyst_source is not None,
+                # 系統自動更新不擋手動「刷新行情」（伺服器收到後讓它讓路）。
+                "can_start": (run is None or _is_auto_scan(run)) and analyst_source is not None,
                 "source": _analyst_source_view()}
+
+    # ---- 分析師資料自動更新（#481）：到期時由 `scan-watchdog` 以系統身分開一個 `analyst` 掃描 ----
+
+    def _new_scan_run(*, owner_id: str, role: str, scope: str, mode: str, trigger: str) -> ScanRun:
+        """新掃描的初始形狀（手動與自動共用）。`quotes`：分析師起點設在紀元——「已成功更新過」的標的
+        都算這一輪已完成，不重抓（#481）。"""
+        now = _now_dt()
+        return ScanRun(
+            scan_id=uuid.uuid4().hex, scope=scope, owner_id=owner_id, owner_role=role,
+            started_at=_iso(now), updated_at=_iso(now),
+            step=scan.STEP_ANALYST, status=scan.RUNNING_V2,
+            analyst_since=(scan.QUOTES_SINCE if mode == "quotes" else _iso(now)),
+            budget_day=job_runs.budget_day(ny_today()),
+            v32={"v": 2, "mode": mode, "trigger": trigger,
+                 "gate": _scan_gate_snapshot(owner_id, scope),
+                 "work": {"analyst": {"done": False, "block": None},
+                          "options": {"block": None}, "last": None}})
+
+    def _is_auto_scan(run: ScanRun) -> bool:
+        return (run.v32 or {}).get("trigger") == "auto"
+
+    def _auto_update_state() -> dict:
+        return dict((_db().get_system_setting(analyst_auto_update.STATE_KEY) or {}).get("value") or {})
+
+    def _save_auto_update_state(**changes) -> None:
+        state = {**_auto_update_state(), **changes}
+        _db().set_system_setting(analyst_auto_update.STATE_KEY, state, now=_iso(_now_dt()))
+
+    def _auto_update_frequency() -> str:
+        stored = _db().get_system_setting(analyst_auto_update.SETTING_KEY)
+        return analyst_auto_update.frequency_of(None if stored is None else stored.get("value"))
+
+    def _auto_run_stranded(run: ScanRun) -> bool:
+        """系統自己開的掃描停在只有人能讓它繼續的狀態（重試用盡／停滯）超過一天。使用者暫停的不算。"""
+        if not _is_auto_scan(run) or run.status != scan.INTERRUPTED_V2:
+            return False
+        bg = _bg_of(run)
+        if (bg.get("paused") or bg.get("retry_at")
+                or run.interrupt_reason in scan_wake.AUTO_RESUME_REASONS):
+            return False
+        updated = _parse_iso(run.updated_at)
+        return updated is not None and _now_dt() - updated >= analyst_auto_update.MIN_RETRY_GAP
+
+    def _record_analyst_update(run: ScanRun) -> None:
+        """一輪涵蓋全範圍的分析師資料更新（手動或自動）走完且至少九成成功＝週期重新起算。"""
+        progress = _analyst_progress(_scan_analyst_symbols(run), run.analyst_since)
+        if analyst_auto_update.succeeded(progress["total"], progress["done"]):
+            _save_auto_update_state(last_success_at=_iso(_now_dt()), scan_id=run.scan_id)
+
+    def _analyst_auto_tick() -> dict:
+        """到期判定＋重複保護＋建立掃描。建立之後完全走 V3.4 的背景續跑（預算、冷卻、有上限的重試）。
+        0 上游的早退：未啟用、頻率關閉、沒有 Queue、已有未完成掃描、未到期、一天內剛試過。"""
+        if not analyst_auto_update.enabled():
+            return {"result": "disabled"}
+        frequency = _auto_update_frequency()
+        if frequency == analyst_auto_update.OFF:
+            return {"result": "off"}
+        if not _wake.enabled:                      # 沒有人會繼續推進：不建立一個會卡住手動操作的掃描
+            return {"result": "background_unavailable"}
+        db = _db()
+        open_runs = db.open_scan_runs()
+        if any(not _auto_run_stranded(run) for run in open_runs):
+            return {"result": "scan_open"}
+        for run in open_runs:                      # 卡住的自動掃描收掉（已發布的保留），不讓它永遠擋住
+            _abandon_run(run)
+        state = _auto_update_state()
+        now = _now_dt()
+        if not analyst_auto_update.due(frequency, _parse_iso(state.get("last_success_at")), now):
+            return {"result": "not_due"}
+        last_try = _parse_iso(state.get("last_attempt_at"))
+        if last_try is not None and now - last_try < analyst_auto_update.MIN_RETRY_GAP:
+            return {"result": "recently_attempted"}
+        run = _new_scan_run(owner_id=analyst_auto_update.SYSTEM_OWNER, role="superuser",
+                            scope="all", mode="analyst", trigger="auto")
+        if not db.create_scan_run(run):            # 並行：剛好有人開了手動掃描
+            return {"result": "scan_open"}
+        _save_auto_update_state(last_attempt_at=_iso(now))
+        _bg_arm(run.scan_id, delay=scan_wake.NEXT_BATCH_DELAY, keep_background=True)
+        fresh = db.get_scan_run(run.scan_id)
+        out = _scan_advance(run.scan_id, int(_bg_of(fresh).get("seq") or 0))
+        return {"result": "started", "scan_id": run.scan_id, "advance": out.get("result")}
+
+    def _auto_update_view() -> dict:
+        frequency = _auto_update_frequency()
+        state = _auto_update_state()
+        last = _parse_iso(state.get("last_success_at"))
+        upcoming = analyst_auto_update.next_due_at(frequency, last)
+        return {"enabled": analyst_auto_update.enabled(), "frequency": frequency,
+                "options": [{"id": f, "label": analyst_auto_update.LABELS[f]}
+                            for f in analyst_auto_update.FREQUENCIES],
+                "last_success_at": state.get("last_success_at"),
+                "next_due_at": None if upcoming is None else _iso(upcoming),
+                "can_edit": superuser.current_role() >= superuser.Role.SUPERADMIN}
 
     def _abandon_run(target: ScanRun) -> None:
         """放棄一個未完成的掃描：**只停止剩餘工作**，已發布的共識與策略全部保留、不撤回。V3.1 形狀的先
@@ -6212,23 +6442,26 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                     raise HTTPException(status_code=404, detail="找不到可以放棄的未完成掃描")
                 _abandon_run(target)
             current = _scan_current(convert=True)
+            if current is not None and body.mode == "quotes" and _is_auto_scan(current):
+                # 手動「刷新行情」優先：系統自動發起的分析師資料更新讓路（已發布的共識保留；這一輪不算
+                # 成功，之後的排程檢查至少隔一天再補跑）。只有 `quotes`——分析師更新之間互斥，避免重抓。
+                _abandon_run(current)
+                current = None
             if current is not None:
                 raise HTTPException(status_code=409, detail={
                     "stage": "scan_open",
                     "message": "已經有一個未完成的掃描：請繼續它，或放棄後重新刷新全部",
                     "scan": _scan_view(current)})
-            now = _now_dt()
             role = "superadmin" if superuser.current_role() >= superuser.Role.SUPERADMIN \
                 else "superuser"
-            owner_id = identity_resolver()
-            run = ScanRun(
-                scan_id=uuid.uuid4().hex, scope=body.scope, owner_id=owner_id,
-                owner_role=role, started_at=_iso(now), updated_at=_iso(now),
-                step=scan.STEP_ANALYST, status=scan.RUNNING_V2, analyst_since=_iso(now),
-                budget_day=job_runs.budget_day(ny_today()),
-                v32={"v": 2, "gate": _scan_gate_snapshot(owner_id, body.scope),
-                     "work": {"analyst": {"done": False, "block": None},
-                              "options": {"block": None}, "last": None}})
+            run = _new_scan_run(owner_id=identity_resolver(), role=role, scope=body.scope,
+                                mode=body.mode, trigger="manual")
+            if body.mode == "quotes":
+                # 初始化名單：範圍內**完全沒有已保存共識**的標的（「缺資料才補齊」，只補一次；失敗進既有冷卻）。
+                # 其餘標的這一輪對分析師上游的請求為 0。
+                have_data = _db().latest_consensus_snapshots(
+                    _scan_symbols(run), source=analyst_source.name)
+                run.v32["init_symbols"] = [s for s in _scan_symbols(run) if s not in have_data]
             if not db.create_scan_run(run):                   # 並行：另一個人剛開了
                 raise HTTPException(status_code=409, detail={
                     "stage": "scan_open", "message": "已經有一個未完成的掃描",
@@ -6336,11 +6569,16 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
         if not analyst_pending and not pending:
             status = scan.finished_status(metrics, rows)
             updated = sum(1 for r in rows if r["status"] == scan.DONE and scan.is_valid(r["result_state"]))
-            db.update_scan_run(run.scan_id, {
+            applied = db.update_scan_run(run.scan_id, {
                 "status": status, "step": scan.STEP_DONE,
                 "metrics": {**metrics, "updated": updated, "reused": len(rows) - updated},
-                "published_at": _iso(now), "finished_at": _iso(now), "updated_at": _iso(now),
+                # `published_at`＝「這次掃描發布了行情結果」。分析師資料更新（`analyst`）不發布任何策略，
+                # 不能取代排行榜頂部／掃描面板上一次行情刷新的結果標示（#481），只記 `finished_at`。
+                "published_at": None if _scan_mode(run) == "analyst" else _iso(now),
+                "finished_at": _iso(now), "updated_at": _iso(now),
                 "interrupt_reason": None, "resume_at": None})
+            if applied and _scan_mode(run) in ("analyst", "full") and run.scope == "all":
+                _record_analyst_update(run)
             return _scan_response(run.scan_id)
         nxt = scan.next_work(
             analyst_pending=analyst_pending, options_ready=bool(ready),
@@ -6358,9 +6596,39 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                          "updated_at": now_iso})
         return _scan_response(run.scan_id, message=message)
 
+    def _request_split_refresh(run: ScanRun, symbol: str) -> None:
+        """D6：把這一檔排進「刷新行情」掃描的分析師資料補更新名單（只有 quotes 模式；其餘模式的分析師資料
+        本來就是這一輪新抓的）。同一檔不會重複排入；補更新交給既有的分析師批次（預算、冷卻、重試照舊）。"""
+        if _scan_mode(run) != "quotes":
+            return
+
+        def mutate(v):
+            lst = v.setdefault("split_refresh", [])
+            if symbol not in lst:
+                lst.append(symbol)
+            v.setdefault("split_refresh_since", _iso(_now_dt()))
+            v["work"].setdefault("analyst", {})["done"] = False
+        _save_v32(run.scan_id, mutate)
+
     def _scan_analyst_batch(run: ScanRun) -> dict:
         db = _db()
-        symbols = _scan_symbols(run)
+        symbols = _scan_analyst_symbols(run)
+        refresh_since = _parse_iso(run.analyst_since)
+        if _scan_mode(run) == "quotes" and symbols:
+            # 只留還需要打上游的：沒有任何已保存共識的（初始化），或剛確認分割的（補更新，起點＝排入時間，
+            # 補更新成功後同一輪不會再抓第二次）。
+            v = run.v32 or {}
+            split_set = set(v.get("split_refresh") or [])
+            have_data = db.latest_consensus_snapshots(symbols, source=analyst_source.name)
+            symbols = [s for s in symbols if s in split_set or s not in have_data]
+            if split_set:
+                refresh_since = _parse_iso(v.get("split_refresh_since")) or refresh_since
+        if not symbols:
+            # `quotes`：每一檔都已有保存的共識——分析師資料工作直接完成，0 次上游、不開 job_run。
+            def mutate_done(v):
+                v["work"].setdefault("analyst", {})["done"] = True
+            _save_v32(run.scan_id, mutate_done)
+            return _scan_settle(run)
         started = _job_gate.start("consensus_refresh", "manual_all", scope="scan",
                                   scan_run_id=run.scan_id)
         if isinstance(started, job_runs.Refusal):
@@ -6370,7 +6638,7 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                         scan.make_block(scan.DAILY_CPU, info["resume_at"], msg))
             return _scan_settle(run, message=msg)
         job = started
-        since = _parse_iso(run.analyst_since)
+        since = refresh_since
         try:
             with job_runs.activate(job):
                 result = _refresh_consensus(
@@ -6537,6 +6805,8 @@ def create_app(*, fetch: FetchChain = service.fetch_chain,
                                   "attempts": item.attempts + 1, "error": outcome.get("error")}
                         rec_dict = {"status": opportunity_analysis.FAILED,
                                     "error": outcome.get("error"), "attempted_at": now_s}
+                        if outcome.get("split_refresh"):
+                            _request_split_refresh(run, item.symbol)
                     # V3.2：每檔算完就發布（結果列、共識指標與這一檔的掃描進度在同一個交易）；沒有暫存區。
                     with db.transaction():
                         if rec_dict is not None:

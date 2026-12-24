@@ -121,8 +121,7 @@ const SETTINGS: SettingsView = {
 describe("掃描設定面板的 ⓘ（UX-02／#475 起在分析師頁；原設定頁區塊）", () => {
   it("兩道門檻與掃描股票範圍都有說明；輸入框與選項群組的名稱不含圖示名稱", () => {
     const { container } = render(
-      <OpportunitySearchSettings view={SETTINGS} open onSaved={() => {}} family="vertical-spread"
-        families={["single-leg", "vertical-spread"]} onFamily={() => {}} sort="return" onSort={() => {}} />);
+      <OpportunitySearchSettings view={SETTINGS} open onSaved={() => {}} />);
     expectHelp(container, "dispersionRank");
     expectHelp(container, "dispersionRate");
     expectHelp(container, "scanUniverse");

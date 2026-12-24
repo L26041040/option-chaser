@@ -2,25 +2,21 @@
  * 分析師頁「掃描設定」面板（OS-02／#391 起是設定頁「機會搜尋」區塊；UX-02／#475 搬進分析師頁，
  * 檔名與內部名稱不變）——只給 Super User／Super Admin（分析師頁自己依角色守門）。
  *
- * **只搬操作介面**：儲存的欄位、預設值、`PUT /api/settings` 部分更新、後端驗證、權限與計算都不變，
- * 搬遷不重置任何已存的值。六項設定分兩組，套用方式各自沿用今天的行為：
+ * 只留真正影響資料更新與分析範圍的項目（V3.5／#495）：歷史共識排名門檻 PR ≥、分析師分歧率上限、掃描股票範圍、
+ * 自訂 Ticker 清單（按「儲存」後生效；「恢復預設」是真的存檔，只送那一道門檻）。策略類型顯示與排序是看資料的
+ * 操作，在排行榜上（`LeaderboardSort.tsx`），記在本機、不寫設定；帳號裡已存的舊值保留不刪。
  *
- * - 「排行榜顯示」（點選後立即套用）：策略類型（**單選**，寫 `strategies`、只帶一個值）、排序方式（`sort`）。
- *   由分析師頁持有狀態（`family`／`sort`），改了就存並重讀一次已發布的排行榜。
- * - 「篩選門檻與掃描範圍」（按「儲存」後生效）：歷史共識排名門檻 PR ≥、分析師分歧率上限、掃描股票範圍、
- *   自訂 Ticker 清單。「恢復預設」是真的存檔，只送那一道門檻。
- *
- * 任何設定變更（含立即套用的兩項）**都不啟動掃描或任何分析**——掃描只由頁首「刷新全部」啟動；
- * 儲存後最多重新讀一次已發布的排行榜（唯讀、0 上游）。
+ * 任何設定變更**都不啟動掃描或任何分析**——掃描只由頁首「刷新行情」啟動；儲存後最多重新讀一次已發布的
+ * 排行榜（唯讀、0 上游）。
  *
  * 幾條刻意的決定（沿用 OS-02）：
  * - V2-03（#405）：第一道門檻以 PR 輸入，存回的仍是原百分位 `percentile_max = 100 − PR`（`dispersionRank.ts`）。
  * - 存檔的資料來源兩列照**已存的值**（`view`）帶上，不帶別處還沒按儲存的草稿。
  * - 值的驗證交給後端：輸入框清空或打了不合法的數字照樣送出，畫面顯示後端回來的訊息。
- * - 選項（掃描股票範圍文案、排序、預設值）由後端給。S&P 500 成分股旁照後端給的值顯示檔數與清單版本日期（V2-01／#404）。
+ * - 選項（掃描股票範圍文案、預設值）由後端給。S&P 500 成分股旁照後端給的值顯示檔數與清單版本日期（V2-01／#404）。
  * - 面板一律掛著、用 `hidden` 切換可見度（跟建立劇本面板同一個教訓，#75）：打到一半不小心收合，草稿不會被清掉。
  */
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import {
   saveSettings,
@@ -38,7 +34,6 @@ import {
 } from "./dispersionRank";
 import MetricInfo from "./MetricInfo";
 import type { MetricHelpKey } from "./metricHelp";
-import { BOARD_LABELS } from "./opportunityText";
 
 /** 面板的 DOM id：頁首「掃描設定」按鈕的 `aria-controls` 指向它。 */
 export const SCAN_SETTINGS_ID = "scan-settings";
@@ -82,7 +77,7 @@ const THRESHOLDS: Array<{
 const THRESHOLD_BY_KEY = Object.fromEntries(THRESHOLDS.map((t) => [t.key, t])) as
   Record<Threshold, (typeof THRESHOLDS)[number]>;
 
-/** 「按儲存後生效」那一組的草稿（策略類型與排序是點選即存，不在草稿裡）。 */
+/** 尚未儲存的草稿。 */
 interface Draft {
   percentile_max: string;
   dispersion_max: string;
@@ -129,13 +124,6 @@ export interface ScanSettingsProps {
   view: SettingsView;
   /** 存好之後回來的設定（頁面據此更新並重讀一次排行榜）。 */
   onSaved: (next: SettingsView) => void;
-  /** 目前排行榜顯示的策略類型（單選）與可選的類型。 */
-  family: string;
-  families: readonly string[];
-  onFamily: (family: string) => void;
-  /** 目前排序方式（後端的 sort id）。 */
-  sort: string;
-  onSort: (sort: string) => void;
   open: boolean;
 }
 
@@ -146,11 +134,8 @@ export default function OpportunitySearchSettings(props: ScanSettingsProps) {
   return <ScanSettingsForm {...props} />;
 }
 
-function ScanSettingsForm({
-  view, onSaved, family, families, onFamily, sort, onSort, open,
-}: ScanSettingsProps) {
+function ScanSettingsForm({ view, onSaved, open }: ScanSettingsProps) {
   const options = view.opportunity_search_options;
-  const familyLabelId = useId();
   const savedDraft = draftFrom(view.opportunity_search);
   const [draft, setDraft] = useState<Draft>(() => savedDraft);
   const [busy, setBusy] = useState(false);
@@ -218,32 +203,6 @@ function ScanSettingsForm({
         <h2 className="scan-settings-title">掃描設定</h2>
         <span className="caption">只影響分析師頁 · 任何變更都不會自動開始掃描</span>
       </div>
-
-      <section className="scan-settings-group" aria-label="排行榜顯示">
-        <h3 className="scan-settings-sub">
-          排行榜顯示 <span className="caption">· 點選後立即套用</span>
-        </h3>
-        <div className="settings-field">
-          <span id={familyLabelId} className="caption">策略類型（單選）</span>
-          <div className="lb-seg scan-settings-seg" role="radiogroup" aria-labelledby={familyLabelId}>
-            {families.map((f) => (
-              <button key={f} type="button" role="radio" aria-checked={family === f}
-                      className={family === f ? "is-on" : undefined}
-                      onClick={() => onFamily(f)}>{BOARD_LABELS[f] ?? f}</button>
-            ))}
-          </div>
-          <span className="caption">只切換排行榜顯示的策略類型，不重新計算</span>
-        </div>
-        <label className="settings-field">
-          <span className="caption">排序方式</span>
-          <select className="settings-select" aria-label="排序方式" value={sort}
-                  onChange={(e) => onSort(e.target.value)}>
-            {options.sorts.map((s) => (
-              <option key={s.id} value={s.id}>{s.label}</option>
-            ))}
-          </select>
-        </label>
-      </section>
 
       <section className="scan-settings-group" aria-label="篩選門檻與掃描範圍">
         <h3 className="scan-settings-sub">
@@ -336,7 +295,7 @@ function ScanSettingsForm({
           </p>
         )}
         <p className="caption">
-          儲存後只重新讀取排行榜，不會開始掃描；要用新範圍重新掃描，請按「刷新全部」。
+          儲存後只重新讀取排行榜，不會開始掃描；要用新範圍重新掃描，請按「刷新行情」。
         </p>
       </section>
     </section>

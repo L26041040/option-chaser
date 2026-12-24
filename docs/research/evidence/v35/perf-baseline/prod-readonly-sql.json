@@ -1,0 +1,63 @@
+{
+ "note": "Production READ-ONLY SQL via Neon MCP on 2026-12-21 (台灣); SELECT only. job_runs window 2026-12-07..2026-12-20.",
+ "scan_items_by_scan_and_status": [
+  {
+   "scan_id": "911c8c5d...",
+   "status": "done",
+   "n": 92,
+   "cpu_s_sum": 20.1,
+   "avg_cpu_s": 0.22
+  },
+  {
+   "scan_id": "911c8c5d...",
+   "status": "filtered",
+   "n": 412,
+   "cpu_s_sum": 0.0
+  },
+  {
+   "scan_id": "ed7caf47...",
+   "status": "done",
+   "n": 48,
+   "cpu_s_sum": 12.0,
+   "avg_cpu_s": 0.25
+  },
+  {
+   "scan_id": "ed7caf47...",
+   "status": "filtered",
+   "n": 455,
+   "cpu_s_sum": 0.0
+  }
+ ],
+ "job_runs_by_job": [
+  {
+   "job": "consensus_refresh",
+   "runs": 103,
+   "attempted": 1012,
+   "ok": 1007,
+   "failed": 5,
+   "upstream_requests": 2043,
+   "elapsed_s": 1299,
+   "cpu_s": 94.3
+  },
+  {
+   "job": "option_analysis",
+   "runs": 56,
+   "attempted": 140,
+   "ok": 137,
+   "failed": 3,
+   "upstream_requests": 290,
+   "elapsed_s": 91,
+   "cpu_s": 35.4
+  },
+  {
+   "job": "scenario_refresh",
+   "runs": 81,
+   "attempted": 83,
+   "ok": 81,
+   "failed": 2,
+   "upstream_requests": 1737,
+   "elapsed_s": 403,
+   "cpu_s": 183.1
+  }
+ ]
+}

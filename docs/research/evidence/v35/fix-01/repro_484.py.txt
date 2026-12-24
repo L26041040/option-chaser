@@ -1,0 +1,36 @@
+# #484 repro (not collected by pytest; run by copying to tests/ temporarily).
+# Old shape (shared scenario) → warm-up fits in deadline → timed request 503; patched shape → 200.
+import time, pytest
+from test_api_refresh import _client, _create, load_snapshot, FIX
+
+def _run(deadline, sleep, shape):
+    calls = {"n": 0}
+    def flaky_fetch(symbol):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return load_snapshot(FIX)
+        time.sleep(sleep)
+        return load_snapshot(FIX)
+    c = _client(fetch=flaky_fetch, analysis_deadline_seconds=deadline)
+    if shape == "old":          # warm-up and timed request share ONE scenario
+        sc = _create(c); warm = sc
+    else:                       # patch: warm-up on another scenario, fresh scenario for the timed request
+        warm = _create(c)
+    w = c.post(f"/api/scenarios/{warm['id']}/refresh")
+    assert w.status_code == 200, w.text
+    if shape != "old":
+        sc = _create(c)
+    r = c.post(f"/api/scenarios/{sc['id']}/refresh")
+    return w.status_code, r.status_code
+
+# "fast machine" condition made deterministic: the deadline is large enough that the warm-up
+# ALWAYS finishes inside it (deadline 1.0 s vs measured warm-up ~0.3 s), keeping the original 1:3 ratio.
+@pytest.mark.parametrize("i", range(1, 4))
+def test_old_shape_fast_machine_returns_503(i):
+    w, r = _run(1.0, 3.0, "old"); print(f"REPRO old   warm={w} timed={r}")
+    assert r == 200   # the original assertion: fails with 503
+
+@pytest.mark.parametrize("i", range(1, 4))
+def test_patched_shape_fast_machine_returns_200(i):
+    w, r = _run(1.0, 3.0, "new"); print(f"REPRO patch warm={w} timed={r}")
+    assert r == 200

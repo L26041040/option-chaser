@@ -90,7 +90,7 @@ describe("建立表單的畫面", () => {
     await userEvent.type(screen.getByLabelText("標的代號"), "tlt");
     await userEvent.type(screen.getByLabelText("目標價位"), "120");
     await pickMonth(2028, 5);
-    await userEvent.click(screen.getByRole("checkbox", { name: "Call / Put" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vertical Spread" }));   // 使用者取消其中一類
     await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
     expect(onCreate).toHaveBeenCalledWith({
@@ -100,7 +100,9 @@ describe("建立表單的畫面", () => {
     expect(screen.getByLabelText("標的代號")).toHaveValue("");
     expect(screen.getByLabelText("目標價位")).toHaveValue("");
     expect(screen.getByText("20xx-xx")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Call / Put" })).not.toBeChecked();
+    // V3.5：送出後回到預設＝全選（不是記住上一次取消的選擇）
+    expect(screen.getByRole("checkbox", { name: "Call / Put" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Vertical Spread" })).toBeChecked();
   });
 
   it("建立失敗時顯示後端訊息，且不清空使用者填的東西", async () => {
@@ -110,7 +112,7 @@ describe("建立表單的畫面", () => {
     await userEvent.type(screen.getByLabelText("標的代號"), "TLT");
     await userEvent.type(screen.getByLabelText("目標價位"), "120");
     await pickMonth(2020, 1);
-    await userEvent.click(screen.getByRole("checkbox", { name: "Call / Put" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vertical Spread" }));   // 取消一類；預設是全選
     await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("目標月已經過完了");
@@ -118,6 +120,7 @@ describe("建立表單的畫面", () => {
     expect(screen.getByText("2020-01")).toBeInTheDocument();
     // 失敗不清空——連 checkbox 的勾選狀態也保留，使用者不必重選一次。
     expect(screen.getByRole("checkbox", { name: "Call / Put" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Vertical Spread" })).not.toBeChecked();
   });
 
   it("PB-05（#297）額度已滿時，後端的事實陳述照既有錯誤機制原樣顯示", async () => {
@@ -218,12 +221,12 @@ describe("劇本區間兩端（V7／#55）", () => {
 });
 
 describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
-  it("只列全域政策啟用的兩個 family（沒有 Butterfly），沒有預設勾選", () => {
+  it("只列全域政策啟用的兩個 family（沒有 Butterfly），新建劇本預設全部勾選（V3.5 #483）", () => {
     render(<CreateForm onCreate={vi.fn()} />);
     for (const label of ["Call / Put", "Vertical Spread"]) {
       const box = screen.getByRole("checkbox", { name: label });
       expect(box).toBeInTheDocument();
-      expect(box).not.toBeChecked();
+      expect(box).toBeChecked();
     }
     // V3.1-T1（#421）：Butterfly 全站停用，不在可選清單。
     expect(screen.queryByRole("checkbox", { name: /Butterfly/ })).not.toBeInTheDocument();
@@ -236,14 +239,12 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
     expect(screen.queryByRole("checkbox", { name: "Vertical Spread" })).not.toBeInTheDocument();
   });
 
-  it("可以同時勾選多個 family", async () => {
+  it("預設全選：什麼都不動就送出，onCreate 收到兩個 family", async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     render(<CreateForm onCreate={onCreate} />);
     await userEvent.type(screen.getByLabelText("標的代號"), "TLT");
     await userEvent.type(screen.getByLabelText("目標價位"), "120");
     await pickMonth(2028, 5);
-    await userEvent.click(screen.getByRole("checkbox", { name: "Call / Put" }));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Vertical Spread" }));
     await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
@@ -251,26 +252,26 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
     }));
   });
 
-  it("再點一次可以取消勾選", async () => {
+  it("預設勾選的可以取消、再點一次可以勾回來", async () => {
     render(<CreateForm onCreate={vi.fn()} />);
     const box = screen.getByRole("checkbox", { name: "Call / Put" });
-    await userEvent.click(box);
     expect(box).toBeChecked();
     await userEvent.click(box);
     expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    expect(box).toBeChecked();
   });
 
   describe("全選（REPAIR-06／#243，OD-04）", () => {
-    it("建立表單開啟時預設仍是「全選」文案，不是「取消全選」——沒有" +
-       "任何 checkbox 被系統預先勾選", () => {
+    it("建立表單開啟時預設就是全選：按鈕文案是「取消全選」、兩個 checkbox 都勾起（V3.5 #483）", () => {
       render(<CreateForm onCreate={vi.fn()} />);
-      expect(screen.getByRole("button", { name: "全選" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "取消全選" }))
-        .not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "取消全選" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "全選" })).not.toBeInTheDocument();
     });
 
-    it("點「全選」一次勾起全部（啟用中的）family", async () => {
+    it("取消全選之後，點「全選」一次勾回全部（啟用中的）family", async () => {
       render(<CreateForm onCreate={vi.fn()} />);
+      await userEvent.click(screen.getByRole("button", { name: "取消全選" }));
       await userEvent.click(screen.getByRole("button", { name: "全選" }));
 
       for (const label of ["Call / Put", "Vertical Spread"]) {
@@ -281,7 +282,6 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
     it("已全選狀態下再點同一顆按鈕（此時文案變成「取消全選」）＝取消" +
        "全選——不是新增一顆獨立的「全不選」按鈕，是同一個操作 toggle", async () => {
       render(<CreateForm onCreate={vi.fn()} />);
-      await userEvent.click(screen.getByRole("button", { name: "全選" }));
       const toggle = screen.getByRole("button", { name: "取消全選" });
       // 全選狀態下不會同時留著一顆獨立的「全選」鈕。
       expect(screen.queryByRole("button", { name: "全選" })).not.toBeInTheDocument();
@@ -294,16 +294,13 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
       expect(screen.getByRole("button", { name: "全選" })).toBeInTheDocument();
     });
 
-    it("只手動勾選部分 family 時，按鈕仍顯示「全選」——只有真的全部" +
-       "勾選才算「已全選」", async () => {
+    it("只取消部分 family 時，按鈕顯示「全選」——只有真的全部勾選才算「已全選」", async () => {
       render(<CreateForm onCreate={vi.fn()} />);
-      // V3.1：Butterfly 全站停用，啟用中只剩兩個 family；兩個都手動勾
-      // 起來就等於「已全選」，所以「只勾部分」要只勾其中一個。
+      // V3.1：Butterfly 全站停用，啟用中只剩兩個 family；預設兩個都勾，取消其中一個＝部分勾選。
       await userEvent.click(screen.getByRole("checkbox", { name: "Call / Put" }));
 
       expect(screen.getByRole("button", { name: "全選" })).toBeInTheDocument();
-      expect(screen.getByRole("checkbox", { name: "Vertical Spread" }))
-        .not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: "Vertical Spread" })).toBeChecked();
     });
 
     it("既有「至少選一個才能送出」的驗證不受全選操作本身影響——全選後" +
@@ -313,7 +310,6 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
       await userEvent.type(screen.getByLabelText("標的代號"), "TLT");
       await userEvent.type(screen.getByLabelText("目標價位"), "120");
       await pickMonth(2028, 5);
-      await userEvent.click(screen.getByRole("button", { name: "全選" }));
       await userEvent.click(screen.getByRole("button", { name: "取消全選" }));
       await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
@@ -327,6 +323,7 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
       await userEvent.type(screen.getByLabelText("標的代號"), "TLT");
       await userEvent.type(screen.getByLabelText("目標價位"), "120");
       await pickMonth(2028, 5);
+      await userEvent.click(screen.getByRole("button", { name: "取消全選" }));
       await userEvent.click(screen.getByRole("button", { name: "全選" }));
       await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
@@ -377,6 +374,7 @@ describe("Strategy Family 勾選（T10／#227，Initial V2）", () => {
     await userEvent.type(screen.getByLabelText("標的代號"), "TLT");
     await userEvent.type(screen.getByLabelText("目標價位"), "120");
     await pickMonth(2028, 5);
+    await userEvent.click(screen.getByRole("button", { name: "取消全選" }));          // 使用者全部取消
     await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
     expect(onCreate).not.toHaveBeenCalled();
@@ -660,7 +658,7 @@ describe("自製年月選擇器（#71）", () => {
     await userEvent.type(screen.getByLabelText("標的代號"), "TLT");
     await userEvent.type(screen.getByLabelText("目標價位"), "120");
     await pickMonth(2020, 1);
-    await userEvent.click(screen.getByRole("checkbox", { name: "Call / Put" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vertical Spread" }));   // 取消一類；預設是全選
     await userEvent.click(screen.getByRole("button", { name: "建立" }));
 
     expect(onCreate).toHaveBeenCalledWith(

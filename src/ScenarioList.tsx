@@ -1,43 +1,17 @@
 /**
- * 桌面劇本庫（V3／#51；V4／#52 加上新鮮度與失敗分層；決策 K／#108
- * 卡片瘦身；OG-03／#320 起改為 Binance Markets 式全寬資料表）。
+ * 桌面劇本庫（V3／#51 起；OG-03／#320 改為全寬資料表；V3.5／#483 改為雙策略並列）。
  *
- * 每一列顯示標的／方向／現價／目標價／冠軍策略與買賣履約價／劇本
- * 報酬／到期／狀態／更新時間，並有封存入口（軟刪除：清單消失、
- * 資料與紀錄保留）。SW-12（#342）：原本這裡還有一欄 OG-04（#323）
- * 淨成本走勢 sparkline（`CostSparkline.tsx`），隨該功能整個退休
- * 一併移除。
+ * 欄位：標的（含方向與至多一個狀態標籤）｜現價 → 目標價（漲跌幅）｜Call / Put 報酬｜
+ * Spread 報酬｜操作。兩個報酬欄的標題是排序按鈕（`aria-sort`），只重排已載入的資料。
+ * 冠軍策略、履約價、到期日、資料時間、價格區間與「來自機會」註記在詳細頁（配置稿：
+ * `docs/spec/options-scanner/library-dual-strategy-layout.md`）。
  *
- * OG-03（#320）把原本分屬 `Toolbar.tsx`（標題／劇本數／刷新）與這裡
- * （收益率口徑說明／批次選取入口）兩處的頁首資訊收斂成同一個
- * `.lib-header`——artifact 的桌面劇本庫板頁首本來就是同一個區塊；
- * `Toolbar.tsx` 隨之零呼叫端、已刪除（見 `App.tsx` 對應說明）。新增
- * 兩組純前端篩選 chip（方向／狀態，`./scenarios::filterScenarios()`），
- * 不打任何新請求、後端與 API 契約零改動。
+ * 頁首（標題／劇本數／垃圾桶／批次選取／重新整理／用量摘要／方向與狀態篩選）由本元件
+ * 單一持有（OG-03／#320）。
  *
- * **一處票面字面與現有契約不符，記錄於此、依既有欄位落地**：票面
- * 「方向 tag（衍生三態，讀既有 `direction` 欄位）」——`ScenarioSummary`
- * 上沒有這個欄位（OG-09／#319 code review 的 Spec 軸已查證過同一件
- * 事），沿用 OG-09 已建好的 `deriveDirectionTag(spot, target_price)`
- * 純前端衍生，語意相同、只是計算方式不同。
- *
- * 目標價「所需漲跌幅小字」（OG-ALL-001 對 OG-03 code review 的跟進）：
- * `ScenarioSummary`（清單列）沒有 detail view 才有的 `target_move`
- * 欄位，但 `spot`／`target_price` 兩個顯示數字本來就都在，因此改用
- * `./scenarios::requiredMovePct()` 做單純呈現用的比例計算（不是新增
- * 引擎能力，見該函式 docstring），而不是像先前一版那樣整欄省略。
- *
- * 表格內部的 CSS Grid 版面（`.lib-row-tap`）刻意用複合選擇器
- * `.compact-card-tap.lib-row-tap` 而非取代既有 `.compact-card-tap`
- * 規則——`CompactScenarioList.tsx`（手機版）沿用同一個基底 class 名，
- * 必須維持零改動；本票新增的欄位化排版只在多了 `lib-row-tap` 這個
- * 額外 class 時才生效（見 `styles.css` 對應區塊）。`.compact-card`／
- * `.compact-card-tap`／`.compact-symbol`／`.compact-spot`／
- * `.compact-range`／`.compact-strategy`／`.signal-dot`／`.compact-
- * notice` 等既有 class 逐一保留在原本代表的那塊內容上，既有 Desktop
- * e2e／`ScenarioList.test.tsx` 因此絕大多數零改動即可通過——只有少數
- * 直接依賴「三層堆疊」DOM 形狀本身（而非文字／class 存在性）的測試
- * 需要跟著改寫，改寫處皆附理由註解。
+ * 版面是 CSS Grid（`.lib-row-tap`，複合選擇器 `.compact-card-tap.lib-row-tap`），手機版
+ * `CompactScenarioList.tsx` 沿用同一批基底 class 名，欄位化排版只在多了 `lib-row-tap`
+ * 時生效（見 `styles.css` 對應區塊）。
  */
 import { useState } from "react";
 import { type RefreshFailure, type ScenarioSummary } from "./api";
@@ -55,30 +29,25 @@ import {
   failureLabel,
   filterScenarios,
   formatAnalyzedAt,
-  formatDaysLeft,
-  formatRepresentativeExpiry,
-  formatRepresentativeSummary,
   formatReturn,
-  hasPriceRange,
-  hasResult,
   isRetryDisabledByRateLimit,
-  isStale,
   money,
   moneyOrDash,
   rateLimitDetailText,
   requiredMovePct,
-  returnBarWidthPct,
   scenarioRowDomId,
   scenarioSignal,
+  scenarioStatusTag,
   signalLabel,
   sortScenarios,
   type DirectionFilter,
   type StatusFilter,
 } from "./scenarios";
-import { statusLabel } from "./statusCatalogue";
+import { RETURN_COLUMNS, ReturnValue, SortArrow } from "./LibraryReturns";
+import { nextSort, type ReturnFamily, type SortPreference } from "./sortPreference";
+import { useSortPreference } from "./useSortPreference";
 import { useCountdownSeconds } from "./useCountdown";
 import { useUsageSummary } from "./usageSummaryStore";
-import { ORIGIN_MODIFIED, ORIGIN_TAG } from "./ScenarioOrigin";
 
 const DIRECTION_FILTER_OPTIONS: { value: DirectionFilter; label: string }[] = [
   { value: "all", label: "全部" },
@@ -106,6 +75,7 @@ function ScenarioCard({
   selectMode,
   isChecked,
   onToggleSelect,
+  showMonth,
 }: {
   row: ScenarioSummary;
   failure: RefreshFailure | undefined;
@@ -125,13 +95,12 @@ function ScenarioCard({
   selectMode: boolean;
   isChecked: boolean;
   onToggleSelect: (id: string) => void;
+  /** 清單裡有同一個代號的其他劇本——只在這時才在代號旁標目標年月。 */
+  showMonth: boolean;
 }) {
-  const ran = hasResult(row);
-  const stale = isStale(row.latest_analyzed_at, now);
   const who = `${row.symbol} ${row.target_month}`;
   // MVP-v2（#77、#80）：劇本級燈號，紅＞黃＞綠、一張卡只有一個燈。
   const signal = scenarioSignal(row, failure);
-  const rep = row.representative_candidate;
   // OG-09（#319）：純顯示衍生方向，spot 為 null（尚未分析）時不畫。
   const direction = deriveDirectionTag(row.spot, row.target_price);
   // OG-ALL-001 跟進 OG-03：所需漲跌幅小字，spot 為 null 時同樣不畫
@@ -145,7 +114,7 @@ function ScenarioCard({
   // 不變就不會啟動計時器（見 `useCountdownSeconds`）。
   const rateLimitRemaining = useCountdownSeconds(
     failure?.rateLimit?.blocked_until ?? null);
-  const barWidth = ran ? returnBarWidthPct(row.best_return!) : 0;
+  const statusTag = scenarioStatusTag(row, updating, now);
 
   const cardClass = [
     "compact-card", "lib-row",
@@ -189,134 +158,42 @@ function ScenarioCard({
             )}
           </span>
 
-          {/* 標的：真實品牌 Logo，找不到就整個消失、只留代號文字
-              （UI-IMPL-002／#092，Logo.dev `fallback=404` 契約）。 */}
+          {/* 標的：真實品牌 Logo，找不到就整個消失、只留代號文字（UI-IMPL-002／#092）；
+              方向與至多一個狀態標籤跟在代號後面（配置稿 §4）。刷新失敗另在這裡點名，
+              完整說明與重試在下方提示列。 */}
           <span className="lib-cell lib-cell-symbol">
             <StockLogo symbol={row.symbol} size="s" />
             <span className="compact-symbol">{row.symbol}</span>
-          </span>
-
-          <span className="lib-cell lib-cell-direction">
+            {showMonth && <span className="compact-month">{row.target_month}</span>}
             {direction && (
               <span className={`tag ${directionTagClass(direction)}`}>
                 {directionTagLabel(direction)}
               </span>
             )}
+            {statusTag && (
+              <span className={statusTag.className} title={statusTag.title}>
+                {statusTag.label}
+              </span>
+            )}
+            {failureVariant && <span className="lib-failed">刷新失敗</span>}
           </span>
 
-          {/* SW-03（#334，Seed Warm）：現價／目標價合併一欄——「現價
-              → 目標價」＋下方一行「還需 ±x% · 目標月」，取代原本兩個
-              各自獨立的欄位。`.compact-spot` class 沿用（既有測試
-              `ScenarioList.test.tsx` 直接查這個 class 讀現價文字）。 */}
-          <span className="lib-cell lib-cell-price r">
-            <span>
-              <span className="compact-spot">{moneyOrDash(row.spot)}</span>
-              <span className="price-arrow" aria-hidden="true"> → </span>
-              {money(row.target_price)}　{row.target_month}
-            </span>
+          <span className="lib-cell lib-cell-price">
+            <span className="compact-spot">{moneyOrDash(row.spot)}</span>
+            <span aria-hidden="true"> → </span>
+            <b>{money(row.target_price)}</b>
             {requiredMove !== null && (
-              <span className="cell-sub">還需 {formatMove(requiredMove)}</span>
-            )}
-          </span>
-
-          <span className="lib-cell lib-cell-champion">
-            <span className="compact-strategy compact-strategy-pill">
-              {formatRepresentativeSummary(rep)}
-            </span>
-          </span>
-
-          {/* 劇本報酬＋inline 比例條（OG-03／#320，artifact「劇本報酬」
-              欄：綠紅＋比例條，純視覺標示，見 `returnBarWidthPct()`
-              docstring）。 */}
-          <span className="lib-cell lib-cell-return r">
-            <span
-              className={
-                ran ? `metric compact-metric ${row.best_return! >= 0 ? "positive" : "negative"}`
-                    : "metric compact-metric muted"
-              }
-            >
-              {formatReturn(row.best_return)}
-            </span>
-            {ran && (
-              <span className="bar" aria-hidden="true">
-                <i className={row.best_return! >= 0 ? "g" : "r"}
-                   style={{ width: `${barWidth}%` }} />
+              <span className={`compact-required-move ${requiredMove >= 0 ? "positive" : "negative"}`}>
+                {" "}{formatMove(requiredMove)}
               </span>
             )}
           </span>
 
-          <span className="lib-cell lib-cell-expiry">
-            <span>Exp {formatRepresentativeExpiry(rep)}</span>
-            <span className="cell-sub">{formatDaysLeft(row.days_to_anchor)}</span>
-          </span>
-
-          {/* 狀態：燈號＋文字＋更新時間，三者合併一欄（SW-03／#334
-              起「更新時間」不再是獨立欄位）。失敗兩態的完整說明另外
-              在下方 `.compact-notice` 區塊，這裡只給狀態本身一個一致
-              的位置，不重複那段文字。T08／#196 P1：更新中時燈號位置
-              換成「更新中」徽章——這一刻的燈號講的是上一輪的結果，
-              這一輪還沒有結論，繼續顯示舊燈號會誤導成「這是這次的
-              狀態」。PC-05（#202）起卡片本身反灰＋不可點入（見
-              `cardClass`／`onClick`），徽章維持不變。 */}
-          <span className="lib-cell lib-cell-status">
-            <span className="lib-status-line">
-              {updating ? (
-                <span className="tag updating-tag">更新中</span>
-              ) : signal !== "green" ? (
-                // 顏色不是唯一的資訊管道：`title` 給滑鼠停留時看得到
-                // 的文字、圓點本身 `aria-hidden`，可及名稱另外交給
-                // sr-only 那段字；`signalLabel` 本身就是可讀文字，
-                // SW-03 起直接印在畫面上，不再只靠 title tooltip。
-                //
-                // SW-12（#342，Owner 真機驗收）：`signal === "green"`
-                // （正常成功）這裡多加一道門檻——正常態是預設狀態，不
-                // 需要綠點也不需要「● 正常」文字反覆佔據每一列，跟
-                // mobile（SW-11／#341，`CompactScenarioList.tsx`）同一
-                // 原則。只在真正需要注意的狀態（黃＝刷新失敗、紅＝
-                // 已過期）才畫這一組燈號＋文字。
-                <>
-                  <span
-                    className={`signal-dot signal-${signal}`}
-                    title={signalLabel(signal)}
-                    aria-hidden="true"
-                  />
-                  <span className="cell-sub">{signalLabel(signal)}</span>
-                </>
-              ) : null}
+          {RETURN_COLUMNS.map((c) => (
+            <span className="lib-cell lib-cell-ret r" data-family={c.family} key={c.family}>
+              <ReturnValue returns={row.family_returns} family={c.family} />
             </span>
-            {!updating && (
-              <span className="cell-sub">
-                {formatAnalyzedAt(row.latest_analyzed_at)}
-              </span>
-            )}
-            {/* 久未刷新明講「舊資料」：數字還是上一次算出來的真數字，
-                只是不能當成現在的。 */}
-            {stale && <span className="tag warn">舊資料</span>}
-            {/* #68：目標月已過完的劇本不再花資源刷新，卡片上要看得出
-                「不是刷新失敗、也不是還沒分析過」，是第三種、刻意的
-                狀態——見下面失敗提示的互斥處理。 */}
-            {row.expired && <span className="tag">已過期，不再刷新</span>}
-            {/* V3.1-T0（#430）：編輯後結果還是舊參數算的——headline 已清空，
-                使用者按單筆「刷新」才重算。 */}
-            {row.analysis_state === "stale_params" && (
-              <span className="tag warn">參數已修改，待重新分析</span>
-            )}
-            {/* V3.1-T12（#433）：從機會存成的劇本——保留原始推薦；條件改過另外標示。 */}
-            {row.origin && <span className="tag">{ORIGIN_TAG}</span>}
-            {row.origin_modified && <span className="tag warn">{ORIGIN_MODIFIED}</span>}
-            {/* V3.1-T1（#421）：存的策略全被全域政策停用——只保留歷史結果。 */}
-            {row.strategy_policy?.all_disabled && (
-              <span className="tag">{statusLabel("strategy_disabled")}</span>
-            )}
-          </span>
-
-          {/* 最高／最低只在使用者真的填了才畫，附在整列下方——這個
-              資訊權重低於任何一個主欄位，不佔用固定欄位寬度。 */}
-          {hasPriceRange(row) && (
-            <span className="lib-cell lib-cell-range compact-range">
-              最低 {moneyOrDash(row.worst_price)} · 最高 {moneyOrDash(row.best_price)}
-            </span>
-          )}
+          ))}
 
           <span className="sr-only">
             {updating ? `更新中；查看 ${who} 詳細（顯示上一輪的舊資料）`
@@ -392,11 +269,6 @@ function ScenarioCard({
   );
 }
 
-/** 表格頭列——欄位順序與資料列的 `.lib-cell-*` 一一對應（見
- *  `styles.css` 的共用 `grid-template-columns`）。純顯示、`aria-hidden`
- *  ——欄位標籤本身不是操作，畫面上的真正資訊在每一列各自的內容裡，
- *  螢幕閱讀器逐列讀取即可理解每格代表什麼（沿用既有 `.compact-*`
- *  卡片一路的作法：不強加一層 ARIA table 語意）。 */
 /**
  * OG-05（#324）：劇本庫頁首 stats strip——「我自己」的使用量，數字
  * 全部由 `GET /api/me/usage-summary` 一次給、前端零推算（票面明文）。
@@ -463,23 +335,38 @@ function UsageStatsStrip() {
 }
 
 /**
- * SW-03（#334，Seed Warm）：欄位從 11 欄收成 9 欄——「現價」／
- * 「目標價」合併成「現價 → 目標價」一欄（見 `ScenarioCard` 的
- * `.lib-cell-price`），「更新時間」併入「狀態」欄（狀態欄本身已經是
- * 色點＋文字，多帶一段時間戳不需要獨立欄位寬度）。SW-12（#342）：
- * 「淨成本走勢」欄隨該功能整個退休移除，現為 8 欄。
+ * 表格頭列——欄位順序與資料列的 `.lib-cell-*` 一一對應（`styles.css` 的共用
+ * `grid-template-columns`）。兩個報酬欄是排序按鈕（`aria-sort`），其餘只是欄名。
+ * 資料列本身是連結清單、不是 ARIA table，所以只有頭列宣告成一列的 table。
  */
-function LibTableHead() {
+function LibTableHead({ sort, onSort }: {
+  sort: SortPreference;
+  onSort: (family: ReturnFamily) => void;
+}) {
   return (
-    <div className="lib-thead lib-row-tap" aria-hidden="true">
-      <span className="lib-cell lib-cell-check" />
-      <span className="lib-cell">標的</span>
-      <span className="lib-cell">方向</span>
-      <span className="lib-cell r">現價 → 目標價</span>
-      <span className="lib-cell">冠軍策略</span>
-      <span className="lib-cell r">劇本報酬</span>
-      <span className="lib-cell">到期</span>
-      <span className="lib-cell">狀態</span>
+    <div className="lib-thead-wrap" role="table" aria-label="排序">
+      <div className="lib-thead lib-row-tap" role="row">
+        <span className="lib-cell lib-cell-check" role="presentation" />
+        <span className="lib-cell" role="columnheader">標的</span>
+        <span className="lib-cell" role="columnheader">現價 → 目標價</span>
+        {RETURN_COLUMNS.map((c) => {
+          const on = sort.family === c.family;
+          return (
+            <span
+              key={c.family}
+              className={on ? "lib-cell r sorted" : "lib-cell r"}
+              role="columnheader"
+              aria-sort={!on ? "none" : sort.direction === "desc" ? "descending" : "ascending"}
+            >
+              <button type="button" className="lib-sort" onClick={() => onSort(c.family)}>
+                {c.label}
+                {on && <> <SortArrow direction={sort.direction} /></>}
+              </button>
+            </span>
+          );
+        })}
+        <span className="lib-cell lib-cell-actions-head" role="columnheader">操作</span>
+      </div>
     </div>
   );
 }
@@ -533,11 +420,11 @@ export default function ScenarioList({
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
-  // T08／#196 P1：正在更新的劇本照樣參與排序（用它上一輪的
-  // `best_return`），不再像舊版 `partitionByLock`（V4 跟進票／#136，
-  // 已隨本票移除）那樣獨立排在後面——見 `./scenarios` 的
-  // `sortScenarios` 說明。
-  const sorted = sortScenarios(rows);
+  // V3.5（#483）：排序偏好記在本機；只重排已載入的清單，見 `./scenarios` 的 `sortScenarios`。
+  const [sort, setSort] = useSortPreference("library");
+  const sorted = sortScenarios(rows, sort);
+  const sharedSymbols = new Set(
+    rows.map((r) => r.symbol).filter((s, i, all) => all.indexOf(s) !== i));
   const filtered = filterScenarios(
     sorted, failures, now, directionFilter, statusFilter);
 
@@ -643,8 +530,8 @@ export default function ScenarioList({
       {rows.length === 0 ? (
         <p className="caption">還沒有劇本，按右上角「＋ 建立劇本」開始。</p>
       ) : (
-        <div className="lib-table">
-          <LibTableHead />
+        <div className="lib-table library-table pcard">
+          <LibTableHead sort={sort} onSort={(family) => setSort(nextSort(sort, family))} />
           <ul className="compact-list lib-tbody">
             {filtered.map((row) => (
               <ScenarioCard
@@ -659,6 +546,7 @@ export default function ScenarioList({
                 selectMode={selectMode}
                 isChecked={selectedIds.has(row.id)}
                 onToggleSelect={onToggleSelect}
+                showMonth={sharedSymbols.has(row.symbol)}
               />
             ))}
           </ul>
